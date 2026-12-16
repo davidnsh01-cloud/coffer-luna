@@ -59,16 +59,21 @@ dialog[open]:has(#cofferApp)>.row{flex:0 0 auto;margin-bottom:8px}
 #cofferApp canvas{position:static;inset:auto;width:100%;display:block}
 #cofferApp button{margin-top:0;width:auto;padding:6px 10px;font-size:12px;border-radius:9px;text-align:center;justify-content:center}
 #cofferApp button.action b{color:#0c2b2a!important}
-.cfTop{flex:0 0 auto;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding:6px 10px;background:#111a30;border:1px solid #ffffff16;border-radius:12px}
-.cfTabs,.cfPills,.cfBtnRow{display:flex;flex-wrap:wrap;gap:5px;align-items:center}
+.cfTop{flex:0 0 auto;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding:7px 10px;background:#111a30;border:1px solid #ffffff16;border-radius:12px}
+.cfTabs,.cfPills,.cfBtnRow{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.cfSelect{margin:0;padding:5px 8px;border-radius:8px;background:#182442;border:1px solid #8ea8d633;color:#e6f0ff;font-size:12px;width:auto}
 .cfTab,.cfPill{background:#182442;border:1px solid #8ea8d624;color:#bfd3eb}
 .cfTab.on,.cfPill.on{background:#8f7df2;border-color:#b8abff;color:#0b1020;font-weight:700}
-.cfExt{font-size:11px;color:#b7a8ff;text-decoration:none;padding:5px 8px;border-radius:8px;border:1px solid #9f8bff40;background:#9f8bff14}
+.cfExt{font-size:11px;color:#b7a8ff;text-decoration:none;padding:5px 9px;border-radius:8px;border:1px solid #9f8bff40;background:#9f8bff14}
 .cfExt:hover{background:#9f8bff2c}
-.cfBody{flex:1 1 auto;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:10px;padding-right:2px;scrollbar-width:thin}
-.cfGrid2{display:grid;grid-template-columns:1.25fr 1fr;gap:10px}
-.cfGrid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
-.cfCard,.cfSubCard{background:#111a30;border:1px solid #96b8eb20;border-radius:14px;padding:12px 14px;display:flex;flex-direction:column;gap:6px}
+.cfBody{flex:1 1 auto;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:12px;padding-right:2px;scrollbar-width:thin}
+.cfGrid2{display:grid;grid-template-columns:1.25fr 1fr;gap:12px}
+.cfGrid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.cfCard,.cfSubCard{background:#111a30;border:1px solid #96b8eb20;border-radius:14px;padding:14px 16px;display:flex;flex-direction:column;gap:8px}
+.cfIntro{padding:10px 14px;border-radius:12px;background:#13203b;border:1px solid #8ea8d626;color:#d6e6f8;font-size:13px;line-height:1.4}
+#cofferApp .cfDrawerBtn{justify-content:flex-start;text-align:left;padding:10px 14px;background:#0e172c;border:1px solid #8ea8d628;color:#b9cee6;font-weight:600;border-radius:12px}
+#cofferApp .cfDrawerBtn:hover{background:#14203c;color:#eaf2ff}
+.cfDrawer{display:flex;flex-direction:column;gap:10px;padding:12px 14px;border-radius:12px;background:#0c1427;border:1px solid #8ea8d624}
 .cfSubCard{background:#0d1527;border-radius:11px;padding:10px}
 .cfRow{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
 .cfBig{font-size:26px;font-weight:750;letter-spacing:-.6px;color:#f5f9ff}
@@ -111,10 +116,9 @@ dialog[open]:has(#cofferApp)>.row{flex:0 0 auto;margin-bottom:8px}
 .cfBanner a{color:#c9bdff;font-weight:700;text-decoration:none}
 .cfAddr{font-family:ui-monospace,monospace;font-size:11px;padding:4px 8px;border-radius:8px;background:#1a2947;border:1px solid #8ea8d633;color:#a7e6cf}
 .cfBadgePriv{font-size:10px;font-weight:700;padding:3px 7px;border-radius:99px;background:#62e5b41e;border:1px solid #62e5b444;color:#8ef2cc;letter-spacing:.3px}
-.cfCheckGrid{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:4px 0}
-#cofferApp .cfCheckItem{display:flex;flex-direction:column;align-items:flex-start;text-align:left;padding:7px 9px;background:#0d1527;border:1px solid #8ea8d624;border-radius:9px;color:#b7cde3;gap:2px}
+.cfCheckGrid{display:flex;flex-wrap:wrap;gap:6px;margin:2px 0}
+#cofferApp .cfCheckItem{display:inline-flex;align-items:center;text-align:left;padding:6px 10px;background:#0d1527;border:1px solid #8ea8d624;border-radius:9px;color:#b7cde3;font-size:12px}
 #cofferApp .cfCheckItem.on{background:#183a39;border-color:#62e5b4;color:#eafff7}
-#cofferApp .cfCheckItem small{font-size:10px;color:#8aa4c2;text-transform:none;letter-spacing:0;font-weight:400}
 .cfBlockCard,.cfPropCard{padding:8px 10px;background:#0d1527;border:1px solid #8ea8d622;border-radius:10px;display:flex;flex-direction:column;gap:4px}
 .cfHash{font-family:ui-monospace,monospace;font-size:10px;color:#8ba6c7}
 .cfTxPill{font-size:10px;padding:3px 7px;border-radius:7px;background:#192544;border:1px solid #9f8bff33;color:#d8d0ff;font-family:ui-monospace,monospace}

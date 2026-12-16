@@ -309,10 +309,10 @@ dlg.insertAdjacentHTML('beforeend','<input maxlength=18 id=nick placeholder="И�
 $('#nick').value=playerName(uid)
 btn(dlg,'Сохранить имя',async()=>{if(await send({op:'nickname',id:me().ids[0],n:$('#nick').value.trim()}))players()})}
 for(let u in s.players){
-let p=s.players[u],addr=E.CofferChain?E.CofferChain.addressOf(u):u
-dlg.insertAdjacentHTML('beforeend','<h3 style="color:'+playerColor(u)+'">'+playerName(u)+' · <span style="font-size:12px;color:#9ebad0">'+addr+'</span> · '+(p.bot?'ИИ':connected(u)?'в сети':'офлайн')+'</h3>')
+let p=s.players[u]
+dlg.insertAdjacentHTML('beforeend','<h3 style="color:'+playerColor(u)+'">'+playerName(u)+' · '+(p.bot?'ИИ':connected(u)?'в сети':'офлайн')+'</h3>')
 for(let i of p.ids){let sn=E.cofferSnapshot?E.cofferSnapshot(s,u,i):null
-btn(dlg,title(i)+'<b>'+E.population(s.towns[i])+' чел.'+(sn?' · '+sn.orderScore+'/100 · '+sn.influence+' INF':'')+' ↗</b>',()=>travel(i,180))}}
+btn(dlg,title(i)+'<b>'+E.population(s.towns[i])+' чел.'+(sn?' · Порядок '+sn.orderScore+'% · Влияние '+sn.influence:'')+' ↗</b>',()=>travel(i,180))}}
 if(!Object.keys(s.players).length)dlg.insertAdjacentHTML('beforeend','<p>Возьми управление первым городом, чтобы появиться на карте.</p>')}
 function requireTown(){if(currentCell.r<0||!own()){if(me())mine();else if(currentCell.r<0)note('Выбери город на суше');else claim();return false}return true}
 function skills(){
@@ -803,9 +803,9 @@ let t=cur(),a=E.stats(t,s),p=me(),delta=n=>n>0?'+'+n:n
 let isOwn=own(),priv=typeof cofferPrivate!=='undefined'&&cofferPrivate,snap=E.cofferSnapshot?E.cofferSnapshot(s,isOwn?uid:null,id):null
 let info=isOwn
 ?[['Казна',priv?'•••• ◈':t.cash+' ◈','gold'],['За день',priv?'••••':delta(a.income),a.income<0?'bad':'good'],['Вакансии',a.jobs-a.staff,''],['Счастье',a.health+'%',a.health<60?'bad':'good'],['Энергия',delta(a.power),a.power<0?'bad':'good'],['Еда'+(a.trade?' · '+delta(a.trade):''),delta(a.fed),a.fed<0?'bad':'good']]
-:[['Порядок',snap?snap.orderScore+'/100':'🔒','good'],['Влияние',snap?snap.influence+' INF':'0 INF','gold'],['Вакансии',a.jobs-a.staff,''],['Счастье',a.health+'%',a.health<60?'bad':'good'],['Энергия',delta(a.power),a.power<0?'bad':'good'],['Еда'+(a.trade?' · '+delta(a.trade):''),delta(a.fed),a.fed<0?'bad':'good']]
+:[['Порядок',snap?snap.orderScore+'%':'🔒','good'],['Влияние',snap?String(snap.influence):'0','gold'],['Вакансии',a.jobs-a.staff,''],['Счастье',a.health+'%',a.health<60?'bad':'good'],['Энергия',delta(a.power),a.power<0?'bad':'good'],['Еда'+(a.trade?' · '+delta(a.trade):''),delta(a.fed),a.fed<0?'bad':'good']]
 side.innerHTML='<small>'+nation(region)+' · '+(isOwn?p.region===null?'Мэр':'Губернатор':E.owner(s,id)?'Гость · 🔒':'Свободен')+'</small><h1>'+nameOf(id)+'</h1><span class=muted>'+E.population(t).toLocaleString('ru')+' жителей · '+(currentCell.high?'Горы':currentCell.near.some(v=>v.r<0)?'Побережье':'Равнина')+' · '+t.lots.filter(a=>!a[0]).length+' из '+t.lots.length+' свободно</span><div class=tagline><span>'+urbanStyle(id)+'</span><span>'+['Весна','Лето','Осень','Зима'][Math.floor((t.day-1)/6)%4]+'</span><span>Ур. '+E.tier(t)+'</span></div><div class=bar><div style="width:'+Math.min(100,t.xp/220*100)+'%"></div></div><div class=grid>'+info.map(([k,v,c])=>'<div class=cell>'+k+'<b class="'+c+'">'+v+'</b></div>').join('')+'</div><p>'+(zoom<20?'Приближай колёсиком или двумя пальцами. Двойной щелчок приближает точку на карте.':a.water<=0?'Недостаточно воды. Построй водоочистку.':a.power<0?'Нужны новые ветрогенераторы.':a.fed<0?a.food<t.pop?'Расширь фермы.':'Проверь пекарню, терминал и доставку на рынок.':'Белый пунктир разделяет города. Золотые линии показывают границы стран.')+'</p>'
-if(isOwn){side.querySelector('p')?.remove();cityGuide(t,a);btn(side,'План города',planMenu,'slim action');btn(side,'Космоцентр',spaceProgram,'slim');if(snap)btn(side,'✦ Coffer · '+snap.orderScore+'/100 · '+snap.influence+' INF'+(!snap.todayAttested?' ●':''),()=>openCoffer('overview'),'slim');btn(side,'Службы и логистика',dashboard,'slim');btn(side,'Бюджет и налоги',budget,'slim');btn(side,'Задания · '+t.done.length+' / '+E.tasks.length,quests,'slim action')}
+if(isOwn){side.querySelector('p')?.remove();cityGuide(t,a);btn(side,'План города',planMenu,'slim action');btn(side,'Космоцентр',spaceProgram,'slim');if(snap)btn(side,'✦ Coffer · Порядок '+snap.orderScore+'%'+(!snap.todayAttested?' ●':''),()=>openCoffer('overview'),'slim');btn(side,'Службы и логистика',dashboard,'slim');btn(side,'Бюджет и налоги',budget,'slim');btn(side,'Задания · '+t.done.length+' / '+E.tasks.length,quests,'slim action')}
 else if(!E.owner(s,id))btn(side,'Взять управление',claim,'slim action')
 else btn(side,'Мои города',mine,'slim')
 btn(side,'Соседи · '+currentCell.near.filter(n=>n.r>=0).length,neighborsMenu,'slim')}
