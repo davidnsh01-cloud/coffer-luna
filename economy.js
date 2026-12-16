@@ -769,7 +769,7 @@ if(typeof k.throttle==='number'){m.auto=false;m.throttle=Math.max(0,Math.min(1,k
 if(typeof k.turn==='number'){m.auto=false;m.turn=Math.max(-1,Math.min(1,Math.round(k.turn)))}
 if(typeof k.pitchIn==='number'){m.auto=false;m.pitchIn=Math.max(-1,Math.min(1,Math.round(k.pitchIn)))}
 if(typeof k.rollIn==='number'){m.auto=false;m.rollIn=Math.max(-1,Math.min(1,Math.round(k.rollIn)))}
-if(['off','prograde','retrograde','radial','moon','mars'].includes(k.sas)){m.auto=false;m.sas=k.sas}
+if(['off','hold','prograde','retrograde','radial','radial_in','normal','antinormal','moon','mars'].includes(k.sas)){m.auto=false;m.sas=k.sas;if(k.sas==='hold'&&m.q)m.sasQ=[...m.q]}
 if([1,5,25,100,500,2500].includes(k.warp))m.warp=k.warp
 if(k.stage)S.stageRocket(m)
 if(k.legs!=null)m.legsOpen=!!k.legs
@@ -856,6 +856,6 @@ if(t.cash>24||a.income>0||t.relief===t.day)return 'Резерв доступен
 t.relief=t.day;t.cash+=60;logTx(t,'tax',60,'Резерв бюджета')
 }else return advanced(s,p,t,op,n,k)
 return ''}
-return {survey,groundMap,navigatorFor,commute,streetGraph,starter,proposal,impact,layout,design,previewFlight,runFlights,flightLive,lunarBody,earthBody,rocketParts:S.PARTS,sfsParts:S.SFS_PARTS,partById:S.PART_BY_ID,compileBlueprint:S.compileBlueprint,rocketPresets:S.PRESETS,orbitInfo:S.orbitInfo,predictEncounter:S.predictEncounter,conicPoints:S.conicPoints,normalizeConfig:S.normalizeConfig,G0:S.G0,MOON:S.MOON,MARS:S.MARS,EARTH:S.EARTH,CELL_M:S.CELL_M,marsBody:S.marsBody,bodyOf:S.bodyOf,qRot:S.qRot,computeInertia:S.computeInertia,CofferChain:C,cofferSnapshot,initMarket,extent,zoneReason,configure,advance,network,link,plan,population,locks,locked,demand,resources,recipe,peopleOf,scales,hiring,tier,capacity,kindOf,districts,medals,price,laneCost,goods,quote,rate,bonus,town,resident,rawPower,act,fresh,cities,stats,tasks,ready,types,owner,governor,count}
+return {survey,groundMap,navigatorFor,commute,streetGraph,starter,proposal,impact,layout,design,previewFlight,runFlights,flightLive,lunarBody,earthBody,rocketParts:S.PARTS,sfsParts:S.SFS_PARTS,partById:S.PART_BY_ID,compileBlueprint:S.compileBlueprint,rocketPresets:S.PRESETS,orbitInfo:S.orbitInfo,predictEncounter:S.predictEncounter,conicPoints:S.conicPoints,normalizeConfig:S.normalizeConfig,G0:S.G0,MOON:S.MOON,MARS:S.MARS,EARTH:S.EARTH,CELL_M:S.CELL_M,marsBody:S.marsBody,bodyOf:S.bodyOf,qRot:S.qRot,qConj:S.qConj,computeInertia:S.computeInertia,CofferChain:C,cofferSnapshot,initMarket,extent,zoneReason,configure,advance,network,link,plan,population,locks,locked,demand,resources,recipe,peopleOf,scales,hiring,tier,capacity,kindOf,districts,medals,price,laneCost,goods,quote,rate,bonus,town,resident,rawPower,act,fresh,cities,stats,tasks,ready,types,owner,governor,count}
 })()
 if(typeof module!=='undefined')module.exports=Engine

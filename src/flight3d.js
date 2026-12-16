@@ -273,7 +273,7 @@ let P=E.partById||{},CELL=E.CELL_M||.85,M=getMats(),gTex=getGlowTex()
 let minX=1e9,maxX=-1e9,minY=1e9,maxY=-1e9,chutePt=null
 for(let it of parts){let d=P[it[0]];if(!d)continue;minX=Math.min(minX,it[1]);maxX=Math.max(maxX,it[1]+d.w);minY=Math.min(minY,it[2]);maxY=Math.max(maxY,it[2]+d.h);if(it[0]==='chute')chutePt=it}
 if(!isFinite(minX))return null
-let cx=(minX+maxX)*.5,cy=opts.pivotY!=null?opts.pivotY:(minY+maxY)*.5
+let cx=opts.pivotX!=null?opts.pivotX:(minX+maxX)*.5,cy=opts.pivotY!=null?opts.pivotY:(minY+maxY)*.5
 let grp=new T.Group(),engines=[],legs=[]
 let to3d=(gx,gy,w,h)=>[(gx+w*.5-cx)*CELL,-(gy+h*.5-cy)*CELL]
 
@@ -602,4 +602,192 @@ if(renderer){try{renderer.dispose()}catch{};renderer=null}
 scene=null;cam=null;fog=null;shipFrame=null;shipSig='';shipMeta=null;planetMesh=null;atmoMesh=null;planetBodyKind='';terrainBodyKind='';cloudGroup=null;puffs=[];lastW=lastH=lastDpr=0}
 
 return {init,render,orbit,zoomBy,buildRocketGroup,dispose}
+})()
+
+const Vab3D=(()=>{
+const T=THREE,tau=Math.PI*2,cl=(v,a,b)=>Math.max(a,Math.min(b,v))
+let renderer=null,scene=null,cam=null,hangar=null,gridV=null,centerLine=null,pedestal=null
+let rocketGroup=null,rocketSig='',ghostGroup=null,ghostSig='',boxGroup=null,comMarker=null,cotMarker=null
+let camYaw=.36,camPitch=.14,camDist=24,camDistCur=24,targetY=-5,targetYCur=-5
+let lastW=0,lastH=0,lastDpr=0,floorTex=null
+const raycaster=new T.Raycaster(),ndc=new T.Vector2(),planeZ=new T.Plane(new T.Vector3(0,0,1),0),hitPt=new T.Vector3()
+
+function makeHangarFloorTex(){
+if(floorTex)return floorTex
+if(typeof document==='undefined')return null
+let c=document.createElement('canvas');c.width=512;c.height=512
+let g=c.getContext('2d')
+g.fillStyle='#1b2535';g.fillRect(0,0,512,512)
+g.strokeStyle='rgba(140,180,225,.14)';g.lineWidth=2
+for(let i=0;i<=512;i+=64){g.beginPath();g.moveTo(i,0);g.lineTo(i,512);g.moveTo(0,i);g.lineTo(512,i);g.stroke()}
+g.strokeStyle='rgba(246,196,74,.22)';g.lineWidth=4
+g.strokeRect(8,8,496,496)
+floorTex=new T.CanvasTexture(c);floorTex.wrapS=T.RepeatWrapping;floorTex.wrapT=T.RepeatWrapping;floorTex.repeat.set(8,8);floorTex.colorSpace=T.SRGBColorSpace
+return floorTex}
+
+function disposeObj(g){
+if(!g)return
+g.traverse(o=>{if(o.geometry)try{o.geometry.dispose()}catch{}})}
+
+function init(canvas){
+if(!canvas||renderer)return
+try{renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:'high-performance'})}catch{return}
+scene=new T.Scene();scene.background=new T.Color(0x0f1929);scene.fog=new T.FogExp2(0x0f1929,.007)
+cam=new T.PerspectiveCamera(42,1,.2,400)
+let hemi=new T.HemisphereLight(0xbbe0ff,0x1c2838,1.25);scene.add(hemi)
+let key=new T.DirectionalLight(0xfff4e0,2.1);key.position.set(18,26,24);scene.add(key)
+let rim=new T.DirectionalLight(0x6ebaff,.85);rim.position.set(-20,10,-16);scene.add(rim)
+
+hangar=new T.Group();scene.add(hangar)
+let fTex=makeHangarFloorTex()
+let floor=new T.Mesh(new T.PlaneGeometry(140,140),new T.MeshStandardMaterial({map:fTex,color:fTex?0xffffff:0x1b2535,roughness:.88,metalness:.1}))
+floor.rotation.x=-Math.PI*.5;hangar.add(floor)
+let ring=new T.Mesh(new T.RingGeometry(4.8,5.5,40),new T.MeshBasicMaterial({color:0xf4b942,side:T.DoubleSide,transparent:true,opacity:.65}))
+ring.rotation.x=-Math.PI*.5;ring.position.y=.03;hangar.add(ring)
+pedestal=new T.Mesh(new T.CylinderGeometry(4.6,5.1,.7,32),new T.MeshStandardMaterial({color:0x324256,roughness:.7,metalness:.3}))
+pedestal.position.y=.35;hangar.add(pedestal)
+
+let colMat=new T.MeshStandardMaterial({color:0x233146,roughness:.7,metalness:.35})
+let beamMat=new T.MeshStandardMaterial({color:0x3c4d66,roughness:.55,metalness:.45})
+for(let sx of [-24,24])for(let sz of [-24,-8,8,24]){
+let col=new T.Mesh(new T.BoxGeometry(1.4,48,1.4),colMat);col.position.set(sx,24,sz);hangar.add(col)}
+for(let sz of [-22,-4,14]){
+let bm=new T.Mesh(new T.BoxGeometry(50,1.1,1.1),beamMat);bm.position.set(0,38,sz);hangar.add(bm)}
+
+let CELL=E.CELL_M||.85
+gridV=new T.GridHelper(24*CELL,24,0x64b5f6,0x4c82b8)
+gridV.rotation.x=Math.PI*.5
+gridV.material.transparent=true;gridV.material.opacity=.18
+scene.add(gridV)
+let clGeo=new T.BufferGeometry().setFromPoints([new T.Vector3(0,-40,0),new T.Vector3(0,40,0)])
+centerLine=new T.Line(clGeo,new T.LineBasicMaterial({color:0x62e5b4,transparent:true,opacity:.48}))
+scene.add(centerLine)
+
+boxGroup=new T.Group();scene.add(boxGroup)
+comMarker=new T.Group()
+let cmSph=new T.Mesh(new T.SphereGeometry(.46,16,12),new T.MeshBasicMaterial({color:0xffd24a,depthTest:false}))
+cmSph.renderOrder=999;comMarker.add(cmSph);comMarker.visible=false;scene.add(comMarker)
+cotMarker=new T.Group()
+let ctCone=new T.Mesh(new T.ConeGeometry(.38,.95,12),new T.MeshBasicMaterial({color:0xf25cff,depthTest:false}))
+ctCone.rotation.x=Math.PI;ctCone.position.y=-.5;ctCone.renderOrder=999;cotMarker.add(ctCone);cotMarker.visible=false;scene.add(cotMarker)}
+
+function orbit(dx,dy){camYaw+=dx*.008;camPitch=cl(camPitch+dy*.007,-.55,.95)}
+function zoomBy(f){camDist=cl(camDist/f,9,68)}
+function panBy(dy){targetY=cl(targetY+dy*.04,-32,12)}
+
+function resetView(bp){
+let P=E.partById||{},CELL=E.CELL_M||.85,minY=1e9,maxY=-1e9
+for(let it of bp||[]){let d=P[it[0]];if(!d)continue;minY=Math.min(minY,it[2]);maxY=Math.max(maxY,it[2]+d.h)}
+if(!isFinite(minY)){minY=-2;maxY=14}
+targetY=targetYCur=-((minY+maxY)*.5)*CELL
+camDist=camDistCur=cl((maxY-minY)*CELL*1.55+6,14,44)
+camYaw=.34;camPitch=.14}
+
+function syncCamera(w,h,leftOffPx){
+let dpr=Math.min(typeof devicePixelRatio!=='undefined'?devicePixelRatio:1,1.5)
+if(w!==lastW||h!==lastH||dpr!==lastDpr){
+lastW=w;lastH=h;lastDpr=dpr
+renderer.setPixelRatio(dpr);renderer.setSize(w,h,false)}
+cam.aspect=w/h
+if(leftOffPx>0)cam.setViewOffset(w,h,-leftOffPx*.5,0,w,h)
+else cam.clearViewOffset()
+cam.updateProjectionMatrix()
+cam.position.set(Math.sin(camYaw)*Math.cos(camPitch)*camDistCur,targetYCur+Math.sin(camPitch)*camDistCur,Math.cos(camYaw)*Math.cos(camPitch)*camDistCur)
+cam.lookAt(0,targetYCur,0)}
+
+function hitPlane(clientX,clientY,canvas){
+if(!cam||!canvas)return null
+let r=canvas.getBoundingClientRect()
+if(r.width<20||r.height<20)return null
+ndc.set(((clientX-r.left)/r.width)*2-1,-((clientY-r.top)/r.height)*2+1)
+raycaster.setFromCamera(ndc,cam)
+if(Math.abs(raycaster.ray.direction.z)<.05)return null
+let res=raycaster.ray.intersectPlane(planeZ,hitPt)
+if(!res)return null
+return {x:hitPt.x,y:hitPt.y,inside:clientX>=r.left&&clientX<=r.right&&clientY>=r.top&&clientY<=r.bottom}}
+
+function screenToGrid(clientX,clientY,canvas,partId){
+let P=E.partById||{},CELL=E.CELL_M||.85,def=P[partId]||{w:2,h:2}
+let p=hitPlane(clientX,clientY,canvas)
+if(!p)return {gx:0,gy:0,inside:false}
+let gx=Math.round(p.x/CELL-def.w*.5),gy=Math.round(-p.y/CELL-def.h*.5)
+return {gx:cl(gx,-10,10-def.w),gy:cl(gy,-10,28-def.h),inside:p.inside}}
+
+function hitPart(clientX,clientY,canvas,bp){
+let P=E.partById||{},CELL=E.CELL_M||.85
+let p=hitPlane(clientX,clientY,canvas)
+if(!p)return -1
+let gx=p.x/CELL,gy=-p.y/CELL
+for(let i=bp.length-1;i>=0;i--){
+let [id,px,py]=bp[i],def=P[id];if(!def)continue
+if(gx>=px-.12&&gx<=px+def.w+.12&&gy>=py-.12&&gy<=py+def.h+.12)return i}
+return -1}
+
+function render(canvas,st,dt=.033){
+if(!renderer&&canvas)init(canvas)
+if(!renderer||!canvas)return false
+let rect=canvas.getBoundingClientRect(),w=Math.max(240,Math.round(rect.width)),h=Math.max(200,Math.round(rect.height))
+camDistCur+=(camDist-camDistCur)*Math.min(1,dt*14)
+targetYCur+=(targetY-targetYCur)*Math.min(1,dt*14)
+syncCamera(w,h,st.leftOff||0)
+
+let P=E.partById||{},CELL=E.CELL_M||.85,bp=st.bp||[]
+let maxPartY=12
+for(let it of bp){let d=P[it[0]];if(d)maxPartY=Math.max(maxPartY,it[2]+d.h)}
+if(hangar)hangar.position.y=-(maxPartY+.8)*CELL
+if(gridV)gridV.position.set(0,Math.round(-targetYCur/(CELL*2))*(CELL*2)-((maxPartY+12)*.01),0)
+
+let sig=bp.map(p=>p.join(',')).join('|')
+if(sig!==rocketSig){
+if(rocketGroup){disposeObj(rocketGroup);scene.remove(rocketGroup)}
+let built=Flight3D.buildRocketGroup(bp,{pivotX:0,pivotY:0})
+rocketGroup=built?.grp||new T.Group();scene.add(rocketGroup);rocketSig=sig}
+
+// Selection & invalid boxes
+disposeObj(boxGroup);while(boxGroup.children.length)boxGroup.remove(boxGroup.children[0])
+for(let i=0;i<bp.length;i++){
+let isBad=st.discSet?.has(i)||st.ovSet?.has(i),isSel=i===st.selectedIdx
+if(!isBad&&!isSel)continue
+let [id,gx,gy]=bp[i],d=P[id];if(!d)continue
+let bx=new T.BoxGeometry(d.w*CELL+.1,d.h*CELL+.1,d.w*CELL+.1)
+let edges=new T.EdgesGeometry(bx);bx.dispose()
+let line=new T.LineSegments(edges,new T.LineBasicMaterial({color:isBad?0xff5c5c:0x62e5b4}))
+line.position.set((gx+d.w*.5)*CELL,-(gy+d.h*.5)*CELL,0)
+boxGroup.add(line)}
+
+// Translucent 3D placement ghost (with mirror support)
+let hv=st.hover
+let hSig=hv?`${hv.id}:${hv.bad?1:0}:${hv.mir?1:0}`:''
+if(hSig!==ghostSig){
+if(ghostGroup){disposeObj(ghostGroup);scene.remove(ghostGroup);ghostGroup=null}
+if(hv&&P[hv.id]){
+ghostGroup=new T.Group()
+let gMat=new T.MeshBasicMaterial({color:hv.bad?0xff6565:0x62e5b4,transparent:true,opacity:.45,depthWrite:false})
+let makeG=gx=>{
+let b=Flight3D.buildRocketGroup([[hv.id,0,0]],{pivotX:0,pivotY:0})
+if(!b?.grp)return
+b.grp.traverse(o=>{if(o.isMesh)o.material=gMat})
+b.grp.position.set(gx*CELL,-hv.gy*CELL,0);ghostGroup.add(b.grp)}
+makeG(hv.gx);if(hv.mir)makeG(hv.mx)
+scene.add(ghostGroup)}
+ghostSig=hSig
+}else if(ghostGroup&&hv){
+let d=P[hv.id]
+if(ghostGroup.children[0])ghostGroup.children[0].position.set(hv.gx*CELL,-hv.gy*CELL,0)
+if(hv.mir&&ghostGroup.children[1])ghostGroup.children[1].position.set(hv.mx*CELL,-hv.gy*CELL,0)}
+
+if(comMarker){comMarker.visible=!!st.showCoM&&st.comY!=null;if(comMarker.visible)comMarker.position.set(0,-st.comY*CELL,1.2)}
+if(cotMarker){cotMarker.visible=!!st.showCoM&&st.thrustY!=null;if(cotMarker.visible)cotMarker.position.set(0,-st.thrustY*CELL,1.2)}
+
+renderer.render(scene,cam);return true}
+
+function dispose(){
+if(rocketGroup){disposeObj(rocketGroup);rocketGroup=null}
+if(ghostGroup){disposeObj(ghostGroup);ghostGroup=null}
+if(boxGroup){disposeObj(boxGroup);boxGroup=null}
+if(hangar){disposeObj(hangar);hangar=null}
+if(renderer){try{renderer.dispose()}catch{};renderer=null}
+scene=null;cam=null;gridV=null;centerLine=null;pedestal=null;comMarker=null;cotMarker=null;rocketSig='';ghostSig='';lastW=lastH=lastDpr=0}
+
+return {init,render,orbit,zoomBy,panBy,resetView,screenToGrid,hitPart,dispose}
 })()

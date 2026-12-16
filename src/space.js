@@ -71,6 +71,7 @@ const clamp=(v,a,b)=>Math.max(a,Math.min(b,v))
 const wrapPi=a=>{while(a>Math.PI)a-=tau;while(a<-Math.PI)a+=tau;return a}
 const cloneBp=bp=>bp.map(p=>[p[0],p[1],p[2]])
 function qNorm(q){let h=Math.hypot(q[0],q[1],q[2],q[3])||1;return [q[0]/h,q[1]/h,q[2]/h,q[3]/h]}
+const qConj=q=>[-q[0],-q[1],-q[2],q[3]]
 function qMul(a,b){return [a[3]*b[0]+a[0]*b[3]+a[1]*b[2]-a[2]*b[1],a[3]*b[1]-a[0]*b[2]+a[1]*b[3]+a[2]*b[0],a[3]*b[2]+a[0]*b[1]-a[1]*b[0]+a[2]*b[3],a[3]*b[3]-a[0]*b[0]-a[1]*b[1]-a[2]*b[2]]}
 function qFromAxisAngle(ax,ay,az,ang){let l=Math.hypot(ax,ay,az)||1,s=Math.sin(ang*.5)/l;return [ax*s,ay*s,az*s,Math.cos(ang*.5)]}
 const qFromAngleZ=a=>qFromAxisAngle(0,0,1,a-Math.PI*.5)
@@ -288,13 +289,15 @@ let items=(m.payloadParts||[]).map(p=>[p,0,false])
 for(let i=m.stageIdx;i<m.stages.length;i++){
 let st=m.stages[i],frac=st.maxFuel>1e-4?clamp(st.fuel/st.maxFuel,0,1):0
 for(let p of (st.parts||[]))items.push([p,frac,i===m.stageIdx])}
-let massSum=0,mx=0,my=0,engYSum=0,engCnt=0,minY=1e9,maxY=-1e9
+let massSum=0,mx=0,my=0,engYSum=0,engCnt=0,minY=1e9,maxY=-1e9,minX=1e9,maxX=-1e9,hasNose=false
 for(let [p,frac,isAct] of items){
 let def=PART_BY_ID[p[0]];if(!def)continue
 let pm=(def.dry||.2)+(def.fuel||0)*frac
 let px=(p[1]+def.w*.5)*CELL_M,py=(p[2]+def.h*.5)*CELL_M
 massSum+=pm;mx+=pm*px;my+=pm*py
+minX=Math.min(minX,p[1]);maxX=Math.max(maxX,p[1]+def.w)
 minY=Math.min(minY,p[2]);maxY=Math.max(maxY,p[2]+def.h)
+if(p[0]==='cone'||p[0]==='pod'||p[0]==='chute')hasNose=true
 if((def.thrust||0)>0&&isAct){engYSum+=(p[2]+def.h)*CELL_M;engCnt++}}
 if((m.cargo||0)>0){let cm=m.cargo*.06;massSum+=cm}
 let comX=massSum>0?mx/massSum:0,comY=massSum>0?my/massSum:0,I=0
@@ -306,8 +309,10 @@ I+=pm*(dx*dx+dy*dy+(pw*pw+ph*ph)/12)}
 let avgEngY=engCnt>0?engYSum/engCnt:(isFinite(maxY)?maxY*CELL_M:comY+3)
 let leverArm=Math.max(1.5,Math.abs(avgEngY-comY))
 let halfLen=isFinite(minY)?Math.max(1.2,(maxY-minY)*CELL_M*.5):3
+let spanM=isFinite(minX)?Math.max(1.4,(maxX-minX)*CELL_M):2
 I=Math.max(2.5,I)
 m.moi=I;m.comY=comY/CELL_M;m.leverArm=leverArm;m.halfLen=halfLen
+m.dragRef=clamp(2.8+spanM*.7+(hasNose?0:3.6),3.6,13.5)
 return {mass:Math.max(1,massSum),I,leverArm,halfLen}}
 
 function stageRocket(m){
@@ -338,12 +343,13 @@ let m={
 cfg:d.cfg,target:tgt,capacity:d.capacity,hasChute:d.hasChute,hasLegs:d.hasLegs,payloadParts:cloneBp(d.payloadParts),
 phase:'out',sub:'pad',body:'earth',
 x:0,y:EARTH.r+.5,z:0,vx:0,vy:0,vz:0,angle:Math.PI/2,
-q:[0,0,0,1],wx:0,wy:0,wz:0,
-omega:0,gimbal:0,gimbalPitch:0,moi:100,comY:6,leverArm:4,halfLen:6,legsOpen:false,engineOn:!!auto,throttleSet:1,debris:[],
-throttle:0,turn:0,pitchIn:0,rollIn:0,sas:'off',auto:!!auto,warp:1,chute:0,
+q:[0,0,0,1],sasQ:[0,0,0,1],wx:0,wy:0,wz:0,
+omega:0,gimbal:0,gimbalPitch:0,moi:100,comY:6,leverArm:4,halfLen:6,dragRef:5,legsOpen:false,engineOn:!!auto,throttleSet:1,debris:[],
+throttle:0,actualBurn:0,turn:0,pitchIn:0,rollIn:0,cmdPitch:0,cmdYaw:0,cmdRoll:0,sas:auto?'off':'hold',auto:!!auto,warp:1,chute:0,
 payloadDry:d.payloadDry,stages:d.stages.map(s=>({id:s.id,name:s.name,dry:s.dry,fuel:s.fuel,maxFuel:s.maxFuel,thrust:s.thrust,isp:s.isp,boosters:s.boosters,parts:cloneBp(s.parts||[])})),
 stageIdx:0,milestones:{liftoff:false,leo:false,tli:false,moonSoi:false,moonOrbit:false,marsSoi:false,marsOrbit:false,landed:false,tei:false,reentry:false},
 time:0,age:0,cargo:0,ore:0,progress:0,fuel:d.fuel,maxFuel:d.fuel,dvLeft:d.totalDv,
+massNow:d.totalMass,twrNow:d.liftoffTwr,qDyn:0,gForce:1,vEsc:Math.sqrt(2*EARTH.mu/EARTH.r),
 speed:0,height:0,burn:0,heat:0,path:[[0,EARTH.r+.5]],bank:0,encT:-1,enc:null}
 computeInertia(m);return m}
 
@@ -462,23 +468,39 @@ m.throttle=0;aimAngle(m,Math.atan2(-m.vy,-m.vx),dt,4)
 m.warp=h<180000?10:h<750000?50:tgt==='mars'?500:250}}}}
 
 function sasVec3(m){
-let r=Math.hypot(m.x,m.y,m.z||0),v=Math.hypot(m.vx,m.vy,m.vz||0)
-if(m.sas==='prograde'&&v>.5)return [m.vx/v,m.vy/v,(m.vz||0)/v]
-if(m.sas==='retrograde'&&v>.5)return [-m.vx/v,-m.vy/v,-(m.vz||0)/v]
-if(m.sas==='radial'&&r>1)return [m.x/r,m.y/r,(m.z||0)/r]
+let mz=m.z||0,mvz=m.vz||0,r=Math.hypot(m.x,m.y,mz),v=Math.hypot(m.vx,m.vy,mvz)
+if(m.sas==='prograde'&&v>.5)return [m.vx/v,m.vy/v,mvz/v]
+if(m.sas==='retrograde'&&v>.5)return [-m.vx/v,-m.vy/v,-mvz/v]
+if(m.sas==='radial'&&r>1)return [m.x/r,m.y/r,mz/r]
+if(m.sas==='radial_in'&&r>1)return [-m.x/r,-m.y/r,-mz/r]
+if((m.sas==='normal'||m.sas==='antinormal')&&r>1&&v>.5){
+let nx=m.y*mvz-mz*m.vy,ny=mz*m.vx-m.x*mvz,nz=m.x*m.vy-m.y*m.vx,nl=Math.hypot(nx,ny,nz)||1
+let s=m.sas==='antinormal'?-1:1
+if(nl<.1)return [0,0,s]
+return [s*nx/nl,s*ny/nl,s*nz/nl]}
 if((m.sas==='moon'||m.sas==='mars')&&m.body==='earth'){
-let tb=targetBody(m.sas,m.time),dx=tb.x-m.x,dy=tb.y-m.y,dz=-(m.z||0),dl=Math.hypot(dx,dy,dz)||1
+let tb=targetBody(m.sas,m.time),dx=tb.x-m.x,dy=tb.y-m.y,dz=-mz,dl=Math.hypot(dx,dy,dz)||1
 return [dx/dl,dy/dl,dz/dl]}
 return null}
 
 function integrateRK4(m,dt){
 let b=bodyOf(m.body),st=m.stages[m.stageIdx]
 let mass=massOf(m),hasFuel=st&&st.fuel>1e-5&&m.throttle>0
-let thrustN=hasFuel?clamp(m.throttle,0,1)*st.thrust*1000:0
+let targetThr=hasFuel?clamp(m.throttle,0,1):0
+let spoolRate=st&&st.thrust>900?5.5:9.0
+if(!hasFuel)m.actualBurn=0
+else if(m.auto)m.actualBurn=targetThr
+else{let cur=m.actualBurn??targetThr;m.actualBurn=cur+(targetThr-cur)*Math.min(1,dt*spoolRate)}
+let mz=m.z||0,mvz=m.vz||0,rNow=Math.hypot(m.x,m.y,mz),hNow=Math.max(0,rNow-b.r),vNow=Math.hypot(m.vx,m.vy,mvz)
+let pAtm=b.atm>0?Math.exp(-hNow/b.scaleH):0
+let ispEff=m.auto?1:(st&&st.isp>=340?1-.12*pAtm:1-.05*pAtm)
+let thrustN=hasFuel?(m.actualBurn??targetThr)*st.thrust*1000*ispEff:0
 let aT=thrustN/(mass*1000)
 let fwd=m.auto||!m.q?[Math.cos(m.angle),Math.sin(m.angle),0]:qRot(m.q,0,1,0)
 let tx=aT*fwd[0],ty=aT*fwd[1],tz=aT*fwd[2]
-let dragArea=m.chute>=3?2600:m.chute===2?950:m.stageIdx>=m.stages.length-1?26:6
+let mach=vNow/(m.body==='mars'?240:340),cdMach=1+.35*Math.exp(-Math.pow((mach-1.04)/.32,2))
+let baseArea=m.stageIdx>=m.stages.length-1?24:(m.dragRef||6)
+let dragArea=m.chute>=3?2600:m.chute===2?950:baseArea*(m.auto?1:cdMach)
 function accel(px,py,pz,vx,vy,vz){
 let r2=px*px+py*py+pz*pz,r=Math.sqrt(r2),fg=-b.mu/(r2*r),ax=px*fg+tx,ay=py*fg+ty,az=pz*fg+tz
 if(b.atm>0){
@@ -488,7 +510,6 @@ let rho=b.rho0*Math.exp(-Math.max(0,h)/b.scaleH),v=Math.hypot(vx,vy,vz)
 let fd=.5*rho*v*dragArea/(mass*1000)
 ax-=vx*fd;ay-=vy*fd;az-=vz*fd}}
 return [ax,ay,az]}
-let mz=m.z||0,mvz=m.vz||0
 let [ax1,ay1,az1]=accel(m.x,m.y,mz,m.vx,m.vy,mvz)
 let x2=m.x+m.vx*dt/2,y2=m.y+m.vy*dt/2,z2=mz+mvz*dt/2,vx2=m.vx+ax1*dt/2,vy2=m.vy+ay1*dt/2,vz2=mvz+az1*dt/2
 let [ax2,ay2,az2]=accel(x2,y2,z2,vx2,vy2,vz2)
@@ -499,19 +520,30 @@ let [ax4,ay4,az4]=accel(x4,y4,z4,vx4,vy4,vz4)
 m.x+=dt/6*(m.vx+2*vx2+2*vx3+vx4);m.y+=dt/6*(m.vy+2*vy2+2*vy3+vy4);m.z=mz+dt/6*(mvz+2*vz2+2*vz3+vz4)
 m.vx+=dt/6*(ax1+2*ax2+2*ax3+ax4);m.vy+=dt/6*(ay1+2*ay2+2*ay3+ay4);m.vz=mvz+dt/6*(az1+2*az2+2*az3+az4)
 if(thrustN>0){
-let used=thrustN*dt/(st.isp*G0*1000)
-st.fuel=Math.max(0,st.fuel-used);m.burn=m.throttle
-}else m.burn=0}
+let used=thrustN*dt/((st.isp*ispEff)*G0*1000)
+st.fuel=Math.max(0,st.fuel-used);m.burn=m.actualBurn??targetThr
+}else{m.burn=0;m.actualBurn=0}
+let rPost=Math.hypot(m.x,m.y,m.z),hPost=Math.max(0,rPost-b.r),vPost=Math.hypot(m.vx,m.vy,m.vz)
+let rhoPost=b.atm>0&&hPost<b.atm?b.rho0*Math.exp(-hPost/b.scaleH):0
+let gLoc=b.mu/(rPost*rPost)
+m.massNow=mass;m.twrNow=gLoc>0?thrustN/(mass*1000*gLoc):0
+m.qDyn=.5*rhoPost*vPost*vPost
+let fgPost=-b.mu/(rPost*rPost*rPost)
+m.gForce=Math.hypot(ax1-m.x*fgPost,ay1-m.y*fgPost,az1-(mz)*fgPost)/G0
+m.vEsc=Math.sqrt(2*b.mu/rPost)}
 
 function stepRotation(m,dt,b,h,v){
 computeInertia(m)
 if(!m.q)m.q=qFromAngleZ(m.angle||Math.PI*.5)
-if(m.sub==='pad'&&!m.auto){m.wx=0;m.wy=0;m.wz=0;m.omega=0;m.angle=Math.PI/2;m.q=[0,0,0,1];m.gimbal=0;m.gimbalPitch=0;return}
+if(!m.sasQ)m.sasQ=[...m.q]
+if(m.sub==='pad'&&!m.auto){
+m.wx=0;m.wy=0;m.wz=0;m.omega=0;m.angle=Math.PI/2;m.q=[0,0,0,1];m.sasQ=[0,0,0,1]
+m.gimbal=0;m.gimbalPitch=0;m.cmdPitch=0;m.cmdYaw=0;m.cmdRoll=0;return}
 let st=m.stages[m.stageIdx],mass=massOf(m),I=m.moi||100,Iy=Math.max(12,I*.22),leverArm=m.leverArm||4,halfLen=m.halfLen||5
-let tauRW=clamp(24+Math.sqrt(mass)*2.2,26,60),tauRoll=clamp(18+Math.sqrt(mass)*1.4,20,48)
-let thrustKN=(st&&st.fuel>1e-5&&m.throttle>0)?st.thrust*m.throttle:0
+let tauRW=clamp(32+Math.sqrt(mass)*3.0,34,95),tauRoll=clamp(22+Math.sqrt(mass)*1.8,24,62)
+let thrustKN=(st&&st.fuel>1e-5&&m.throttle>0)?st.thrust*(m.actualBurn??m.throttle):0
 let tauGimbal=thrustKN*.075*leverArm,maxTau=tauRW+tauGimbal
-let maxOmega=clamp(1.75/Math.pow(Math.max(1,I/35),.34),.32,2.0)
+let maxOmega=clamp(1.75/Math.pow(Math.max(1,I/35),.34),.32,2.0),alphaMax=maxTau/Math.max(1,I),alphaRoll=tauRoll/Math.max(1,Iy)
 let fwd=qRot(m.q,0,1,0),right=qRot(m.q,1,0,0),belly=qRot(m.q,0,0,1)
 let tauAeroX=0,tauAeroY=0,tauAeroZ=0
 if(b.atm>0&&h<b.atm&&v>8){
@@ -525,23 +557,51 @@ let kAero=q*(m.chute>=2?95:1.1*halfLen),dAero=q*.55*halfLen
 tauAeroX=(cx*right[0]+cy*right[1]+cz*right[2])*kAero-(m.wx||0)*dAero
 tauAeroZ=(cx*belly[0]+cy*belly[1]+cz*belly[2])*kAero-(m.wz||0)*dAero
 tauAeroY=-(m.wy||0)*dAero*.35}
-let sv=sasVec3(m),errX=0,errZ=0
+let pIn=m.pitchIn||0,yIn=m.turn||0,rIn=m.rollIn||0
+let ramp=Math.min(1,dt*12)
+m.cmdPitch=(m.cmdPitch||0)+(pIn-(m.cmdPitch||0))*ramp
+m.cmdYaw=(m.cmdYaw||0)+(yIn-(m.cmdYaw||0))*ramp
+m.cmdRoll=(m.cmdRoll||0)+(rIn-(m.cmdRoll||0))*ramp
+if(pIn||yIn||rIn)m.sasQ=[...m.q]
+let sv=sasVec3(m),errX=0,errY=0,errZ=0,hasSas=false
 if(sv){
+hasSas=true
 let cx=fwd[1]*sv[2]-fwd[2]*sv[1],cy=fwd[2]*sv[0]-fwd[0]*sv[2],cz=fwd[0]*sv[1]-fwd[1]*sv[0]
 errX=cx*right[0]+cy*right[1]+cz*right[2]
 errZ=cx*belly[0]+cy*belly[1]+cz*belly[2]
 let dot=fwd[0]*sv[0]+fwd[1]*sv[1]+fwd[2]*sv[2]
-if(dot<-.95&&Math.abs(errX)<.05&&Math.abs(errZ)<.05)errZ=.6}
-let pIn=m.pitchIn||0,yIn=m.turn||0,rIn=m.rollIn||0
+if(dot<-.95&&Math.abs(errX)<.05&&Math.abs(errZ)<.05)errZ=.6
+}else if(m.sas==='hold'){
+hasSas=true
+let qe=qMul(qConj(m.q),m.sasQ||m.q)
+if(qe[3]<0){qe[0]=-qe[0];qe[1]=-qe[1];qe[2]=-qe[2];qe[3]=-qe[3]}
+errX=2*qe[0];errY=2*qe[1];errZ=2*qe[2]}
 let cmdTx=0,cmdTy=0,cmdTz=0
-if(pIn){cmdTx=pIn*maxTau;m.gimbalPitch=clamp((m.gimbalPitch||0)+(pIn*.11-(m.gimbalPitch||0))*Math.min(1,dt*10),-.11,.11)}
-else if(sv){let dw=clamp(errX*1.4,-maxOmega,maxOmega);cmdTx=clamp((dw-(m.wx||0))*I*1.8,-maxTau,maxTau);m.gimbalPitch=clamp(errX*.25,-.09,.09)}
-else{cmdTx=clamp(-(m.wx||0)*I*.9,-maxTau*.38,maxTau*.38);m.gimbalPitch=(m.gimbalPitch||0)*Math.max(0,1-dt*9)}
-if(yIn){cmdTz=yIn*maxTau;m.gimbal=clamp((m.gimbal||0)+(yIn*.11-(m.gimbal||0))*Math.min(1,dt*10),-.11,.11)}
-else if(sv){let dw=clamp(errZ*1.4,-maxOmega,maxOmega);cmdTz=clamp((dw-(m.wz||0))*I*1.8,-maxTau,maxTau);m.gimbal=clamp(errZ*.25,-.09,.09)}
-else{cmdTz=clamp(-(m.wz||0)*I*.9,-maxTau*.38,maxTau*.38);m.gimbal=(m.gimbal||0)*Math.max(0,1-dt*9)}
-if(rIn){cmdTy=rIn*tauRoll}
-else{cmdTy=clamp(-(m.wy||0)*Iy*.95,-tauRoll*.4,tauRoll*.4)}
+let dampDes=(er,al,mo)=>Math.sign(er)*Math.min(mo,Math.sqrt(1.2*al*Math.abs(er)),Math.abs(er)*3.2)
+if(pIn||Math.abs(m.cmdPitch)>.04){
+cmdTx=m.cmdPitch*maxTau
+m.gimbalPitch=clamp((m.gimbalPitch||0)+(m.cmdPitch*.11-(m.gimbalPitch||0))*Math.min(1,dt*12),-.11,.11)
+}else if(hasSas){
+let dw=dampDes(errX,alphaMax,maxOmega)
+cmdTx=clamp((dw-(m.wx||0))*I*4.2,-maxTau,maxTau)
+m.gimbalPitch=clamp(errX*.35,-.09,.09)
+}else{
+cmdTx=clamp(-(m.wx||0)*I*.14,-maxTau*.15,maxTau*.15)
+m.gimbalPitch=(m.gimbalPitch||0)*Math.max(0,1-dt*9)}
+if(yIn||Math.abs(m.cmdYaw)>.04){
+cmdTz=m.cmdYaw*maxTau
+m.gimbal=clamp((m.gimbal||0)+(m.cmdYaw*.11-(m.gimbal||0))*Math.min(1,dt*12),-.11,.11)
+}else if(hasSas){
+let dw=dampDes(errZ,alphaMax,maxOmega)
+cmdTz=clamp((dw-(m.wz||0))*I*4.2,-maxTau,maxTau)
+m.gimbal=clamp(errZ*.35,-.09,.09)
+}else{
+cmdTz=clamp(-(m.wz||0)*I*.14,-maxTau*.15,maxTau*.15)
+m.gimbal=(m.gimbal||0)*Math.max(0,1-dt*9)}
+if(rIn||Math.abs(m.cmdRoll)>.04){cmdTy=m.cmdRoll*tauRoll}
+else if(m.sas==='hold'){let dw=dampDes(errY,alphaRoll,maxOmega*1.3);cmdTy=clamp((dw-(m.wy||0))*Iy*4.0,-tauRoll,tauRoll)}
+else if(hasSas){cmdTy=clamp(-(m.wy||0)*Iy*1.4,-tauRoll*.5,tauRoll*.5)}
+else{cmdTy=clamp(-(m.wy||0)*Iy*.14,-tauRoll*.15,tauRoll*.15)}
 m.wx=clamp((m.wx||0)+((cmdTx+tauAeroX)/I)*dt,-maxOmega,maxOmega)
 m.wy=clamp((m.wy||0)+((cmdTy+tauAeroY)/Iy)*dt,-maxOmega*1.35,maxOmega*1.35)
 m.wz=clamp((m.wz||0)+((cmdTz+tauAeroZ)/I)*dt,-maxOmega,maxOmega)
@@ -576,19 +636,22 @@ let prevAng=m.angle
 stepAutopilot(m,dt)
 computeInertia(m)
 m.engineOn=m.throttle>.005;m.omega=0;m.wx=0;m.wy=0;m.wz=0;m.gimbalPitch=0
-m.q=qFromAngleZ(m.angle)
+m.q=qFromAngleZ(m.angle);m.sasQ=[...m.q]
 m.gimbal=clamp(wrapPi(m.angle-prevAng)*3.5,-.09,.09)
 if(m.body!=='earth'&&m.sub==='descent'&&hPre<2500)m.legsOpen=true
 else if(m.body!=='earth'&&m.sub==='moon_ascent'&&hPre>400)m.legsOpen=false
 }else stepRotation(m,dt,bPre,hPre,vPre)
 let b=bodyOf(m.body)
 if(m.sub==='pad'&&!m.auto&&m.throttle<=0){
-m.x=0;m.y=EARTH.r+.5;m.z=0;m.vx=0;m.vy=0;m.vz=0;m.speed=0;m.height=0;m.burn=0
+m.x=0;m.y=EARTH.r+.5;m.z=0;m.vx=0;m.vy=0;m.vz=0;m.speed=0;m.height=0;m.burn=0;m.actualBurn=0
+let mass0=massOf(m);m.massNow=mass0;m.twrNow=0;m.qDyn=0;m.gForce=1;m.vEsc=Math.sqrt(2*EARTH.mu/EARTH.r)
 m.fuel=m.stages.reduce((n,s)=>n+s.fuel,0);m.dvLeft=dvRemaining(m);stepDebris(m,dt,b);return}
 if(m.sub==='pad'&&m.throttle>0){
 let st=m.stages[m.stageIdx],mass=massOf(m)
-if(st&&st.fuel>0&&st.thrust*m.throttle/(mass*9.80)>=1.01){m.milestones.liftoff=true;setSub(m,'ascent')}
-else{m.x=0;m.y=EARTH.r+.5;m.z=0;m.vx=0;m.vy=0;m.vz=0;m.burn=0}}
+let curThr=st&&st.fuel>0?st.thrust*m.throttle/(mass*9.80):0
+m.massNow=mass;m.twrNow=curThr
+if(curThr>=1.01){m.milestones.liftoff=true;setSub(m,'ascent')}
+else{m.x=0;m.y=EARTH.r+.5;m.z=0;m.vx=0;m.vy=0;m.vz=0;m.actualBurn=clamp(m.throttle,0,1);m.burn=st&&st.fuel>0?m.actualBurn:0}}
 if(m.sub!=='pad')integrateRK4(m,dt)
 stepDebris(m,dt,b)
 let r=Math.hypot(m.x,m.y,m.z||0),h=r-b.r,v=Math.hypot(m.vx,m.vy,m.vz||0)
@@ -667,6 +730,6 @@ if(m.phase==='landed'){m.phase='drill';m.ore=ore;m.age=0;for(let i=0;i<40&&m.pha
 if(m.phase==='loaded'){launchReturn(m);for(let i=0;i<2400&&m.phase==='back';i++)runFlights(s,1.5)}
 return m}
 
-return {G0,EARTH,MOON,MARS,CELL_M,PARTS,SFS_PARTS,PART_BY_ID,PRESETS,earthBody,lunarBody,marsBody,bodyOf,qRot,normalizeConfig,compileBlueprint,design,orbitInfo,conicPoints,predictEncounter,massOf,dvRemaining,computeInertia,stageRocket,createMission,launchReturn,motion,runFlights,flightLive,previewFlight}
+return {G0,EARTH,MOON,MARS,CELL_M,PARTS,SFS_PARTS,PART_BY_ID,PRESETS,earthBody,lunarBody,marsBody,bodyOf,qRot,qConj,normalizeConfig,compileBlueprint,design,orbitInfo,conicPoints,predictEncounter,massOf,dvRemaining,computeInertia,stageRocket,createMission,launchReturn,motion,runFlights,flightLive,previewFlight}
 })()
 if(typeof module!=='undefined')module.exports=Space

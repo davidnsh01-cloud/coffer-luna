@@ -23,8 +23,8 @@ dialog[open]:has(#spaceDeck)>.row{display:none}
 #spaceDeck button.action b{color:#0c2b2a!important}
 #spaceDeck{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;overflow:hidden}
 #sfsStage{position:relative;flex:1 1 auto;min-height:0;width:100%;height:100%;overflow:hidden;background:#0c1a30;touch-action:none}
-#vabCanvas,#flightCanvas,#flight3dCanvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
-#flight3dCanvas[hidden]{display:none!important}
+#vabCanvas,#vab3dCanvas,#flightCanvas,#flight3dCanvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+#vab3dCanvas[hidden],#flight3dCanvas[hidden]{display:none!important}
 #sfsTopOverlay{position:absolute;z-index:6;top:calc(10px + env(safe-area-inset-top));left:10px;right:10px;display:flex;align-items:center;justify-content:space-between;gap:8px;pointer-events:none}
 #sfsTopOverlay>*{pointer-events:auto}
 #sfsDrawer{position:absolute;z-index:5;top:calc(54px + env(safe-area-inset-top));bottom:calc(10px + env(safe-area-inset-bottom));left:10px;width:min(252px,74vw);background:#0b1629eb;backdrop-filter:blur(14px);border:1px solid #8acbff30;border-radius:14px;padding:8px;display:flex;flex-direction:column;gap:8px;transform:translateX(calc(-100% - 24px));transition:transform .22s cubic-bezier(.22,1,.36,1),opacity .18s;box-shadow:0 12px 36px #040b1880}
@@ -140,7 +140,9 @@ dialog[open]:has(#cofferApp)>.row{flex:0 0 auto;margin-bottom:8px}
 .sfsRollCol{display:flex;flex-direction:column;gap:4px}
 .sfsAxisBtn{width:36px!important;height:32px!important;padding:0!important;font-size:14px!important;border-radius:8px!important;background:#142133e0!important;border:1px solid #9dc0e644!important;color:#f0f7ff!important;display:inline-flex;align-items:center;justify-content:center}
 .sfsAxisBtn.on,.sfsAxisBtn:active{background:#8ae0bd!important;color:#0a2224!important;border-color:#8ae0bd!important}
-#navballCanvas{position:static!important;inset:auto!important;width:86px;height:86px;border-radius:50%;border:2px solid #8fc7f466;box-shadow:0 4px 18px #000a;background:#0a1322;flex:0 0 auto;pointer-events:none}
+#navballCanvas{position:static!important;inset:auto!important;width:106px;height:106px;border-radius:50%;border:2px solid #8fc7f466;box-shadow:0 4px 18px #000a;background:#0a1322;flex:0 0 auto;pointer-events:none}
+.sfsNbCol{display:flex;flex-direction:column;align-items:center;gap:2px}
+#navballMeta{font-size:10px;line-height:1.2;color:#cfe7ff;background:#081222b8;padding:2px 6px;border-radius:6px;border:1px solid #8fc7f424;font-variant-numeric:tabular-nums;white-space:nowrap}
 .sfsRow{display:flex;gap:5px;flex-wrap:wrap;align-items:center}
 .sfsReadout{font-size:12px;line-height:1.35;color:#eef6ff;text-shadow:0 1px 4px #000c;font-variant-numeric:tabular-nums;background:#0812229c;padding:4px 8px;border-radius:9px;border:1px solid #8fc7f422}
 #warpLbl{font-size:12px;font-weight:700;padding:4px 7px;border-radius:7px;background:#0a1629cc;border:1px solid #7fc9f230;color:#d6ecff;min-width:36px;text-align:center}
@@ -210,7 +212,8 @@ dialog[open]:has(#cofferApp){width:98vw;max-width:98vw;height:92dvh;max-height:9
 .sfsDpad{grid-template-columns:repeat(3,30px);grid-template-rows:repeat(2,27px);gap:3px}
 .sfsAxisBtn{width:30px!important;height:27px!important;font-size:12px!important}
 .sfsAxisWrap{gap:5px}
-#navballCanvas{width:68px;height:68px}
+#navballCanvas{width:78px;height:78px}
+#navballMeta{font-size:9px;padding:1px 4px}
 #sfsHudBL{max-width:34%}
 .sfsReadout{font-size:11px;padding:3px 6px}
 #sfsHudTL button,#sfsHudTR button,#sfsHudBL button,#sfsTopOverlay button,#sfsVabBL button{padding:6px 8px;font-size:11.5px}

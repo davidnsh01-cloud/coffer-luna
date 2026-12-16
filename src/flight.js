@@ -27,7 +27,7 @@ if(typeof cmd.throttle==='number'){m.auto=false;m.throttle=clamp(cmd.throttle,0,
 if(typeof cmd.turn==='number'){m.auto=false;m.turn=Math.max(-1,Math.min(1,Math.round(cmd.turn)))}
 if(typeof cmd.pitchIn==='number'){m.auto=false;m.pitchIn=Math.max(-1,Math.min(1,Math.round(cmd.pitchIn)))}
 if(typeof cmd.rollIn==='number'){m.auto=false;m.rollIn=Math.max(-1,Math.min(1,Math.round(cmd.rollIn)))}
-if(['off','prograde','retrograde','radial','moon','mars'].includes(cmd.sas)){m.auto=false;m.sas=cmd.sas}
+if(['off','hold','prograde','retrograde','radial','radial_in','normal','antinormal','moon','mars'].includes(cmd.sas)){m.auto=false;m.sas=cmd.sas;if(cmd.sas==='hold'&&m.q)m.sasQ=[...m.q]}
 if(WARP_STEPS.includes(cmd.warp))m.warp=cmd.warp
 if(cmd.stage)Space.stageRocket(m)
 if(cmd.legs!=null)m.legsOpen=!!cmd.legs
@@ -182,7 +182,7 @@ drawSfsPart(g,id,(gx-cx)*cellPx,(gy-cy)*cellPx,cellPx,{gx,burn:b,drill:opts.dril
 drawInterstageShrouds(g,parts,cellPx,-cx*cellPx,-cy*cellPx)
 return {cx,cy,minX,maxX,minY,maxY}}
 
-let sfsCat='all',sfsSel='sep_2',sfsSym=true,sfsZoom=1,sfsPan={x:0,y:0},sfsDrag=null,sfsHover=null,sfsDrawerOpen=typeof innerWidth!=='undefined'?innerWidth>=860:true,sfsPresetOpen=false
+let sfsCat='all',sfsSel='sep_2',sfsSym=true,sfsZoom=1,sfsPan={x:0,y:0},sfsDrag=null,sfsHover=null,sfsDrawerOpen=typeof innerWidth!=='undefined'?innerWidth>=860:true,sfsPresetOpen=false,vabMode='3d',vabCoM=true
 
 function spaceProgram(sandbox=false){
 sandbox=sandbox===true
@@ -199,7 +199,7 @@ btn(dlg,'Выбрать участок на карте',()=>{dlg.close();travel(
 let phase=m?.phase,live=m&&!['done','lost'].includes(phase)
 let defPreset=(E.rocketPresets[3]||E.rocketPresets[1]).cfg
 vabCfg=E.normalizeConfig(t.craft||(sandbox?defPreset:[1,1,0]))
-box(sandbox?(live?'🧪 Тест: '+flightTitleFor(m):'🧪 Полигон (SFS) · Сборка и полёт'):(live?flightTitleFor(m):'Цех сборки (SFS) · '+nameOf(id)),'<div id=spaceDeck></div>')
+box(sandbox?(live?'🧪 Тест: '+flightTitleFor(m):'🧪 Полигон (KSP 3D) · Сборка и полёт'):(live?flightTitleFor(m):'Цех сборки (3D) · '+nameOf(id)),'<div id=spaceDeck></div>')
 let deck=$('#spaceDeck'),cmd=async(n,k)=>{
 if(sandbox){
 let sm=testFlightTown.mission
@@ -210,9 +210,11 @@ return}
 if(await act('expedition',n,k))spaceProgram(false)}
 flightPage={id:sandbox?-1:id,phase,sandbox}
 if(!live){
+if(vabMode==='3d'&&typeof Vab3D==='undefined')vabMode='2d'
 sfsPresetOpen=false
 sfsDrawerOpen=innerWidth>=860
 deck.innerHTML=`<div id=sfsStage>
+<canvas id=vab3dCanvas></canvas>
 <canvas id=vabCanvas></canvas>
 <div id=sfsTopOverlay>
   <div class=sfsRow>
@@ -220,6 +222,8 @@ deck.innerHTML=`<div id=sfsStage>
     <button id=sfsPresetBtn class=pillBtn>📋 Пресеты ▾</button>
     <button id=sfsTargetBtn class=pillBtn title="Цель полёта (Луна / Марс)"></button>
     <button id=sfsSymBtn class=pillBtn title="Симметричная установка деталей">⇄</button>
+    <button id=sfsVab3dBtn class=pillBtn title="Вид ангара 3D / Чертёж 2D"></button>
+    <button id=sfsComBtn class=pillBtn title="Показать Центр Масс и Тяги">⚖ ЦМ</button>
   </div>
   <div class=sfsRow>
     <button id=sfsLaunchBtn class="pillBtn action">🚀 Старт</button>
@@ -240,9 +244,10 @@ deck.innerHTML=`<div id=sfsStage>
 </div>`
 
 const CATS=[['all','Все'],['tanks','Баки'],['engines','Двиг.'],['stages','Раздел.'],['base','Основа']]
-let stageEl=$('#sfsStage'),drawerEl=$('#sfsDrawer'),catsEl=$('#sfsCats'),listEl=$('#sfsPartList'),vCanvas=$('#vabCanvas')
-let presetPop=$('#sfsPresetPop'),drawerBtn=$('#sfsDrawerBtn'),presetBtn=$('#sfsPresetBtn'),targetBtn=$('#sfsTargetBtn'),symBtn=$('#sfsSymBtn'),launchBtn=$('#sfsLaunchBtn'),trashEl=$('#sfsTrash')
+let stageEl=$('#sfsStage'),drawerEl=$('#sfsDrawer'),catsEl=$('#sfsCats'),listEl=$('#sfsPartList'),vCanvas=$('#vabCanvas'),v3dCanvas=$('#vab3dCanvas')
+let presetPop=$('#sfsPresetPop'),drawerBtn=$('#sfsDrawerBtn'),presetBtn=$('#sfsPresetBtn'),targetBtn=$('#sfsTargetBtn'),symBtn=$('#sfsSymBtn'),vab3dBtn=$('#sfsVab3dBtn'),comBtn=$('#sfsComBtn'),launchBtn=$('#sfsLaunchBtn'),trashEl=$('#sfsTrash')
 let bp=vabCfg.bp.map(p=>[p[0],p[1],p[2]]),P=E.partById,selectedIdx=-1,vabPointers=new Map(),lastLaunchCost=0,lastValid=true
+if(typeof Vab3D!=='undefined'&&vabMode==='3d')Vab3D.resetView(bp)
 let mirrorX=(id,gx)=>-(gx+P[id].w)
 let gridOrigin=(w,h)=>{
 let minX=1e9,maxX=-1e9,minY=1e9,maxY=-1e9
@@ -253,6 +258,7 @@ let spanX=Math.max(8,maxX-minX+6),spanY=Math.max(14,maxY-minY+8)
 let cell=Math.round(clamp(Math.min(availW/spanX,h/spanY),10,26)*sfsZoom)
 return {cell,ox:leftOff+availW*.5+sfsPan.x,oy:h*.5-((minY+maxY)*.5)*cell+sfsPan.y}}
 let pxToGrid=(clientX,clientY,id)=>{
+if(vabMode==='3d'&&typeof Vab3D!=='undefined'&&v3dCanvas)return Vab3D.screenToGrid(clientX,clientY,v3dCanvas,id)
 let r=vCanvas.getBoundingClientRect(),def=P[id]||{w:2,h:2}
 let {cell,ox,oy}=gridOrigin(r.width,r.height)
 let gx=Math.round((clientX-r.left-ox)/cell-def.w*.5)
@@ -263,11 +269,36 @@ let d=P[id];if(!d)return true
 for(let item of arr){let o=P[item[0]];if(!o)continue;if(gx<item[1]+o.w&&gx+d.w>item[1]&&gy<item[2]+o.h&&gy+d.h>item[2])return true}
 return false}
 
-function paintVabGrid(){
+function paintVabGrid(dt=.033){
 let r=vCanvas.getBoundingClientRect(),dpr=Math.min(devicePixelRatio||1,2)
 let w=Math.max(240,Math.round(r.width)),h=Math.max(200,Math.round(r.height))
 if(vCanvas.width!==w*dpr||vCanvas.height!==h*dpr){vCanvas.width=w*dpr;vCanvas.height=h*dpr}
 let g=vCanvas.getContext('2d');g.setTransform(dpr,0,0,dpr,0,0)
+let d=E.compileBlueprint({bp})
+let discSet=new Set(d.disconnectedIdx||[]),ovSet=new Set(d.overlapIdx||[])
+let hvState=null
+if(sfsHover){
+let {id,gx,gy}=sfsHover,def=P[id]
+if(def){
+let mx=mirrorX(id,gx),doMir=sfsSym&&mx!==gx&&id!=='pod'
+let bad=overlaps(bp,id,gx,gy)||(doMir&&overlaps(bp,id,mx,gy))
+hvState={id,gx,gy,mx,mir:doMir,bad}}}
+
+if(vabMode==='3d'&&typeof Vab3D!=='undefined'&&v3dCanvas){
+v3dCanvas.hidden=false
+let wideDrawer=sfsDrawerOpen&&w>=860,leftOff=wideDrawer?264:0
+let mSum=0,mySum=0,engSum=0,engN=0
+for(let it of bp){let def=P[it[0]];if(!def)continue;let pm=(def.dry||.2)+(def.fuel||0);mSum+=pm;mySum+=pm*(it[2]+def.h*.5);if(def.cat==='engines'){engSum+=it[2]+def.h;engN++}}
+let comY=mSum>0?mySum/mSum:null,thrustY=engN>0?engSum/engN:null
+if(Vab3D.render(v3dCanvas,{bp,hover:hvState,selectedIdx,discSet,ovSet,leftOff,showCoM:vabCoM,comY,thrustY},dt)!==false){
+g.clearRect(0,0,w,h)
+if(vabCoM&&comY!=null){
+g.fillStyle='rgba(255,215,90,.88)';g.font='bold 10px ui-monospace,monospace'
+g.fillText('● ЦМ  ▼ Тяга',leftOff+12,h-56)}
+return}
+vabMode='2d';if(vab3dBtn)vab3dBtn.hidden=true;if(comBtn)comBtn.hidden=true}
+if(v3dCanvas)v3dCanvas.hidden=true
+
 g.fillStyle='#0c1a30';g.fillRect(0,0,w,h)
 let {cell,ox,oy}=gridOrigin(w,h)
 g.lineWidth=1
@@ -284,8 +315,6 @@ let padY=oy+(Math.max(14,maxPartY))*cell
 g.fillStyle='#243d58';g.fillRect(ox-7*cell,padY,14*cell,cell*.55)
 g.fillStyle='#3c638a';g.fillRect(ox-6.5*cell,padY,13*cell,3)
 
-let d=E.compileBlueprint({bp})
-let discSet=new Set(d.disconnectedIdx||[]),ovSet=new Set(d.overlapIdx||[])
 bp.forEach((item,idx)=>{
 let [id,gx,gy]=item,def=P[id];if(!def)return
 let x=ox+gx*cell,y=oy+gy*cell
@@ -296,22 +325,21 @@ else if(idx===selectedIdx){
 g.strokeStyle='#62e5b4';g.lineWidth=2;g.strokeRect(x+1,y+1,def.w*cell-2,def.h*cell-2)}})
 drawInterstageShrouds(g,bp,cell,ox,oy)
 
-if(sfsHover){
-let {id,gx,gy}=sfsHover,def=P[id]
-if(def){
-let mx=mirrorX(id,gx),doMir=sfsSym&&mx!==gx&&id!=='pod'
-let bad=overlaps(bp,id,gx,gy)||(doMir&&overlaps(bp,id,mx,gy))
+if(hvState){
+let {id,gx,gy,mx,mir,bad}=hvState,def=P[id]
 let drawGhost=(tx)=>{
 g.save();g.globalAlpha=.72;drawSfsPart(g,id,ox+tx*cell,oy+gy*cell,cell,{gx:tx});g.restore()
 g.strokeStyle=bad?'#ff6565':'#62e5b4';g.lineWidth=2;g.setLineDash([4,3])
 g.strokeRect(ox+tx*cell,oy+gy*cell,def.w*cell,def.h*cell);g.setLineDash([])}
-drawGhost(gx);if(doMir)drawGhost(mx)}}}
+drawGhost(gx);if(mir)drawGhost(mx)}}
 
 function syncChrome(){
 drawerEl.classList.toggle('open',sfsDrawerOpen)
 drawerBtn.textContent=sfsDrawerOpen?'✕ Детали':'☰ Детали'
 drawerBtn.classList.toggle('action',sfsDrawerOpen)
 symBtn.classList.toggle('action',sfsSym)
+if(vab3dBtn){vab3dBtn.hidden=typeof Vab3D==='undefined';vab3dBtn.textContent=vabMode==='3d'?'3D Ангар':'2D Сетка';vab3dBtn.classList.toggle('action',vabMode==='3d')}
+if(comBtn){comBtn.hidden=vabMode!=='3d';comBtn.classList.toggle('action',vabCoM)}
 presetPop.hidden=!sfsPresetOpen
 presetBtn.classList.toggle('action',sfsPresetOpen)}
 
@@ -343,10 +371,10 @@ function renderPresetPop(){
 presetPop.innerHTML='<small>ПРЕСЕТЫ И ИНСТРУМЕНТЫ</small>'
 for(let pr of E.rocketPresets){
 let pd=E.design(pr.cfg)
-btn(presetPop,pr.name+'<b>'+Math.round(pd.totalDv)+' м/с</b>',()=>{bp=E.normalizeConfig(pr.cfg).bp.map(p=>[p[0],p[1],p[2]]);selectedIdx=-1;sfsPan={x:0,y:0};sfsZoom=1;sfsPresetOpen=false;syncAll()})}
+btn(presetPop,pr.name+'<b>'+Math.round(pd.totalDv)+' м/с</b>',()=>{bp=E.normalizeConfig(pr.cfg).bp.map(p=>[p[0],p[1],p[2]]);selectedIdx=-1;sfsPan={x:0,y:0};sfsZoom=1;sfsPresetOpen=false;if(vabMode==='3d'&&typeof Vab3D!=='undefined')Vab3D.resetView(bp);syncAll()})}
 btn(presetPop,'Цель экспедиции<b>'+(launchTarget==='mars'?'Марс':'Луна')+'</b>',()=>{launchTarget=launchTarget==='moon'?'mars':'moon';syncTargetBtn();renderPresetPop()})
 btn(presetPop,'Автопилот при старте<b>'+(launchAuto?'ВКЛ':'РУЧН.')+'</b>',()=>{launchAuto=!launchAuto;renderPresetPop()})
-btn(presetPop,'Очистить чертёж<b>Сброс</b>',()=>{bp=[['pod',-1,0]];selectedIdx=-1;sfsPan={x:0,y:0};sfsZoom=1;sfsPresetOpen=false;syncAll()})
+btn(presetPop,'Очистить чертёж<b>Сброс</b>',()=>{bp=[['pod',-1,0]];selectedIdx=-1;sfsPan={x:0,y:0};sfsZoom=1;sfsPresetOpen=false;if(vabMode==='3d'&&typeof Vab3D!=='undefined')Vab3D.resetView(bp);syncAll()})
 if(!sandbox){
 btn(presetPop,'Космоцентр на карте ↗',()=>{dlg.close();if(!current())district(currentCell);let pt=globalPoint(currentCell,current().lots[site].v);fly(pt,610)})
 for(let k of [0,1])if(t.minerals?.[k])btn(presetPop,(k?'Продать кристаллы':'Продать руду')+' ×'+t.minerals[k]+'<b>+'+(t.minerals[k]*(k?14:55))+(k?' очк':' ◈')+'</b>',()=>cmd('use',k))}}
@@ -376,12 +404,15 @@ drawerBtn.onclick=()=>{sfsDrawerOpen=!sfsDrawerOpen;sfsPresetOpen=false;syncChro
 presetBtn.onclick=()=>{sfsPresetOpen=!sfsPresetOpen;if(sfsPresetOpen)renderPresetPop();syncChrome()}
 targetBtn.onclick=()=>{launchTarget=launchTarget==='moon'?'mars':'moon';syncTargetBtn();if(sfsPresetOpen)renderPresetPop()}
 symBtn.onclick=()=>{sfsSym=!sfsSym;syncChrome();paintVabGrid()}
-$('#sfsZoomOut').onclick=()=>{sfsZoom=Math.max(.55,+(sfsZoom-.18).toFixed(2));paintVabGrid()}
-$('#sfsZoomIn').onclick=()=>{sfsZoom=Math.min(2.4,+(sfsZoom+.18).toFixed(2));paintVabGrid()}
-$('#sfsCloseBtn').onclick=()=>dlg.close()
+if(vab3dBtn)vab3dBtn.onclick=()=>{vabMode=vabMode==='3d'?'2d':'3d';if(vabMode==='3d'&&typeof Vab3D!=='undefined')Vab3D.resetView(bp);syncChrome();paintVabGrid()}
+if(comBtn)comBtn.onclick=()=>{vabCoM=!vabCoM;syncChrome();paintVabGrid()}
+$('#sfsZoomOut').onclick=()=>{if(vabMode==='3d'&&typeof Vab3D!=='undefined')Vab3D.zoomBy(1/1.25);else sfsZoom=Math.max(.55,+(sfsZoom-.18).toFixed(2));paintVabGrid()}
+$('#sfsZoomIn').onclick=()=>{if(vabMode==='3d'&&typeof Vab3D!=='undefined')Vab3D.zoomBy(1.25);else sfsZoom=Math.min(2.4,+(sfsZoom+.18).toFixed(2));paintVabGrid()}
+$('#sfsCloseBtn').onclick=()=>{if(typeof Vab3D!=='undefined')Vab3D.dispose();dlg.close()}
 launchBtn.onclick=async()=>{
 let d2=E.design(vabCfg)
 if(!d2.valid||d2.liftoffTwr<1.01)return note(d2.error||'TWR < 1.01')
+if(typeof Vab3D!=='undefined')Vab3D.dispose()
 shipZoom=1;mapScale=1;mapPan={x:0,y:0};spaceView=typeof Flight3D!=='undefined'?lastShipView:'ship'
 if(typeof FlightAudio!=='undefined')FlightAudio.unlock()
 if(sandbox){
@@ -390,6 +421,7 @@ testFlightTown.craft=d2.cfg;testFlightTown.mission=Space.createMission(d2.cfg,la
 if(await act('expedition','assemble',vabCfg))await cmd('start',{auto:launchAuto,target:launchTarget})}}
 
 function hitPartAt(clientX,clientY){
+if(vabMode==='3d'&&typeof Vab3D!=='undefined'&&v3dCanvas)return Vab3D.hitPart(clientX,clientY,v3dCanvas,bp)
 let r=vCanvas.getBoundingClientRect(),{cell,ox,oy}=gridOrigin(r.width,r.height)
 let gx=(clientX-r.left-ox)/cell,gy=(clientY-r.top-oy)/cell
 for(let i=bp.length-1;i>=0;i--){
@@ -425,7 +457,7 @@ paintVabGrid()
 sfsDrag={mode:'panOrPlace',sx:ev.clientX,sy:ev.clientY,panX:sfsPan.x,panY:sfsPan.y,moved:false}}}
 
 vCanvas.oncontextmenu=ev=>ev.preventDefault()
-vCanvas.onwheel=ev=>{ev.preventDefault();sfsZoom=clamp(+(sfsZoom+(ev.deltaY<0?.14:-.14)).toFixed(2),.55,2.4);paintVabGrid()}
+vCanvas.onwheel=ev=>{ev.preventDefault();if(vabMode==='3d'&&typeof Vab3D!=='undefined')Vab3D.zoomBy(ev.deltaY<0?1.18:.84);else sfsZoom=clamp(+(sfsZoom+(ev.deltaY<0?.14:-.14)).toFixed(2),.55,2.4);paintVabGrid()}
 
 let overTrash=(x,y)=>{
 if(trashEl.hidden)return false
@@ -441,7 +473,7 @@ let pts=[...vabPointers.values()],other=pts[0]===p?pts[1]:pts[0]
 let oldD=Math.hypot(p.x-other.x,p.y-other.y)
 p.x=ev.clientX;p.y=ev.clientY
 let newD=Math.hypot(p.x-other.x,p.y-other.y)
-if(oldD>8&&newD>8){sfsZoom=clamp(sfsZoom*(newD/oldD),.55,2.4);paintVabGrid()}
+if(oldD>8&&newD>8){if(vabMode==='3d'&&typeof Vab3D!=='undefined')Vab3D.zoomBy(newD/oldD);else sfsZoom=clamp(sfsZoom*(newD/oldD),.55,2.4);paintVabGrid()}
 return}
 p.x=ev.clientX;p.y=ev.clientY}
 if(!sfsDrag){
@@ -461,7 +493,13 @@ if(dx>10&&Math.abs(dx)>=Math.abs(dy)*.8){sfsDrag.mode='new';sfsDrag.moved=true;d
 if(sfsDrag.mode!=='new')return}
 if(dist>5)sfsDrag.moved=true
 if(sfsDrag.mode==='panOrPlace'){
-if(sfsDrag.moved){sfsPan.x=sfsDrag.panX+dx;sfsPan.y=sfsDrag.panY+dy;sfsHover=null;paintVabGrid()}
+if(sfsDrag.moved){
+if(vabMode==='3d'&&typeof Vab3D!=='undefined'){
+let stepDx=dx-(sfsDrag.lastDx||0),stepDy=dy-(sfsDrag.lastDy||0)
+sfsDrag.lastDx=dx;sfsDrag.lastDy=dy
+Vab3D.orbit(-stepDx,stepDy)
+}else{sfsPan.x=sfsDrag.panX+dx;sfsPan.y=sfsDrag.panY+dy}
+sfsHover=null;paintVabGrid()}
 }else{
 let pos=pxToGrid(ev.clientX,ev.clientY,sfsDrag.id)
 sfsHover=pos.inside&&!overTrash(ev.clientX,ev.clientY)?{id:sfsDrag.id,gx:pos.gx,gy:pos.gy}:null
@@ -504,7 +542,8 @@ window.addEventListener('pointerup',onUp)
 window.addEventListener('pointercancel',onUp)
 let ro=new ResizeObserver(()=>paintVabGrid());ro.observe(stageEl)
 let oldClose=dlg.onclose
-dlg.onclose=()=>{window.removeEventListener('pointermove',onMove);window.removeEventListener('pointerup',onUp);window.removeEventListener('pointercancel',onUp);ro.disconnect();if(oldClose)oldClose()}
+flightPage.renderVab=paintVabGrid
+dlg.onclose=()=>{window.removeEventListener('pointermove',onMove);window.removeEventListener('pointerup',onUp);window.removeEventListener('pointercancel',onUp);ro.disconnect();if(typeof Vab3D!=='undefined')Vab3D.dispose();if(oldClose)oldClose()}
 
 renderPalette();syncAll();requestAnimationFrame(paintVabGrid);return}
 
@@ -542,7 +581,10 @@ deck.innerHTML=`<div id=flightStage>
       <button id=pitchD class="sfsAxisBtn d" title="Тангаж вниз (S)">▼</button>
       <button id=turnR class="sfsAxisBtn r" title="Рыскание вправо (D)">▶</button>
     </div>
-    <canvas id=navballCanvas width=88 height=88></canvas>
+    <div class=sfsNbCol>
+      <canvas id=navballCanvas width=112 height=112></canvas>
+      <div id=navballMeta>SAS · HDG 090° · 1.0G</div>
+    </div>
   </div>
 </div>
 <div class=sfsHud id=surfaceDock hidden></div>
@@ -579,8 +621,9 @@ ab.title=sandbox?'Назад в сборку':'Прервать миссию'
 
 let sasRow=$('#sfsSasRow')
 if(sasRow){sasRow.innerHTML=''
-for(let [sk,sl,st] of [['off','SAS','Удержание/свободно'],['prograde','⊕','По вектору скорости'],['retrograde','⊗','Против скорости'],['radial','↑','От планеты (вверх)']]){
-let bS=btn(sasRow,sl,()=>{let cm=activeMission();if(cm)pilotCmd({sas:cm.sas===sk&&sk!=='off'?'off':sk})},'pillBtn'+(activeMission()?.sas===sk&&sk!=='off'?' action':''))
+let tgtSas=(m.target||'moon')==='mars'?'mars':'moon'
+for(let [sk,sl,st] of [['hold','SAS','Стабилизация удержания (T)'],['prograde','⊕','По вектору скорости'],['retrograde','⊗','Против скорости'],['radial','↑','Радиально от планеты'],['normal','△','Нормаль орбиты'],[tgtSas,'🎯','К цели полёта']]){
+let bS=btn(sasRow,sl,()=>{let cm=activeMission();if(cm)pilotCmd({sas:cm.sas===sk?'off':sk})},'pillBtn'+(activeMission()?.sas===sk?' action':''))
 bS.dataset.sas=sk;bS.title=st}}
 
 actBtns.innerHTML=''
@@ -696,61 +739,109 @@ let lgBtn=$('#legsBtn');if(lgBtn)lgBtn.classList.toggle('action',!!m.legsOpen)
 let chBtn=$('#chuteBtn');if(chBtn){
 chBtn.textContent=m.chute>=3?'☂ Раскрыт':m.chute===2?'☂ Тормоз':m.chute===1?'☂ Готов':'☂'
 chBtn.classList.toggle('action',m.chute>0)}
-let sr=$('#sfsSasRow');if(sr)for(let ch of sr.children){let k=ch.dataset?.sas;if(k)ch.classList.toggle('action',!m.auto&&m.sas===k&&(k!=='off'||false))}}
+let sr=$('#sfsSasRow');if(sr)for(let ch of sr.children){let k=ch.dataset?.sas;if(k)ch.classList.toggle('action',!m.auto&&m.sas===k)}}
 
 function drawNavball(m){
 let nb=$('#navballCanvas');if(!nb||!m)return
-let g=nb.getContext('2d'),w=nb.width,h=nb.height,cx=w*.5,cy=h*.5,R=w*.46
+let g=nb.getContext('2d'),w=nb.width,h=nb.height,cx=w*.5,cy=h*.5,R=w*.45
 g.clearRect(0,0,w,h)
-// Orthonormal planet horizon basis [E, U, N] at rocket position
-let mz=m.z||0,mvz=m.vz||0
-let rLen=Math.hypot(m.x,m.y,mz)||1
+// Local planet horizon basis [E, U, N] at spacecraft position
+let mz=m.z||0,mvz=m.vz||0,rLen=Math.hypot(m.x,m.y,mz)||1
 let ux=m.x/rLen,uy=m.y/rLen,uz=mz/rLen
-let rx=0,ry=0,rz=1
-if(Math.abs(uz)>.96){rx=1;ry=0;rz=0}
+let rx=0,ry=0,rz=1;if(Math.abs(uz)>.96){rx=1;ry=0;rz=0}
 let ex=uy*rz-uz*ry,ey=uz*rx-ux*rz,ez=ux*ry-uy*rx,eLen=Math.hypot(ex,ey,ez)||1
 ex/=eLen;ey/=eLen;ez/=eLen
 let nx=ey*uz-ez*uy,ny=ez*ux-ex*uz,nz=ex*uy-ey*ux
-// Rocket local axes in world space via Space.qRot
+// Craft local axes in world space
 let qRotFn=Space.qRot||((q,vx,vy,vz)=>[vx,vy,vz])
 let q=m.q||[0,0,Math.sin(((m.angle||pi*.5)-pi*.5)*.5),Math.cos(((m.angle||pi*.5)-pi*.5)*.5)]
 let fw=qRotFn(q,0,1,0),rt=qRotFn(q,1,0,0),bl=qRotFn(q,0,0,1)
-// Express horizon Zenith U in craft body coordinates [right(rt), fwd(fw), belly(bl)]
 let dot=(a,bx,by,bz)=>a[0]*bx+a[1]*by+a[2]*bz
+// Project any horizon-frame direction (cE, cU, cN) -> craft sphere (sR, sF, sB)
+let toCraft=(cE,cU,cN)=>{
+let wx=ex*cE+ux*cU+nx*cN,wy=ey*cE+uy*cU+ny*cN,wz=ez*cE+uz*cU+nz*cN
+return [dot(rt,wx,wy,wz),dot(fw,wx,wy,wz),dot(bl,wx,wy,wz)]}
+
 let uR=dot(rt,ux,uy,uz),uF=dot(fw,ux,uy,uz),uB=dot(bl,ux,uy,uz)
 let rollAng=Math.atan2(uR,uB),pitchAng=Math.asin(clamp(uF,-1,1))
+let fE=dot(fw,ex,ey,ez),fN=dot(fw,nx,ny,nz)
+let hdg=(Math.round((Math.atan2(fE,fN)*180/pi+360)%360))
+let pitDeg=Math.round(pitchAng*180/pi)
+
 g.save();g.beginPath();g.arc(cx,cy,R,0,tau);g.clip()
+// 1. Sky / Ground spherical dome split with true 3D curved horizon ellipse
 g.save();g.translate(cx,cy);g.rotate(rollAng)
-let off=pitchAng*(R*.95)
-g.fillStyle='#2a6bb0';g.fillRect(-R*1.6,-R*2.2+off,R*3.2,R*2.2)
-g.fillStyle='#78482a';g.fillRect(-R*1.6,off,R*3.2,R*2.2)
-g.strokeStyle='#eef7ff';g.lineWidth=1.5;g.beginPath();g.moveTo(-R*1.5,off);g.lineTo(R*1.5,off);g.stroke()
-g.strokeStyle='rgba(255,255,255,.45)';g.lineWidth=1
-for(let deg of [-45,-25,25,45,70]){
-let py=off-deg*(Math.PI/180)*(R*.95),tw=deg%45===0?10:6
-g.beginPath();g.moveTo(-tw,py);g.lineTo(tw,py);g.stroke()}
+let hy=Math.sin(pitchAng)*R,ryCurve=Math.max(1,Math.abs(uF)*R)
+g.fillStyle='#246bb2';g.fillRect(-R*1.5,-R*1.5,R*3,R*3)
+g.fillStyle='#8c5228';g.beginPath();g.rect(-R*1.5,hy,R*3,R*2);g.fill()
+// Fill curved 3D bulge on the horizon ellipse
+g.beginPath();g.ellipse(0,hy,R,ryCurve,0,0,tau)
+g.fillStyle=uF>=0?'#246bb2':'#8c5228';g.fill()
+g.strokeStyle='#eef7ff';g.lineWidth=1.6
+g.beginPath();g.ellipse(0,hy,R,ryCurve,0,uF>=0?0:pi,uF>=0?pi:tau);g.stroke()
 g.restore()
-// Prograde / Retrograde 3D markers projected onto craft body sphere (if v > 4)
+
+// 2. 3D projected spherical latitude rings (-30, 30, 60) & cardinal headings
+for(let deg of [-30,30,60]){
+let ph=deg*(pi/180),cp=Math.cos(ph),sp=Math.sin(ph)
+g.strokeStyle=deg===0?'#fff':deg<0?'rgba(255,210,170,.35)':'rgba(215,238,255,.35)';g.lineWidth=.9
+g.beginPath();let started=false
+for(let s=0;s<=36;s++){
+let a=(s/36)*tau,[sr,sf,sb]=toCraft(Math.sin(a)*cp,sp,Math.cos(a)*cp)
+if(sf>=0){let px=cx+sr*R,py=cy-sb*R;if(!started){g.moveTo(px,py);started=true}else g.lineTo(px,py)}else started=false}
+g.stroke()}
+// Red North meridian & cardinal labels (N / E / S / W)
+g.strokeStyle='rgba(255,105,95,.85)';g.lineWidth=1.5;g.beginPath();let nStart=false
+for(let s=-16;s<=16;s++){
+let ph=(s/16)*pi*.48,[sr,sf,sb]=toCraft(0,Math.sin(ph),Math.cos(ph))
+if(sf>=0){let px=cx+sr*R,py=cy-sb*R;if(!nStart){g.moveTo(px,py);nStart=true}else g.lineTo(px,py)}else nStart=false}
+g.stroke()
+g.font='bold 9px ui-monospace,monospace';g.textAlign='center';g.textBaseline='middle'
+for(let [cE,cN,lbl,col] of [[0,1,'N','#ff857a'],[1,0,'E','#dcefff'],[0,-1,'S','#dcefff'],[-1,0,'W','#dcefff']]){
+let [sr,sf,sb]=toCraft(cE,.06,cN)
+if(sf>.08){g.fillStyle=col;g.fillText(lbl,cx+sr*R*.92,cy-sb*R*.92)}}
+
+// 3. All 3D orbital vector markers: Prograde, Retrograde, Normal, Anti-Normal, Radial, Target
+let drawMk=(wx,wy,wz,col,kind)=>{
+let mr=dot(rt,wx,wy,wz),mf=dot(fw,wx,wy,wz),mb=dot(bl,wx,wy,wz)
+if(mf<-.25)return
+let sx=cx+mr*R*.88,sy=cy-mb*R*.88
+g.strokeStyle=col;g.fillStyle=col;g.lineWidth=1.6
+if(kind==='pro'||kind==='ret'){
+g.beginPath();g.arc(sx,sy,4.5,0,tau);g.stroke()
+if(kind==='ret'){g.beginPath();g.moveTo(sx-3,sy-3);g.lineTo(sx+3,sy+3);g.moveTo(sx+3,sy-3);g.lineTo(sx-3,sy+3);g.stroke()}
+else{g.beginPath();g.arc(sx,sy,1.5,0,tau);g.fill()}
+}else if(kind==='nrm'||kind==='anm'){
+let s=kind==='anm'?-1:1
+g.beginPath();g.moveTo(sx,sy-4.5*s);g.lineTo(sx+4.2,sy+3.5*s);g.lineTo(sx-4.2,sy+3.5*s);g.closePath();g.stroke()
+}else if(kind==='rad'){
+g.beginPath();g.arc(sx,sy,4,0,tau);g.stroke();g.beginPath();g.moveTo(sx,sy-4);g.lineTo(sx,sy-7);g.stroke()
+}else if(kind==='tgt'){
+g.beginPath();g.arc(sx,sy,4.5,0,tau);g.stroke();g.beginPath();g.arc(sx,sy,1.5,0,tau);g.stroke()}}
+
+drawMk(ux,uy,uz,'#6be8ff','rad')
 let spd=Math.hypot(m.vx,m.vy,mvz)
 if(spd>4){
 let vx=m.vx/spd,vy=m.vy/spd,vz=mvz/spd
-let pR=dot(rt,vx,vy,vz),pF=dot(fw,vx,vy,vz),pB=dot(bl,vx,vy,vz)
-let drawMk=(mr,mf,mb,col,isRet)=>{
-if(mf<-.25)return
-let sx=cx+mr*R*.86,sy=cy-mb*R*.86
-g.strokeStyle=col;g.lineWidth=1.6;g.beginPath();g.arc(sx,sy,4.5,0,tau);g.stroke()
-if(isRet){g.beginPath();g.moveTo(sx-3,sy-3);g.lineTo(sx+3,sy+3);g.moveTo(sx+3,sy-3);g.lineTo(sx-3,sy+3);g.stroke()}
-else{g.fillStyle=col;g.beginPath();g.arc(sx,sy,1.4,0,tau);g.fill()}}
-drawMk(pR,pF,pB,'#8eff8c',false)
-drawMk(-pR,-pF,-pB,'#ff8c7a',true)}
-// Fixed center amber KSP nose reticle
-g.strokeStyle='#ffaa33';g.lineWidth=2
-g.beginPath();g.moveTo(cx-12,cy);g.lineTo(cx-5,cy);g.lineTo(cx,cy+5);g.lineTo(cx+5,cy);g.lineTo(cx+12,cy);g.stroke()
-g.fillStyle='#ffaa33';g.beginPath();g.arc(cx,cy,1.8,0,tau);g.fill()
+drawMk(vx,vy,vz,'#7dff7a','pro');drawMk(-vx,-vy,-vz,'#ffd066','ret')
+let nmx=m.y*mvz-mz*m.vy,nmy=mz*m.vx-m.x*mvz,nmz=m.x*m.vy-m.y*m.vx,nml=Math.hypot(nmx,nmy,nmz)||1
+if(nml>.1){nmx/=nml;nmy/=nml;nmz/=nml;drawMk(nmx,nmy,nmz,'#ff74f2','nrm');drawMk(-nmx,-nmy,-nmz,'#ff74f2','anm')}}
+if(m.body==='earth'){
+let tb=E.targetBody?E.targetBody(m.target||'moon',m.time):E.lunarBody(m.time)
+let tdx=tb.x-m.x,tdy=tb.y-m.y,tdz=-mz,tdl=Math.hypot(tdx,tdy,tdz)||1
+drawMk(tdx/tdl,tdy/tdl,tdz/tdl,'#ff63d8','tgt')}
+
+// 4. Fixed center KSP aircraft nose reticle
+g.strokeStyle='#ffaa33';g.lineWidth=2.2
+g.beginPath();g.moveTo(cx-14,cy);g.lineTo(cx-5,cy);g.lineTo(cx,cy+5);g.lineTo(cx+5,cy);g.lineTo(cx+14,cy);g.stroke()
+g.fillStyle='#ffaa33';g.beginPath();g.arc(cx,cy,2,0,tau);g.fill()
 g.restore()
 let sh=g.createRadialGradient(cx-R*.3,cy-R*.3,R*.1,cx,cy,R)
-sh.addColorStop(0,'rgba(255,255,255,.16)');sh.addColorStop(.7,'rgba(0,0,0,0)');sh.addColorStop(1,'rgba(0,0,0,.45)')
-g.fillStyle=sh;g.beginPath();g.arc(cx,cy,R,0,tau);g.fill()}
+sh.addColorStop(0,'rgba(255,255,255,.16)');sh.addColorStop(.72,'rgba(0,0,0,0)');sh.addColorStop(1,'rgba(0,0,0,.48)')
+g.fillStyle=sh;g.beginPath();g.arc(cx,cy,R,0,tau);g.fill()
+if($('#navballMeta')){
+let sasTxt=m.auto?'АВТО':(m.sas&&m.sas!=='off'?('SAS '+m.sas.toUpperCase().slice(0,4)):'SAS OFF')
+$('#navballMeta').textContent=`${sasTxt} · HDG ${String(hdg).padStart(3,'0')}° · ${pitDeg>=0?'+':''}${pitDeg}°`}}
 
 let encCache={t:-9,val:null}
 function paintFlightDeck(m,dt=.033){
@@ -763,9 +854,10 @@ let g=c.getContext('2d');g.setTransform(dpr,0,0,dpr,0,0)
 let b=E.bodyOf?E.bodyOf(m.body):(m.body==='moon'?E.MOON:E.EARTH),orb=E.orbitInfo(m.x,m.y,m.vx,m.vy,b.mu,b.r)
 let alt=Math.max(0,m.height||0),velTxt=(m.speed<100?m.speed.toFixed(1):Math.round(m.speed))+' м/с'
 let bodyLbl=m.body==='mars'?'🔴 Марс':m.body==='moon'?'🌕 Луна':'🌍 Земля'
-if($('#sfsMetaTL'))$('#sfsMetaTL').innerHTML=`<b>${bodyLbl}</b> · ${(m.auto?'🤖 ':'')+subLabelFor(m)}<br>Высота: <b>${fmtAlt(alt)}</b><br>Скорость: <b>${velTxt}</b>`
 let fuelPct=Math.round(((m.fuel||0)/Math.max(.001,m.maxFuel||1))*100)
-if($('#sfsMetaTR'))$('#sfsMetaTR').innerHTML=`Топливо: <b>${fuelPct}%</b> · Δv <b>${Math.round(m.dvLeft||0)}</b><br>Ap <b>${fmtAlt(orb.ap)}</b> · Pe <b>${fmtAlt(orb.pe)}</b><br>${fmtTime(m.time)}`
+let vEscTxt=m.vEsc?(' · Vосв '+(m.vEsc/1000).toFixed(2)+' км/с'):'',twrTxt=(m.twrNow>0?' · TWR '+m.twrNow.toFixed(2):'')
+if($('#sfsMetaTL'))$('#sfsMetaTL').innerHTML=`<b>${bodyLbl}</b> · ${(m.auto?'🤖 ':'')+subLabelFor(m)}<br>Высота: <b>${fmtAlt(alt)}</b> · Масса <b>${(m.massNow||0).toFixed(1)} т</b><br>Скорость: <b>${velTxt}</b>${vEscTxt}`
+if($('#sfsMetaTR'))$('#sfsMetaTR').innerHTML=`Топливо: <b>${fuelPct}%</b> · Δv <b>${Math.round(m.dvLeft||0)}</b>${twrTxt}<br>Ap <b>${fmtAlt(orb.ap)}</b> · Pe <b>${fmtAlt(orb.pe)}</b><br>${fmtTime(m.time)}`
 if(m.phase==='drill'){
 if($('#drillStat'))$('#drillStat').textContent=(m.ore?'Добыча кристаллов: ':'Добыча руды: ')+Math.floor((m.progress||0)*100)+'%'
 if($('#drillBar'))$('#drillBar').style.width=Math.floor((m.progress||0)*100)+'%'}
@@ -941,7 +1033,8 @@ window.addEventListener('keydown',e=>{
 if(!dlg.open||!$('#spaceDeck')||!flightPage)return
 let m=activeMission();if(!m||!['out','back'].includes(m.phase))return
 if(e.code==='KeyM'){e.preventDefault();spaceView=spaceView==='map'?lastShipView:'map';drawHudButtons();return}
-if(e.code==='KeyT'){e.preventDefault();pilotCmd({auto:!m.auto});return}
+if(e.code==='KeyT'){e.preventDefault();pilotCmd({sas:m.sas==='off'?'hold':'off'});return}
+if(e.code==='KeyU'){e.preventDefault();pilotCmd({auto:!m.auto});return}
 if(e.code==='Space'){e.preventDefault();if(m.sub==='pad'&&!m.engineOn)pilotCmd({engineOn:true});else pilotCmd({stage:true});return}
 if(e.code==='KeyP'){e.preventDefault();pilotCmd({chute:1});return}
 if(e.code==='KeyL'){e.preventDefault();if(m.hasLegs)pilotCmd({legs:!m.legsOpen});return}
@@ -976,6 +1069,7 @@ if(moving&&!online){
 let changed=E.runFlights(s,dt*rate)
 if(changed||ms-lastSave>1500){lastSave=ms;try{localStorage.setItem(key,JSON.stringify(s))}catch{}if(changed)panel()}}
 if(!dlg.open||!$('#spaceDeck')||!flightPage){if(typeof FlightAudio!=='undefined')FlightAudio.stop();return}
+if(flightPage.renderVab){flightPage.renderVab(dt);return}
 if(flightPage.sandbox){
 let m=testFlightTown.mission
 if(m?.phase!==flightPage.phase){spaceProgram(true);return}
