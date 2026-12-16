@@ -113,15 +113,34 @@ for(let i=0;i<n;i++)g.fillRect(w*(i+.25)/n,h*.14,w/(n*2.2),h*.72)
 g.fillStyle='#20262e';g.fillRect(0,0,w,Math.max(1.2,h*.14));g.fillRect(0,h-Math.max(1.2,h*.14),w,Math.max(1.2,h*.14))
 g.fillStyle='#eef4fa';g.beginPath();g.moveTo(w*.5,h*.24);g.lineTo(w*.5+h*.22,h*.62);g.lineTo(w*.5-h*.22,h*.62);g.closePath();g.fill()
 }else if(id==='sep_r'){
-g.fillStyle='#343b45';g.fillRect(w*.12,h*.14,w*.76,h*.2);g.fillRect(w*.12,h*.66,w*.76,h*.2)
-g.fillStyle='#b8c2ce';g.fillRect(w*.22,h*.34,w*.56,h*.32)
-g.fillStyle='#20262e';g.fillRect(w*.42,h*.2,w*.16,h*.6)
+g.fillStyle='#2a323d';g.fillRect(w*.08,h*.12,w*.84,h*.22);g.fillRect(w*.08,h*.66,w*.84,h*.22)
+g.fillStyle='#ffbe4f';g.fillRect(w*.18,h*.36,w*.64,h*.28)
+g.fillStyle='#cfd8e3';g.fillRect(w*.42,h*.16,w*.16,h*.68)
 }else if(id==='cone'){
 g.fillStyle=metalGrad(g,w)
 g.beginPath();g.moveTo(w*.5,0);g.lineTo(w,h);g.lineTo(0,h);g.closePath();g.fill()
 g.fillStyle='rgba(30,38,48,.28)';g.fillRect(0,h-Math.max(1.2,c*.08),w,Math.max(1.2,c*.08))
 g.strokeStyle='rgba(20,28,36,.4)';g.lineWidth=Math.max(.6,c*.035);g.beginPath();g.moveTo(w*.5,0);g.lineTo(w,h);g.lineTo(0,h);g.closePath();g.stroke()}
 g.restore()}
+
+function drawInterstageShrouds(g,parts,c,ox,oy){
+let P=E.partById||{}
+for(let sep of parts){
+if(sep[0]!=='sep_2'&&sep[0]!=='sep_4')continue
+let sDef=P[sep[0]];if(!sDef)continue
+let sx1=sep[1],sx2=sx1+sDef.w,sy1=sep[2],eng=null
+for(let p of parts){
+let ed=P[p[0]];if(!ed||ed.cat!=='engines')continue
+if(p[2]+ed.h===sy1&&Math.min(p[1]+ed.w,sx2)>Math.max(p[1],sx1)){eng=p;break}}
+if(!eng)continue
+let syTop=eng[2],x=ox+sx1*c,y=oy+syTop*c,w=sDef.w*c,h=(sy1-syTop)*c
+if(h<1)continue
+g.save();g.translate(x,y)
+g.fillStyle=metalGrad(g,w,'#6c7582','#c2cbd6','#e4ebf2','#9aa4b2','#5a6370')
+g.fillRect(0,0,w,h)
+g.fillStyle='rgba(18,24,32,.36)';g.fillRect(0,0,w,Math.max(1.2,c*.09));g.fillRect(0,h-Math.max(1.2,c*.09),w,Math.max(1.2,c*.09))
+g.strokeStyle='rgba(20,28,36,.42)';g.lineWidth=Math.max(.6,c*.035);g.strokeRect(0,0,w,h)
+g.restore()}}
 
 function drawBlueprintRocket(g,parts,cellPx,opts={}){
 if(!parts||!parts.length)return null
@@ -151,9 +170,10 @@ let [id,gx,gy]=item,def=P[id];if(!def)continue
 let k=id+':'+gx+':'+gy
 let b=(opts.burn||0)>.01&&(burnSet?burnSet.has(k):def.cat==='engines')?opts.burn:0
 drawSfsPart(g,id,(gx-cx)*cellPx,(gy-cy)*cellPx,cellPx,{gx,burn:b,drill:opts.drill,gimbal:opts.gimbal||0,legsOpen:!!opts.legsOpen,vac:!!opts.vac,thumb:!!opts.thumb})}
+drawInterstageShrouds(g,parts,cellPx,-cx*cellPx,-cy*cellPx)
 return {cx,cy,minX,maxX,minY,maxY}}
 
-let sfsCat='base',sfsSel='pod',sfsSym=true,sfsZoom=1,sfsPan={x:0,y:0},sfsDrag=null,sfsHover=null
+let sfsCat='all',sfsSel='sep_2',sfsSym=true,sfsZoom=1,sfsPan={x:0,y:0},sfsDrag=null,sfsHover=null,sfsDrawerOpen=typeof innerWidth!=='undefined'?innerWidth>=860:true,sfsPresetOpen=false
 
 function spaceProgram(sandbox=false){
 sandbox=sandbox===true
@@ -181,25 +201,53 @@ return}
 if(await act('expedition',n,k))spaceProgram(false)}
 flightPage={id:sandbox?-1:id,phase,sandbox}
 if(!live){
-deck.innerHTML=`<div id=sfsWrap>
-<div id=sfsPalette><div id=sfsCats></div><div id=sfsPartList></div></div>
-<div id=sfsMain>
-<div id=sfsTopBar></div>
-<div id=sfsGridWrap><canvas id=vabCanvas></canvas><div id=sfsStagesPop></div><div id=sfsHint>Клик/перенос детали на сетку · Перетащи в сторону или ПКМ — удалить · Колесо — зум</div></div>
-<div id=sfsBottomBar><div id=sfsMetrics></div><div id=sfsWarn></div><div id=sfsActions></div></div>
-</div></div>`
+sfsPresetOpen=false
+sfsDrawerOpen=innerWidth>=860
+deck.innerHTML=`<div id=sfsStage>
+<canvas id=vabCanvas></canvas>
+<div id=sfsTopOverlay>
+  <div class=sfsRow>
+    <button id=sfsDrawerBtn class=pillBtn>☰ Детали</button>
+    <button id=sfsPresetBtn class=pillBtn>📋 Пресеты ▾</button>
+    <button id=sfsSymBtn class=pillBtn title="Симметричная установка деталей">⇄</button>
+  </div>
+  <div class=sfsRow>
+    <button id=sfsLaunchBtn class="pillBtn action">🚀 Старт</button>
+    <button id=sfsCloseBtn class=pillBtn aria-label="Закрыть">✕</button>
+  </div>
+</div>
+<div id=sfsPresetPop hidden></div>
+<div id=sfsDrawer class="${sfsDrawerOpen?'open':''}">
+  <div id=sfsCats></div>
+  <div id=sfsPartList></div>
+</div>
+<div id=sfsVabBL>
+  <button id=sfsZoomOut class=pillBtn title="Отдалить">−</button>
+  <button id=sfsZoomIn class=pillBtn title="Приблизить">+</button>
+</div>
+<div id=sfsTrash hidden>🗑 Перетащите сюда для удаления</div>
+<div id=sfsVabBR></div>
+</div>`
 
-const CATS=[['base','Основа'],['tanks','Баки'],['engines','Двиг.'],['stages','Ступени']]
-let catsEl=$('#sfsCats'),listEl=$('#sfsPartList'),topEl=$('#sfsTopBar'),vCanvas=$('#vabCanvas'),gridWrap=$('#sfsGridWrap')
-let bp=vabCfg.bp.map(p=>[p[0],p[1],p[2]]),P=E.partById,selectedIdx=-1
+const CATS=[['all','Все'],['tanks','Баки'],['engines','Двиг.'],['stages','Раздел.'],['base','Основа']]
+let stageEl=$('#sfsStage'),drawerEl=$('#sfsDrawer'),catsEl=$('#sfsCats'),listEl=$('#sfsPartList'),vCanvas=$('#vabCanvas')
+let presetPop=$('#sfsPresetPop'),drawerBtn=$('#sfsDrawerBtn'),presetBtn=$('#sfsPresetBtn'),symBtn=$('#sfsSymBtn'),launchBtn=$('#sfsLaunchBtn'),trashEl=$('#sfsTrash')
+let bp=vabCfg.bp.map(p=>[p[0],p[1],p[2]]),P=E.partById,selectedIdx=-1,vabPointers=new Map(),lastLaunchCost=0,lastValid=true
 let mirrorX=(id,gx)=>-(gx+P[id].w)
-let gridOrigin=(w,h)=>{let cell=Math.round(clamp(Math.min(w,h)/28,12,24)*sfsZoom);return {cell,ox:w*.5+sfsPan.x,oy:h*.22+sfsPan.y}}
+let gridOrigin=(w,h)=>{
+let minX=1e9,maxX=-1e9,minY=1e9,maxY=-1e9
+for(let it of bp){let d=P[it[0]];if(!d)continue;minX=Math.min(minX,it[1]);maxX=Math.max(maxX,it[1]+d.w);minY=Math.min(minY,it[2]);maxY=Math.max(maxY,it[2]+d.h)}
+if(!isFinite(minX)){minX=-3;maxX=3;minY=-1;maxY=18}
+let wideDrawer=sfsDrawerOpen&&w>=860,leftOff=wideDrawer?264:0,availW=Math.max(220,w-leftOff)
+let spanX=Math.max(8,maxX-minX+6),spanY=Math.max(14,maxY-minY+8)
+let cell=Math.round(clamp(Math.min(availW/spanX,h/spanY),10,26)*sfsZoom)
+return {cell,ox:leftOff+availW*.5+sfsPan.x,oy:h*.5-((minY+maxY)*.5)*cell+sfsPan.y}}
 let pxToGrid=(clientX,clientY,id)=>{
 let r=vCanvas.getBoundingClientRect(),def=P[id]||{w:2,h:2}
 let {cell,ox,oy}=gridOrigin(r.width,r.height)
 let gx=Math.round((clientX-r.left-ox)/cell-def.w*.5)
 let gy=Math.round((clientY-r.top-oy)/cell-def.h*.5)
-return {gx:clamp(gx,-10,10-def.w),gy:clamp(gy,-10,26-def.h),inside:clientX>=r.left&&clientX<=r.right&&clientY>=r.top&&clientY<=r.bottom}}
+return {gx:clamp(gx,-10,10-def.w),gy:clamp(gy,-10,28-def.h),inside:clientX>=r.left&&clientX<=r.right&&clientY>=r.top&&clientY<=r.bottom}}
 let overlaps=(arr,id,gx,gy)=>{
 let d=P[id];if(!d)return true
 for(let item of arr){let o=P[item[0]];if(!o)continue;if(gx<item[1]+o.w&&gx+d.w>item[1]&&gy<item[2]+o.h&&gy+d.h>item[2])return true}
@@ -216,10 +264,10 @@ g.lineWidth=1
 let minC=Math.floor(-ox/cell)-1,maxC=Math.ceil((w-ox)/cell)+1
 let minR=Math.floor(-oy/cell)-1,maxR=Math.ceil((h-oy)/cell)+1
 for(let cx=minC;cx<=maxC;cx++){
-let x=ox+cx*cell;g.strokeStyle=cx===0?'rgba(98,229,180,.38)':(cx%2===0?'rgba(130,195,255,.14)':'rgba(130,195,255,.06)')
+let x=ox+cx*cell;g.strokeStyle=cx===0?'rgba(98,229,180,.36)':(cx%2===0?'rgba(130,195,255,.13)':'rgba(130,195,255,.055)')
 g.beginPath();g.moveTo(x,0);g.lineTo(x,h);g.stroke()}
 for(let ry=minR;ry<=maxR;ry++){
-let y=oy+ry*cell;g.strokeStyle=ry%2===0?'rgba(130,195,255,.14)':'rgba(130,195,255,.06)'
+let y=oy+ry*cell;g.strokeStyle=ry%2===0?'rgba(130,195,255,.13)':'rgba(130,195,255,.055)'
 g.beginPath();g.moveTo(0,y);g.lineTo(w,y);g.stroke()}
 let maxPartY=bp.reduce((mx,p)=>Math.max(mx,p[2]+(P[p[0]]?.h||1)),12)
 let padY=oy+(Math.max(14,maxPartY))*cell
@@ -236,17 +284,26 @@ if(discSet.has(idx)||ovSet.has(idx)){
 g.strokeStyle='#ff6b6b';g.lineWidth=2;g.strokeRect(x+1,y+1,def.w*cell-2,def.h*cell-2)}
 else if(idx===selectedIdx){
 g.strokeStyle='#62e5b4';g.lineWidth=2;g.strokeRect(x+1,y+1,def.w*cell-2,def.h*cell-2)}})
+drawInterstageShrouds(g,bp,cell,ox,oy)
 
 if(sfsHover){
 let {id,gx,gy}=sfsHover,def=P[id]
 if(def){
-let mx=mirrorX(id,gx),doMir=sfsSym&&mx!==gx
+let mx=mirrorX(id,gx),doMir=sfsSym&&mx!==gx&&id!=='pod'
 let bad=overlaps(bp,id,gx,gy)||(doMir&&overlaps(bp,id,mx,gy))
 let drawGhost=(tx)=>{
-g.save();g.globalAlpha=.68;drawSfsPart(g,id,ox+tx*cell,oy+gy*cell,cell,{gx:tx});g.restore()
+g.save();g.globalAlpha=.72;drawSfsPart(g,id,ox+tx*cell,oy+gy*cell,cell,{gx:tx});g.restore()
 g.strokeStyle=bad?'#ff6565':'#62e5b4';g.lineWidth=2;g.setLineDash([4,3])
 g.strokeRect(ox+tx*cell,oy+gy*cell,def.w*cell,def.h*cell);g.setLineDash([])}
 drawGhost(gx);if(doMir)drawGhost(mx)}}}
+
+function syncChrome(){
+drawerEl.classList.toggle('open',sfsDrawerOpen)
+drawerBtn.textContent=sfsDrawerOpen?'✕ Детали':'☰ Детали'
+drawerBtn.classList.toggle('action',sfsDrawerOpen)
+symBtn.classList.toggle('action',sfsSym)
+presetPop.hidden=!sfsPresetOpen
+presetBtn.classList.toggle('action',sfsPresetOpen)}
 
 function renderPalette(){
 catsEl.innerHTML=''
@@ -254,7 +311,8 @@ for(let [cid,cname] of CATS){
 let b=document.createElement('button');b.className='catBtn'+(sfsCat===cid?' on':'');b.textContent=cname
 b.onclick=()=>{sfsCat=cid;renderPalette()};catsEl.append(b)}
 listEl.innerHTML=''
-for(let part of E.sfsParts.filter(p=>p.cat===sfsCat)){
+let items=sfsCat==='all'?E.sfsParts:E.sfsParts.filter(p=>p.cat===sfsCat)
+for(let part of items){
 let card=document.createElement('div');card.className='partCard'+(sfsSel===part.id?' sel':'')
 let cv=document.createElement('canvas');cv.width=72;cv.height=72
 let cg=cv.getContext('2d');cg.scale(2,2)
@@ -266,51 +324,51 @@ info.innerHTML='<strong><span>'+part.name+'</span><span>'+part.cost+' ◈</span>
 card.append(cv,info)
 card.onpointerdown=ev=>{
 if(ev.button!==0)return
-sfsSel=part.id;renderPalette()
-sfsDrag={mode:'new',id:part.id,sx:ev.clientX,sy:ev.clientY,moved:false}}
+sfsSel=part.id;sfsPresetOpen=false
+listEl.querySelectorAll('.partCard').forEach(el=>el.classList.toggle('sel',el===card))
+sfsDrag={mode:'pendingNew',id:part.id,pid:ev.pointerId,sx:ev.clientX,sy:ev.clientY,pt:ev.pointerType,moved:false}}
 listEl.append(card)}}
 
-function renderTopBar(){
-topEl.innerHTML=''
+function renderPresetPop(){
+presetPop.innerHTML='<small>ПРЕСЕТЫ И ИНСТРУМЕНТЫ</small>'
 for(let pr of E.rocketPresets){
 let pd=E.design(pr.cfg)
-btn(topEl,pr.name+' ('+Math.round(pd.totalDv)+' м/с)',()=>{bp=E.normalizeConfig(pr.cfg).bp.map(p=>[p[0],p[1],p[2]]);selectedIdx=-1;sfsPan={x:0,y:0};syncAll()})
-}
-let symB=btn(topEl,'⇄ Симметрия',()=>{sfsSym=!sfsSym;renderTopBar()},'pill'+(sfsSym?' on':''))
-symB.title='Зеркальное добавление и удаление относительно центральной оси'
-btn(topEl,'Автопилот: '+(launchAuto?'ВКЛ':'РУЧН.'),()=>{launchAuto=!launchAuto;renderTopBar()},'pill'+(launchAuto?' on':''))
-btn(topEl,'Очистить',()=>{bp=[['pod',-1,0]];selectedIdx=-1;sfsPan={x:0,y:0};syncAll()},'pill')
-btn(topEl,'−',()=>{sfsZoom=Math.max(.65,+(sfsZoom-.15).toFixed(2));paintVabGrid()},'pill')
-btn(topEl,'+',()=>{sfsZoom=Math.min(2.1,+(sfsZoom+.15).toFixed(2));paintVabGrid()},'pill')}
+btn(presetPop,pr.name+'<b>'+Math.round(pd.totalDv)+' м/с</b>',()=>{bp=E.normalizeConfig(pr.cfg).bp.map(p=>[p[0],p[1],p[2]]);selectedIdx=-1;sfsPan={x:0,y:0};sfsZoom=1;sfsPresetOpen=false;syncAll()})}
+btn(presetPop,'Автопилот при старте<b>'+(launchAuto?'ВКЛ':'РУЧН.')+'</b>',()=>{launchAuto=!launchAuto;renderPresetPop()})
+btn(presetPop,'Очистить чертёж<b>Сброс</b>',()=>{bp=[['pod',-1,0]];selectedIdx=-1;sfsPan={x:0,y:0};sfsZoom=1;sfsPresetOpen=false;syncAll()})
+if(!sandbox){
+btn(presetPop,'Космоцентр на карте ↗',()=>{dlg.close();if(!current())district(currentCell);let pt=globalPoint(currentCell,current().lots[site].v);fly(pt,610)})
+for(let k of [0,1])if(t.minerals?.[k])btn(presetPop,(k?'Продать кристаллы':'Продать руду')+' ×'+t.minerals[k]+'<b>+'+(t.minerals[k]*(k?14:55))+(k?' очк':' ◈')+'</b>',()=>cmd('use',k))}}
 
 function syncAll(){
 vabCfg={bp:bp.map(p=>[p[0],p[1],p[2]])}
 let d=E.compileBlueprint(vabCfg)
-let pop=$('#sfsStagesPop');pop.innerHTML=''
-for(let st of d.stages){
-pop.insertAdjacentHTML('beforeend','<div class=stageChip><b>'+st.name+' · '+Math.round(st.dv)+' м/с</b><br>'+st.m0.toFixed(1)+'т · Топл '+st.fuel.toFixed(1)+'т · TWR '+st.twrEarth.toFixed(2)+'</div>')}
-let dvPct=Math.min(100,d.totalDv/8000*100)
-$('#sfsMetrics').innerHTML=
-'<div class=mPill><span>Цена</span><b>'+d.cost+' ◈</b></div>'+
-'<div class=mPill><span>Масса</span><b>'+d.totalMass.toFixed(1)+' т</b></div>'+
-'<div class=mPill><span>Тяга / TWR</span><b style="color:'+(d.liftoffTwr>=1.01?'#8ef2cc':'#ff7d7d')+'">'+d.force+' кН · '+d.liftoffTwr.toFixed(2)+'</b></div>'+
-'<div class=mPill><span>Δv ('+d.stages.length+' ст.)</span><b>'+Math.round(d.totalDv)+' м/с</b><div class=dvBar><div class=dvFill style="width:'+dvPct+'%"></div></div></div>'+
-'<div class=mPill><span>Бур</span><b>'+(d.capacity?d.capacity+' ед.':'Нет')+'</b></div>'
-let warnEl=$('#sfsWarn')
-if(!d.valid){warnEl.style.color='#ff7d7d';warnEl.textContent='⚠ '+d.error}
-else if(d.warnings.length){warnEl.style.color='#ffb86b';warnEl.textContent='! '+d.warnings[0]}
-else if(m){warnEl.style.color='#9df5da';warnEl.textContent=phase==='done'?'✓ Прошлый рейс: +'+m.cargo+' ед.':'Прошлый: '+m.reason}
-else{warnEl.style.color='#8eeec9';warnEl.textContent='✓ Чертёж готов к старту (НОО ~2150 · Луна ~3300 · Возврат 4200+ м/с)'}
-let actEl=$('#sfsActions');actEl.innerHTML=''
-if(sandbox){
-let launchBtn=btn(actEl,'🚀 Тестовый запуск · Бесплатно',()=>{let d2=E.design(vabCfg);if(!d2.valid||d2.liftoffTwr<1.01)return note(d2.error||'TWR < 1.01');shipZoom=1;mapScale=1;mapPan={x:0,y:0};spaceView='ship';testFlightTown.craft=d2.cfg;testFlightTown.mission=Space.createMission(d2.cfg,launchAuto);spaceProgram(true)},'action')
-launchBtn.disabled=!d.valid||d.liftoffTwr<1.01
-}else{
-for(let k of [0,1])if(t.minerals?.[k])btn(actEl,(k?'Кристаллы':'Руда')+' ×'+t.minerals[k]+' → '+(t.minerals[k]*(k?14:55))+(k?' очк':' ◈'),()=>cmd('use',k),'pill')
-btn(actEl,'Космоцентр ↗',()=>{dlg.close();if(!current())district(currentCell);let pt=globalPoint(currentCell,current().lots[site].v);fly(pt,610)},'pill')
-let launchBtn=btn(actEl,'🚀 Запуск · '+d.cost+' ◈',async()=>{if(await act('expedition','assemble',vabCfg)){shipZoom=1;mapScale=1;mapPan={x:0,y:0};spaceView='ship';await cmd('start',{auto:launchAuto})}},'action')
-launchBtn.disabled=!d.valid||t.cash<d.cost}
+lastValid=d.valid&&d.liftoffTwr>=1.01
+lastLaunchCost=d.cost
+let twrCol=d.liftoffTwr>=1.01?'#8ef2cc':'#ff7d7d'
+let warnLine=!d.valid?`<div style="color:#ff8994">⚠ ${d.error}</div>`:d.warnings.length?`<div style="color:#ffcb7d">! ${d.warnings[0]}</div>`:m?`<div style="color:#9df5da">${phase==='done'?'✓ Прошлый рейс: +'+m.cargo+' ед.':m.reason}</div>`:''
+$('#sfsVabBR').innerHTML=
+`<div>Масса <b>${d.totalMass.toFixed(1)} т</b> · Тяга <b style="color:${twrCol}">${d.force} кН (${d.liftoffTwr.toFixed(2)})</b></div>`+
+`<div>Δv <b>${Math.round(d.totalDv)} м/с</b> (${d.stages.length} ст.) · Бур <b>${d.capacity?d.capacity+' ед.':'Нет'}</b></div>`+warnLine
+launchBtn.textContent=sandbox?'🚀 Старт':'🚀 Старт · '+d.cost+' ◈'
+launchBtn.disabled=!lastValid||(!sandbox&&t.cash<d.cost)
+syncChrome()
 paintVabGrid()}
+
+drawerBtn.onclick=()=>{sfsDrawerOpen=!sfsDrawerOpen;sfsPresetOpen=false;syncChrome();paintVabGrid()}
+presetBtn.onclick=()=>{sfsPresetOpen=!sfsPresetOpen;if(sfsPresetOpen)renderPresetPop();syncChrome()}
+symBtn.onclick=()=>{sfsSym=!sfsSym;syncChrome();paintVabGrid()}
+$('#sfsZoomOut').onclick=()=>{sfsZoom=Math.max(.55,+(sfsZoom-.18).toFixed(2));paintVabGrid()}
+$('#sfsZoomIn').onclick=()=>{sfsZoom=Math.min(2.4,+(sfsZoom+.18).toFixed(2));paintVabGrid()}
+$('#sfsCloseBtn').onclick=()=>dlg.close()
+launchBtn.onclick=async()=>{
+let d2=E.design(vabCfg)
+if(!d2.valid||d2.liftoffTwr<1.01)return note(d2.error||'TWR < 1.01')
+shipZoom=1;mapScale=1;mapPan={x:0,y:0};spaceView='ship'
+if(sandbox){
+testFlightTown.craft=d2.cfg;testFlightTown.mission=Space.createMission(d2.cfg,launchAuto);spaceProgram(true)
+}else{
+if(await act('expedition','assemble',vabCfg))await cmd('start',{auto:launchAuto})}}
 
 function hitPartAt(clientX,clientY){
 let r=vCanvas.getBoundingClientRect(),{cell,ox,oy}=gridOrigin(r.width,r.height)
@@ -326,6 +384,9 @@ let [id,gx,gy]=item,mx=mirrorX(id,gx)
 bp=bp.filter((p,i)=>i!==idx&&!(sfsSym&&mx!==gx&&p[0]===id&&p[1]===mx&&p[2]===gy))}
 
 vCanvas.onpointerdown=ev=>{
+sfsPresetOpen=false;syncChrome()
+vabPointers.set(ev.pointerId,{x:ev.clientX,y:ev.clientY})
+if(vabPointers.size===2){sfsDrag=null;sfsHover=null;trashEl.hidden=true;return}
 if(ev.button===2){
 ev.preventDefault();let hit=hitPartAt(ev.clientX,ev.clientY)
 if(hit>=0&&!(bp[hit][0]==='pod'&&bp.filter(x=>x[0]==='pod').length===1)){removeWithSym(hit);selectedIdx=-1;syncAll()}
@@ -339,39 +400,72 @@ let backup=bp.map(p=>[...p])
 bp=bp.filter((_,i)=>i!==hit&&i!==pairIdx)
 sfsDrag={mode:'move',id:orig[0],backup,sx:ev.clientX,sy:ev.clientY,moved:false,orig}
 sfsHover={id:orig[0],gx:orig[1],gy:orig[2]}
+trashEl.hidden=false
 paintVabGrid()
 }else{
 sfsDrag={mode:'panOrPlace',sx:ev.clientX,sy:ev.clientY,panX:sfsPan.x,panY:sfsPan.y,moved:false}}}
 
 vCanvas.oncontextmenu=ev=>ev.preventDefault()
-vCanvas.onwheel=ev=>{ev.preventDefault();sfsZoom=clamp(+(sfsZoom+(ev.deltaY<0?.12:-.12)).toFixed(2),.65,2.1);paintVabGrid()}
+vCanvas.onwheel=ev=>{ev.preventDefault();sfsZoom=clamp(+(sfsZoom+(ev.deltaY<0?.14:-.14)).toFixed(2),.55,2.4);paintVabGrid()}
+
+let overTrash=(x,y)=>{
+if(trashEl.hidden)return false
+let tr=trashEl.getBoundingClientRect()
+return x>=tr.left-12&&x<=tr.right+12&&y>=tr.top-12&&y<=tr.bottom+12}
 
 let onMove=ev=>{
 if(!$('#vabCanvas'))return
-if(!sfsDrag){
-let pos=pxToGrid(ev.clientX,ev.clientY,sfsSel)
-if(pos.inside&&hitPartAt(ev.clientX,ev.clientY)<0){sfsHover={id:sfsSel,gx:pos.gx,gy:pos.gy};paintVabGrid()}
-else if(sfsHover){sfsHover=null;paintVabGrid()}
+if(vabPointers.has(ev.pointerId)){
+let p=vabPointers.get(ev.pointerId)
+if(vabPointers.size===2){
+let pts=[...vabPointers.values()],other=pts[0]===p?pts[1]:pts[0]
+let oldD=Math.hypot(p.x-other.x,p.y-other.y)
+p.x=ev.clientX;p.y=ev.clientY
+let newD=Math.hypot(p.x-other.x,p.y-other.y)
+if(oldD>8&&newD>8){sfsZoom=clamp(sfsZoom*(newD/oldD),.55,2.4);paintVabGrid()}
 return}
-let dist=Math.hypot(ev.clientX-sfsDrag.sx,ev.clientY-sfsDrag.sy)
+p.x=ev.clientX;p.y=ev.clientY}
+if(!sfsDrag){
+if(ev.pointerType==='mouse'){
+let pos=pxToGrid(ev.clientX,ev.clientY,sfsSel)
+let dRect=sfsDrawerOpen?drawerEl.getBoundingClientRect():null
+let inDrawer=dRect&&ev.clientX>=dRect.left&&ev.clientX<=dRect.right&&ev.clientY>=dRect.top&&ev.clientY<=dRect.bottom
+if(pos.inside&&!inDrawer&&hitPartAt(ev.clientX,ev.clientY)<0){sfsHover={id:sfsSel,gx:pos.gx,gy:pos.gy};paintVabGrid()}
+else if(sfsHover){sfsHover=null;paintVabGrid()}}
+return}
+let dx=ev.clientX-sfsDrag.sx,dy=ev.clientY-sfsDrag.sy,dist=Math.hypot(dx,dy)
+if(sfsDrag.mode==='pendingNew'){
+if(sfsDrag.pt!=='mouse'){
+if(Math.abs(dy)>12&&Math.abs(dy)>Math.abs(dx)*1.15){sfsDrag=null;return}
+if(dx>10&&Math.abs(dx)>=Math.abs(dy)*.8){sfsDrag.mode='new';sfsDrag.moved=true;drawerEl.classList.add('dragging')}
+}else if(dist>5){sfsDrag.mode='new';sfsDrag.moved=true}
+if(sfsDrag.mode!=='new')return}
 if(dist>5)sfsDrag.moved=true
 if(sfsDrag.mode==='panOrPlace'){
-if(sfsDrag.moved){sfsPan.x=sfsDrag.panX+(ev.clientX-sfsDrag.sx);sfsPan.y=sfsDrag.panY+(ev.clientY-sfsDrag.sy);sfsHover=null;paintVabGrid()}
+if(sfsDrag.moved){sfsPan.x=sfsDrag.panX+dx;sfsPan.y=sfsDrag.panY+dy;sfsHover=null;paintVabGrid()}
 }else{
 let pos=pxToGrid(ev.clientX,ev.clientY,sfsDrag.id)
-sfsHover=pos.inside?{id:sfsDrag.id,gx:pos.gx,gy:pos.gy}:null
+sfsHover=pos.inside&&!overTrash(ev.clientX,ev.clientY)?{id:sfsDrag.id,gx:pos.gx,gy:pos.gy}:null
 paintVabGrid()}}
 
 let onUp=ev=>{
+vabPointers.delete(ev.pointerId)
+drawerEl.classList.remove('dragging')
+trashEl.hidden=true
 if(!sfsDrag)return
 let dr=sfsDrag;sfsDrag=null
+if(dr.mode==='pendingNew'){
+if(innerWidth<860){sfsDrawerOpen=false;syncChrome();paintVabGrid()}
+return}
 if(dr.mode==='new'||dr.mode==='move'){
-let pos=pxToGrid(ev.clientX,ev.clientY,dr.id),def=P[dr.id]
-if(!pos.inside){
+let dRect=sfsDrawerOpen&&!drawerEl.classList.contains('dragging')?drawerEl.getBoundingClientRect():null
+let onDrawer=dr.mode==='new'&&dRect&&ev.clientX>=dRect.left&&ev.clientX<=dRect.right&&ev.clientY>=dRect.top&&ev.clientY<=dRect.bottom
+let pos=pxToGrid(ev.clientX,ev.clientY,dr.id)
+if(!pos.inside||onDrawer||overTrash(ev.clientX,ev.clientY)){
 if(dr.mode==='move'&&dr.orig[0]==='pod'&&bp.every(x=>x[0]!=='pod'))bp=dr.backup
 sfsHover=null;syncAll();return}
 if(dr.mode==='new'&&!dr.moved){sfsHover=null;paintVabGrid();return}
-let mx=mirrorX(dr.id,pos.gx),doMir=sfsSym&&mx!==pos.gx&&!(dr.id==='pod')
+let mx=mirrorX(dr.id,pos.gx),doMir=sfsSym&&mx!==pos.gx&&dr.id!=='pod'
 if(!overlaps(bp,dr.id,pos.gx,pos.gy)&&(!doMir||!overlaps(bp,dr.id,mx,pos.gy))){
 bp.push([dr.id,pos.gx,pos.gy])
 if(doMir)bp.push([dr.id,mx,pos.gy])
@@ -388,11 +482,12 @@ selectedIdx=bp.length-1;syncAll()}}}}
 
 window.addEventListener('pointermove',onMove)
 window.addEventListener('pointerup',onUp)
-let ro=new ResizeObserver(()=>paintVabGrid());ro.observe(gridWrap)
+window.addEventListener('pointercancel',onUp)
+let ro=new ResizeObserver(()=>paintVabGrid());ro.observe(stageEl)
 let oldClose=dlg.onclose
-dlg.onclose=()=>{window.removeEventListener('pointermove',onMove);window.removeEventListener('pointerup',onUp);ro.disconnect();if(oldClose)oldClose()}
+dlg.onclose=()=>{window.removeEventListener('pointermove',onMove);window.removeEventListener('pointerup',onUp);window.removeEventListener('pointercancel',onUp);ro.disconnect();if(oldClose)oldClose()}
 
-renderPalette();renderTopBar();syncAll();requestAnimationFrame(paintVabGrid);return}
+renderPalette();syncAll();requestAnimationFrame(paintVabGrid);return}
 
 deck.innerHTML=`<div id=flightStage>
 <canvas id=flightCanvas></canvas>

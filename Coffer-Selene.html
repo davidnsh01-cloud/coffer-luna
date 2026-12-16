@@ -17,42 +17,34 @@ aside{border-radius:25px;background:linear-gradient(165deg,#1b3347f5,#0e1a2ef7);
 @media(max-width:980px){nav{max-width:94%;overflow:auto;justify-content:flex-start}nav button{flex:1;padding:10px 7px}aside{width:94%;max-height:28dvh;left:3%}aside h1{font-size:18px}.tagline{margin:4px 0}.tagline span{padding:2px 6px;font-size:11px}.cell b{font-size:13px}.bar{display:none}aside .slim{width:auto;display:inline-flex;margin-right:5px;font-size:11px;padding:6px!important}aside .grid{margin:4px 0}.cell{padding:3px}#mode{padding:6px}header{font-size:15px}}
 @media(max-width:580px){nav{display:grid;grid-template-columns:repeat(4,1fr);gap:0;padding:3px}nav button{padding:6px 3px}footer{bottom:79px}aside{bottom:125px;max-height:31dvh}#clock{top:53px}#badge{top:100px}header button{padding:7px}}
 #editor{position:fixed;z-index:18;top:78px;left:50%;transform:translateX(-50%);display:flex;gap:12px;align-items:center;padding:12px 16px;border:1px solid #95e7cf55;background:#102139f7;border-radius:19px;color:white;width:max-content;max-width:94vw;box-shadow:0 8px 28px #05132645}#hint{font-size:12px;color:#95e7cf}#editor button{margin:0;width:auto}#roads,#zones,#maps{grid-template-columns:repeat(2,minmax(0,1fr))}dialog .grid button{margin:0;font-size:13px}aside[hidden]{display:none!important}button:disabled{opacity:.52}aside .slim{padding:9px 13px}#editor~nav{opacity:.4}@media(max-width:650px){#editor{top:108px;padding:8px;gap:5px;font-size:12px}#editor button{font-size:12px;padding:9px}#hint{font-size:10px}} body:has(#editor) aside{display:none!important}#orbit{color:#ffd995;border:1px solid #f0c78d52;background:#182339eb}.shared{color:#83ebcf;font-size:11px}#clock{right:388px}aside{max-height:73dvh} @media(max-width:980px){#clock{right:3%;top:58px}#orbit{font-size:11px;padding:8px}header{gap:3px}header>span{display:none}header>div:first-of-type{font-size:14px}aside{max-height:30dvh}}@media(max-width:440px){#orbit{position:fixed;right:12px;top:102px}}#choices{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin:14px 0}#choices button{padding:10px 3px;text-align:center;justify-content:center;font-size:13px;margin:0}#choices .active{background:#88e0be;color:#0f2834}.guide{color:#ffdc9c!important;background:#ffcc6e12!important;margin-top:12px!important}#civic button{margin:0}#editor:has(#place){flex-wrap:wrap;justify-content:center}#editor:has(#place) #hint{color:#ffeaa3}#editor:has(#place) button{padding:9px 13px}#editor:has(#place)>div{min-width:170px}body:has(#editor) #badge{display:none}aside .slim{padding:8px 10px} @media(max-width:600px){#editor:has(#place)>div{width:100%;text-align:center}#orbit{top:104px}body:has(#editor) #orbit{display:none}#choices button{font-size:12px}}#mcView{position:static;display:block;width:100%;height:auto;border-radius:14px;border:1px solid #426083}
-dialog[open]:has(#spaceDeck){width:min(1260px,97vw);max-width:97vw;height:min(850px,94dvh);max-height:94dvh;padding:16px 18px;display:flex;flex-direction:column;overflow:hidden}
-dialog[open]:has(#spaceDeck)>.row{flex:0 0 auto;margin-bottom:10px}
+dialog[open]:has(#spaceDeck){width:min(1360px,98vw);max-width:98vw;height:min(900px,96dvh);max-height:96dvh;padding:0;border-radius:16px;display:flex;flex-direction:column;overflow:hidden}
+dialog[open]:has(#spaceDeck)>.row{display:none}
 #spaceDeck button{margin-top:0;width:auto;padding:6px 10px;font-size:12px;border-radius:9px;text-align:center;justify-content:center}
 #spaceDeck button.action b{color:#0c2b2a!important}
-#spaceDeck{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;gap:8px;overflow:hidden}
-#sfsWrap{flex:1 1 auto;min-height:0;display:grid;grid-template-columns:270px minmax(300px,1fr);gap:10px}
-#sfsPalette{background:#0b1628cc;border:1px solid #96d8ff26;border-radius:14px;padding:10px;display:flex;flex-direction:column;gap:8px;min-height:0;overflow:hidden}
-#sfsCats{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}
-#sfsCats .catBtn{width:100%;padding:6px 4px;font-size:11px;border-radius:8px;background:#13233b;border:1px solid #6ec8ff22;color:#b7d1e6;cursor:pointer;text-align:center}
-.catBtn.on{background:#1b455b;border-color:#62e5b4;color:#e4fff5;font-weight:700}
-#sfsPartList{flex:1 1 auto;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:6px;scrollbar-width:thin;padding-right:2px}
+#spaceDeck{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;overflow:hidden}
+#sfsStage{position:relative;flex:1 1 auto;min-height:0;width:100%;height:100%;overflow:hidden;background:#0c1a30;touch-action:none}
+#vabCanvas,#flightCanvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+#sfsTopOverlay{position:absolute;z-index:6;top:calc(10px + env(safe-area-inset-top));left:10px;right:10px;display:flex;align-items:center;justify-content:space-between;gap:8px;pointer-events:none}
+#sfsTopOverlay>*{pointer-events:auto}
+#sfsDrawer{position:absolute;z-index:5;top:calc(54px + env(safe-area-inset-top));bottom:calc(10px + env(safe-area-inset-bottom));left:10px;width:min(252px,74vw);background:#0b1629eb;backdrop-filter:blur(14px);border:1px solid #8acbff30;border-radius:14px;padding:8px;display:flex;flex-direction:column;gap:8px;transform:translateX(calc(-100% - 24px));transition:transform .22s cubic-bezier(.22,1,.36,1),opacity .18s;box-shadow:0 12px 36px #040b1880}
+#sfsDrawer.open{transform:translateX(0)}
+@media(max-width:859px){#sfsDrawer.dragging{transform:translateX(calc(-100% - 24px));opacity:.15;pointer-events:none}}
+#sfsCats{display:flex;gap:4px;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+#sfsCats .catBtn{flex:1 0 auto;padding:6px 8px;font-size:11px;border-radius:8px;background:#13243d;border:1px solid #6ec8ff22;color:#b7d1e6;white-space:nowrap}
+#sfsCats .catBtn.on{background:#1b455b;border-color:#62e5b4;color:#e4fff5;font-weight:700}
+#sfsPartList{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;-webkit-overflow-scrolling:touch;display:flex;flex-direction:column;gap:6px;scrollbar-width:thin;padding-right:2px}
 .partCard{display:flex;align-items:center;gap:9px;padding:7px 8px;background:#13233b;border:1px solid #6ec8ff22;border-radius:10px;cursor:grab;user-select:none;text-align:left;color:#cfe2f2;width:100%}
 .partCard:hover{border-color:#74cfff88;background:#182d4a}
 .partCard.sel{border-color:#62e5b4;background:#18334e;box-shadow:0 0 0 1px #62e5b444 inset}
 .partCard canvas{position:static;inset:auto;width:36px;height:36px;flex:0 0 auto;border-radius:6px;background:#0a1526}
 .partInfo{min-width:0;flex:1 1 auto;font-size:11px;line-height:1.3;color:#97b6ce}
 .partInfo strong{display:flex;justify-content:space-between;gap:4px;font-size:12px;color:#edf7ff;margin-bottom:2px}
-#sfsMain{min-width:0;min-height:0;display:flex;flex-direction:column;gap:8px}
-#sfsTopBar{flex:0 0 auto;display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:6px 10px;background:#0b1628cc;border:1px solid #96d8ff22;border-radius:12px}
-#sfsTopBar .pill{margin:0;padding:6px 10px;font-size:12px;border-radius:9px}
-#sfsTopBar .pill.on{background:#1c475d;border-color:#62e5b4;color:#d6fff0}
-#sfsGridWrap{flex:1 1 auto;min-height:0;position:relative;background:radial-gradient(circle at 50% 45%,#15314d,#081224);border:1px solid #6ec2f036;border-radius:14px;overflow:hidden;touch-action:none}
-#vabCanvas,#flightCanvas{position:static;inset:auto;width:100%;height:100%;display:block}
-#sfsHint{position:absolute;left:10px;bottom:8px;font-size:11px;color:#94b5ce;background:#081224b8;padding:4px 8px;border-radius:7px;pointer-events:none}
-#sfsStagesPop{position:absolute;right:10px;top:10px;display:flex;flex-direction:column;gap:4px;max-width:215px;pointer-events:none}
-.stageChip{background:#0b1628cc;border:1px solid #6ec8ff28;border-radius:8px;padding:4px 8px;font-size:11px;line-height:1.3;color:#d6e9f8}
-.stageChip b{color:#ffe183}
-#sfsBottomBar{flex:0 0 auto;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 12px;background:#0b1628d8;border:1px solid #96d8ff26;border-radius:12px;flex-wrap:wrap}
-#sfsMetrics{display:flex;flex-wrap:wrap;gap:12px;font-size:12px;color:#d5e8f7;align-items:center}
-.mPill{display:flex;flex-direction:column;line-height:1.2}
-.mPill span{font-size:10px;color:#80a2be;text-transform:uppercase;letter-spacing:.4px}
-#sfsWarn{font-size:11px;color:#ffb46b;max-width:360px}
-#sfsActions{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
-.dvBar{position:relative;height:8px;width:110px;background:#ffffff14;border-radius:99px;overflow:hidden;margin-top:3px}
-.dvFill{height:100%;background:linear-gradient(90deg,#64d4ff,#8ae0bd)}
-@media(max-width:980px){#sfsWrap{grid-template-columns:1fr;grid-template-rows:220px 1fr}}
+#sfsPresetPop{position:absolute;z-index:7;top:calc(54px + env(safe-area-inset-top));left:10px;width:min(284px,86vw);max-height:72dvh;overflow-y:auto;overscroll-behavior:contain;background:#0c192ef5;backdrop-filter:blur(14px);border:1px solid #8acbff38;border-radius:14px;padding:10px;display:flex;flex-direction:column;gap:6px;box-shadow:0 14px 36px #030916aa}
+#sfsPresetPop button{width:100%;justify-content:space-between;text-align:left;padding:8px 10px;font-size:12px}
+#sfsVabBL{position:absolute;z-index:4;left:10px;bottom:calc(12px + env(safe-area-inset-bottom));display:flex;gap:6px;transition:left .22s}
+@media(min-width:860px){#sfsDrawer.open~#sfsVabBL{left:274px}}
+#sfsVabBR{position:absolute;z-index:4;right:10px;bottom:calc(12px + env(safe-area-inset-bottom));text-align:right;pointer-events:none;font-size:12px;line-height:1.4;color:#eaf4ff;background:#091527c2;border:1px solid #8acbff26;border-radius:11px;padding:7px 11px;font-variant-numeric:tabular-nums;max-width:68vw}
+#sfsTrash{position:absolute;z-index:6;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#5a1826e8;border:1px solid #ff7c8c88;color:#ffd9df;padding:9px 16px;border-radius:12px;font-size:12px;font-weight:700;pointer-events:none;white-space:nowrap}
 dialog[open]:has(#cofferApp){width:min(1160px,96vw);max-width:96vw;height:min(820px,93dvh);max-height:93dvh;padding:16px 18px;display:flex;flex-direction:column;overflow:hidden;background:#0b1121f8;border:1px solid #9f8bff36}
 dialog[open]:has(#cofferApp)>.row{flex:0 0 auto;margin-bottom:8px}
 #cofferApp{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;gap:10px;overflow:hidden;font-variant-numeric:tabular-nums}
@@ -134,11 +126,11 @@ dialog[open]:has(#cofferApp)>.row{flex:0 0 auto;margin-bottom:8px}
 .hudOverlay{position:absolute;z-index:3;pointer-events:none;display:flex;gap:8px;align-items:center}
 .sfsHud{position:absolute;z-index:3;pointer-events:none;display:flex;flex-direction:column;gap:5px}
 .sfsHud button,.sfsHud #thrTrack{pointer-events:auto}
-#sfsHudTL{top:10px;left:10px;align-items:flex-start;max-width:52%}
-#sfsHudTR{top:10px;right:10px;align-items:flex-end;text-align:right;max-width:46%}
-#sfsHudBL{left:10px;bottom:10px;align-items:flex-start;max-width:44%}
-#sfsHudRight{right:10px;bottom:12px;align-items:center;gap:6px}
-#sfsHudBC{left:50%;bottom:12px;transform:translateX(-50%);flex-direction:row;gap:10px;align-items:center}
+#sfsHudTL{top:calc(10px + env(safe-area-inset-top));left:10px;align-items:flex-start;max-width:52%}
+#sfsHudTR{top:calc(10px + env(safe-area-inset-top));right:10px;align-items:flex-end;text-align:right;max-width:46%}
+#sfsHudBL{left:10px;bottom:calc(10px + env(safe-area-inset-bottom));align-items:flex-start;max-width:44%}
+#sfsHudRight{right:10px;bottom:calc(12px + env(safe-area-inset-bottom));align-items:center;gap:6px}
+#sfsHudBC{left:50%;bottom:calc(12px + env(safe-area-inset-bottom));transform:translateX(-50%);flex-direction:row;gap:10px;align-items:center}
 .sfsRow{display:flex;gap:5px;flex-wrap:wrap;align-items:center}
 .sfsReadout{font-size:12px;line-height:1.35;color:#eef6ff;text-shadow:0 1px 4px #000c;font-variant-numeric:tabular-nums;background:#0812229c;padding:4px 8px;border-radius:9px;border:1px solid #8fc7f422}
 #warpLbl{font-size:12px;font-weight:700;padding:4px 7px;border-radius:7px;background:#0a1629cc;border:1px solid #7fc9f230;color:#d6ecff;min-width:36px;text-align:center}
@@ -160,7 +152,8 @@ dialog[open]:has(#cofferApp)>.row{flex:0 0 auto;margin-bottom:8px}
 .sfsTurnBtn:active{background:#8ae0bd;color:#0a2224}
 #surfaceDock{left:50%;bottom:18px;transform:translateX(-50%);background:#0a1629e8;backdrop-filter:blur(12px);border:1px solid #8ae0bd48;border-radius:14px;padding:10px 14px;gap:8px;flex-direction:row;flex-wrap:wrap;justify-content:center;max-width:92%}
 .warnBox{background:#ffaa441c;border:1px solid #ffbe5c55;color:#ffd98e;padding:7px 9px;border-radius:9px;font-size:12px}
-@media(max-width:980px){dialog[open]:has(#spaceDeck){width:98vw;height:96dvh;padding:10px}}
+@media(max-width:760px){dialog[open]:has(#spaceDeck){width:100vw;max-width:100vw;height:100dvh;max-height:100dvh;border-radius:0;border:none;padding:0}}
+@media(max-width:980px){dialog[open]:has(#spaceDeck){padding:0}}
 #home{gap:5px;padding-inline:10px}#placesCount{font-size:12px;color:#b6cde0;padding:11px 0}#find{width:100%;margin-top:14px;padding:14px;border-radius:14px;border:1px solid #80d8c1;background:#0a192e;color:white;font:inherit}#list{max-height:49dvh;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}#list button{margin:0 0 5px;text-align:left;justify-content:space-between;padding:11px 14px;border:1px solid transparent}#list small{display:block;color:#9fc6d9;margin-top:3px;font-size:12px}#list .placeDetail{font-weight:400;text-align:right;color:#bad3e0;font-size:12px;max-width:48%}#list button.selectedPlace{border-color:#70dfb9;background:#1f4950}#list button:hover{background:#2e546a}@media(max-width:600px){#home{padding-inline:6px}#list{max-height:42dvh}#find{font-size:16px}}
 .asideHead{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
 .asideHead>div{min-width:0;flex:1 1 auto}
@@ -202,15 +195,12 @@ dialog[open]:has(#cofferApp){width:98vw;max-width:98vw;height:92dvh;max-height:9
 .cfIntro{font-size:12px;padding:8px 11px}
 .cfTxRow{font-size:11px;gap:5px}
 .cfCat{min-width:66px}
-#sfsWrap{grid-template-rows:190px 1fr}
-#sfsTopBar{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
-#sfsTopBar button{white-space:nowrap;flex:0 0 auto;padding:5px 8px;font-size:11px}
-#sfsBottomBar{padding:6px 8px;gap:6px}
 #thrTrack{height:132px;width:24px}
 .sfsTurnBtn{width:50px!important;height:40px;font-size:17px}
 .sfsReadout{font-size:11px;padding:3px 6px}
-#sfsHudTL button,#sfsHudTR button,#sfsHudBL button{padding:5px 7px;font-size:11px}
+#sfsHudTL button,#sfsHudTR button,#sfsHudBL button,#sfsTopOverlay button,#sfsVabBL button{padding:6px 8px;font-size:11.5px}
 .sfsFuelBox{min-width:105px;max-width:138px}
+#sfsVabBR{font-size:11px;padding:6px 9px}
 }</style><div id=bg></div><canvas id=sky></canvas><canvas id=view></canvas><div id=labels></div><header><span style="color:#c8b5ff;font-size:28px">◉</span><div>Coffer <span style="color:#c8b5ff">Worlds</span></div><div id=mode></div><button id=home>Страны</button><button id=help>?</button></header><div id=clock hidden></div><aside></aside><button id=mobile>Скрыть</button><nav></nav><footer></footer><div id=badge></div><div id=note hidden></div><dialog></dialog>
 <script>/*The MIT License
 
@@ -3390,15 +3380,34 @@ for(let i=0;i<n;i++)g.fillRect(w*(i+.25)/n,h*.14,w/(n*2.2),h*.72)
 g.fillStyle='#20262e';g.fillRect(0,0,w,Math.max(1.2,h*.14));g.fillRect(0,h-Math.max(1.2,h*.14),w,Math.max(1.2,h*.14))
 g.fillStyle='#eef4fa';g.beginPath();g.moveTo(w*.5,h*.24);g.lineTo(w*.5+h*.22,h*.62);g.lineTo(w*.5-h*.22,h*.62);g.closePath();g.fill()
 }else if(id==='sep_r'){
-g.fillStyle='#343b45';g.fillRect(w*.12,h*.14,w*.76,h*.2);g.fillRect(w*.12,h*.66,w*.76,h*.2)
-g.fillStyle='#b8c2ce';g.fillRect(w*.22,h*.34,w*.56,h*.32)
-g.fillStyle='#20262e';g.fillRect(w*.42,h*.2,w*.16,h*.6)
+g.fillStyle='#2a323d';g.fillRect(w*.08,h*.12,w*.84,h*.22);g.fillRect(w*.08,h*.66,w*.84,h*.22)
+g.fillStyle='#ffbe4f';g.fillRect(w*.18,h*.36,w*.64,h*.28)
+g.fillStyle='#cfd8e3';g.fillRect(w*.42,h*.16,w*.16,h*.68)
 }else if(id==='cone'){
 g.fillStyle=metalGrad(g,w)
 g.beginPath();g.moveTo(w*.5,0);g.lineTo(w,h);g.lineTo(0,h);g.closePath();g.fill()
 g.fillStyle='rgba(30,38,48,.28)';g.fillRect(0,h-Math.max(1.2,c*.08),w,Math.max(1.2,c*.08))
 g.strokeStyle='rgba(20,28,36,.4)';g.lineWidth=Math.max(.6,c*.035);g.beginPath();g.moveTo(w*.5,0);g.lineTo(w,h);g.lineTo(0,h);g.closePath();g.stroke()}
 g.restore()}
+
+function drawInterstageShrouds(g,parts,c,ox,oy){
+let P=E.partById||{}
+for(let sep of parts){
+if(sep[0]!=='sep_2'&&sep[0]!=='sep_4')continue
+let sDef=P[sep[0]];if(!sDef)continue
+let sx1=sep[1],sx2=sx1+sDef.w,sy1=sep[2],eng=null
+for(let p of parts){
+let ed=P[p[0]];if(!ed||ed.cat!=='engines')continue
+if(p[2]+ed.h===sy1&&Math.min(p[1]+ed.w,sx2)>Math.max(p[1],sx1)){eng=p;break}}
+if(!eng)continue
+let syTop=eng[2],x=ox+sx1*c,y=oy+syTop*c,w=sDef.w*c,h=(sy1-syTop)*c
+if(h<1)continue
+g.save();g.translate(x,y)
+g.fillStyle=metalGrad(g,w,'#6c7582','#c2cbd6','#e4ebf2','#9aa4b2','#5a6370')
+g.fillRect(0,0,w,h)
+g.fillStyle='rgba(18,24,32,.36)';g.fillRect(0,0,w,Math.max(1.2,c*.09));g.fillRect(0,h-Math.max(1.2,c*.09),w,Math.max(1.2,c*.09))
+g.strokeStyle='rgba(20,28,36,.42)';g.lineWidth=Math.max(.6,c*.035);g.strokeRect(0,0,w,h)
+g.restore()}}
 
 function drawBlueprintRocket(g,parts,cellPx,opts={}){
 if(!parts||!parts.length)return null
@@ -3428,9 +3437,10 @@ let [id,gx,gy]=item,def=P[id];if(!def)continue
 let k=id+':'+gx+':'+gy
 let b=(opts.burn||0)>.01&&(burnSet?burnSet.has(k):def.cat==='engines')?opts.burn:0
 drawSfsPart(g,id,(gx-cx)*cellPx,(gy-cy)*cellPx,cellPx,{gx,burn:b,drill:opts.drill,gimbal:opts.gimbal||0,legsOpen:!!opts.legsOpen,vac:!!opts.vac,thumb:!!opts.thumb})}
+drawInterstageShrouds(g,parts,cellPx,-cx*cellPx,-cy*cellPx)
 return {cx,cy,minX,maxX,minY,maxY}}
 
-let sfsCat='base',sfsSel='pod',sfsSym=true,sfsZoom=1,sfsPan={x:0,y:0},sfsDrag=null,sfsHover=null
+let sfsCat='all',sfsSel='sep_2',sfsSym=true,sfsZoom=1,sfsPan={x:0,y:0},sfsDrag=null,sfsHover=null,sfsDrawerOpen=typeof innerWidth!=='undefined'?innerWidth>=860:true,sfsPresetOpen=false
 
 function spaceProgram(sandbox=false){
 sandbox=sandbox===true
@@ -3458,25 +3468,53 @@ return}
 if(await act('expedition',n,k))spaceProgram(false)}
 flightPage={id:sandbox?-1:id,phase,sandbox}
 if(!live){
-deck.innerHTML=`<div id=sfsWrap>
-<div id=sfsPalette><div id=sfsCats></div><div id=sfsPartList></div></div>
-<div id=sfsMain>
-<div id=sfsTopBar></div>
-<div id=sfsGridWrap><canvas id=vabCanvas></canvas><div id=sfsStagesPop></div><div id=sfsHint>Клик/перенос детали на сетку · Перетащи в сторону или ПКМ — удалить · Колесо — зум</div></div>
-<div id=sfsBottomBar><div id=sfsMetrics></div><div id=sfsWarn></div><div id=sfsActions></div></div>
-</div></div>`
+sfsPresetOpen=false
+sfsDrawerOpen=innerWidth>=860
+deck.innerHTML=`<div id=sfsStage>
+<canvas id=vabCanvas></canvas>
+<div id=sfsTopOverlay>
+  <div class=sfsRow>
+    <button id=sfsDrawerBtn class=pillBtn>☰ Детали</button>
+    <button id=sfsPresetBtn class=pillBtn>📋 Пресеты ▾</button>
+    <button id=sfsSymBtn class=pillBtn title="Симметричная установка деталей">⇄</button>
+  </div>
+  <div class=sfsRow>
+    <button id=sfsLaunchBtn class="pillBtn action">🚀 Старт</button>
+    <button id=sfsCloseBtn class=pillBtn aria-label="Закрыть">✕</button>
+  </div>
+</div>
+<div id=sfsPresetPop hidden></div>
+<div id=sfsDrawer class="${sfsDrawerOpen?'open':''}">
+  <div id=sfsCats></div>
+  <div id=sfsPartList></div>
+</div>
+<div id=sfsVabBL>
+  <button id=sfsZoomOut class=pillBtn title="Отдалить">−</button>
+  <button id=sfsZoomIn class=pillBtn title="Приблизить">+</button>
+</div>
+<div id=sfsTrash hidden>🗑 Перетащите сюда для удаления</div>
+<div id=sfsVabBR></div>
+</div>`
 
-const CATS=[['base','Основа'],['tanks','Баки'],['engines','Двиг.'],['stages','Ступени']]
-let catsEl=$('#sfsCats'),listEl=$('#sfsPartList'),topEl=$('#sfsTopBar'),vCanvas=$('#vabCanvas'),gridWrap=$('#sfsGridWrap')
-let bp=vabCfg.bp.map(p=>[p[0],p[1],p[2]]),P=E.partById,selectedIdx=-1
+const CATS=[['all','Все'],['tanks','Баки'],['engines','Двиг.'],['stages','Раздел.'],['base','Основа']]
+let stageEl=$('#sfsStage'),drawerEl=$('#sfsDrawer'),catsEl=$('#sfsCats'),listEl=$('#sfsPartList'),vCanvas=$('#vabCanvas')
+let presetPop=$('#sfsPresetPop'),drawerBtn=$('#sfsDrawerBtn'),presetBtn=$('#sfsPresetBtn'),symBtn=$('#sfsSymBtn'),launchBtn=$('#sfsLaunchBtn'),trashEl=$('#sfsTrash')
+let bp=vabCfg.bp.map(p=>[p[0],p[1],p[2]]),P=E.partById,selectedIdx=-1,vabPointers=new Map(),lastLaunchCost=0,lastValid=true
 let mirrorX=(id,gx)=>-(gx+P[id].w)
-let gridOrigin=(w,h)=>{let cell=Math.round(clamp(Math.min(w,h)/28,12,24)*sfsZoom);return {cell,ox:w*.5+sfsPan.x,oy:h*.22+sfsPan.y}}
+let gridOrigin=(w,h)=>{
+let minX=1e9,maxX=-1e9,minY=1e9,maxY=-1e9
+for(let it of bp){let d=P[it[0]];if(!d)continue;minX=Math.min(minX,it[1]);maxX=Math.max(maxX,it[1]+d.w);minY=Math.min(minY,it[2]);maxY=Math.max(maxY,it[2]+d.h)}
+if(!isFinite(minX)){minX=-3;maxX=3;minY=-1;maxY=18}
+let wideDrawer=sfsDrawerOpen&&w>=860,leftOff=wideDrawer?264:0,availW=Math.max(220,w-leftOff)
+let spanX=Math.max(8,maxX-minX+6),spanY=Math.max(14,maxY-minY+8)
+let cell=Math.round(clamp(Math.min(availW/spanX,h/spanY),10,26)*sfsZoom)
+return {cell,ox:leftOff+availW*.5+sfsPan.x,oy:h*.5-((minY+maxY)*.5)*cell+sfsPan.y}}
 let pxToGrid=(clientX,clientY,id)=>{
 let r=vCanvas.getBoundingClientRect(),def=P[id]||{w:2,h:2}
 let {cell,ox,oy}=gridOrigin(r.width,r.height)
 let gx=Math.round((clientX-r.left-ox)/cell-def.w*.5)
 let gy=Math.round((clientY-r.top-oy)/cell-def.h*.5)
-return {gx:clamp(gx,-10,10-def.w),gy:clamp(gy,-10,26-def.h),inside:clientX>=r.left&&clientX<=r.right&&clientY>=r.top&&clientY<=r.bottom}}
+return {gx:clamp(gx,-10,10-def.w),gy:clamp(gy,-10,28-def.h),inside:clientX>=r.left&&clientX<=r.right&&clientY>=r.top&&clientY<=r.bottom}}
 let overlaps=(arr,id,gx,gy)=>{
 let d=P[id];if(!d)return true
 for(let item of arr){let o=P[item[0]];if(!o)continue;if(gx<item[1]+o.w&&gx+d.w>item[1]&&gy<item[2]+o.h&&gy+d.h>item[2])return true}
@@ -3493,10 +3531,10 @@ g.lineWidth=1
 let minC=Math.floor(-ox/cell)-1,maxC=Math.ceil((w-ox)/cell)+1
 let minR=Math.floor(-oy/cell)-1,maxR=Math.ceil((h-oy)/cell)+1
 for(let cx=minC;cx<=maxC;cx++){
-let x=ox+cx*cell;g.strokeStyle=cx===0?'rgba(98,229,180,.38)':(cx%2===0?'rgba(130,195,255,.14)':'rgba(130,195,255,.06)')
+let x=ox+cx*cell;g.strokeStyle=cx===0?'rgba(98,229,180,.36)':(cx%2===0?'rgba(130,195,255,.13)':'rgba(130,195,255,.055)')
 g.beginPath();g.moveTo(x,0);g.lineTo(x,h);g.stroke()}
 for(let ry=minR;ry<=maxR;ry++){
-let y=oy+ry*cell;g.strokeStyle=ry%2===0?'rgba(130,195,255,.14)':'rgba(130,195,255,.06)'
+let y=oy+ry*cell;g.strokeStyle=ry%2===0?'rgba(130,195,255,.13)':'rgba(130,195,255,.055)'
 g.beginPath();g.moveTo(0,y);g.lineTo(w,y);g.stroke()}
 let maxPartY=bp.reduce((mx,p)=>Math.max(mx,p[2]+(P[p[0]]?.h||1)),12)
 let padY=oy+(Math.max(14,maxPartY))*cell
@@ -3513,17 +3551,26 @@ if(discSet.has(idx)||ovSet.has(idx)){
 g.strokeStyle='#ff6b6b';g.lineWidth=2;g.strokeRect(x+1,y+1,def.w*cell-2,def.h*cell-2)}
 else if(idx===selectedIdx){
 g.strokeStyle='#62e5b4';g.lineWidth=2;g.strokeRect(x+1,y+1,def.w*cell-2,def.h*cell-2)}})
+drawInterstageShrouds(g,bp,cell,ox,oy)
 
 if(sfsHover){
 let {id,gx,gy}=sfsHover,def=P[id]
 if(def){
-let mx=mirrorX(id,gx),doMir=sfsSym&&mx!==gx
+let mx=mirrorX(id,gx),doMir=sfsSym&&mx!==gx&&id!=='pod'
 let bad=overlaps(bp,id,gx,gy)||(doMir&&overlaps(bp,id,mx,gy))
 let drawGhost=(tx)=>{
-g.save();g.globalAlpha=.68;drawSfsPart(g,id,ox+tx*cell,oy+gy*cell,cell,{gx:tx});g.restore()
+g.save();g.globalAlpha=.72;drawSfsPart(g,id,ox+tx*cell,oy+gy*cell,cell,{gx:tx});g.restore()
 g.strokeStyle=bad?'#ff6565':'#62e5b4';g.lineWidth=2;g.setLineDash([4,3])
 g.strokeRect(ox+tx*cell,oy+gy*cell,def.w*cell,def.h*cell);g.setLineDash([])}
 drawGhost(gx);if(doMir)drawGhost(mx)}}}
+
+function syncChrome(){
+drawerEl.classList.toggle('open',sfsDrawerOpen)
+drawerBtn.textContent=sfsDrawerOpen?'✕ Детали':'☰ Детали'
+drawerBtn.classList.toggle('action',sfsDrawerOpen)
+symBtn.classList.toggle('action',sfsSym)
+presetPop.hidden=!sfsPresetOpen
+presetBtn.classList.toggle('action',sfsPresetOpen)}
 
 function renderPalette(){
 catsEl.innerHTML=''
@@ -3531,7 +3578,8 @@ for(let [cid,cname] of CATS){
 let b=document.createElement('button');b.className='catBtn'+(sfsCat===cid?' on':'');b.textContent=cname
 b.onclick=()=>{sfsCat=cid;renderPalette()};catsEl.append(b)}
 listEl.innerHTML=''
-for(let part of E.sfsParts.filter(p=>p.cat===sfsCat)){
+let items=sfsCat==='all'?E.sfsParts:E.sfsParts.filter(p=>p.cat===sfsCat)
+for(let part of items){
 let card=document.createElement('div');card.className='partCard'+(sfsSel===part.id?' sel':'')
 let cv=document.createElement('canvas');cv.width=72;cv.height=72
 let cg=cv.getContext('2d');cg.scale(2,2)
@@ -3543,51 +3591,51 @@ info.innerHTML='<strong><span>'+part.name+'</span><span>'+part.cost+' ◈</span>
 card.append(cv,info)
 card.onpointerdown=ev=>{
 if(ev.button!==0)return
-sfsSel=part.id;renderPalette()
-sfsDrag={mode:'new',id:part.id,sx:ev.clientX,sy:ev.clientY,moved:false}}
+sfsSel=part.id;sfsPresetOpen=false
+listEl.querySelectorAll('.partCard').forEach(el=>el.classList.toggle('sel',el===card))
+sfsDrag={mode:'pendingNew',id:part.id,pid:ev.pointerId,sx:ev.clientX,sy:ev.clientY,pt:ev.pointerType,moved:false}}
 listEl.append(card)}}
 
-function renderTopBar(){
-topEl.innerHTML=''
+function renderPresetPop(){
+presetPop.innerHTML='<small>ПРЕСЕТЫ И ИНСТРУМЕНТЫ</small>'
 for(let pr of E.rocketPresets){
 let pd=E.design(pr.cfg)
-btn(topEl,pr.name+' ('+Math.round(pd.totalDv)+' м/с)',()=>{bp=E.normalizeConfig(pr.cfg).bp.map(p=>[p[0],p[1],p[2]]);selectedIdx=-1;sfsPan={x:0,y:0};syncAll()})
-}
-let symB=btn(topEl,'⇄ Симметрия',()=>{sfsSym=!sfsSym;renderTopBar()},'pill'+(sfsSym?' on':''))
-symB.title='Зеркальное добавление и удаление относительно центральной оси'
-btn(topEl,'Автопилот: '+(launchAuto?'ВКЛ':'РУЧН.'),()=>{launchAuto=!launchAuto;renderTopBar()},'pill'+(launchAuto?' on':''))
-btn(topEl,'Очистить',()=>{bp=[['pod',-1,0]];selectedIdx=-1;sfsPan={x:0,y:0};syncAll()},'pill')
-btn(topEl,'−',()=>{sfsZoom=Math.max(.65,+(sfsZoom-.15).toFixed(2));paintVabGrid()},'pill')
-btn(topEl,'+',()=>{sfsZoom=Math.min(2.1,+(sfsZoom+.15).toFixed(2));paintVabGrid()},'pill')}
+btn(presetPop,pr.name+'<b>'+Math.round(pd.totalDv)+' м/с</b>',()=>{bp=E.normalizeConfig(pr.cfg).bp.map(p=>[p[0],p[1],p[2]]);selectedIdx=-1;sfsPan={x:0,y:0};sfsZoom=1;sfsPresetOpen=false;syncAll()})}
+btn(presetPop,'Автопилот при старте<b>'+(launchAuto?'ВКЛ':'РУЧН.')+'</b>',()=>{launchAuto=!launchAuto;renderPresetPop()})
+btn(presetPop,'Очистить чертёж<b>Сброс</b>',()=>{bp=[['pod',-1,0]];selectedIdx=-1;sfsPan={x:0,y:0};sfsZoom=1;sfsPresetOpen=false;syncAll()})
+if(!sandbox){
+btn(presetPop,'Космоцентр на карте ↗',()=>{dlg.close();if(!current())district(currentCell);let pt=globalPoint(currentCell,current().lots[site].v);fly(pt,610)})
+for(let k of [0,1])if(t.minerals?.[k])btn(presetPop,(k?'Продать кристаллы':'Продать руду')+' ×'+t.minerals[k]+'<b>+'+(t.minerals[k]*(k?14:55))+(k?' очк':' ◈')+'</b>',()=>cmd('use',k))}}
 
 function syncAll(){
 vabCfg={bp:bp.map(p=>[p[0],p[1],p[2]])}
 let d=E.compileBlueprint(vabCfg)
-let pop=$('#sfsStagesPop');pop.innerHTML=''
-for(let st of d.stages){
-pop.insertAdjacentHTML('beforeend','<div class=stageChip><b>'+st.name+' · '+Math.round(st.dv)+' м/с</b><br>'+st.m0.toFixed(1)+'т · Топл '+st.fuel.toFixed(1)+'т · TWR '+st.twrEarth.toFixed(2)+'</div>')}
-let dvPct=Math.min(100,d.totalDv/8000*100)
-$('#sfsMetrics').innerHTML=
-'<div class=mPill><span>Цена</span><b>'+d.cost+' ◈</b></div>'+
-'<div class=mPill><span>Масса</span><b>'+d.totalMass.toFixed(1)+' т</b></div>'+
-'<div class=mPill><span>Тяга / TWR</span><b style="color:'+(d.liftoffTwr>=1.01?'#8ef2cc':'#ff7d7d')+'">'+d.force+' кН · '+d.liftoffTwr.toFixed(2)+'</b></div>'+
-'<div class=mPill><span>Δv ('+d.stages.length+' ст.)</span><b>'+Math.round(d.totalDv)+' м/с</b><div class=dvBar><div class=dvFill style="width:'+dvPct+'%"></div></div></div>'+
-'<div class=mPill><span>Бур</span><b>'+(d.capacity?d.capacity+' ед.':'Нет')+'</b></div>'
-let warnEl=$('#sfsWarn')
-if(!d.valid){warnEl.style.color='#ff7d7d';warnEl.textContent='⚠ '+d.error}
-else if(d.warnings.length){warnEl.style.color='#ffb86b';warnEl.textContent='! '+d.warnings[0]}
-else if(m){warnEl.style.color='#9df5da';warnEl.textContent=phase==='done'?'✓ Прошлый рейс: +'+m.cargo+' ед.':'Прошлый: '+m.reason}
-else{warnEl.style.color='#8eeec9';warnEl.textContent='✓ Чертёж готов к старту (НОО ~2150 · Луна ~3300 · Возврат 4200+ м/с)'}
-let actEl=$('#sfsActions');actEl.innerHTML=''
-if(sandbox){
-let launchBtn=btn(actEl,'🚀 Тестовый запуск · Бесплатно',()=>{let d2=E.design(vabCfg);if(!d2.valid||d2.liftoffTwr<1.01)return note(d2.error||'TWR < 1.01');shipZoom=1;mapScale=1;mapPan={x:0,y:0};spaceView='ship';testFlightTown.craft=d2.cfg;testFlightTown.mission=Space.createMission(d2.cfg,launchAuto);spaceProgram(true)},'action')
-launchBtn.disabled=!d.valid||d.liftoffTwr<1.01
-}else{
-for(let k of [0,1])if(t.minerals?.[k])btn(actEl,(k?'Кристаллы':'Руда')+' ×'+t.minerals[k]+' → '+(t.minerals[k]*(k?14:55))+(k?' очк':' ◈'),()=>cmd('use',k),'pill')
-btn(actEl,'Космоцентр ↗',()=>{dlg.close();if(!current())district(currentCell);let pt=globalPoint(currentCell,current().lots[site].v);fly(pt,610)},'pill')
-let launchBtn=btn(actEl,'🚀 Запуск · '+d.cost+' ◈',async()=>{if(await act('expedition','assemble',vabCfg)){shipZoom=1;mapScale=1;mapPan={x:0,y:0};spaceView='ship';await cmd('start',{auto:launchAuto})}},'action')
-launchBtn.disabled=!d.valid||t.cash<d.cost}
+lastValid=d.valid&&d.liftoffTwr>=1.01
+lastLaunchCost=d.cost
+let twrCol=d.liftoffTwr>=1.01?'#8ef2cc':'#ff7d7d'
+let warnLine=!d.valid?`<div style="color:#ff8994">⚠ ${d.error}</div>`:d.warnings.length?`<div style="color:#ffcb7d">! ${d.warnings[0]}</div>`:m?`<div style="color:#9df5da">${phase==='done'?'✓ Прошлый рейс: +'+m.cargo+' ед.':m.reason}</div>`:''
+$('#sfsVabBR').innerHTML=
+`<div>Масса <b>${d.totalMass.toFixed(1)} т</b> · Тяга <b style="color:${twrCol}">${d.force} кН (${d.liftoffTwr.toFixed(2)})</b></div>`+
+`<div>Δv <b>${Math.round(d.totalDv)} м/с</b> (${d.stages.length} ст.) · Бур <b>${d.capacity?d.capacity+' ед.':'Нет'}</b></div>`+warnLine
+launchBtn.textContent=sandbox?'🚀 Старт':'🚀 Старт · '+d.cost+' ◈'
+launchBtn.disabled=!lastValid||(!sandbox&&t.cash<d.cost)
+syncChrome()
 paintVabGrid()}
+
+drawerBtn.onclick=()=>{sfsDrawerOpen=!sfsDrawerOpen;sfsPresetOpen=false;syncChrome();paintVabGrid()}
+presetBtn.onclick=()=>{sfsPresetOpen=!sfsPresetOpen;if(sfsPresetOpen)renderPresetPop();syncChrome()}
+symBtn.onclick=()=>{sfsSym=!sfsSym;syncChrome();paintVabGrid()}
+$('#sfsZoomOut').onclick=()=>{sfsZoom=Math.max(.55,+(sfsZoom-.18).toFixed(2));paintVabGrid()}
+$('#sfsZoomIn').onclick=()=>{sfsZoom=Math.min(2.4,+(sfsZoom+.18).toFixed(2));paintVabGrid()}
+$('#sfsCloseBtn').onclick=()=>dlg.close()
+launchBtn.onclick=async()=>{
+let d2=E.design(vabCfg)
+if(!d2.valid||d2.liftoffTwr<1.01)return note(d2.error||'TWR < 1.01')
+shipZoom=1;mapScale=1;mapPan={x:0,y:0};spaceView='ship'
+if(sandbox){
+testFlightTown.craft=d2.cfg;testFlightTown.mission=Space.createMission(d2.cfg,launchAuto);spaceProgram(true)
+}else{
+if(await act('expedition','assemble',vabCfg))await cmd('start',{auto:launchAuto})}}
 
 function hitPartAt(clientX,clientY){
 let r=vCanvas.getBoundingClientRect(),{cell,ox,oy}=gridOrigin(r.width,r.height)
@@ -3603,6 +3651,9 @@ let [id,gx,gy]=item,mx=mirrorX(id,gx)
 bp=bp.filter((p,i)=>i!==idx&&!(sfsSym&&mx!==gx&&p[0]===id&&p[1]===mx&&p[2]===gy))}
 
 vCanvas.onpointerdown=ev=>{
+sfsPresetOpen=false;syncChrome()
+vabPointers.set(ev.pointerId,{x:ev.clientX,y:ev.clientY})
+if(vabPointers.size===2){sfsDrag=null;sfsHover=null;trashEl.hidden=true;return}
 if(ev.button===2){
 ev.preventDefault();let hit=hitPartAt(ev.clientX,ev.clientY)
 if(hit>=0&&!(bp[hit][0]==='pod'&&bp.filter(x=>x[0]==='pod').length===1)){removeWithSym(hit);selectedIdx=-1;syncAll()}
@@ -3616,39 +3667,72 @@ let backup=bp.map(p=>[...p])
 bp=bp.filter((_,i)=>i!==hit&&i!==pairIdx)
 sfsDrag={mode:'move',id:orig[0],backup,sx:ev.clientX,sy:ev.clientY,moved:false,orig}
 sfsHover={id:orig[0],gx:orig[1],gy:orig[2]}
+trashEl.hidden=false
 paintVabGrid()
 }else{
 sfsDrag={mode:'panOrPlace',sx:ev.clientX,sy:ev.clientY,panX:sfsPan.x,panY:sfsPan.y,moved:false}}}
 
 vCanvas.oncontextmenu=ev=>ev.preventDefault()
-vCanvas.onwheel=ev=>{ev.preventDefault();sfsZoom=clamp(+(sfsZoom+(ev.deltaY<0?.12:-.12)).toFixed(2),.65,2.1);paintVabGrid()}
+vCanvas.onwheel=ev=>{ev.preventDefault();sfsZoom=clamp(+(sfsZoom+(ev.deltaY<0?.14:-.14)).toFixed(2),.55,2.4);paintVabGrid()}
+
+let overTrash=(x,y)=>{
+if(trashEl.hidden)return false
+let tr=trashEl.getBoundingClientRect()
+return x>=tr.left-12&&x<=tr.right+12&&y>=tr.top-12&&y<=tr.bottom+12}
 
 let onMove=ev=>{
 if(!$('#vabCanvas'))return
-if(!sfsDrag){
-let pos=pxToGrid(ev.clientX,ev.clientY,sfsSel)
-if(pos.inside&&hitPartAt(ev.clientX,ev.clientY)<0){sfsHover={id:sfsSel,gx:pos.gx,gy:pos.gy};paintVabGrid()}
-else if(sfsHover){sfsHover=null;paintVabGrid()}
+if(vabPointers.has(ev.pointerId)){
+let p=vabPointers.get(ev.pointerId)
+if(vabPointers.size===2){
+let pts=[...vabPointers.values()],other=pts[0]===p?pts[1]:pts[0]
+let oldD=Math.hypot(p.x-other.x,p.y-other.y)
+p.x=ev.clientX;p.y=ev.clientY
+let newD=Math.hypot(p.x-other.x,p.y-other.y)
+if(oldD>8&&newD>8){sfsZoom=clamp(sfsZoom*(newD/oldD),.55,2.4);paintVabGrid()}
 return}
-let dist=Math.hypot(ev.clientX-sfsDrag.sx,ev.clientY-sfsDrag.sy)
+p.x=ev.clientX;p.y=ev.clientY}
+if(!sfsDrag){
+if(ev.pointerType==='mouse'){
+let pos=pxToGrid(ev.clientX,ev.clientY,sfsSel)
+let dRect=sfsDrawerOpen?drawerEl.getBoundingClientRect():null
+let inDrawer=dRect&&ev.clientX>=dRect.left&&ev.clientX<=dRect.right&&ev.clientY>=dRect.top&&ev.clientY<=dRect.bottom
+if(pos.inside&&!inDrawer&&hitPartAt(ev.clientX,ev.clientY)<0){sfsHover={id:sfsSel,gx:pos.gx,gy:pos.gy};paintVabGrid()}
+else if(sfsHover){sfsHover=null;paintVabGrid()}}
+return}
+let dx=ev.clientX-sfsDrag.sx,dy=ev.clientY-sfsDrag.sy,dist=Math.hypot(dx,dy)
+if(sfsDrag.mode==='pendingNew'){
+if(sfsDrag.pt!=='mouse'){
+if(Math.abs(dy)>12&&Math.abs(dy)>Math.abs(dx)*1.15){sfsDrag=null;return}
+if(dx>10&&Math.abs(dx)>=Math.abs(dy)*.8){sfsDrag.mode='new';sfsDrag.moved=true;drawerEl.classList.add('dragging')}
+}else if(dist>5){sfsDrag.mode='new';sfsDrag.moved=true}
+if(sfsDrag.mode!=='new')return}
 if(dist>5)sfsDrag.moved=true
 if(sfsDrag.mode==='panOrPlace'){
-if(sfsDrag.moved){sfsPan.x=sfsDrag.panX+(ev.clientX-sfsDrag.sx);sfsPan.y=sfsDrag.panY+(ev.clientY-sfsDrag.sy);sfsHover=null;paintVabGrid()}
+if(sfsDrag.moved){sfsPan.x=sfsDrag.panX+dx;sfsPan.y=sfsDrag.panY+dy;sfsHover=null;paintVabGrid()}
 }else{
 let pos=pxToGrid(ev.clientX,ev.clientY,sfsDrag.id)
-sfsHover=pos.inside?{id:sfsDrag.id,gx:pos.gx,gy:pos.gy}:null
+sfsHover=pos.inside&&!overTrash(ev.clientX,ev.clientY)?{id:sfsDrag.id,gx:pos.gx,gy:pos.gy}:null
 paintVabGrid()}}
 
 let onUp=ev=>{
+vabPointers.delete(ev.pointerId)
+drawerEl.classList.remove('dragging')
+trashEl.hidden=true
 if(!sfsDrag)return
 let dr=sfsDrag;sfsDrag=null
+if(dr.mode==='pendingNew'){
+if(innerWidth<860){sfsDrawerOpen=false;syncChrome();paintVabGrid()}
+return}
 if(dr.mode==='new'||dr.mode==='move'){
-let pos=pxToGrid(ev.clientX,ev.clientY,dr.id),def=P[dr.id]
-if(!pos.inside){
+let dRect=sfsDrawerOpen&&!drawerEl.classList.contains('dragging')?drawerEl.getBoundingClientRect():null
+let onDrawer=dr.mode==='new'&&dRect&&ev.clientX>=dRect.left&&ev.clientX<=dRect.right&&ev.clientY>=dRect.top&&ev.clientY<=dRect.bottom
+let pos=pxToGrid(ev.clientX,ev.clientY,dr.id)
+if(!pos.inside||onDrawer||overTrash(ev.clientX,ev.clientY)){
 if(dr.mode==='move'&&dr.orig[0]==='pod'&&bp.every(x=>x[0]!=='pod'))bp=dr.backup
 sfsHover=null;syncAll();return}
 if(dr.mode==='new'&&!dr.moved){sfsHover=null;paintVabGrid();return}
-let mx=mirrorX(dr.id,pos.gx),doMir=sfsSym&&mx!==pos.gx&&!(dr.id==='pod')
+let mx=mirrorX(dr.id,pos.gx),doMir=sfsSym&&mx!==pos.gx&&dr.id!=='pod'
 if(!overlaps(bp,dr.id,pos.gx,pos.gy)&&(!doMir||!overlaps(bp,dr.id,mx,pos.gy))){
 bp.push([dr.id,pos.gx,pos.gy])
 if(doMir)bp.push([dr.id,mx,pos.gy])
@@ -3665,11 +3749,12 @@ selectedIdx=bp.length-1;syncAll()}}}}
 
 window.addEventListener('pointermove',onMove)
 window.addEventListener('pointerup',onUp)
-let ro=new ResizeObserver(()=>paintVabGrid());ro.observe(gridWrap)
+window.addEventListener('pointercancel',onUp)
+let ro=new ResizeObserver(()=>paintVabGrid());ro.observe(stageEl)
 let oldClose=dlg.onclose
-dlg.onclose=()=>{window.removeEventListener('pointermove',onMove);window.removeEventListener('pointerup',onUp);ro.disconnect();if(oldClose)oldClose()}
+dlg.onclose=()=>{window.removeEventListener('pointermove',onMove);window.removeEventListener('pointerup',onUp);window.removeEventListener('pointercancel',onUp);ro.disconnect();if(oldClose)oldClose()}
 
-renderPalette();renderTopBar();syncAll();requestAnimationFrame(paintVabGrid);return}
+renderPalette();syncAll();requestAnimationFrame(paintVabGrid);return}
 
 deck.innerHTML=`<div id=flightStage>
 <canvas id=flightCanvas></canvas>
