@@ -14,7 +14,15 @@ const medals=[
 const goods=['Зерно','Детали','Текстиль'],prices=[3,8,5]
 function init(t){
 t.zones??={};t.xp??=0;t.buffs??={};t.goods??=[18,9,8];t.skills??=[];t.orders??=[];t.visits??={}
+let c=t.coffer??={};c.vault??=0;c.debt??=0;c.port??={btc:0,eth:0,sel:0};c.ledger??=[];c.hist??=[];c.checks??=[];c.recSeq??=0;c.seq??=0;c.lastRecDay??=-10;c.lastVaultDay??=0
 return t}
+function initMarket(s){
+s.market??={btc:120,eth:42,sel:18,hist:{btc:[108,112,115,110,118,120],eth:[38,40,39,41,43,42],sel:[15,16,16,17,17.5,18]}}
+return s.market}
+function logTx(t,cat,amt,label){
+init(t);let v=Math.round(amt);if(!v)return
+let c=t.coffer;c.ledger.unshift([++c.seq,t.day||1,cat,v,String(label||'Операция').slice(0,42)])
+if(c.ledger.length>60)c.ledger.length=60}
 function tier(t){return 1+[25,65,130,220].filter(a=>t.xp>=a).length}
 function points(t,n){t.science=(t.science||0)+n;t.xp+=n*(t.buffs[3]?2:1)}
 function price(t,k,l){return Math.ceil(types[k][1]*(l+1)*(t.buffs[0]?.75:1)*(kindOf(t.id)===3?1.08:1))}
@@ -23,6 +31,7 @@ function quote(t,k){return Math.max(1,Math.ceil(prices[k]*(1.6-Math.min(90,t.goo
 function deliver(t,b,s){
 if(t.cash<20)return false
 t.cash-=20;b.cash+=20;t.grants++
+logTx(t,'trade',-20,'Помощь городу #'+b.id);logTx(b,'trade',20,'Помощь от города #'+t.id)
 let a=t.visits[b.id]??={days:[]};a.days=a.days.filter(d=>d>t.day-7)
 if(!a.days.includes(t.day))a.days.push(t.day)
 if(a.days.length>=3){a.open=true;let key=[t.id,b.id].sort((a,b)=>a-b).join(':')
@@ -47,6 +56,7 @@ if(!air&&!t.routes?.includes(n))return 'Сначала нужна наземна
 let cost=quote(b,k)*5
 if(t.cash<cost||b.goods[k]<5||t.goods[k]+5*(t.inbound||[]).filter(p=>p.k===k).length>95)return 'Не хватает денег, товара или места'
 b.goods[k]-=5;let line=s.cargo?.[[t.id,n].sort((a,b)=>a-b).join(':')];(t.inbound??=[]).push({from:n,k,qty:5,due:t.day+(line?.mode===2?3:air||line?.mode===1?1:2)});b.cash+=cost;t.cash-=cost
+logTx(t,'trade',-cost,'Импорт: '+goods[k]);logTx(b,'trade',cost,'Экспорт: '+goods[k])
 if(t.dealDay!==t.day){points(t,4);t.dealDay=t.day}
 return ''}
 if(op==='invest'){
@@ -67,7 +77,7 @@ const types=[
 ['Клиника',70,6,0,-3,0,5],
 ['Школа',75,5,0,-3,0,5],
 ['Жилая башня',115,0,24,-6,0,4],['Завод деталей',105,14,0,-6,0,6],['Рынок',57,7,0,-2,0,3],['Грузовой терминал',88,9,0,-3,0,4],['Университет',145,12,0,-5,0,7],['Пожарное депо',85,6,0,-2,0,3],['Водоочистка',76,4,0,-2,0,3],['Отель',95,10,0,-4,0,4]]
-const fresh=()=>({players:{},towns:{},pool:0,donors:[],log:[]})
+const fresh=()=>({players:{},towns:{},pool:0,donors:[],log:[],market:initMarket({})})
 function layout(id){return Math.floor(8*Math.abs(Math.sin((id+1)*873.7)*128.618%1))}
 function town(id){
 let seed=id*7919+7321,rand=()=>((seed=seed*16807%2147483647)/2147483647)
@@ -226,7 +236,7 @@ if(!Array.isArray(n)||n.length!==2||![0,1,2,3].includes(k))return 'Выбери 
 let path=plan(t,...n),cost=(path.length-1)*[0,1,2,4][k]
 if(path.length<2)return 'Выбери другой узел'
 if(cost>t.cash)return 'Нужно '+cost+' ◈'
-if(k>=2&&path.some((v,i)=>i&&!t.roads[link(path[i-1],v)]))t.extended=true;t.cash-=cost;pave(t,path,k);t.runs=t.runs.filter(({path})=>path.every((v,i)=>!i||t.roads[link(path[i-1],v)]));t.traffic={}}
+if(k>=2&&path.some((v,i)=>i&&!t.roads[link(path[i-1],v)]))t.extended=true;t.cash-=cost;if(cost>0)logTx(t,'build',-cost,'Дороги');pave(t,path,k);t.runs=t.runs.filter(({path})=>path.every((v,i)=>!i||t.roads[link(path[i-1],v)]));t.traffic={}}
 if(op==='paint'){
 if(!Array.isArray(n)||!n.length||n.length>96||![0,1,2,4,10,11].includes(k)||!n.every(i=>Number.isInteger(i)&&t.lots[i]?.[0]===0))return 'Нужны пустые участки'
 if(locked(t,k))return 'Нужно жителей: '+locks[k]
@@ -234,7 +244,7 @@ for(let i of n)if(k)t.zones[i]=k;else delete t.zones[i]}
 if(op==='scale'){
 let a=stats(t,s),cost=200+150*t.stage
 if(!scales[t.stage+1]||t.cash<cost||a.health<60||a.power<0||a.water<0||a.sewer<0||t.pop<120+5*t.stage||a.levels[12]<1+Math.floor(t.stage/3))return 'Проверь условия развития'
-t.stage++;t.peak=Math.max(t.peak,population(t));t.cash-=cost;points(t,20)}
+t.stage++;t.peak=Math.max(t.peak,population(t));t.cash-=cost;logTx(t,'build',-cost,'Рост плотности ×'+scales[t.stage]);points(t,20)}
 if(op==='freight'){
 let b=s.towns[n],kind=[25,26,28][k]
 if(!Number.isInteger(n)||!b||n===t.id||![0,1,2].includes(k)||![t,b].every(v=>stats(v,s).levels[kind])||k===0&&s.pool<150||t.cash<100)return 'Нужны два действующих терминала, 100 ◈ и для поездов общий ЖД-фонд'
@@ -245,7 +255,7 @@ if(!line)return 'Нет непрерывного пути по выбранно�
 if(s.cargo?.[key]?.mode===k)return 'Линия уже работает'
 s.cargo??={};s.cargo[key]={from:t.id,to:n,mode:k,line}
 for(let [x,y] of [[t,b],[b,t]])if(!x.routes?.includes(y.id))(x.routes??=[]).push(y.id)
-t.cash-=100}
+t.cash-=100;logTx(t,'trade',-100,'Междугородняя линия')}
 return ''}
 function simulate(t,a){t.science=(t.science||0)+a.levels[13]*5;
 let net=network(t),work=hiring(t,net),ps=peopleOf(t),beds=[],active=[],flow={},runs=[],stock=t.inv
@@ -298,9 +308,14 @@ for(let i of sites(12)){out[1]+=stock[i][8]||0;stock[i][8]=0}
 out[2]=Math.floor(out[2]/2)
 t.output=out;t.goods=t.goods.map((x,i)=>Math.min(100-(t.inbound||[]).filter(p=>p.k===i).length*5,x+out[i]))
 t.moved=[...new Set([...(t.moved||[]),...runs.map(r=>r.r).filter(r=>r>=0)])];t.traffic=flow;t.runs=runs;t.meals=served;t.served=served+Math.max(0,a.trade);t.sold=sold
-t.cash=Math.max(0,t.cash+a.income+(t.buffs[5]?8*Math.max(0,a.growth):0))
+let popBonus=t.buffs[5]?8*Math.max(0,a.growth):0
+t.cash=Math.max(0,t.cash+a.income+popBonus)
+let cf=init(t).coffer
+logTx(t,'tax',a.income+popBonus,popBonus?'Бюджет и рост города':'Налоги и содержание')
+if(cf.debt>0){let intr=Math.max(1,Math.ceil(cf.debt*.025));if(t.cash>=intr){t.cash-=intr;logTx(t,'debt',-intr,'Проценты по займу')}else{cf.debt+=intr;logTx(t,'debt',-intr,'Проценты (в долг)')}}
 for(let k in t.buffs)if(--t.buffs[k]===0)delete t.buffs[k]
 t.pop=Math.max(12,t.pop+a.growth);if(served>=ps.length)t.served=Math.max(t.served,t.pop);peopleOf(t);t.wallets.length=t.pop;t.day++;t.peak=Math.max(t.peak,population(t))
+if(cf.vault>0&&t.day-(cf.lastVaultDay||0)>=6){let y=Math.max(1,Math.round(cf.vault*.04));cf.vault+=y;cf.lastVaultDay=t.day;logTx(t,'invest',y,'Доход Подушки +4%')}
 let needZone=demand(t,a)
 for(let j of Object.keys(t.zones).sort((a,b)=>net.value[b]-net.value[a])){
 let k=t.zones[j]
@@ -309,11 +324,98 @@ if(k===1)t.settled=true;t.lots[j]=[k,1];delete t.zones[j];points(t,3);break}}}
 function zoneReason(t,i,s){
 let a=stats(t,s),h=network(t),k=t.zones[i]
 return !h.access[i]?'Нужна дорога':!h.wet[i]?'Подведи трубы по улице':a.power<0?'Не хватает энергии':a.water<0||a.sewer<0?'Проверь воду и стоки':k===1&&h.value[i]<40?'Низкая цена земли':!demand(t,a)[k]?'Пока нет спроса':'В очереди застройщика'}
+function cofferSnapshot(s,u,cityId){
+let mk=initMarket(s),t=s.towns[cityId]
+if(!t)return null
+init(t);let a=stats(t,s),c=t.coffer,p=u?s.players[u]:null
+let cityVal=ct=>{
+init(ct);let cc=ct.coffer
+let realEstate=ct.lots.reduce((sum,[k,l])=>sum+(k?Math.round(types[k][1]*l*.65):0),0)
+let mineralsVal=(ct.minerals?.[0]||0)*55+(ct.minerals?.[1]||0)*40
+let goodsVal=ct.goods.reduce((sum,q,i)=>sum+q*prices[i],0)
+let marketVal=Math.round((cc.port.btc||0)*mk.btc+(cc.port.eth||0)*mk.eth+(cc.port.sel||0)*mk.sel)
+let cash=Math.round(ct.cash),vault=Math.round(cc.vault),debt=Math.round(cc.debt)
+let netWorth=cash+vault+realEstate+marketVal+mineralsVal+goodsVal-debt
+return {realEstate,mineralsVal,goodsVal,marketVal,cash,vault,debt,netWorth}}
+let v=cityVal(t),ids=(p?.ids?.length?p.ids:[cityId]).filter(id=>s.towns[id])
+let totals={cash:0,vault:0,realEstate:0,marketVal:0,mineralsVal:0,goodsVal:0,debt:0,netWorth:0}
+for(let cid of ids){let cv=cityVal(s.towns[cid]);for(let k in totals)totals[k]+=cv[k]}
+let runwayDays=a.cost>0?Math.round((t.cash+c.vault)/a.cost):99
+let creditLimit=Math.max(400,Math.round(v.realEstate*.25))
+let dailyInterest=c.debt>0?Math.max(1,Math.ceil(c.debt*.025)):0
+let safeToSpend=Math.max(0,Math.floor(t.cash-Math.max(a.cost*3,dailyInterest*3)))
+let unreconciled=c.ledger.filter(tx=>tx[0]>(c.recSeq||0)).length
+let pillars=[
+['Профицит',a.income>0?Math.min(20,10+Math.round(a.income/10)):Math.max(0,8+Math.round(a.income/5)),(a.income>=0?'+':'')+a.income+' ◈/день'],
+['Подушка',Math.min(20,Math.round(runwayDays*2)),runwayDays+' дн. запаса'],
+['Порядок',Math.max(0,20-a.offline*5-(a.power<0?8:0)-(a.water<0?6:0)-(a.sewer<0?6:0)),a.offline+' без дорог'],
+['Диверсификация',Math.min(20,(c.vault>0?7:0)+(v.marketVal>0?7:0)+((t.routes?.length||0)>0||(s.satellites||[]).some(sv=>sv.id===t.id)?6:0)),(v.marketVal+v.vault)+' ◈ в активах'],
+['Дисциплина',Math.max(0,20-Math.min(12,Math.floor(unreconciled/2))-(c.debt>creditLimit*.6?8:0)),unreconciled+' не сверено']]
+let healthScore=pillars.reduce((sum,x)=>sum+x[1],0)
+let h0=a.offline===0&&a.power>=0&&a.water>=0&&a.sewer>=0
+let h1=c.checks.length>0&&unreconciled<=5
+let h2=a.income>0&&a.health>=70&&runwayDays>=5
+let h3=c.vault>=250||v.marketVal>=250
+let h4=(t.routes?.length||0)>0||(s.satellites||[]).some(sv=>sv.id===t.id)||!!t.mission
+let hexReady=[h0,h1,h2,h3,h4,[h0,h1,h2,h3,h4].filter((ok,i)=>ok||!!t.buffs[i]).length>=4]
+return {t,a,mk,c,...v,totals,runwayDays,creditLimit,dailyInterest,safeToSpend,unreconciled,pillars,healthScore,hexReady}}
+
+function cofferOp(s,p,t,a,n,k){
+let snap=cofferSnapshot(s,null,t.id),c=t.coffer,mk=snap.mk
+if(n==='vault'){
+let amt=Math.round(Number(k?.amount)||0);if(!amt)return 'Укажи сумму'
+if(amt>0){if(amt>t.cash)return 'Недостаточно монет в казне';t.cash-=amt;c.vault+=amt;if(!c.lastVaultDay)c.lastVaultDay=t.day;logTx(t,'invest',-amt,'Пополнение Подушки')}
+else{let w=-amt;if(w>c.vault)return 'Недостаточно средств в Подушке';c.vault-=w;t.cash+=w;logTx(t,'invest',w,'Вывод из Подушки')}
+return ''}
+if(n==='trade'){
+let asset=String(k?.asset||''),qty=Math.round(Number(k?.qty)||0)
+if(!['btc','eth','sel'].includes(asset)||!qty)return 'Проверь актив и количество'
+let px=mk[asset],cost=Math.round(Math.abs(qty)*px)
+if(qty>0){if(cost>t.cash)return 'Нужно '+cost+' ◈';t.cash-=cost;c.port[asset]=(c.port[asset]||0)+qty;logTx(t,'invest',-cost,'Покупка '+qty+' '+asset.toUpperCase())}
+else{let sell=-qty;if(sell>(c.port[asset]||0))return 'Нет столько единиц актива';c.port[asset]-=sell;t.cash+=cost;logTx(t,'invest',cost,'Продажа '+sell+' '+asset.toUpperCase())}
+return ''}
+if(n==='loan'){
+let amt=Math.round(Number(k?.amount)||0);if(!amt)return 'Укажи сумму'
+if(amt>0){if(c.debt+amt>snap.creditLimit)return 'Лимит кредита '+snap.creditLimit+' ◈';c.debt+=amt;t.cash+=amt;logTx(t,'debt',amt,'Кредитный транш')}
+else{if(c.debt<=0)return 'Долгов нет';let pay=Math.min(-amt,c.debt,t.cash);if(pay<=0)return 'Недостаточно монет для погашения';c.debt-=pay;t.cash-=pay;logTx(t,'debt',-pay,'Погашение займа')}
+return ''}
+if(n==='reconcile'){
+let noteText=String(k?.note||'Плановая сверка').trim().slice(0,48)||'Плановая сверка'
+c.recSeq=c.seq
+c.checks.unshift({day:t.day,cash:Math.round(t.cash),count:snap.unreconciled,note:noteText})
+if(c.checks.length>12)c.checks.length=12
+if(t.day-(c.lastRecDay??-10)>=6){c.lastRecDay=t.day;t.buffs[1]=medals[1][3];points(t,10)}
+return ''}
+if(n==='claim_hex'){
+let idx=Number(k?.idx)
+if(!Number.isInteger(idx)||idx<0||idx>5)return 'Выбери ячейку Coffer Club'
+if(t.buffs[idx])return 'Бонус уже активен'
+if(!snap.hexReady[idx])return 'Условия ячейки ещё не выполнены'
+t.buffs[idx]=medals[idx][3];points(t,8);return ''}
+if(n==='transfer'){
+let toId=Number(k?.toId),amt=Math.round(Number(k?.amount)||0)
+if(!p.ids.includes(toId)||toId===t.id||!s.towns[toId])return 'Выбери другой свой город'
+if(amt<10||amt>t.cash)return 'Нужно минимум 10 ◈ в казне'
+let b=init(s.towns[toId]);t.cash-=amt;b.cash+=amt
+logTx(t,'trade',-amt,'Перевод в город #'+toId);logTx(b,'trade',amt,'Перевод из города #'+t.id)
+return ''}
+return 'Неизвестная операция Coffer'}
+
 function advance(s){
 s.epoch=(s.epoch||0)+1
-s.satellites=(s.satellites||[]).filter(v=>{let t=s.towns[v.id];t.cash+=25;t.science=(t.science||0)+2;return --v.left>0})
+let mk=initMarket(s),ep=s.epoch
+let hsh=k=>((Math.imul(ep*1103515245+k*7919,16807)>>>8)%2001)/1000-1
+mk.btc=Math.max(40,Math.min(420,+(mk.btc*(1+.07*hsh(1))).toFixed(1)))
+mk.eth=Math.max(15,Math.min(180,+(mk.eth*(1+.06*hsh(2))).toFixed(1)))
+mk.sel=Math.max(10,Math.min(120,+(mk.sel*(1+.035*hsh(3))+(s.satellites?.length||0)*.4).toFixed(1)))
+for(let k of ['btc','eth','sel']){mk.hist[k].push(mk[k]);if(mk.hist[k].length>30)mk.hist[k].shift()}
+s.satellites=(s.satellites||[]).filter(v=>{let t=s.towns[v.id];t.cash+=25;t.science=(t.science||0)+2;logTx(t,'space',25,'Доход спутника');return --v.left>0})
 let all=Object.values(s.towns),before=new Map(all.map(t=>[t,stats(t,s)]))
-for(let t of all)simulate(t,before.get(t))
+for(let t of all){
+simulate(t,before.get(t))
+let sn=cofferSnapshot(s,null,t.id)
+t.coffer.hist.push([t.day,sn.cash,sn.realEstate,sn.vault+sn.marketVal,sn.debt,sn.netWorth])
+if(t.coffer.hist.length>60)t.coffer.hist.shift()}
 for(let t of all){
 for(let n of t.orders)if(s.towns[n])deliver(t,s.towns[n],s)
 for(let parcel of t.inbound||[]){if(parcel.due<=t.day)t.goods[parcel.k]+=parcel.qty}
@@ -356,6 +458,7 @@ if(!d.valid)return d.error||'Чертёж ракеты некорректен'
 if(d.liftoffTwr<1.01)return 'Тяговооружённость < 1.0 — ракета не взлетит'
 if(t.cash<d.cost)return 'Недостаточно монет на запуск'
 t.cash-=d.cost
+logTx(t,'space',-d.cost,'Запуск экспедиции')
 t.mission=S.createMission(d.cfg,k?.auto!==false)
 return ''}
 if(!m)return 'Нет активной экспедиции'
@@ -387,11 +490,12 @@ if(n==='return'&&m.phase==='loaded'){S.launchReturn(m);return ''}
 if(n==='abort'&&!['done','lost'].includes(m.phase)){m.phase='lost';m.sub='lost';m.burn=0;m.reason='Экспедиция остановлена';return ''}
 if(n==='use'&&[0,1].includes(k)&&(t.minerals?.[k]||0)>=1){
 let q=t.minerals[k]
-if(k===0){t.cash+=q*55}else{t.science=(t.science||0)+q*14}
+if(k===0){t.cash+=q*55;logTx(t,'space',q*55,'Лунная руда ×'+q)}else{t.science=(t.science||0)+q*14}
 t.minerals[k]=0;return ''}
 return 'Действие недоступно'}
 const runFlights=(s,dt)=>S.runFlights(s,dt,t=>points(t,35))
 function act(s,u,x){
+initMarket(s)
 let {op,id,n,k}=x,r=Math.floor(id/1000),p=s.players[u]
 if(!Number.isInteger(id)||id<0||r>=count||id%1000>=cities(r))return 'Нет такого города'
 if(op==='claim'){
@@ -405,13 +509,14 @@ p.ids.push(id);s.towns[id]=town(id);found(s.towns[id]);return ''}
 if(op==='tick'&&p){advance(s);return ''}
 if(!p||!p.ids.includes(id))return 'Нет доступа'
 let t=init(s.towns[id]),a=stats(t,s)
+if(op==='coffer')return cofferOp(s,p,t,a,n,k)
 if(op==='expedition')return expedition(t,a,n,k)
 if(op==='launch'){
 let list=s.satellites??=[]
 if(list.some(v=>v.owner===u))return 'У тебя уже есть спутник'
 if(list.length>=3)return 'Свободных орбит нет'
 if((t.science||0)<500||t.cash<2500)return 'Нужно 500 очков и 2 500 монет'
-t.science-=500;t.cash-=2500;list.push({owner:u,id,left:60});return ''}
+t.science-=500;t.cash-=2500;logTx(t,'space',-2500,'Запуск спутника');list.push({owner:u,id,left:60});return ''}
 if(['road','paint','fund','scale','freight'].includes(op))return command(s,t,op,n,k)
 if(op==='build'){
 if(!Number.isInteger(n)||!t.lots[n]||!Number.isInteger(k)||!types[k]||!k)return 'Выбери участок'
@@ -420,31 +525,31 @@ if(!old&&k===28&&!generator(t.id).c.near.some(c=>c.r<0))return "Порт нуж�
 if(!old&&!network(t).access[n])return 'Проведи дорогу вдоль участка'
 if(old&&k!==old||l>=4)return 'Недоступно'
 if(t.cash<cost)return 'Недостаточно монет'
-t.cash-=cost;points(t,l?9:5);delete t.zones[n];t.lots[n]=[k,l+1]
-}else if(op==='remove'){if(!Number.isInteger(n)||!t.lots[n]?.[0])return 'Нет здания';let [k,l]=t.lots[n];if(k===29&&t.mission&&!['done','lost'].includes(t.mission.phase))return 'Сначала заверши экспедицию';if(types[k][3]&&a.beds-l*types[k][3]<t.pop)return 'Сначала построй другое жильё';if([5,6].includes(k)&&a.levels[5]+a.levels[6]===l)return 'Оставь хотя бы одно место отдыха';t.cash+=Math.floor(types[k][1]*l*.35);t.lots[n]=[0,0];delete t.inv[n] }else if(op==='route'){
+t.cash-=cost;logTx(t,'build',-cost,(l?'Улучш.: ':'Стройка: ')+types[k][0]);points(t,l?9:5);delete t.zones[n];t.lots[n]=[k,l+1]
+}else if(op==='remove'){if(!Number.isInteger(n)||!t.lots[n]?.[0])return 'Нет здания';let [k,l]=t.lots[n];if(k===29&&t.mission&&!['done','lost'].includes(t.mission.phase))return 'Сначала заверши экспедицию';if(types[k][3]&&a.beds-l*types[k][3]<t.pop)return 'Сначала построй другое жильё';if([5,6].includes(k)&&a.levels[5]+a.levels[6]===l)return 'Оставь хотя бы одно место отдыха';let ref=Math.floor(types[k][1]*l*.35);t.cash+=ref;logTx(t,'build',ref,'Снос: '+types[k][0]);t.lots[n]=[0,0];delete t.inv[n] }else if(op==='route'){
 if(!Number.isInteger(n)||!s.towns[n]||n===id||t.cash<laneCost(t)||t.routes?.includes(n))return 'Линия недоступна'
 for(let [a,b] of [[t,s.towns[n]],[s.towns[n],t]]){
 let tile=generator(a.id),j=tile.c.near.findIndex(c=>c.id===b.id),path=tile.optional[j]
 if(path)pave(a,path.slice(0,-1).map(p=>p.num),2)}
-t.cash-=laneCost(t);points(t,12);(t.routes??=[]).push(n);(s.towns[n].routes??=[]).push(id)
+let lc=laneCost(t);t.cash-=lc;logTx(t,'trade',-lc,'Трасса с городом #'+n);points(t,12);(t.routes??=[]).push(n);(s.towns[n].routes??=[]).push(id)
 }else if(op==='grid'){
 if(p.region!==r||p.grid||t.cash<80)return 'Нужно 80 монет и полномочия губернатора'
 p.grid=true
 }else if(op==='policy'){t.policy=t.policy===1?-1:t.policy+1}
 else if(op==='task'){
 if(!Number.isInteger(n)||!tasks[n]||t.done.includes(n)||!ready(t,p,s,u)[n])return 'Условия пока не выполнены'
-t.done.push(n);t.cash+=45;points(t,12)
+t.done.push(n);t.cash+=45;logTx(t,'tax',45,'Награда за задание');points(t,12)
 }else if(op==='aid'){
 if(!Number.isInteger(n)||!s.towns[n]||n===id||t.cash<20)return 'Для помощи нужно 20 монет'
 deliver(t,s.towns[n],s)
 }else if(op==='rail'){
 if(t.cash<30||s.pool>=150)return 'Взнос недоступен'
-t.cash-=30;s.pool+=30;if(!s.donors.includes(u))s.donors.push(u)
+t.cash-=30;logTx(t,'trade',-30,'Взнос в общую ЖД');s.pool+=30;if(!s.donors.includes(u))s.donors.push(u)
 }else if(op==='reserve'){
 if(t.cash>24||a.income>0||t.relief===t.day)return 'Резерв доступен при дефиците и остатке до 24'
-t.relief=t.day;t.cash+=60
+t.relief=t.day;t.cash+=60;logTx(t,'tax',60,'Резерв бюджета')
 }else return advanced(s,p,t,op,n,k)
 return ''}
-return {layout,design,previewFlight,runFlights,flightLive,lunarBody,earthBody,rocketParts:S.PARTS,sfsParts:S.SFS_PARTS,partById:S.PART_BY_ID,compileBlueprint:S.compileBlueprint,rocketPresets:S.PRESETS,orbitInfo:S.orbitInfo,predictEncounter:S.predictEncounter,conicPoints:S.conicPoints,normalizeConfig:S.normalizeConfig,G0:S.G0,MOON:S.MOON,EARTH:S.EARTH,extent,zoneReason,configure,advance,network,link,plan,population,locks,locked,demand,resources,recipe,peopleOf,scales,hiring,tier,capacity,kindOf,districts,medals,price,laneCost,goods,quote,rate,bonus,town,resident,rawPower,act,fresh,cities,stats,tasks,ready,types,owner,governor,count}
+return {layout,design,previewFlight,runFlights,flightLive,lunarBody,earthBody,rocketParts:S.PARTS,sfsParts:S.SFS_PARTS,partById:S.PART_BY_ID,compileBlueprint:S.compileBlueprint,rocketPresets:S.PRESETS,orbitInfo:S.orbitInfo,predictEncounter:S.predictEncounter,conicPoints:S.conicPoints,normalizeConfig:S.normalizeConfig,G0:S.G0,MOON:S.MOON,EARTH:S.EARTH,cofferSnapshot,initMarket,extent,zoneReason,configure,advance,network,link,plan,population,locks,locked,demand,resources,recipe,peopleOf,scales,hiring,tier,capacity,kindOf,districts,medals,price,laneCost,goods,quote,rate,bonus,town,resident,rawPower,act,fresh,cities,stats,tasks,ready,types,owner,governor,count}
 })()
 if(typeof module!=='undefined')module.exports=Engine

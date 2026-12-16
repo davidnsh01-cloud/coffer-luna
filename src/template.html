@@ -53,6 +53,63 @@ dialog[open]:has(#spaceDeck)>.row{flex:0 0 auto;margin-bottom:10px}
 .dvBar{position:relative;height:8px;width:110px;background:#ffffff14;border-radius:99px;overflow:hidden;margin-top:3px}
 .dvFill{height:100%;background:linear-gradient(90deg,#64d4ff,#8ae0bd)}
 @media(max-width:980px){#sfsWrap{grid-template-columns:1fr;grid-template-rows:220px 1fr}}
+dialog[open]:has(#cofferApp){width:min(1160px,96vw);max-width:96vw;height:min(820px,93dvh);max-height:93dvh;padding:16px 18px;display:flex;flex-direction:column;overflow:hidden;background:#0b1121f8;border:1px solid #9f8bff36}
+dialog[open]:has(#cofferApp)>.row{flex:0 0 auto;margin-bottom:8px}
+#cofferApp{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;gap:10px;overflow:hidden;font-variant-numeric:tabular-nums}
+#cofferApp canvas{position:static;inset:auto;width:100%;display:block}
+#cofferApp button{margin-top:0;width:auto;padding:6px 10px;font-size:12px;border-radius:9px;text-align:center;justify-content:center}
+#cofferApp button.action b{color:#0c2b2a!important}
+.cfTop{flex:0 0 auto;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding:6px 10px;background:#111a30;border:1px solid #ffffff16;border-radius:12px}
+.cfTabs,.cfPills,.cfBtnRow{display:flex;flex-wrap:wrap;gap:5px;align-items:center}
+.cfTab,.cfPill{background:#182442;border:1px solid #8ea8d624;color:#bfd3eb}
+.cfTab.on,.cfPill.on{background:#8f7df2;border-color:#b8abff;color:#0b1020;font-weight:700}
+.cfExt{font-size:11px;color:#b7a8ff;text-decoration:none;padding:5px 8px;border-radius:8px;border:1px solid #9f8bff40;background:#9f8bff14}
+.cfExt:hover{background:#9f8bff2c}
+.cfBody{flex:1 1 auto;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:10px;padding-right:2px;scrollbar-width:thin}
+.cfGrid2{display:grid;grid-template-columns:1.25fr 1fr;gap:10px}
+.cfGrid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.cfCard,.cfSubCard{background:#111a30;border:1px solid #96b8eb20;border-radius:14px;padding:12px 14px;display:flex;flex-direction:column;gap:6px}
+.cfSubCard{background:#0d1527;border-radius:11px;padding:10px}
+.cfRow{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.cfBig{font-size:26px;font-weight:750;letter-spacing:-.6px;color:#f5f9ff}
+.cfSub{font-size:12px;color:#99b3cf}
+.cfScore{font-size:28px;font-weight:750;color:#8ef2cc}
+.cfScore span{font-size:14px;color:#89a3c2}
+.cfScore em{font-style:normal;font-size:12px;padding:2px 8px;border-radius:99px;background:#62e5b422;color:#8ef2cc;margin-left:6px}
+.cfTag{font-size:11px;padding:3px 8px;border-radius:99px;background:#ffffff10;color:#c7daf0}
+.cfAlloc{display:flex;height:10px;border-radius:99px;overflow:hidden;background:#ffffff12;margin-top:4px;gap:1px}
+.cfDebtBar{background:repeating-linear-gradient(45deg,#ff7c8c,#ff7c8c 4px,#a63848 4px,#a63848 8px)}
+.cfLeg{display:flex;flex-wrap:wrap;gap:10px;font-size:11px;color:#b2c7de}
+.cfLeg i{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:4px}
+.cfPillar{display:flex;flex-direction:column;gap:3px;font-size:12px;margin-top:5px}
+.cfBar{height:6px;background:#ffffff12;border-radius:99px;overflow:hidden}
+.cfBar div{height:100%;border-radius:99px}
+.cfMiles{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;margin-top:4px}
+.cfMile{text-align:center;padding:6px 4px;border-radius:8px;background:#0c1324;border:1px solid #ffffff16;font-size:11px;color:#7e98b6}
+.cfMile.on{background:#183a39;border-color:#62e5b4;color:#8ef2cc;font-weight:700}
+.cfSpark{height:40px!important}
+#cfNetChart{height:168px!important}
+#cfHexCanvas{height:320px!important;cursor:pointer}
+.cfLedger{display:flex;flex-direction:column;gap:4px;max-height:310px;overflow:auto;scrollbar-width:thin}
+.cfTxRow{display:flex;align-items:center;gap:8px;padding:6px 8px;background:#0c1426;border-radius:8px;font-size:12px}
+.cfDay{color:#86a0be;min-width:34px;font-family:ui-monospace,monospace}
+.cfDot{width:8px;height:8px;border-radius:50%;flex:0 0 auto}
+.cfCat{color:#b6cbe0;min-width:86px}
+.cfDesc{flex:1 1 auto;color:#e4effa;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cfStatus{color:#8ef2cc;font-size:11px}
+.cfRecBox{margin-top:8px;padding:10px;border-radius:10px;background:#162444;border:1px solid #62e5b455}
+.cfRecBox input{margin:0;flex:1 1 220px;padding:7px 10px;border-radius:8px}
+.cfBtnPrimary{background:#62e5b4;color:#0b2625;font-weight:700}
+.cfEnv{padding:8px 10px;background:#0d1527;border-radius:10px;display:flex;flex-direction:column;gap:5px}
+.cfEnv input[type=range]{margin:0;padding:0;width:100%;accent-color:#8f7df2;background:transparent;border:none;box-shadow:none}
+.cfPaceTrack{position:relative;height:8px;background:#ffffff14;border-radius:99px;overflow:hidden}
+.cfPaceFill{height:100%;background:linear-gradient(90deg,#62e5b4,#8f7df2)}
+.cfPaceFill.over{background:linear-gradient(90deg,#ffb86b,#ff7c8c)}
+.cfPaceTick{position:absolute;top:0;bottom:0;width:2px;background:#fff}
+.cfHexLayout{display:grid;grid-template-columns:1.15fr .85fr;gap:10px}
+.cfBanner{margin-top:10px;padding:9px 11px;border-radius:10px;background:#9f8bff18;border:1px solid #9f8bff44;display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px}
+.cfBanner a{color:#c9bdff;font-weight:700;text-decoration:none}
+@media(max-width:980px){.cfGrid2,.cfGrid3,.cfHexLayout{grid-template-columns:1fr}}
 #flightStage{position:relative;flex:1 1 auto;min-height:0;background:#040915;border:1px solid #6ec2f038;border-radius:14px;overflow:hidden}
 .hudOverlay{position:absolute;z-index:3;pointer-events:none;display:flex;gap:8px;align-items:center}
 .hudOverlay>*{pointer-events:auto}
@@ -115,5 +172,5 @@ const townEnds='порт град виль бург таун дель хольм
 const townPref=['','Ново-','Старо-','Верхне-','Нижне-','Северо-','Южно-','Усть-','Мало-','Велико-','Горно-','При-','За-','Дальне-']
 function nameOf(i){if(i===0)return "Люксембург";if(i===1)return "Люменпорт";let N=(i%1000)*216+Math.floor(i/1000),tier=Math.floor(N/7200),k=((N%7200)*2089+137)%7200;return townPref[tier]+townStems[k%120]+townEnds[Math.floor(k/120)]}
 const title=i=>nameOf(i)+' · '+nation(rOf(i))
-/*MODELS*//*ORBIT*//*FLIGHT*/
+/*MODELS*//*ORBIT*//*FLIGHT*//*COFFER*/
 </script></html>
