@@ -132,39 +132,35 @@ dialog[open]:has(#cofferApp)>.row{flex:0 0 auto;margin-bottom:8px}
 @media(max-width:980px){.cfGrid2,.cfGrid3,.cfHexLayout,.cfCheckGrid{grid-template-columns:1fr}}
 #flightStage{position:relative;flex:1 1 auto;min-height:0;background:#040915;border:1px solid #6ec2f038;border-radius:14px;overflow:hidden}
 .hudOverlay{position:absolute;z-index:3;pointer-events:none;display:flex;gap:8px;align-items:center}
-.hudOverlay>*{pointer-events:auto}
-#hudTop{top:10px;left:10px;flex-wrap:wrap;max-width:58%}
-.hudBox{display:flex;gap:10px;align-items:center;background:#0a1629d6;backdrop-filter:blur(10px);border:1px solid #82d3ff2e;border-radius:11px;padding:6px 11px}
-.hudPill{padding:3px 8px;border-radius:7px;font-size:11px;font-weight:700;background:#1a3758;color:#93f3d8;white-space:nowrap}
-.hudStat{font-size:10px;color:#92adc6;line-height:1.2}
-.hudStat b{display:block;font-size:13px;color:#fff;font-variant-numeric:tabular-nums}
-#milestonesBar{top:58px;left:10px;transform:none;background:#0a1629c4;backdrop-filter:blur(8px);border:1px solid #82d3ff24;border-radius:99px;padding:4px 8px;gap:4px}
-#milestonesBar span{font-size:10px;padding:2px 7px;border-radius:99px;color:#809bb6;background:#ffffff08;white-space:nowrap}
-#milestonesBar span.ok{color:#0b2b27;background:#7ce9c0;font-weight:700}
-#topRightBar{top:10px;right:10px;flex-wrap:wrap;justify-content:flex-end}
+.sfsHud{position:absolute;z-index:3;pointer-events:none;display:flex;flex-direction:column;gap:5px}
+.sfsHud button,.sfsHud #thrTrack{pointer-events:auto}
+#sfsHudTL{top:10px;left:10px;align-items:flex-start;max-width:52%}
+#sfsHudTR{top:10px;right:10px;align-items:flex-end;text-align:right;max-width:46%}
+#sfsHudBL{left:10px;bottom:10px;align-items:flex-start;max-width:44%}
+#sfsHudRight{right:10px;bottom:12px;align-items:center;gap:6px}
+#sfsHudBC{left:50%;bottom:12px;transform:translateX(-50%);flex-direction:row;gap:10px;align-items:center}
+.sfsRow{display:flex;gap:5px;flex-wrap:wrap;align-items:center}
+.sfsReadout{font-size:12px;line-height:1.35;color:#eef6ff;text-shadow:0 1px 4px #000c;font-variant-numeric:tabular-nums;background:#0812229c;padding:4px 8px;border-radius:9px;border:1px solid #8fc7f422}
+#warpLbl{font-size:12px;font-weight:700;padding:4px 7px;border-radius:7px;background:#0a1629cc;border:1px solid #7fc9f230;color:#d6ecff;min-width:36px;text-align:center}
+.sfsFuelBox{display:flex;flex-direction:column;gap:4px;min-width:128px;max-width:170px}
+.sfsFuelItem{background:#0a1629cc;border:1px solid #78c4f02b;border-radius:8px;padding:4px 7px;font-size:11px;display:flex;flex-direction:column;gap:3px}
+.sfsFuelItem span{display:flex;justify-content:space-between;gap:6px;color:#d5e9f8}
+.fuelTrack{height:4px;background:#ffffff18;border-radius:99px;overflow:hidden}
+.fuelTrack div{height:100%;background:#8ae0bd;transition:width .08s}
 #spaceDeck .pillBtn{margin:0;width:auto;padding:6px 10px;font-size:12px;border-radius:9px;background:#0d1c33e0;border:1px solid #7fc9f230;backdrop-filter:blur(8px)}
 #spaceDeck .pillBtn.action{background:#8ae0bd;color:#0b272c;border-color:#8ae0bd}
 #spaceDeck .pillBtn.danger{color:#ffadb2;border-color:#ff7b8244}
-#throttleDeck{left:12px;bottom:12px;align-items:flex-end;gap:10px}
-.thrUnit{display:flex;flex-direction:column;align-items:center;gap:6px;background:#0a1629d9;backdrop-filter:blur(10px);border:1px solid #82d3ff2e;border-radius:13px;padding:9px 8px}
-#thrTrack{position:relative;width:30px;height:132px;background:#162943;border:1px solid #5987b3;border-radius:10px;overflow:hidden;cursor:ns-resize;touch-action:none}
-#thrFill{position:absolute;left:0;right:0;bottom:0;background:linear-gradient(0deg,#49d5aa,#ffe17d);pointer-events:none}
-#thrKnob{position:absolute;left:2px;right:2px;height:10px;border-radius:4px;background:#ffffff;box-shadow:0 1px 4px #0008;pointer-events:none;transform:translateY(50%)}
-#thrVal{font-size:12px;font-weight:700;font-variant-numeric:tabular-nums;color:#9df5da}
-.stageStack{display:flex;flex-direction:column;gap:5px;min-width:155px;max-width:200px}
-.stagePill{background:#0a1629d4;border:1px solid #78c4f02b;border-radius:9px;padding:5px 8px;font-size:11px}
-.stagePill .row{justify-content:space-between;gap:6px}
-.fuelTrack{height:5px;background:#ffffff14;border-radius:99px;overflow:hidden;margin-top:4px}
-.fuelTrack div{height:100%;background:#8ae0bd;transition:width .08s}
-#helmDeck{left:50%;bottom:12px;transform:translateX(-50%);flex-direction:column;gap:6px;align-items:center}
-#sasBar{display:flex;gap:4px;background:#0a1629d4;backdrop-filter:blur(8px);border:1px solid #7ec8f22b;border-radius:11px;padding:4px}
-#steerBar{display:flex;gap:10px;align-items:center}
-#steerBar .steerBtn{width:54px;height:42px;padding:0;font-size:17px;border-radius:12px;background:#0f213be6;border:1px solid #83d2ff3d;display:flex;align-items:center;justify-content:center}
-#steerBar .steerBtn:active{background:#8ae0bd;color:#0b272c}
-#warpBar{right:12px;bottom:12px;background:#0a1629d4;backdrop-filter:blur(8px);border:1px solid #7ec8f22b;border-radius:11px;padding:4px;gap:3px}
-#surfaceDock{left:50%;bottom:18px;transform:translateX(-50%);background:#0a1629e8;backdrop-filter:blur(12px);border:1px solid #8ae0bd48;border-radius:14px;padding:10px 14px;gap:8px;flex-wrap:wrap;justify-content:center;max-width:92%}
+.sfsOnBtn{width:46px!important;height:30px;padding:0!important;font-weight:700;font-size:12px;border-radius:8px;background:#1a2638e6;border:1px solid #96b8dc44;color:#dce9f7}
+.sfsOnBtn.on{background:#e9f4ff;color:#0c1c2e;border-color:#fff}
+#thrTrack{position:relative;width:28px;height:170px;background:#1a2534d9;border:1px solid #9fb6ce44;border-radius:7px;overflow:hidden;cursor:ns-resize;touch-action:none}
+#thrFill{position:absolute;left:0;right:0;bottom:0;background:linear-gradient(0deg,#c9d8e8,#ffffff);pointer-events:none}
+#thrKnob{position:absolute;left:2px;right:2px;height:8px;border-radius:3px;background:#ffffff;box-shadow:0 1px 4px #0008;pointer-events:none;transform:translateY(50%)}
+#thrVal{font-size:12px;font-weight:700;font-variant-numeric:tabular-nums;color:#eaf4ff;text-shadow:0 1px 3px #000c}
+.sfsTurnBtn{width:58px!important;height:44px;padding:0!important;font-size:19px;border-radius:10px;background:#142133d9;border:1px solid #9dc0e63d;color:#f0f7ff}
+.sfsTurnBtn:active{background:#8ae0bd;color:#0a2224}
+#surfaceDock{left:50%;bottom:18px;transform:translateX(-50%);background:#0a1629e8;backdrop-filter:blur(12px);border:1px solid #8ae0bd48;border-radius:14px;padding:10px 14px;gap:8px;flex-direction:row;flex-wrap:wrap;justify-content:center;max-width:92%}
 .warnBox{background:#ffaa441c;border:1px solid #ffbe5c55;color:#ffd98e;padding:7px 9px;border-radius:9px;font-size:12px}
-@media(max-width:980px){dialog[open]:has(#spaceDeck){width:98vw;height:96dvh;padding:10px}#vabGrid{grid-template-columns:1fr;overflow:auto}#vabBlueprint{min-height:220px}#milestonesBar{display:none}#hudTop{max-width:66%}.stageStack{display:none}}
+@media(max-width:980px){dialog[open]:has(#spaceDeck){width:98vw;height:96dvh;padding:10px}}
 #home{gap:5px;padding-inline:10px}#placesCount{font-size:12px;color:#b6cde0;padding:11px 0}#find{width:100%;margin-top:14px;padding:14px;border-radius:14px;border:1px solid #80d8c1;background:#0a192e;color:white;font:inherit}#list{max-height:49dvh;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}#list button{margin:0 0 5px;text-align:left;justify-content:space-between;padding:11px 14px;border:1px solid transparent}#list small{display:block;color:#9fc6d9;margin-top:3px;font-size:12px}#list .placeDetail{font-weight:400;text-align:right;color:#bad3e0;font-size:12px;max-width:48%}#list button.selectedPlace{border-color:#70dfb9;background:#1f4950}#list button:hover{background:#2e546a}@media(max-width:600px){#home{padding-inline:6px}#list{max-height:42dvh}#find{font-size:16px}}
 .asideHead{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
 .asideHead>div{min-width:0;flex:1 1 auto}
@@ -210,8 +206,11 @@ dialog[open]:has(#cofferApp){width:98vw;max-width:98vw;height:92dvh;max-height:9
 #sfsTopBar{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
 #sfsTopBar button{white-space:nowrap;flex:0 0 auto;padding:5px 8px;font-size:11px}
 #sfsBottomBar{padding:6px 8px;gap:6px}
-#thrTrack{height:98px}
-#steerBar .steerBtn{width:46px;height:38px;font-size:15px}
+#thrTrack{height:132px;width:24px}
+.sfsTurnBtn{width:50px!important;height:40px;font-size:17px}
+.sfsReadout{font-size:11px;padding:3px 6px}
+#sfsHudTL button,#sfsHudTR button,#sfsHudBL button{padding:5px 7px;font-size:11px}
+.sfsFuelBox{min-width:105px;max-width:138px}
 }</style><div id=bg></div><canvas id=sky></canvas><canvas id=view></canvas><div id=labels></div><header><span style="color:#c8b5ff;font-size:28px">◉</span><div>Coffer <span style="color:#c8b5ff">Worlds</span></div><div id=mode></div><button id=home>Страны</button><button id=help>?</button></header><div id=clock hidden></div><aside></aside><button id=mobile>Скрыть</button><nav></nav><footer></footer><div id=badge></div><div id=note hidden></div><dialog></dialog>
 <script>/*THREE*/</script><script>/*SPACE*/</script><script>/*CHAIN*/</script><script>/*ECONOMY*/
 /*GEO*/</script><script>
