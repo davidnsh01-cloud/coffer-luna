@@ -352,7 +352,8 @@ demoWorld()
 let bar=$('nav')
 btn(bar,'Торговля',market)
 btn(bar,'Рост',skills)
-btn(bar,'Игроки',players)
+btn(bar,'🚀 Луна',()=>typeof spaceProgram==='function'&&spaceProgram(true),'spaceNav')
+btn(bar,'💎 Кошелёк',()=>typeof openWallet==='function'?openWallet():openCoffer('chain'),'walletNav')
 btn(bar,'✦ Coffer',()=>typeof openCoffer==='function'?openCoffer('overview'):club(),'club')
 $('#mode').onclick=players
 let c=$('header div');if(c)c.innerHTML='Coffer <span style="color:#95e7cf">Selene</span>'}
@@ -850,7 +851,8 @@ if(cur().routes?.includes(n.id))btn(dlg,'✓ '+nameOf(n.id)+' · линия от
 else if(s.towns[n.id])btn(dlg,'Соединить с '+nameOf(n.id),async()=>{if(await act('route',n.id)){syncRoutes();union()}})
 else btn(dlg,nameOf(n.id)+' · свободен ↗',()=>travel(n.id))}}
 function mine(){box('Мои города','<p>Все твои города получают доход каждый игровой день, пока открыта игра.</p>');for(let i of me()?.ids||[])btn(dlg,title(i)+'<b>'+s.towns[i].cash+' ◈</b>',()=>travel(i))
-if(!me())btn(dlg,'Взять управление',claim)}
+if(!me())btn(dlg,'Взять управление',claim)
+btn(dlg,'Игроки и рейтинг',players)}
 let placeIndex
 const cleanPlace=v=>v.toLowerCase().replaceAll('ё','е').replace(/[^а-яa-z0-9]+/g,'')
 function find(){
@@ -1124,7 +1126,7 @@ hintSatellite();$('#orbit').textContent='◉ Орбита · '+(n-1)+'/3'}
 function spaceMenu(){
 let list=s.satellites||[],owned=list.find(a=>a.owner===uid)
 box('Низкая орбита','<p>Над планетой летает научный спутник «Рассвет». Для игроков есть три места. Один аппарат на игрока. Спутник приносит городу запуска 25 ◈ и 2 очка за сутки в течение 60 дней.</p>')
-btn(dlg,'Лунная программа →',spaceProgram,'action');btn(dlg,'Рассвет · научный спутник ↗',()=>satelliteInfo(null))
+btn(dlg,'Лунная программа →',spaceProgram,'action');btn(dlg,'🧪 Тестовый полёт и сборка (бесплатно)',()=>spaceProgram(true),'action');btn(dlg,'Рассвет · научный спутник ↗',()=>satelliteInfo(null))
 for(let i=0;i<3;i++){
 let a=list[i]
 if(a)btn(dlg,'Орбита 0'+(i+1)+' · '+playerName(a.owner)+' · '+nameOf(a.id)+' · '+a.left+' дн.',()=>satelliteInfo(a.owner))

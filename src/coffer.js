@@ -497,3 +497,63 @@ let r=hc.getBoundingClientRect(),x=ev.clientX-r.left,y=ev.clientY-r.top
 let {rad,items}=cfHexLayout(r.width,r.height,snap)
 let hit=items.find(it=>Math.hypot(it.x-x,it.y-y)<=rad*1.05)
 if(hit){cofferSelHex=hit.idx;renderDetail()}}})}}
+
+function openWallet(){
+let CC=E.CofferChain;if(!CC)return
+CC.initChain(s)
+let wal=cfGetWallet(),ownedId=me()?.ids?.includes(id)?id:me()?.ids?.[0]
+let snap=ownedId!=null?E.cofferSnapshot(s,uid,ownedId):null
+let ch=s.chain,valid=CC.verifyChain(ch),addr=wal?.addr||snap?.addr||CC.addressOf(uid)
+let cofBal=snap?snap.cofTokens:0,infBal=snap?snap.influence:0
+let valEntry=ch.validators?.[snap?.addr||addr]
+let runWalCh=async(n,k,msg)=>{
+if(ownedId==null)return note('Сначала займите любой город')
+if(await send({op:'chain',id:ownedId,n,k})){panel();if(msg)note(msg);openWallet()}}
+
+box('💎 Кошелёк · SeleneNet (COF)','<div id=cofferApp></div>')
+let app=$('#cofferApp'),body=document.createElement('div');body.className='cfBody';app.append(body)
+
+let hero=document.createElement('div');hero.className='cfCard'
+hero.innerHTML=`<div class=cfRow><small>КОШЕЛЁК КРИПТОВАЛЮТЫ COF</small><span class=cfBadgePriv style="${valid.ok?'':'border-color:#ff7c8c66;color:#ffb4be;background:#3b1822'}">${valid.ok?'● SeleneNet работает · Блок #'+valid.height:'⚠ Ошибка цепи'}</span></div>
+<div class=cfRow style="align-items:baseline"><div class=cfBig style="color:#8ef2cc">${cofBal} COF</div><div class=cfSub>Влияние: <b>${infBal}</b> · Добыто блоков: <b>${valEntry?.blocks||0}</b> · Узел: <b>${snap?.isValidator?'включён':'выключен'}</b></div></div>
+<div class=cfRow id=cfWalAddrRow><span class=cfAddr title="Ваш анонимный адрес в SeleneNet">${addr}</span><span class=cfBadgePriv>🔒 Казна скрыта</span></div>
+<div class=cfBtnRow id=cfWalQuick></div>`
+body.append(hero)
+let cpBtn=btn(hero.querySelector('#cfWalAddrRow'),'📋 Копировать адрес',()=>{if(navigator.clipboard?.writeText)navigator.clipboard.writeText(addr).then(()=>note('Адрес скопирован: '+addr))})
+hero.querySelector('#cfWalAddrRow').insertBefore(cpBtn,hero.querySelector('#cfWalAddrRow').lastChild)
+
+let qa=hero.querySelector('#cfWalQuick')
+if(ownedId!=null){
+if(!snap.todayAttested)btn(qa,'✓ Отметиться за сегодня (+влияние)',()=>runWalCh('attest',{flags:cofferHabits},'Отметка засчитана! Влияние начислено'),'action')
+btn(qa,snap.isValidator?'Выключить узел':'⚡ Включить узел',()=>runWalCh('validator',{},snap.isValidator?'Узел выключен':'Узел включён в SeleneNet!'),snap.isValidator?'':'action').disabled=!snap.isValidator&&infBal<10
+btn(qa,'⛏ Добыть блок (+2 COF)',()=>runWalCh('mine_block',{},'Блок добыт! +2 COF и +4 Влияния'),'action').disabled=!ch.mempool.length&&!snap.isValidator
+btn(qa,'Сеть Coffer →',()=>{if(id!==ownedId){id=ownedId;currentCell=byId.get(id);region=currentCell.r}openCoffer('chain')})
+}else{
+btn(qa,'Взять Люксембург и начать майнить COF',async()=>{
+if(await send({op:'claim',id:0,n:null,k:0})){id=0;currentCell=byId.get(0);region=0;rebuild();panel();dirty=true;note('Люксембург под управлением — можно майнить COF!');openWallet()}},'action')}
+btn(qa,'🛡 Проверить сеть',()=>{cofferAudit=CC.auditPrivacy(ch);openWallet()})
+
+if(cofferAudit){
+let au=cofferAudit
+body.insertAdjacentHTML('beforeend',`<div class=cfReceipt><div class=cfRow><b>🔍 Проверка сети SeleneNet</b><span class=cfBadgePriv>${au.ok?'✓ 0 утечек':'⚠ Ошибка'}</span></div><div class=muted style="font-size:12px;margin-top:4px">Цепь SHA-256 & Merkle: <b class="${au.integrityOk?'good':'bad'}">${au.integrityOk?'в порядке':'ошибка'}</b> · Блоков: <b>${au.blocksChecked}</b> (до #${au.height}) · Утечек: <b class="${au.zeroLeakOk?'good':'bad'}">${au.violations.length}</b></div></div>`)}
+
+let wc=document.createElement('div');wc.className='cfWalletBox';body.append(wc)
+wc.innerHTML=`<div class=cfRow><small>🔑 ВХОД В КОШЕЛЁК И РЕЗЕРВНАЯ ФРАЗА (12 СЛОВ)</small></div>
+<div class=muted style="font-size:11px;margin:4px 0">Публичный ключ: <code>${wal?.pub||'—'}</code> · Ключ хранится только в вашем браузере.</div>
+<div class=cfHash style="margin:6px 0;padding:7px 9px;background:#091020;border-radius:8px;word-break:break-word">${cofferShowSeed?(wal?.mnemonic||''):'•••• •••• •••• •••• (нажмите «Показать 12 слов»)'}</div>
+<div class=cfBtnRow id=cfWalBtns></div>
+<div class=cfRow style="margin-top:8px"><input id=cfWalImp placeholder="Войти по 12 словам (через пробел)" style="margin:0;flex:1 1 200px;padding:7px 10px;border-radius:8px"><button id=cfWalImpBtn class=action>Войти</button></div>`
+let wb=wc.querySelector('#cfWalBtns')
+btn(wb,cofferShowSeed?'Скрыть фразу':'Показать 12 слов',()=>{cofferShowSeed=!cofferShowSeed;openWallet()})
+btn(wb,'Копировать 12 слов',()=>{if(wal&&navigator.clipboard?.writeText)navigator.clipboard.writeText(wal.mnemonic).then(()=>note('12 слов скопированы'))})
+btn(wb,'Скачать JSON',()=>{if(!wal)return;let b=new Blob([JSON.stringify({addr:wal.addr,pub:wal.pub,mnemonic:wal.mnemonic},null,2)],{type:'application/json'});let u=URL.createObjectURL(b),a=document.createElement('a');a.href=u;a.download='selenenet-wallet.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)})
+btn(wb,'Новый ключ',()=>{let nw=cfSetMnemonic(CC.generateMnemonic(uid+':'+Date.now()));if(nw){cofferShowSeed=true;note('Создан новый ключ: '+nw.addr);openWallet()}})
+wc.querySelector('#cfWalImpBtn').onclick=()=>{let nw=cfSetMnemonic($('#cfWalImp').value);if(!nw)return note('Нужно минимум 6 слов через пробел');cofferShowSeed=true;note('Вход выполнен: '+nw.addr);openWallet()}
+
+let blkWrap=document.createElement('div');blkWrap.className='cfCard'
+blkWrap.innerHTML=`<small>⛓ ПОСЛЕДНИЕ БЛОКИ SELENENET (ВСЕГО #${valid.height} · ОЧЕРЕДЬ: ${ch.mempool.length})</small>`
+body.append(blkWrap)
+for(let blk of ch.blocks.slice(-5).reverse()){
+let txsHtml=blk.txs.map(tx=>`<span class=cfTxPill><b>${CF_TX_LABELS[tx.type]||tx.type}</b></span>`).join('')
+blkWrap.insertAdjacentHTML('beforeend',`<div class=cfBlockCard><div class=cfRow><b>Блок #${blk.height} · Д${blk.day}</b><span class=cfHash title="${blk.hash}">${blk.hash.slice(0,12)}… · merkle ${blk.merkleRoot.slice(0,8)}…</span></div><div class=cfSub>Валидатор: <b>${blk.validator}</b> · Награда: +${blk.rewardInf} влияния, +${blk.rewardCof} COF</div><div class=cfPills style="margin-top:3px">${txsHtml}</div></div>`)}
+}
