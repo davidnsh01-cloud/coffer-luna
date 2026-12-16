@@ -182,4 +182,5 @@ const townPref=['','Ново-','Старо-','Верхне-','Нижне-','Се
 function nameOf(i){if(i===0)return "Люксембург";if(i===1)return "Люменпорт";let N=(i%1000)*216+Math.floor(i/1000),tier=Math.floor(N/7200),k=((N%7200)*2089+137)%7200;return townPref[tier]+townStems[k%120]+townEnds[Math.floor(k/120)]}
 const title=i=>nameOf(i)+' · '+nation(rOf(i))
 /*MODELS*//*ORBIT*//*FLIGHT*//*COFFER*/
+onresize=resize;start()
 </script></html>

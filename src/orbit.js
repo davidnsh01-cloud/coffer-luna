@@ -1252,6 +1252,5 @@ for(let d of cache.values())if(d.signature!==signature(townOf(d.c.id)))drop(d)
 if(current()&&currentCell.r>=0&&current().lastDay!==cur().day){current().lastDay=cur().day;spawnPeople()}syncRoutes();dirty=true;panel()}},4000)}
 if(me()){id=me().ids[0];currentCell=byId.get(id);region=currentCell.r;center.copy(currentCell.v);zoom=goal=132}
 resize();setup();requestAnimationFrame(frame)}
-onresize=resize;start()
 
 

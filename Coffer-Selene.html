@@ -2969,7 +2969,6 @@ for(let d of cache.values())if(d.signature!==signature(townOf(d.c.id)))drop(d)
 if(current()&&currentCell.r>=0&&current().lastDay!==cur().day){current().lastDay=cur().day;spawnPeople()}syncRoutes();dirty=true;panel()}},4000)}
 if(me()){id=me().ids[0];currentCell=byId.get(id);region=currentCell.r;center.copy(currentCell.v);zoom=goal=132}
 resize();setup();requestAnimationFrame(frame)}
-onresize=resize;start()
 
 
 let lastSave=0,lastContact=0,lastPilotSync=0,flightPage=null,spaceView='ship',mapFocus='ship',mapScale=1,shipZoom=1,mapPan={x:0,y:0},mapDrag=null,holdTurn=0,holdThr=0,launchAuto=true,vabCfg=null
@@ -3958,4 +3957,5 @@ let {rad,items}=cfHexLayout(r.width,r.height,snap)
 let hit=items.find(it=>Math.hypot(it.x-x,it.y-y)<=rad*1.05)
 if(hit){cofferSelHex=hit.idx;renderDetail()}}})}}
 
+onresize=resize;start()
 </script></html>
