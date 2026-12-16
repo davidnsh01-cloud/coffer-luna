@@ -343,12 +343,16 @@ if(pad<0)return 'Сначала построй космический центр
 if(n==='assemble'){
 if(m&&!['done','lost','ready'].includes(m.phase))return 'Экспедиция уже идёт'
 if(Array.isArray(k)){if(k.length!==3||!k.every(i=>[0,1,2].includes(i)))return 'Выбери три модуля'}
-else if(!k||typeof k!=='object')return 'Проверь конфигурацию ракеты'
+else if(k&&typeof k==='object'&&Array.isArray(k.bp)){
+if(k.bp.length<1||k.bp.length>48)return 'Чертёж должен содержать от 1 до 48 деталей'
+if(!k.bp.every(p=>Array.isArray(p)&&p.length>=3&&typeof p[0]==='string'&&S.PART_BY_ID[p[0]]))return 'Неизвестная деталь в чертеже'}
+else return 'Проверь чертёж ракеты'
 t.craft=S.normalizeConfig(k);return ''}
 if(n==='start'){
 if(m&&!['done','lost'].includes(m.phase))return 'Сначала заверши текущий полёт'
 if(!network(t).access[pad]||a.power<0)return 'Центру нужны дорога и электроэнергия'
 let parts=t.craft||[1,1,0],d=S.design(parts)
+if(!d.valid)return d.error||'Чертёж ракеты некорректен'
 if(d.liftoffTwr<1.01)return 'Тяговооружённость < 1.0 — ракета не взлетит'
 if(t.cash<d.cost)return 'Недостаточно монет на запуск'
 t.cash-=d.cost
@@ -377,6 +381,7 @@ if(k==='brake'){m.auto=false;m.sas='retrograde';m.throttle=1;m.turn=0;return ''}
 if(k==='left'){m.auto=false;m.turn=1;return ''}
 if(k==='right'){m.auto=false;m.turn=-1;return ''}}
 if(n==='mine'&&m.phase==='landed'&&[0,1].includes(k)){
+if((m.capacity||0)<=0)return 'На ракете нет лунного бура'
 m.phase='drill';m.sub='drill';m.ore=k;m.age=0;m.progress=0;return ''}
 if(n==='return'&&m.phase==='loaded'){S.launchReturn(m);return ''}
 if(n==='abort'&&!['done','lost'].includes(m.phase)){m.phase='lost';m.sub='lost';m.burn=0;m.reason='Экспедиция остановлена';return ''}
@@ -440,6 +445,6 @@ if(t.cash>24||a.income>0||t.relief===t.day)return 'Резерв доступен
 t.relief=t.day;t.cash+=60
 }else return advanced(s,p,t,op,n,k)
 return ''}
-return {layout,design,previewFlight,runFlights,flightLive,lunarBody,earthBody,rocketParts:S.PARTS,rocketPresets:S.PRESETS,orbitInfo:S.orbitInfo,predictEncounter:S.predictEncounter,conicPoints:S.conicPoints,normalizeConfig:S.normalizeConfig,G0:S.G0,MOON:S.MOON,EARTH:S.EARTH,extent,zoneReason,configure,advance,network,link,plan,population,locks,locked,demand,resources,recipe,peopleOf,scales,hiring,tier,capacity,kindOf,districts,medals,price,laneCost,goods,quote,rate,bonus,town,resident,rawPower,act,fresh,cities,stats,tasks,ready,types,owner,governor,count}
+return {layout,design,previewFlight,runFlights,flightLive,lunarBody,earthBody,rocketParts:S.PARTS,sfsParts:S.SFS_PARTS,partById:S.PART_BY_ID,compileBlueprint:S.compileBlueprint,rocketPresets:S.PRESETS,orbitInfo:S.orbitInfo,predictEncounter:S.predictEncounter,conicPoints:S.conicPoints,normalizeConfig:S.normalizeConfig,G0:S.G0,MOON:S.MOON,EARTH:S.EARTH,extent,zoneReason,configure,advance,network,link,plan,population,locks,locked,demand,resources,recipe,peopleOf,scales,hiring,tier,capacity,kindOf,districts,medals,price,laneCost,goods,quote,rate,bonus,town,resident,rawPower,act,fresh,cities,stats,tasks,ready,types,owner,governor,count}
 })()
 if(typeof module!=='undefined')module.exports=Engine

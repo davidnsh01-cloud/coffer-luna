@@ -7,92 +7,199 @@ function lunarBody(t=0){
 let a=MOON.phase0+t*MOON.omega,v=MOON.omega*MOON.orbitR
 return {x:MOON.orbitR*Math.cos(a),y:MOON.orbitR*Math.sin(a),vx:-v*Math.sin(a),vy:v*Math.cos(a),r:MOON.r,mu:MOON.mu,soi:MOON.soi,angle:a}}
 
-const PARTS={
-s1Tanks:[
-{name:'СТ-20 (лёгкий)',fuel:20,dry:2.6,cost:20,h:18},
-{name:'СТ-36 (средний)',fuel:36,dry:4.5,cost:35,h:26},
-{name:'СТ-58 (тяжёлый)',fuel:58,dry:6.9,cost:55,h:34}],
-s1Engines:[
-{name:'РД «Сокол» (560 кН)',thrust:560,isp:295,dry:2.4,cost:25},
-{name:'РД «Буран» (1020 кН)',thrust:1020,isp:300,dry:3.8,cost:45},
-{name:'РД «Атлант» (1650 кН)',thrust:1650,isp:305,dry:5.6,cost:70}],
-boosters:[
-{name:'Без ускорителей',fuel:0,dry:0,thrust:0,isp:280,cost:0,count:0},
-{name:'2× Ускоритель (380 кН)',fuel:12,dry:2.0,thrust:380,isp:280,cost:35,count:2},
-{name:'4× Ускоритель (760 кН)',fuel:24,dry:4.0,thrust:760,isp:280,cost:65,count:4}],
-s2Tanks:[
-{name:'ОРБ-6 (6.5 т)',fuel:6.5,dry:1.0,cost:18,h:12},
-{name:'ОРБ-12 (12 т)',fuel:12,dry:1.75,cost:30,h:17},
-{name:'ОРБ-20 (20 т)',fuel:20,dry:2.7,cost:48,h:22}],
-s2Engines:[
-{name:'«Орбита» (120 кН)',thrust:120,isp:345,dry:.9,cost:20},
-{name:'«Импульс» (220 кН)',thrust:220,isp:335,dry:1.4,cost:35},
-{name:'«Титан-V» (350 кН)',thrust:350,isp:325,dry:2.1,cost:55}],
-s3Tanks:[
-{name:'Без 3-й ступени',fuel:0,dry:0,cost:0,h:0},
-{name:'ЛМ-3 (3.2 т)',fuel:3.2,dry:.55,cost:16,h:8},
-{name:'ЛМ-5 (5.4 т)',fuel:5.4,dry:.85,cost:28,h:11},
-{name:'ЛМ-8 (8.5 т)',fuel:8.5,dry:1.25,cost:45,h:14}],
-s3Engines:[
-{name:'«Кроха» (24 кН)',thrust:24,isp:345,dry:.25,cost:14},
-{name:'«Лунник» (45 кН)',thrust:45,isp:360,dry:.45,cost:26},
-{name:'«Вектор-М» (75 кН)',thrust:75,isp:350,dry:.75,cost:45}],
-drills:[
-{name:'Лёгкий бур (6 ед.)',capacity:6,dry:.4,cost:20},
-{name:'Геологобур (13 ед.)',capacity:13,dry:.9,cost:60},
-{name:'Тяжёлый бур (20 ед.)',capacity:20,dry:1.5,cost:110}]
-}
+const SFS_PARTS=[
+{id:'pod',cat:'base',name:'Капсула «Селена»',w:2,h:2,dry:1.5,fuel:0,cost:10,desc:'Командный модуль с экипажем'},
+{id:'chute',cat:'base',name:'Парашют ПС-1',w:2,h:1,dry:.2,fuel:0,cost:6,isChute:true,desc:'Раскрывается на возвращении к Земле'},
+{id:'drill_s',cat:'base',name:'Бур «Геолог-6»',w:2,h:1,dry:.4,fuel:0,cost:18,capacity:6,isDrill:true,desc:'Лунный бур · отсек 6 ед. руды'},
+{id:'drill_l',cat:'base',name:'Бур «Титан-20»',w:2,h:2,dry:1.2,fuel:0,cost:80,capacity:20,isDrill:true,desc:'Тяжёлый бур · отсек 20 ед. руды'},
+{id:'legs',cat:'base',name:'Опора посадки',w:1,h:2,dry:.25,fuel:0,cost:5,isLegs:true,desc:'Смягчает посадку на Луну (до 15 м/с)'},
+
+{id:'t_sm',cat:'tanks',name:'Бак Т-4 (4.5 т)',w:2,h:2,dry:.55,fuel:4.5,cost:10,desc:'Компактный бак посадочного модуля'},
+{id:'t_md',cat:'tanks',name:'Бак Т-8 (8.5 т)',w:2,h:3,dry:1.0,fuel:8.5,cost:18,desc:'Средний лунно-орбитальный бак'},
+{id:'t_lg',cat:'tanks',name:'Бак Т-14 (14 т)',w:2,h:4,dry:1.6,fuel:14,cost:22,desc:'Длинный бак второй ступени / ускорителя'},
+{id:'t_hd',cat:'tanks',name:'Бак «Титан-24»',w:4,h:4,dry:2.7,fuel:24,cost:28,desc:'Широкий бак разгонного блока (24 т)'},
+{id:'t_xl',cat:'tanks',name:'Бак «Гигант-36»',w:4,h:5,dry:4.0,fuel:36,cost:32,desc:'Тяжёлый центральный бак (36 т)'},
+
+{id:'e_tiny',cat:'engines',name:'«Колибри» (55 кН)',w:2,h:1,dry:.45,fuel:0,thrust:55,isp:360,cost:18,desc:'Экономичный двигатель лунного модуля'},
+{id:'e_orb',cat:'engines',name:'«Вектор» (150 кН)',w:2,h:2,dry:1.1,fuel:0,thrust:150,isp:345,cost:20,desc:'Вакуумный двигатель орбиты и перелёта'},
+{id:'e_main',cat:'engines',name:'«Ястреб» (580 кН)',w:2,h:2,dry:2.5,fuel:0,thrust:580,isp:300,cost:24,desc:'Мощный двигатель старта и ускорителей'},
+{id:'e_heavy',cat:'engines',name:'«Титан» (1250 кН)',w:4,h:2,dry:4.8,fuel:0,thrust:1250,isp:305,cost:34,desc:'Сверхтяжёлый основной двигатель'},
+
+{id:'sep_2',cat:'stages',name:'Разделитель S-2',w:2,h:1,dry:.25,fuel:0,cost:5,isSep:true,desc:'Отделяет ступень шириной 2 клетки'},
+{id:'sep_4',cat:'stages',name:'Разделитель S-4',w:4,h:1,dry:.5,fuel:0,cost:8,isSep:true,desc:'Отделяет тяжёлую ступень шириной 4 клетки'},
+{id:'sep_r',cat:'stages',name:'Боковой отделитель',w:1,h:2,dry:.2,fuel:0,cost:6,isRadialSep:true,desc:'Крепит и сбрасывает боковые ускорители'},
+{id:'cone',cat:'stages',name:'Обтекатель',w:2,h:1,dry:.15,fuel:0,cost:3,isCone:true,desc:'Аэродинамический носовой конус'}
+]
+const PART_BY_ID=Object.fromEntries(SFS_PARTS.map(p=>[p.id,p]))
 
 const PRESETS=[
-{name:'Орбитальный тест',cfg:{s1:[0,0,0],s2:[0,0],s3:[0,0],drill:0}},
-{name:'Лунный стандарт',cfg:{s1:[1,1,0],s2:[1,0],s3:[1,1],drill:0}},
-{name:'Тяжёлый рудовоз',cfg:{s1:[2,2,1],s2:[2,1],s3:[3,2],drill:2}}
+{name:'Орбитальный тест',cfg:{bp:[
+['chute',-1,-1],['pod',-1,0],['t_sm',-1,2],['e_orb',-1,4],
+['sep_2',-1,6],['t_lg',-1,7],['e_main',-1,11]]}},
+{name:'Лунный стандарт',cfg:{bp:[
+['chute',-1,-1],['pod',-1,0],['drill_s',-1,2],['t_md',-1,3],['legs',-2,4],['legs',1,4],['e_tiny',-1,6],
+['sep_2',-1,7],['t_lg',-1,8],['e_orb',-1,12],
+['sep_4',-2,14],['t_xl',-2,15],['e_heavy',-2,20]]}},
+{name:'Тяжёлый рудовоз',cfg:{bp:[
+['chute',-1,-1],['pod',-1,0],['drill_l',-1,2],['t_lg',-1,4],['legs',-2,6],['legs',1,6],['e_orb',-1,8],
+['sep_4',-2,10],['t_hd',-2,11],['e_main',-1,15],
+['sep_4',-2,17],['t_xl',-2,18],['e_heavy',-2,23],
+['sep_r',-3,19],['cone',-5,18],['t_lg',-5,19],['e_main',-5,23],
+['sep_r',2,19],['cone',3,18],['t_lg',3,19],['e_main',3,23]]}}
 ]
 
+const PARTS=SFS_PARTS
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v))
 const wrapPi=a=>{while(a>Math.PI)a-=tau;while(a<-Math.PI)a+=tau;return a}
+const cloneBp=bp=>bp.map(p=>[p[0],p[1],p[2]])
 
 function normalizeConfig(raw){
-if(Array.isArray(raw)){
-let e=clamp(Math.round(raw[0]??1),0,2),tk=clamp(Math.round(raw[1]??1),0,2),dr=clamp(Math.round(raw[2]??0),0,2)
-return {s1:[tk,e,0],s2:[tk,Math.min(1,e)],s3:[tk+1,Math.min(2,e)],drill:dr}}
-let c=raw&&typeof raw==='object'?raw:PRESETS[1].cfg
-let g=(arr,i,max)=>clamp(Math.round(arr?.[i]??0),0,max)
-return {
-s1:[g(c.s1,0,2),g(c.s1,1,2),g(c.s1,2,2)],
-s2:[g(c.s2,0,2),g(c.s2,1,2)],
-s3:[g(c.s3,0,3),g(c.s3,1,2)],
-drill:clamp(Math.round(c.drill??0),0,2)}}
+if(Array.isArray(raw)&&raw.length===3&&typeof raw[0]==='number'){
+let tk=clamp(Math.round(raw[1]??1),0,2),dr=clamp(Math.round(raw[2]??0),0,2)
+let base=cloneBp((tk>=2?PRESETS[2]:PRESETS[1]).cfg.bp)
+let drillId=dr>=1?'drill_l':'drill_s'
+for(let item of base)if(item[0]==='drill_s'||item[0]==='drill_l')item[0]=drillId
+return {bp:base}}
+let list=raw&&Array.isArray(raw.bp)?raw.bp:(Array.isArray(raw)?raw:null)
+if(list&&list.length){
+let out=[],seen=new Set()
+for(let item of list){
+if(!Array.isArray(item)||item.length<3)continue
+let id=String(item[0]),def=PART_BY_ID[id];if(!def)continue
+let gx=clamp(Math.round(Number(item[1])||0),-10,10-def.w),gy=clamp(Math.round(Number(item[2])||0),-12,30-def.h)
+let key=id+':'+gx+':'+gy
+if(!seen.has(key)){seen.add(key);out.push([id,gx,gy])}}
+if(out.length)return {bp:out.slice(0,48)}}
+return {bp:cloneBp(PRESETS[1].cfg.bp)}}
 
-function design(raw){
-let cfg=normalizeConfig(raw)
-let t1=PARTS.s1Tanks[cfg.s1[0]],e1=PARTS.s1Engines[cfg.s1[1]],b1=PARTS.boosters[cfg.s1[2]]
-let t2=PARTS.s2Tanks[cfg.s2[0]],e2=PARTS.s2Engines[cfg.s2[1]]
-let t3=PARTS.s3Tanks[cfg.s3[0]],e3=PARTS.s3Engines[cfg.s3[1]]
-let dr=PARTS.drills[cfg.drill]
-let payloadDry=2.2+dr.dry
+function partsOverlap(a,b){
+return a.gx<b.gx+b.def.w&&a.gx+a.def.w>b.gx&&a.gy<b.gy+b.def.h&&a.gy+a.def.h>b.gy}
+
+function partsTouch(a,b){
+let ax1=a.gx,ax2=ax1+a.def.w,ay1=a.gy,ay2=ay1+a.def.h
+let bx1=b.gx,bx2=bx1+b.def.w,by1=b.gy,by2=by1+b.def.h
+return ((ax2===bx1||bx2===ax1)&&Math.min(ay2,by2)>Math.max(ay1,by1))||((ay2===by1||by2===ay1)&&Math.min(ax2,bx2)>Math.max(ax1,bx1))}
+
+function compileBlueprint(raw){
+let cfg=normalizeConfig(raw),bp=cfg.bp
+let items=bp.map((p,i)=>({i,id:p[0],gx:p[1],gy:p[2],def:PART_BY_ID[p[0]],raw:[p[0],p[1],p[2]]}))
+let errors=[],warnings=[],overlapIdx=[],disconnectedIdx=[]
+let n=items.length,adj=Array.from({length:n},()=>[])
+for(let i=0;i<n;i++){
+for(let j=i+1;j<n;j++){
+if(partsOverlap(items[i],items[j])){overlapIdx.push(i,j)}
+if(partsTouch(items[i],items[j])){adj[i].push(j);adj[j].push(i)}}}
+if(overlapIdx.length)errors.push('Детали перекрываются')
+let pods=items.filter(x=>x.id==='pod')
+if(pods.length===0)errors.push('Добавь капсулу «Селена»')
+else if(pods.length>1)errors.push('Оставь только одну капсулу')
+let podIdx=pods[0]?.i??0
+let reached=new Set()
+if(n>0&&pods.length){
+let q=[podIdx];reached.add(podIdx)
+for(let h=0;h<q.length;h++){
+let u=q[h]
+for(let v of adj[u])if(!reached.has(v)){reached.add(v);q.push(v)}}}
+for(let i=0;i<n;i++)if(!reached.has(i))disconnectedIdx.push(i)
+if(disconnectedIdx.length&&pods.length)errors.push('Соедини все детали с капсулой ('+disconnectedIdx.length+')')
+
+let layerOf=new Array(n).fill(-1),radialSeeds=[]
+if(pods.length){
+let dq=[podIdx];layerOf[podIdx]=0
+while(dq.length){
+let u=dq.shift(),ud=items[u].def
+for(let v of adj[u]){
+if(layerOf[v]>=0)continue
+let vd=items[v].def
+if(vd.isRadialSep){if(!ud.isRadialSep)radialSeeds.push({sep:v,layer:layerOf[u]});continue}
+if(ud.isRadialSep)continue
+if(vd.isSep){layerOf[v]=layerOf[u]+1;dq.push(v)}
+else{layerOf[v]=layerOf[u];dq.unshift(v)}}}}
+
+let radialGroups=new Map(),radialUsed=new Set()
+for(let seed of radialSeeds){
+if(radialUsed.has(seed.sep))continue
+let group=[],rq=[seed.sep];radialUsed.add(seed.sep)
+for(let h=0;h<rq.length;h++){
+let u=rq[h];group.push(items[u])
+for(let v of adj[u]){
+if(layerOf[v]>=0||radialUsed.has(v))continue
+radialUsed.add(v);rq.push(v)}}
+if(!radialGroups.has(seed.layer))radialGroups.set(seed.layer,[])
+radialGroups.get(seed.layer).push(...group)}
+
+let maxLayer=Math.max(0,...layerOf)
+let payloadDry=0,payloadParts=[],hasChute=false,hasLegs=false,capacity=0
+for(let x of items){
+if(x.def.isChute)hasChute=true
+if(x.def.isLegs)hasLegs=true
+if(x.def.capacity)capacity+=x.def.capacity}
+if(!hasChute)warnings.push('Нет парашюта — жёсткое возвращение на Землю')
+if(!hasLegs)warnings.push('Нет опор посадки — предел на Луне 8 м/с')
+if(!capacity)warnings.push('Нет бура — нельзя добывать руду')
+
+let layers=[]
+for(let l=0;l<=maxLayer;l++){
+let core=items.filter(x=>layerOf[x.i]===l)
+if(!core.length)continue
+let rad=radialGroups.get(l)||[]
+let prop=l===0?core.filter(x=>x.def.fuel>0||(x.def.thrust||0)>0):core
+let nonProp=l===0?core.filter(x=>x.def.fuel<=0&&!(x.def.thrust>0)):[]
+for(let x of nonProp){payloadDry+=x.def.dry;payloadParts.push(x.raw)}
+let coreFuel=prop.reduce((s,x)=>s+x.def.fuel,0)
+let coreDry=prop.reduce((s,x)=>s+x.def.dry,0)
+let coreThrust=prop.reduce((s,x)=>s+(x.def.thrust||0),0)
+let coreMdot=prop.reduce((s,x)=>s+((x.def.thrust||0)>0?x.def.thrust/(x.def.isp*G0):0),0)
+let coreIsp=coreMdot>0?coreThrust/(coreMdot*G0):300
+let radFuel=rad.reduce((s,x)=>s+x.def.fuel,0)
+let radDry=rad.reduce((s,x)=>s+x.def.dry,0)
+let radThrust=rad.reduce((s,x)=>s+(x.def.thrust||0),0)
+let radMdot=rad.reduce((s,x)=>s+((x.def.thrust||0)>0?x.def.thrust/(x.def.isp*G0):0),0)
+let radIsp=radMdot>0?radThrust/(radMdot*G0):290
+if(prop.length===0&&rad.length===0)continue
+if(coreFuel>0&&coreThrust<=0&&radThrust<=0)warnings.push('В ступени есть бак без двигателя')
+layers.push({layer:l,prop,coreFuel,coreDry,coreThrust,coreIsp,coreMdot,rad,radFuel,radDry,radThrust,radIsp,radMdot})}
+
 let stages=[]
-if(t3.fuel>0)stages.push({id:'s3',name:'3 · Лунный модуль',dry:t3.dry+e3.dry,fuel:t3.fuel,maxFuel:t3.fuel,thrust:e3.thrust,isp:e3.isp,boosters:0})
-stages.push({id:'s2',name:'2 · Орбитальный блок',dry:t2.dry+e2.dry,fuel:t2.fuel,maxFuel:t2.fuel,thrust:e2.thrust,isp:e2.isp,boosters:0})
-if(b1.fuel>0){
-let mdot1=e1.thrust/(e1.isp*G0),mdotB=b1.thrust/(b1.isp*G0),tb=b1.fuel/mdotB
-let coreUsed=Math.min(t1.fuel*.7,mdot1*tb),effThrust=e1.thrust+b1.thrust
-let effIsp=effThrust/((mdot1+mdotB)*G0)
-stages.push({id:'s1',name:'1Б · Первая ступень',dry:t1.dry+e1.dry,fuel:Math.max(.5,t1.fuel-coreUsed),maxFuel:Math.max(.5,t1.fuel-coreUsed),thrust:e1.thrust,isp:e1.isp,boosters:0})
-stages.push({id:'s1b',name:'1А · Ускорители',dry:b1.dry,fuel:b1.fuel+coreUsed,maxFuel:b1.fuel+coreUsed,thrust:effThrust,isp:effIsp,boosters:b1.count})
+for(let i=layers.length-1;i>=0;i--){
+let L=layers[i],coreParts=L.prop.map(x=>x.raw),radParts=L.rad.map(x=>x.raw)
+if(L.rad.length>0&&(L.radFuel>0||L.radThrust>0)){
+let tb=L.radMdot>0?L.radFuel/L.radMdot:0
+let coreUsed=L.coreMdot>0&&tb>0?Math.min(L.coreFuel*.7,L.coreMdot*tb):0
+let effThrust=L.coreThrust+L.radThrust
+let totMdot=L.coreMdot+L.radMdot
+let effIsp=totMdot>0?effThrust/(totMdot*G0):L.coreIsp
+let coreRemFuel=Math.max(0,L.coreFuel-coreUsed)
+stages.push({id:'s'+(i+1)+'b',name:'Ускорители',dry:L.radDry,fuel:L.radFuel+coreUsed,maxFuel:L.radFuel+coreUsed,thrust:effThrust,isp:effIsp,boosters:L.rad.filter(x=>x.def.isRadialSep).length,parts:radParts})
+if(coreRemFuel>0||L.coreDry>0||L.coreThrust>0){
+stages.push({id:'s'+(i+1),name:'Ступень '+(i+1),dry:L.coreDry,fuel:coreRemFuel,maxFuel:coreRemFuel,thrust:L.coreThrust,isp:L.coreIsp,boosters:0,parts:coreParts})}
+}else if(L.coreFuel>0||L.coreThrust>0){
+stages.push({id:'s'+(i+1),name:'Ступень '+(i+1),dry:L.coreDry,fuel:L.coreFuel,maxFuel:L.coreFuel,thrust:L.coreThrust,isp:L.coreIsp,boosters:0,parts:coreParts})
 }else{
-stages.push({id:'s1',name:'1 · Первая ступень',dry:t1.dry+e1.dry,fuel:t1.fuel,maxFuel:t1.fuel,thrust:e1.thrust,isp:e1.isp,boosters:0})}
-stages.reverse()
+payloadDry+=L.coreDry;payloadParts.push(...coreParts)}}
+
+if(!stages.length){
+errors.push('Добавь топливный бак и двигатель')
+stages.push({id:'s1',name:'Ступень 1',dry:.1,fuel:0,maxFuel:0,thrust:0,isp:300,boosters:0,parts:[]})}
+
 let upperMass=payloadDry,totalDv=0
 for(let i=stages.length-1;i>=0;i--){
 let st=stages[i],m0=upperMass+st.dry+st.fuel,mf=upperMass+st.dry
-st.m0=m0;st.mf=mf;st.dv=st.isp*G0*Math.log(m0/mf)
+st.m0=m0;st.mf=mf;st.dv=st.fuel>1e-4&&st.thrust>0?st.isp*G0*Math.log(m0/mf):0
 st.twrEarth=st.thrust/(m0*9.80);st.twrMoon=st.thrust/(m0*1.62)
-st.burnTime=st.fuel/(st.thrust/(st.isp*G0))
+st.burnTime=st.thrust>0?st.fuel/(st.thrust/(st.isp*G0)):0
 totalDv+=st.dv;upperMass=m0}
-let cost=10+dr.cost+t1.cost+e1.cost+b1.cost+t2.cost+e2.cost+(t3.fuel>0?t3.cost+e3.cost:0)
-let fuel=stages.reduce((n,s)=>n+s.fuel,0),dry=payloadDry+stages.reduce((n,s)=>n+s.dry,0)
-return {cfg,cost,capacity:dr.capacity,payloadDry,stages,totalDv,totalMass:upperMass,liftoffTwr:stages[0].twrEarth,force:stages[0].thrust,fuel,dry}}
+
+let cost=items.reduce((s,x)=>s+x.def.cost,0)
+let fuel=stages.reduce((s,st)=>s+st.fuel,0)
+let dry=payloadDry+stages.reduce((s,st)=>s+st.dry,0)
+let liftoffTwr=stages[0].twrEarth
+if(!errors.length&&stages[0].thrust<=0)errors.push('Добавь двигатель на первую ступень')
+else if(!errors.length&&liftoffTwr<1.01)errors.push('Тяговооружённость '+liftoffTwr.toFixed(2)+' < 1.01 — не взлетит')
+
+return {cfg,cost,capacity,hasChute,hasLegs,payloadDry,payloadParts,stages,totalDv,totalMass:upperMass,liftoffTwr,force:stages[0].thrust,fuel,dry,valid:errors.length===0,error:errors[0]||'',errors,warnings,overlapIdx:[...new Set(overlapIdx)],disconnectedIdx}}
+
+function design(raw){return compileBlueprint(raw)}
 
 function orbitInfo(x,y,vx,vy,mu,bodyR){
 let r=Math.hypot(x,y),v2=vx*vx+vy*vy,v=Math.sqrt(v2)
@@ -158,11 +265,11 @@ m.stageIdx++;m.throttle=0;return true}
 function createMission(raw,auto=true){
 let d=design(raw)
 return {
-cfg:d.cfg,parts:[raw?.[0]??1,raw?.[1]??1,d.cfg.drill],
+cfg:d.cfg,capacity:d.capacity,hasChute:d.hasChute,hasLegs:d.hasLegs,payloadParts:cloneBp(d.payloadParts),
 phase:'out',sub:'pad',body:'earth',
 x:0,y:EARTH.r+.5,vx:0,vy:0,angle:Math.PI/2,
 throttle:0,turn:0,sas:'off',auto:!!auto,warp:1,chute:0,
-payloadDry:d.payloadDry,stages:d.stages.map(s=>({id:s.id,name:s.name,dry:s.dry,fuel:s.fuel,maxFuel:s.maxFuel,thrust:s.thrust,isp:s.isp,boosters:s.boosters})),
+payloadDry:d.payloadDry,stages:d.stages.map(s=>({id:s.id,name:s.name,dry:s.dry,fuel:s.fuel,maxFuel:s.maxFuel,thrust:s.thrust,isp:s.isp,boosters:s.boosters,parts:cloneBp(s.parts||[])})),
 stageIdx:0,milestones:{liftoff:false,leo:false,tli:false,moonSoi:false,moonOrbit:false,landed:false,tei:false,reentry:false},
 time:0,age:0,cargo:0,ore:0,progress:0,fuel:d.fuel,maxFuel:d.fuel,dvLeft:d.totalDv,
 speed:0,height:0,burn:0,heat:0,path:[[0,EARTH.r+.5]],bank:0,encT:-1,enc:null}}
@@ -330,7 +437,7 @@ if(m.body==='earth'){
 if(h<EARTH.atm){
 let rho=EARTH.rho0*Math.exp(-Math.max(0,h)/EARTH.scaleH)
 m.heat=clamp((rho*v*v-12000)/140000,0,1)
-if(m.chute===1&&h<8500&&v<420&&m.milestones.liftoff&&(m.phase==='back'||m.milestones.leo||m.age>15)){m.chute=2;setSub(m,'chute')}
+if(m.hasChute&&m.chute===1&&h<8500&&v<420&&m.milestones.liftoff&&(m.phase==='back'||m.milestones.leo||m.age>15)){m.chute=2;setSub(m,'chute')}
 if(m.warp>1&&m.phase==='back'&&h<32000)m.warp=1
 }else m.heat=0
 let moon=lunarBody(m.time),dm=Math.hypot(m.x-moon.x,m.y-moon.y)
@@ -352,14 +459,15 @@ if(orb.pe>=35000){m.milestones.leo=true;setSub(m,'leo')}}
 let prev=m.path.at(-1)
 if(!prev||Math.hypot(m.x-prev[0],m.y-prev[1])>Math.max(4000,r*.022)){
 m.path.push([m.x,m.y]);if(m.path.length>160)m.path.shift()}
+let maxLandV=m.hasLegs?15:8
 if(r<=b.r){
 if(m.body==='moon'){
-if(v<=14){m.phase='landed';m.sub='landed';m.milestones.landed=true;m.vx=m.vy=0;m.throttle=0;m.burn=0;m.speed=0;m.height=0;m.warp=1;let k=MOON.r/r;m.x*=k;m.y*=k}
-else{m.phase='lost';m.sub='lost';m.burn=0;m.reason='Жёсткая посадка на Луну ('+Math.round(v)+' м/с, предел 14 м/с)'}
+if(v<=maxLandV){m.phase='landed';m.sub='landed';m.milestones.landed=true;m.vx=m.vy=0;m.throttle=0;m.burn=0;m.speed=0;m.height=0;m.warp=1;let k=MOON.r/r;m.x*=k;m.y*=k}
+else{m.phase='lost';m.sub='lost';m.burn=0;m.reason='Жёсткая посадка на Луну ('+Math.round(v)+' м/с, предел '+maxLandV+' м/с)'}
 }else if(m.milestones.liftoff&&m.age>6){
-if(m.phase==='back'&&v<=14){m.phase='done';m.sub='done';m.vx=m.vy=0;m.throttle=0;m.burn=0;m.speed=0;m.height=0;m.warp=1}
-else if(v<=14){m.phase='lost';m.sub='lost';m.burn=0;m.reason='Аварийное прекращение полёта на Земле'}
-else{m.phase='lost';m.sub='lost';m.burn=0;m.reason='Жёсткая посадка на Землю ('+Math.round(v)+' м/с, предел 14 м/с)'}
+if(m.phase==='back'&&v<=maxLandV){m.phase='done';m.sub='done';m.vx=m.vy=0;m.throttle=0;m.burn=0;m.speed=0;m.height=0;m.warp=1}
+else if(v<=maxLandV){m.phase='lost';m.sub='lost';m.burn=0;m.reason='Аварийное прекращение полёта на Земле'}
+else{m.phase='lost';m.sub='lost';m.burn=0;m.reason='Жёсткая посадка на Землю ('+Math.round(v)+' м/с, предел '+maxLandV+' м/с)'}
 }else{let k=(EARTH.r+.5)/r;m.x*=k;m.y*=k;if(m.vx*m.x+m.vy*m.y<0){m.vx=0;m.vy=0}}
 }else if(m.body==='earth'&&r>6500000){m.phase='lost';m.sub='lost';m.burn=0;m.reason='Корабль ушёл за пределы орбиты Луны'}}
 
@@ -393,6 +501,6 @@ if(m.phase==='landed'){m.phase='drill';m.ore=ore;m.age=0;for(let i=0;i<40&&m.pha
 if(m.phase==='loaded'){launchReturn(m);for(let i=0;i<2400&&m.phase==='back';i++)runFlights(s,1.5)}
 return m}
 
-return {G0,EARTH,MOON,PARTS,PRESETS,earthBody,lunarBody,normalizeConfig,design,orbitInfo,conicPoints,predictEncounter,massOf,dvRemaining,stageRocket,createMission,launchReturn,motion,runFlights,flightLive,previewFlight}
+return {G0,EARTH,MOON,PARTS,SFS_PARTS,PART_BY_ID,PRESETS,earthBody,lunarBody,normalizeConfig,compileBlueprint,design,orbitInfo,conicPoints,predictEncounter,massOf,dvRemaining,stageRocket,createMission,launchReturn,motion,runFlights,flightLive,previewFlight}
 })()
 if(typeof module!=='undefined')module.exports=Space

@@ -21,7 +21,7 @@ let i=tile.lots.map((p,i)=>i).filter(i=>!t.lots[i][0]&&!h.access[i]).sort((a,b)=
 let vs=tile.lots[i].cell;assert(!act('road',[h.gates.find(x=>x>=0),vs[0].num],2));assert(!act('road',[vs[0].num,vs[1].num],2))
 assert(E.network(t).wet[i]);console.log('outer lot',i,tile.lots[i].v.length(),tile.step)
 assert(!act('build',i,29))
-let weak=E.design({s1:[2,0,0],s2:[0,0],s3:[0,0],drill:0})
+let weak=E.design({bp:[['pod',-1,0],['t_xl',-2,2],['e_tiny',-1,7]]})
 assert(weak.liftoffTwr<1.01)
 assert(!act('expedition','assemble',[1,1,0]));assert(!act('expedition','start'))
 for(let step=0;step<2400&&t.mission.phase==='out';step++)E.runFlights(s,1.5)
