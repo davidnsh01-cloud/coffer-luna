@@ -1,9 +1,11 @@
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),wrapPi=a=>{while(a>Math.PI)a-=tau;while(a<-Math.PI)a+=tau;return a}
-let lastSave=0,lastContact=0,lastPilotSync=0,flightPage=null,spaceView='ship',mapFocus='ship',mapScale=1,shipZoom=1,mapPan={x:0,y:0},fcPointers=new Map(),lastShipXform=null,holdTurn=0,holdThr=0,launchAuto=false,vabCfg=null
+let lastSave=0,lastContact=0,lastPilotSync=0,flightPage=null,spaceView='3d',lastShipView='3d',launchTarget='moon',mapFocus='ship',mapScale=1,shipZoom=1,mapPan={x:0,y:0},fcPointers=new Map(),lastShipXform=null,holdTurn=0,holdThr=0,launchAuto=false,vabCfg=null
 let testFlightTown={id:-1,lots:[[29,1]],craft:null,mission:null,minerals:[0,0],xp:0,cash:999999}
 function activeMission(){return flightPage?.sandbox?testFlightTown.mission:cur()?.mission}
 const flightTitles={out:'Полёт к Луне',landed:'Луна · посадка',drill:'Луна · добыча',loaded:'Луна · груз готов',back:'Возврат на Землю'}
 const shortSub={pad:'На столе',ascent:'Взлёт',circ:'Выход в НОО',leo:'НОО (ожидание)',tli:'Разгон TLI',coast_moon:'К Луне',loi:'Торможение LOI',descent:'Посадка',landed:'На Луне',drill:'Бурение',loaded:'Готов к старту',moon_ascent:'Взлёт с Луны',coast_earth:'К Земле',reentry:'Атмосфера',chute:'Парашют',done:'На Земле',lost:'Завершён'}
+const flightTitleFor=m=>m?.target==='mars'?({out:'Полёт к Марсу',landed:'Марс · посадка',drill:'Марс · добыча',loaded:'Марс · груз готов',back:'Возврат на Землю'}[m.phase]||'Полёт к Марсу'):(flightTitles[m?.phase]||'Полёт к Луне')
+const subLabelFor=m=>{let bM=m?.target==='mars';return ({pad:'На столе',ascent:'Взлёт',circ:'Выход в НОО',leo:'НОО (ожидание)',tli:bM?'Разгон к Марсу':'Разгон TLI',coast_moon:bM?'К Марсу':'К Луне',loi:bM?'Торможение у Марса':'Торможение LOI',descent:'Посадка',landed:bM?'На Марсе':'На Луне',drill:'Бурение',loaded:'Готов к старту',moon_ascent:bM?'Взлёт с Марса':'Взлёт с Луны',coast_earth:'К Земле',reentry:'Атмосфера',chute:'Парашют',done:'На Земле',lost:'Завершён'}[m?.sub]||m?.sub||'')}
 const WARP_STEPS=[1,5,25,100,500,2500]
 const fmtAlt=m=>!isFinite(m)?'∞':Math.abs(m)>=10000?(m/1000).toFixed(1)+' км':Math.round(m)+' м'
 const fmtTime=sec=>{let s=Math.max(0,Math.floor(sec)),h=Math.floor(s/3600),m=Math.floor((s%3600)/60),r=s%60;return 'T+ '+(h?h+':'+String(m).padStart(2,'0')+':':'')+String(m).padStart(2,'0')+':'+String(r).padStart(2,'0')}
@@ -11,6 +13,11 @@ const fmtTime=sec=>{let s=Math.max(0,Math.floor(sec)),h=Math.floor(s/3600),m=Mat
 function pilotCmd(cmd){
 let m=activeMission()
 if(!m||!['out','back'].includes(m.phase))return
+if(typeof FlightAudio!=='undefined'){
+FlightAudio.unlock()
+if(cmd?.stage)FlightAudio.playStage()
+if(cmd?.chute!=null)FlightAudio.playChute()
+if(cmd?.legs!=null||cmd?.engineOn!=null)FlightAudio.playToggle(cmd.legs!=null?!!cmd.legs:!!cmd.engineOn)}
 if(flightPage?.sandbox){
 if(cmd&&typeof cmd==='object'){
 if(cmd.auto!=null)m.auto=!!cmd.auto
@@ -18,7 +25,7 @@ if(cmd.engineOn!=null){m.auto=false;m.engineOn=!!cmd.engineOn;m.throttle=m.engin
 if(typeof cmd.throttleSet==='number'){m.auto=false;m.throttleSet=clamp(cmd.throttleSet,0,1);if(m.engineOn)m.throttle=m.throttleSet}
 if(typeof cmd.throttle==='number'){m.auto=false;m.throttle=clamp(cmd.throttle,0,1);m.throttleSet=m.throttle;m.engineOn=m.throttle>.005}
 if(typeof cmd.turn==='number'){m.auto=false;m.turn=Math.max(-1,Math.min(1,Math.round(cmd.turn)))}
-if(['off','prograde','retrograde','radial','moon'].includes(cmd.sas)){m.auto=false;m.sas=cmd.sas}
+if(['off','prograde','retrograde','radial','moon','mars'].includes(cmd.sas)){m.auto=false;m.sas=cmd.sas}
 if(WARP_STEPS.includes(cmd.warp))m.warp=cmd.warp
 if(cmd.stage)Space.stageRocket(m)
 if(cmd.legs!=null)m.legsOpen=!!cmd.legs
@@ -190,13 +197,13 @@ btn(dlg,'Выбрать участок на карте',()=>{dlg.close();travel(
 let phase=m?.phase,live=m&&!['done','lost'].includes(phase)
 let defPreset=(E.rocketPresets[3]||E.rocketPresets[1]).cfg
 vabCfg=E.normalizeConfig(t.craft||(sandbox?defPreset:[1,1,0]))
-box(sandbox?(live?'🧪 Тест: '+flightTitles[phase]:'🧪 Полигон (SFS) · Сборка и полёт на Луну'):(live?flightTitles[phase]:'Цех сборки (SFS) · '+nameOf(id)),'<div id=spaceDeck></div>')
+box(sandbox?(live?'🧪 Тест: '+flightTitleFor(m):'🧪 Полигон (SFS) · Сборка и полёт'):(live?flightTitleFor(m):'Цех сборки (SFS) · '+nameOf(id)),'<div id=spaceDeck></div>')
 let deck=$('#spaceDeck'),cmd=async(n,k)=>{
 if(sandbox){
 let sm=testFlightTown.mission
 if(n==='mine'&&sm&&sm.phase==='landed'){sm.phase='drill';sm.sub='drill';sm.ore=k;sm.age=0;sm.progress=0;spaceProgram(true)}
-else if(n==='return'&&sm&&sm.phase==='loaded'){Space.launchReturn(sm);spaceProgram(true)}
-else if(n==='abort'){testFlightTown.mission=null;spaceProgram(true)}
+else if(n==='return'&&sm&&sm.phase==='loaded'){Space.launchReturn(sm);if(typeof FlightAudio!=='undefined')FlightAudio.unlock();spaceProgram(true)}
+else if(n==='abort'){if(typeof FlightAudio!=='undefined')FlightAudio.stop();if(typeof Flight3D!=='undefined')Flight3D.dispose();testFlightTown.mission=null;spaceProgram(true)}
 return}
 if(await act('expedition',n,k))spaceProgram(false)}
 flightPage={id:sandbox?-1:id,phase,sandbox}
@@ -209,6 +216,7 @@ deck.innerHTML=`<div id=sfsStage>
   <div class=sfsRow>
     <button id=sfsDrawerBtn class=pillBtn>☰ Детали</button>
     <button id=sfsPresetBtn class=pillBtn>📋 Пресеты ▾</button>
+    <button id=sfsTargetBtn class=pillBtn title="Цель полёта (Луна / Марс)"></button>
     <button id=sfsSymBtn class=pillBtn title="Симметричная установка деталей">⇄</button>
   </div>
   <div class=sfsRow>
@@ -231,7 +239,7 @@ deck.innerHTML=`<div id=sfsStage>
 
 const CATS=[['all','Все'],['tanks','Баки'],['engines','Двиг.'],['stages','Раздел.'],['base','Основа']]
 let stageEl=$('#sfsStage'),drawerEl=$('#sfsDrawer'),catsEl=$('#sfsCats'),listEl=$('#sfsPartList'),vCanvas=$('#vabCanvas')
-let presetPop=$('#sfsPresetPop'),drawerBtn=$('#sfsDrawerBtn'),presetBtn=$('#sfsPresetBtn'),symBtn=$('#sfsSymBtn'),launchBtn=$('#sfsLaunchBtn'),trashEl=$('#sfsTrash')
+let presetPop=$('#sfsPresetPop'),drawerBtn=$('#sfsDrawerBtn'),presetBtn=$('#sfsPresetBtn'),targetBtn=$('#sfsTargetBtn'),symBtn=$('#sfsSymBtn'),launchBtn=$('#sfsLaunchBtn'),trashEl=$('#sfsTrash')
 let bp=vabCfg.bp.map(p=>[p[0],p[1],p[2]]),P=E.partById,selectedIdx=-1,vabPointers=new Map(),lastLaunchCost=0,lastValid=true
 let mirrorX=(id,gx)=>-(gx+P[id].w)
 let gridOrigin=(w,h)=>{
@@ -334,6 +342,7 @@ presetPop.innerHTML='<small>ПРЕСЕТЫ И ИНСТРУМЕНТЫ</small>'
 for(let pr of E.rocketPresets){
 let pd=E.design(pr.cfg)
 btn(presetPop,pr.name+'<b>'+Math.round(pd.totalDv)+' м/с</b>',()=>{bp=E.normalizeConfig(pr.cfg).bp.map(p=>[p[0],p[1],p[2]]);selectedIdx=-1;sfsPan={x:0,y:0};sfsZoom=1;sfsPresetOpen=false;syncAll()})}
+btn(presetPop,'Цель экспедиции<b>'+(launchTarget==='mars'?'Марс':'Луна')+'</b>',()=>{launchTarget=launchTarget==='moon'?'mars':'moon';syncTargetBtn();renderPresetPop()})
 btn(presetPop,'Автопилот при старте<b>'+(launchAuto?'ВКЛ':'РУЧН.')+'</b>',()=>{launchAuto=!launchAuto;renderPresetPop()})
 btn(presetPop,'Очистить чертёж<b>Сброс</b>',()=>{bp=[['pod',-1,0]];selectedIdx=-1;sfsPan={x:0,y:0};sfsZoom=1;sfsPresetOpen=false;syncAll()})
 if(!sandbox){
@@ -355,8 +364,15 @@ launchBtn.disabled=!lastValid||(!sandbox&&t.cash<d.cost)
 syncChrome()
 paintVabGrid()}
 
+function syncTargetBtn(){
+if(!targetBtn)return
+targetBtn.textContent=launchTarget==='mars'?'🎯 Марс':'🎯 Луна'
+targetBtn.classList.toggle('action',launchTarget==='mars')}
+syncTargetBtn()
+
 drawerBtn.onclick=()=>{sfsDrawerOpen=!sfsDrawerOpen;sfsPresetOpen=false;syncChrome();paintVabGrid()}
 presetBtn.onclick=()=>{sfsPresetOpen=!sfsPresetOpen;if(sfsPresetOpen)renderPresetPop();syncChrome()}
+targetBtn.onclick=()=>{launchTarget=launchTarget==='moon'?'mars':'moon';syncTargetBtn();if(sfsPresetOpen)renderPresetPop()}
 symBtn.onclick=()=>{sfsSym=!sfsSym;syncChrome();paintVabGrid()}
 $('#sfsZoomOut').onclick=()=>{sfsZoom=Math.max(.55,+(sfsZoom-.18).toFixed(2));paintVabGrid()}
 $('#sfsZoomIn').onclick=()=>{sfsZoom=Math.min(2.4,+(sfsZoom+.18).toFixed(2));paintVabGrid()}
@@ -364,11 +380,12 @@ $('#sfsCloseBtn').onclick=()=>dlg.close()
 launchBtn.onclick=async()=>{
 let d2=E.design(vabCfg)
 if(!d2.valid||d2.liftoffTwr<1.01)return note(d2.error||'TWR < 1.01')
-shipZoom=1;mapScale=1;mapPan={x:0,y:0};spaceView='ship'
+shipZoom=1;mapScale=1;mapPan={x:0,y:0};spaceView=typeof Flight3D!=='undefined'?lastShipView:'ship'
+if(typeof FlightAudio!=='undefined')FlightAudio.unlock()
 if(sandbox){
-testFlightTown.craft=d2.cfg;testFlightTown.mission=Space.createMission(d2.cfg,launchAuto);spaceProgram(true)
+testFlightTown.craft=d2.cfg;testFlightTown.mission=Space.createMission(d2.cfg,launchAuto,launchTarget);spaceProgram(true)
 }else{
-if(await act('expedition','assemble',vabCfg))await cmd('start',{auto:launchAuto})}}
+if(await act('expedition','assemble',vabCfg))await cmd('start',{auto:launchAuto,target:launchTarget})}}
 
 function hitPartAt(clientX,clientY){
 let r=vCanvas.getBoundingClientRect(),{cell,ox,oy}=gridOrigin(r.width,r.height)
@@ -490,6 +507,7 @@ dlg.onclose=()=>{window.removeEventListener('pointermove',onMove);window.removeE
 renderPalette();syncAll();requestAnimationFrame(paintVabGrid);return}
 
 deck.innerHTML=`<div id=flightStage>
+<canvas id=flight3dCanvas></canvas>
 <canvas id=flightCanvas></canvas>
 <div class=sfsHud id=sfsHudTL>
   <div class=sfsRow id=sfsTopLeftBtns></div>
@@ -520,14 +538,19 @@ let tlBtns=$('#sfsTopLeftBtns'),mapFoc=$('#sfsMapFocus'),warpCtrl=$('#sfsWarpCtr
 let hudRight=$('#sfsHudRight'),hudBC=$('#sfsHudBC'),surfDock=$('#surfaceDock')
 
 function drawHudButtons(){
+if(spaceView==='3d'&&typeof Flight3D==='undefined')spaceView='ship'
 tlBtns.innerHTML=''
-let backB=btn(tlBtns,'←',()=>dlg.close(),'pillBtn');backB.title='На планету'
-btn(tlBtns,spaceView==='ship'?'🗺 Карта':'🚀 Корабль',()=>{spaceView=spaceView==='ship'?'map':'ship';drawHudButtons()},'pillBtn'+(spaceView==='map'?' action':''))
-btn(tlBtns,'🤖 Авто',()=>{let cm=activeMission();if(cm)pilotCmd({auto:!cm.auto})},'pillBtn'+(activeMission()?.auto?' action':''))
+let backB=btn(tlBtns,'←',()=>{if(typeof FlightAudio!=='undefined')FlightAudio.stop();if(typeof Flight3D!=='undefined')Flight3D.dispose();dlg.close()},'pillBtn');backB.title='На планету'
+btn(tlBtns,spaceView==='map'?'🚀 Полёт':'🗺 Карта',()=>{spaceView=spaceView==='map'?lastShipView:'map';drawHudButtons()},'pillBtn'+(spaceView==='map'?' action':''))
+if(typeof Flight3D!=='undefined'){
+btn(tlBtns,spaceView==='3d'?'2D':'3D',()=>{lastShipView=spaceView==='3d'?'ship':'3d';spaceView=lastShipView;drawHudButtons()},'pillBtn'+(spaceView==='3d'?' action':''))}
+let autoB=btn(tlBtns,'🤖 Авто',()=>{let cm=activeMission();if(cm)pilotCmd({auto:!cm.auto})},'pillBtn'+(activeMission()?.auto?' action':''));autoB.id='autoBtn'
+if(typeof FlightAudio!=='undefined'){
+let muB=btn(tlBtns,FlightAudio.isMuted()?'🔇':'🔊',()=>{FlightAudio.unlock();FlightAudio.toggleMute();drawHudButtons()},'pillBtn'+(FlightAudio.isMuted()?'':' action'));muB.title='Звук полёта'}
 
 mapFoc.innerHTML='';mapFoc.hidden=spaceView!=='map'
 if(spaceView==='map'){
-for(let [k,lbl] of [['earth','Земля'],['ship','Корабль'],['moon','Луна']]){
+for(let [k,lbl] of [['earth','Земля'],['ship','Корабль'],['moon','Луна'],['mars','Марс']]){
 btn(mapFoc,lbl,()=>{mapFocus=k;mapPan={x:0,y:0};drawHudButtons()},'pillBtn'+(mapFocus===k?' action':''))}}
 
 warpCtrl.innerHTML=''
@@ -535,9 +558,9 @@ btn(warpCtrl,'◄◄',()=>{let cm=activeMission(),wi=WARP_STEPS.indexOf(cm?.warp
 let wl=document.createElement('span');wl.id='warpLbl';wl.textContent=(activeMission()?.warp||1)+'×';warpCtrl.append(wl)
 btn(warpCtrl,'►►',()=>{let cm=activeMission(),wi=WARP_STEPS.indexOf(cm?.warp||1);if(wi>=0&&wi<WARP_STEPS.length-1)pilotCmd({warp:WARP_STEPS[wi+1]})},'pillBtn')
 let ab=btn(warpCtrl,'✕',()=>{
-if(sandbox){testFlightTown.mission=null;spaceProgram(true);return}
+if(sandbox){if(typeof FlightAudio!=='undefined')FlightAudio.stop();if(typeof Flight3D!=='undefined')Flight3D.dispose();testFlightTown.mission=null;spaceProgram(true);return}
 flightPage=null;box('Прервать экспедицию?','<p>Корабль и груз будут потеряны.</p>')
-btn(dlg,'Продолжить',spaceProgram,'action');btn(dlg,'Списать корабль',()=>cmd('abort'))},'pillBtn danger')
+btn(dlg,'Продолжить',spaceProgram,'action');btn(dlg,'Списать корабль',()=>{if(typeof FlightAudio!=='undefined')FlightAudio.stop();if(typeof Flight3D!=='undefined')Flight3D.dispose();cmd('abort')})},'pillBtn danger')
 ab.title=sandbox?'Назад в сборку':'Прервать миссию'
 
 actBtns.innerHTML=''
@@ -545,14 +568,14 @@ if(phase==='out'||phase==='back'){
 let stB=btn(actBtns,'⬆ Ступень',()=>{let cm=activeMission();if(cm)pilotCmd({stage:true})},'pillBtn');stB.id='stageBtn'
 if(m.hasLegs){let lgB=btn(actBtns,'🦵 Опоры',()=>{let cm=activeMission();if(cm)pilotCmd({legs:!cm.legsOpen})},'pillBtn');lgB.id='legsBtn'}
 if(m.hasChute){let chB=btn(actBtns,'☂',()=>{let cm=activeMission();if(cm)pilotCmd({chute:1})},'pillBtn');chB.id='chuteBtn'}}
-btn(actBtns,'−',()=>{if(spaceView==='map')mapScale=Math.max(.18,mapScale/1.45);else shipZoom=Math.max(.0003,shipZoom/1.4)},'pillBtn')
-btn(actBtns,'+',()=>{if(spaceView==='map')mapScale=Math.min(180,mapScale*1.45);else shipZoom=Math.min(3.2,shipZoom*1.4)},'pillBtn')
+btn(actBtns,'−',()=>{if(spaceView==='map')mapScale=Math.max(.18,mapScale/1.45);else if(spaceView==='3d'&&typeof Flight3D!=='undefined')Flight3D.zoomBy(1/1.28);else shipZoom=Math.max(.0003,shipZoom/1.4)},'pillBtn')
+btn(actBtns,'+',()=>{if(spaceView==='map')mapScale=Math.min(180,mapScale*1.45);else if(spaceView==='3d'&&typeof Flight3D!=='undefined')Flight3D.zoomBy(1.28);else shipZoom=Math.min(3.2,shipZoom*1.4)},'pillBtn')
 }
 drawHudButtons()
 
 let fc=$('#flightCanvas')
 fcPointers.clear()
-fc.onwheel=e=>{e.preventDefault();let f=e.deltaY<0?1.25:.8;if(spaceView==='map')mapScale=clamp(mapScale*f,.18,180);else shipZoom=clamp(shipZoom*f,.0003,3.2)}
+fc.onwheel=e=>{e.preventDefault();let f=e.deltaY<0?1.25:.8;if(spaceView==='map')mapScale=clamp(mapScale*f,.18,180);else if(spaceView==='3d'&&typeof Flight3D!=='undefined')Flight3D.zoomBy(f);else shipZoom=clamp(shipZoom*f,.0003,3.2)}
 fc.onpointerdown=e=>{
 fc.setPointerCapture(e.pointerId)
 fcPointers.set(e.pointerId,{x:e.clientX,y:e.clientY,sx:e.clientX,sy:e.clientY,moved:0})}
@@ -569,10 +592,11 @@ prev.x=nx;prev.y=ny;prev.moved+=Math.hypot(dx,dy)
 let ptsNow=[...fcPointers.values()],newD=Math.hypot(ptsNow[0].x-ptsNow[1].x,ptsNow[0].y-ptsNow[1].y)
 if(oldD>8&&newD>8){
 let f=newD/oldD
-if(spaceView==='map')mapScale=clamp(mapScale*f,.18,180);else shipZoom=clamp(shipZoom*f,.0003,3.2)}
+if(spaceView==='map')mapScale=clamp(mapScale*f,.18,180);else if(spaceView==='3d'&&typeof Flight3D!=='undefined')Flight3D.zoomBy(f);else shipZoom=clamp(shipZoom*f,.0003,3.2)}
 return}
 prev.x=nx;prev.y=ny;prev.moved+=Math.hypot(dx,dy)
-if(spaceView==='map'){mapPan.x+=dx;mapPan.y+=dy}}
+if(spaceView==='map'){mapPan.x+=dx;mapPan.y+=dy}
+else if(spaceView==='3d'&&typeof Flight3D!=='undefined'){Flight3D.orbit(-dx,-dy)}}
 let endFcPtr=e=>{
 let p=fcPointers.get(e.pointerId);fcPointers.delete(e.pointerId)
 if(!p||fcPointers.size>0||p.moved>8||spaceView!=='ship'||!lastShipXform)return
@@ -602,7 +626,7 @@ hudRight.hidden=hudBC.hidden=true;surfDock.hidden=false
 surfDock.innerHTML='<div style="min-width:220px"><div id=drillStat style="font-size:12px;margin-bottom:4px;text-align:center">Бурение…</div><div class=fuelTrack><div id=drillBar></div></div></div>'
 }else if(phase==='loaded'){
 hudRight.hidden=hudBC.hidden=true;surfDock.hidden=false
-btn(surfDock,'🚀 Старт с Луны к Земле · '+m.cargo+' ед.',()=>cmd('return'),'pillBtn action')
+btn(surfDock,(m.body==='mars'?'🚀 Старт с Марса к Земле · ':'🚀 Старт с Луны к Земле · ')+m.cargo+' ед.',()=>cmd('return'),'pillBtn action')
 }else{
 surfDock.hidden=true;hudRight.hidden=hudBC.hidden=false
 let trk=$('#thrTrack'),dragThr=false
@@ -626,7 +650,7 @@ syncFlightControls(m);paintFlightDeck(m)}
 function syncFlightControls(m){
 if(!$('#spaceDeck')||!m)return
 if($('#warpLbl'))$('#warpLbl').textContent=(m.warp||1)+'×'
-let autoB=$('#sfsTopLeftBtns')?.children?.[2]
+let autoB=$('#autoBtn')
 if(autoB)autoB.classList.toggle('action',!!m.auto)
 if(!['out','back'].includes(m.phase))return
 let thrSet=m.throttleSet??m.throttle??1
@@ -649,34 +673,53 @@ chBtn.textContent=m.chute>=3?'☂ Раскрыт':m.chute===2?'☂ Тормоз'
 chBtn.classList.toggle('action',m.chute>0)}}
 
 let encCache={t:-9,val:null}
-function paintFlightDeck(m){
-let c=$('#flightCanvas');if(!c)return
+function paintFlightDeck(m,dt=.033){
+let c=$('#flightCanvas'),c3d=$('#flight3dCanvas');if(!c)return
 let rect=c.getBoundingClientRect(),dpr=Math.min(devicePixelRatio||1,2)
 let w=Math.max(260,Math.round(rect.width)),h=Math.max(220,Math.round(rect.height))
 if(c.width!==w*dpr||c.height!==h*dpr){c.width=w*dpr;c.height=h*dpr}
 let g=c.getContext('2d');g.setTransform(dpr,0,0,dpr,0,0)
-let b=m.body==='moon'?E.MOON:E.EARTH,orb=E.orbitInfo(m.x,m.y,m.vx,m.vy,b.mu,b.r)
+let b=E.bodyOf?E.bodyOf(m.body):(m.body==='moon'?E.MOON:E.EARTH),orb=E.orbitInfo(m.x,m.y,m.vx,m.vy,b.mu,b.r)
 let alt=Math.max(0,m.height||0),velTxt=(m.speed<100?m.speed.toFixed(1):Math.round(m.speed))+' м/с'
-if($('#sfsMetaTL'))$('#sfsMetaTL').innerHTML=`<b>${m.body==='moon'?'🌕 Луна':'🌍 Земля'}</b> · ${(m.auto?'🤖 ':'')+(shortSub[m.sub]||m.sub)}<br>Высота: <b>${fmtAlt(alt)}</b><br>Скорость: <b>${velTxt}</b>`
+let bodyLbl=m.body==='mars'?'🔴 Марс':m.body==='moon'?'🌕 Луна':'🌍 Земля'
+if($('#sfsMetaTL'))$('#sfsMetaTL').innerHTML=`<b>${bodyLbl}</b> · ${(m.auto?'🤖 ':'')+subLabelFor(m)}<br>Высота: <b>${fmtAlt(alt)}</b><br>Скорость: <b>${velTxt}</b>`
 let fuelPct=Math.round(((m.fuel||0)/Math.max(.001,m.maxFuel||1))*100)
 if($('#sfsMetaTR'))$('#sfsMetaTR').innerHTML=`Топливо: <b>${fuelPct}%</b> · Δv <b>${Math.round(m.dvLeft||0)}</b><br>Ap <b>${fmtAlt(orb.ap)}</b> · Pe <b>${fmtAlt(orb.pe)}</b><br>${fmtTime(m.time)}`
 if(m.phase==='drill'){
 if($('#drillStat'))$('#drillStat').textContent=(m.ore?'Добыча кристаллов: ':'Добыча руды: ')+Math.floor((m.progress||0)*100)+'%'
 if($('#drillBar'))$('#drillBar').style.width=Math.floor((m.progress||0)*100)+'%'}
 
+let use3d=spaceView==='3d'&&typeof Flight3D!=='undefined'&&c3d
+if(use3d){
+c3d.hidden=false
+if(Flight3D.render(m,c3d,dt)!==false){
+lastShipXform=null
+g.clearRect(0,0,w,h)
+if(['out','back'].includes(m.phase)){
+let radAng=Math.atan2(m.y,m.x)
+if((m.body!=='earth'&&alt<7000)||(m.body==='earth'&&m.phase==='back'&&alt<3500)){
+let ux=Math.cos(radAng),uy=Math.sin(radAng),tx=-uy,ty=ux
+let vRad=m.vx*ux+m.vy*uy,vTan=m.vx*tx+m.vy*ty
+g.fillStyle='#eef6ff';g.font='bold 12px ui-monospace,monospace';g.textAlign='center'
+if(Math.abs(vRad)>.2)g.fillText((vRad<0?'↓ ':'↑ ')+Math.abs(vRad).toFixed(1)+' м/с',w*.5,h*.62)
+if(Math.abs(vTan)>.2)g.fillText((vTan<0?'→ ':'← ')+Math.abs(vTan).toFixed(1)+' м/с',w*.5+(vTan<0?72:-72),h*.54)}}
+return}}
+if(c3d)c3d.hidden=true
+
 g.fillStyle='#04070d';g.fillRect(0,0,w,h)
-let starAlpha=m.body==='earth'?clamp((alt-3500)/22000,.08,1):1
+let starAlpha=b.atm>0?clamp((alt-(b.atm*.12))/(b.atm*.8),.08,1):1
 g.globalAlpha=starAlpha
 for(let i=0;i<180;i++){g.fillStyle=i%3?'#86a2cc':'#eef6ff';g.fillRect(stoneHash(i,2,9)*w,stoneHash(i,9,2)*h,i%4?1:1.6,1)}
 g.globalAlpha=1
 
-if(spaceView==='ship'||!['out','back'].includes(m.phase)){
+if(spaceView!=='map'||!['out','back'].includes(m.phase)){
 let P=E.partById||{},CELL_M=E.CELL_M||.85
 let pxPerM=4.8*shipZoom,cellPx=CELL_M*pxPerM
-if(m.body==='earth'&&alt<30000){
-let atmo=clamp(1-alt/28000,0,1)
+if(b.atm>0&&alt<b.atm*1.1){
+let atmo=clamp(1-alt/b.atm,0,1)
 let sg=g.createLinearGradient(0,0,0,h)
-sg.addColorStop(0,'rgba(78,136,204,'+(atmo*.88)+')');sg.addColorStop(1,'rgba(146,198,244,'+(atmo*.96)+')')
+if(m.body==='mars'){sg.addColorStop(0,'rgba(145,76,48,'+(atmo*.76)+')');sg.addColorStop(1,'rgba(216,132,92,'+(atmo*.88)+')')}
+else{sg.addColorStop(0,'rgba(78,136,204,'+(atmo*.88)+')');sg.addColorStop(1,'rgba(146,198,244,'+(atmo*.96)+')')}
 g.fillStyle=sg;g.fillRect(0,0,w,h)}
 
 let visibleParts=[...(m.payloadParts||[]),...m.stages.slice(m.stageIdx).flatMap(st=>st.parts||[])]
@@ -691,27 +734,28 @@ let planetRpx=b.r*pxPerM,gY=shipY+belowComPx+alt*pxPerM
 
 if(planetRpx<28000){
 let cy=gY+planetRpx
-if(m.body==='earth'){
-let atmBand=E.EARTH.atm*pxPerM
+if(b.atm>0){
+let atmBand=b.atm*pxPerM
 let ag=g.createRadialGradient(shipX,cy,planetRpx,shipX,cy,planetRpx+Math.max(4,atmBand))
-ag.addColorStop(0,'rgba(116,196,255,.55)');ag.addColorStop(1,'rgba(44,120,210,0)')
+if(m.body==='mars'){ag.addColorStop(0,'rgba(242,146,102,.46)');ag.addColorStop(1,'rgba(180,82,42,0)')}
+else{ag.addColorStop(0,'rgba(116,196,255,.55)');ag.addColorStop(1,'rgba(44,120,210,0)')}
 g.fillStyle=ag;g.beginPath();g.arc(shipX,cy,planetRpx+Math.max(4,atmBand),0,tau);g.fill()}
-g.fillStyle=m.body==='moon'?'#7c8088':'#5e9ce8';g.beginPath();g.arc(shipX,cy,Math.max(3,planetRpx),0,tau);g.fill()
-if(m.body==='moon'&&planetRpx>14){
-g.fillStyle='rgba(48,52,58,.28)'
+g.fillStyle=m.body==='mars'?'#c4623c':m.body==='moon'?'#7c8088':'#5e9ce8';g.beginPath();g.arc(shipX,cy,Math.max(3,planetRpx),0,tau);g.fill()
+if(m.body!=='earth'&&planetRpx>14){
+g.fillStyle=m.body==='mars'?'rgba(110,44,24,.32)':'rgba(48,52,58,.28)'
 for(let cr of [[-.22,.05,.08],[.12,.09,.06],[-.05,.16,.1],[.24,.04,.05]]){
 g.beginPath();g.arc(shipX+cr[0]*planetRpx,cy-planetRpx*(1-cr[1]),planetRpx*cr[2],0,tau);g.fill()}}
 }else if(gY<h+80){
 let horDrift=wrapPi(radAng-Math.PI*.5)*b.r*pxPerM
-g.fillStyle=m.body==='moon'?'#73777e':'#3d7a42'
+g.fillStyle=m.body==='mars'?'#9c492c':m.body==='moon'?'#73777e':'#3d7a42'
 g.beginPath();g.moveTo(0,h+40)
 for(let hx=0;hx<=w+20;hx+=24){
 let wx=(hx-shipX-horDrift)/Math.max(20,pxPerM*60)
-let hill=m.body==='moon'?(Math.sin(wx*1.8)*3+Math.cos(wx*4.3)*1.8):(Math.sin(wx*1.2)*4+Math.cos(wx*2.9)*2)
+let hill=m.body==='earth'?(Math.sin(wx*1.2)*4+Math.cos(wx*2.9)*2):(Math.sin(wx*1.8)*3+Math.cos(wx*4.3)*1.8)
 let flatPad=Math.abs(hx-shipX)<90*shipZoom&&alt<500&&m.body==='earth'?0:1
 g.lineTo(hx,gY-hill*Math.min(2.5,pxPerM*.4)*flatPad)}
 g.lineTo(w+20,h+40);g.closePath();g.fill()
-g.fillStyle=m.body==='moon'?'#90949c':'#589c58';g.fillRect(0,gY,w,Math.max(2,Math.min(5,pxPerM*.6)))
+g.fillStyle=m.body==='mars'?'#c86d48':m.body==='moon'?'#90949c':'#589c58';g.fillRect(0,gY,w,Math.max(2,Math.min(5,pxPerM*.6)))
 if(m.body==='earth'&&alt<550&&pxPerM>.18){
 let padW=16*pxPerM,padH=1.8*pxPerM
 g.fillStyle='#5c626b';g.fillRect(shipX-padW*.5,gY-padH*.2,padW,padH)
@@ -728,7 +772,7 @@ if(db.puff>.05){
 g.fillStyle='rgba(225,235,245,'+(db.puff*.45)+')';g.beginPath();g.arc(dbX,dbY,10+(1-db.puff)*18,0,tau);g.fill()}
 if(cellPx>=1.1){
 g.save();g.translate(dbX,dbY);g.rotate(radAng-db.angle)
-drawBlueprintRocket(g,db.parts,cellPx,{vac:m.body==='moon'||alt>18000})
+drawBlueprintRocket(g,db.parts,cellPx,{vac:b.atm===0||alt>b.atm*.75})
 g.restore()}}}
 
 let burnKeys=new Set(),curSt=m.stages[m.stageIdx],nextSt=m.stages[m.stageIdx+1]
@@ -744,7 +788,7 @@ let px=Math.sin(proRel)*arrR,py=-Math.cos(proRel)*arrR
 g.save();g.translate(px,py);g.rotate(proRel)
 g.fillStyle='rgba(240,248,255,.82)';g.beginPath();g.moveTo(0,-7);g.lineTo(4,3);g.lineTo(1.5,3);g.lineTo(1.5,8);g.lineTo(-1.5,8);g.lineTo(-1.5,3);g.lineTo(-4,3);g.closePath();g.fill()
 g.restore()}
-if((m.body==='moon'&&alt<6000)||(m.body==='earth'&&m.phase==='back'&&alt<3500)){
+if((m.body!=='earth'&&alt<6000)||(m.body==='earth'&&m.phase==='back'&&alt<3500)){
 let ux=Math.cos(radAng),uy=Math.sin(radAng),tx=-uy,ty=ux
 let vRad=m.vx*ux+m.vy*uy,vTan=m.vx*tx+m.vy*ty
 g.fillStyle='#eef6ff';g.font='bold 11px ui-monospace,monospace';g.textAlign='center'
@@ -752,7 +796,7 @@ if(Math.abs(vRad)>.2)g.fillText((vRad<0?'↓ ':'↑ ')+Math.abs(vRad).toFixed(1)
 if(Math.abs(vTan)>.2)g.fillText((vTan<0?'→ ':'← ')+Math.abs(vTan).toFixed(1)+' м/с',vTan<0?52:-52,0)}}
 g.rotate(relAngle)
 if(cellPx>=1.0){
-let bx=drawBlueprintRocket(g,visibleParts,cellPx,{pivotY,burn:m.burn||0,burnKeys,heat:m.heat||0,chute:m.chute||0,drill:m.phase==='drill',gimbal:m.gimbal||0,legsOpen:!!m.legsOpen,vac:m.body==='moon'||alt>18000})
+let bx=drawBlueprintRocket(g,visibleParts,cellPx,{pivotY,burn:m.burn||0,burnKeys,heat:m.heat||0,chute:m.chute||0,drill:m.phase==='drill',gimbal:m.gimbal||0,legsOpen:!!m.legsOpen,vac:b.atm===0||alt>b.atm*.75})
 lastShipXform=bx?{shipX,shipY,cellPx,relAngle,cx:bx.cx,cy:bx.cy,parts:visibleParts}:null
 }else{
 lastShipXform=null
@@ -760,13 +804,18 @@ g.fillStyle='#ffffff';g.beginPath();g.moveTo(0,-7);g.lineTo(4.5,5);g.lineTo(-4.5
 g.restore()
 }else{
 lastShipXform=null
-let moon=E.lunarBody(m.time),shipE=m.body==='earth'?{x:m.x,y:m.y,vx:m.vx,vy:m.vy}:{x:moon.x+m.x,y:moon.y+m.y,vx:moon.vx+m.vx,vy:moon.vy+m.vy}
-let focusPos=mapFocus==='moon'?{x:moon.x,y:moon.y}:mapFocus==='ship'?shipE:{x:0,y:0}
-let baseFit=Math.min(w,h)/(E.MOON.orbitR*2.45),sc=baseFit*mapScale
+let moon=E.lunarBody(m.time),mars=E.marsBody?E.marsBody(m.time):{x:E.MARS?.orbitR||9200000,y:0,vx:0,vy:0,angle:0}
+let originBody=m.body==='mars'?mars:m.body==='moon'?moon:{x:0,y:0,vx:0,vy:0}
+let shipE=m.body==='earth'?{x:m.x,y:m.y,vx:m.vx,vy:m.vy}:{x:originBody.x+m.x,y:originBody.y+m.y,vx:originBody.vx+m.vx,vy:originBody.vy+m.vy}
+let focusPos=mapFocus==='mars'?{x:mars.x,y:mars.y}:mapFocus==='moon'?{x:moon.x,y:moon.y}:mapFocus==='ship'?shipE:{x:0,y:0}
+let refOrbR=(m.target==='mars'||mapFocus==='mars')&&E.MARS?E.MARS.orbitR:E.MOON.orbitR
+let baseFit=Math.min(w,h)/(refOrbR*2.45),sc=baseFit*mapScale
 let toScr=(x,y)=>[w/2+mapPan.x+(x-focusPos.x)*sc,h/2+mapPan.y-(y-focusPos.y)*sc]
-g.strokeStyle='rgba(120,145,180,.28)';g.lineWidth=1;g.setLineDash([4,6])
 let [ex,ey]=toScr(0,0)
-g.beginPath();g.arc(ex,ey,E.MOON.orbitR*sc,0,tau);g.stroke();g.setLineDash([])
+g.strokeStyle='rgba(120,145,180,.28)';g.lineWidth=1;g.setLineDash([4,6])
+g.beginPath();g.arc(ex,ey,E.MOON.orbitR*sc,0,tau);g.stroke()
+if(E.MARS){g.strokeStyle='rgba(220,120,85,.28)';g.beginPath();g.arc(ex,ey,E.MARS.orbitR*sc,0,tau);g.stroke()}
+g.setLineDash([])
 let atmR=(E.EARTH.r+E.EARTH.atm)*sc
 g.fillStyle='rgba(116,184,245,.2)';g.beginPath();g.arc(ex,ey,atmR,0,tau);g.fill()
 g.fillStyle='#6aa6f5';g.beginPath();g.arc(ex,ey,Math.max(5,E.EARTH.r*sc),0,tau);g.fill()
@@ -775,24 +824,33 @@ g.strokeStyle='rgba(170,190,215,.3)';g.setLineDash([4,4]);g.beginPath();g.arc(mx
 g.fillStyle='#8c929c';g.beginPath();g.arc(mx,my,Math.max(4,E.MOON.r*sc),0,tau);g.fill()
 g.fillStyle='#dce9f8';g.font='bold 11px ui-monospace,monospace'
 g.fillText('Земля',ex-16,ey+Math.max(12,E.EARTH.r*sc*.5)+4);g.fillText('Луна',mx+8,my-8)
+if(E.MARS){
+let [rx2,ry2]=toScr(mars.x,mars.y)
+g.strokeStyle='rgba(232,124,84,.32)';g.setLineDash([4,4]);g.beginPath();g.arc(rx2,ry2,E.MARS.soi*sc,0,tau);g.stroke();g.setLineDash([])
+g.fillStyle='#c4623c';g.beginPath();g.arc(rx2,ry2,Math.max(4.5,E.MARS.r*sc),0,tau);g.fill()
+g.fillStyle='#ffc6ae';g.fillText('Марс',rx2+8,ry2-8)}
 let bodyOrb=E.orbitInfo(m.x,m.y,m.vx,m.vy,b.mu,b.r)
-let pts=E.conicPoints(bodyOrb,b.r,m.body==='moon'?E.MOON.soi*1.1:6500000,180)
+let maxConic=m.body!=='earth'?b.soi*1.1:(m.target==='mars'&&E.MARS?E.MARS.orbitR*1.25:6500000)
+let pts=E.conicPoints(bodyOrb,b.r,maxConic,180)
 if(pts.length>1){
-g.beginPath();for(let [i,[px,py]] of pts.entries()){let gx=m.body==='moon'?moon.x+px:px,gy=m.body==='moon'?moon.y+py:py,[sx,sy]=toScr(gx,gy);if(i===0)g.moveTo(sx,sy);else g.lineTo(sx,sy)}
+g.beginPath();for(let [i,[px,py]] of pts.entries()){let gx=(m.body==='earth'?0:originBody.x)+px,gy=(m.body==='earth'?0:originBody.y)+py,[sx,sy]=toScr(gx,gy);if(i===0)g.moveTo(sx,sy);else g.lineTo(sx,sy)}
 g.strokeStyle='rgba(220,235,250,.7)';g.lineWidth=1.4;g.stroke()}
-let markOrb=(r,ang,label,col)=>{let gx=(m.body==='moon'?moon.x:0)+r*Math.cos(ang),gy=(m.body==='moon'?moon.y:0)+r*Math.sin(ang),[sx,sy]=toScr(gx,gy);g.fillStyle=col;g.beginPath();g.arc(sx,sy,3,0,tau);g.fill();g.font='bold 10px ui-monospace,monospace';g.fillText(label,sx+6,sy+3)}
+let markOrb=(r,ang,label,col)=>{let gx=(m.body==='earth'?0:originBody.x)+r*Math.cos(ang),gy=(m.body==='earth'?0:originBody.y)+r*Math.sin(ang),[sx,sy]=toScr(gx,gy);g.fillStyle=col;g.beginPath();g.arc(sx,sy,3,0,tau);g.fill();g.font='bold 10px ui-monospace,monospace';g.fillText(label,sx+6,sy+3)}
 if(bodyOrb.pe>-b.r*.9)markOrb(bodyOrb.rp,bodyOrb.argP,fmtAlt(bodyOrb.pe),'#ffd97d')
-if(bodyOrb.e<1&&bodyOrb.ap<6000000)markOrb(bodyOrb.ra,bodyOrb.argP+Math.PI,fmtAlt(bodyOrb.ap),'#a8e4ff')
+if(bodyOrb.e<1&&bodyOrb.ap<11000000)markOrb(bodyOrb.ra,bodyOrb.argP+Math.PI,fmtAlt(bodyOrb.ap),'#a8e4ff')
 if(m.body==='earth'&&bodyOrb.ap>1100000){
-if(Math.abs(m.time-encCache.t)>.25||m.burn>.01){encCache={t:m.time,val:E.predictEncounter(m)}}
+if(Math.abs(m.time-encCache.t)>.25||m.burn>.01){encCache={t:m.time,val:E.predictEncounter(m,m.target||'moon')}}
 let enc=encCache.val
 if(enc?.hit){
+let targBody=E.targetBody?E.targetBody(m.target||'moon',0):E.MOON
 let [ex2,ey2]=toScr(enc.moonX,enc.moonY),[sx2,sy2]=toScr(enc.x,enc.y)
-g.strokeStyle='rgba(255,210,115,.45)';g.setLineDash([3,3]);g.beginPath();g.arc(ex2,ey2,E.MOON.soi*sc,0,tau);g.stroke();g.setLineDash([])
+g.strokeStyle='rgba(255,210,115,.45)';g.setLineDash([3,3]);g.beginPath();g.arc(ex2,ey2,targBody.soi*sc,0,tau);g.stroke();g.setLineDash([])
 g.fillStyle='#ffe184';g.beginPath();g.arc(sx2,sy2,3.5,0,tau);g.fill()
 g.fillText('Встреча · Pe '+fmtAlt(enc.lunarOrbit.pe),sx2+7,sy2-5)}}
 if(m.body==='earth'&&m.milestones.leo&&!m.milestones.tli){
-let winAng=moon.angle+1.78,[wx,wy]=toScr(bodyOrb.r*Math.cos(winAng),bodyOrb.r*Math.sin(winAng))
+let targBodyPos=m.target==='mars'?mars:moon
+let leadAng=m.target==='mars'?1.1:1.78
+let winAng=targBodyPos.angle+leadAng,[wx,wy]=toScr(bodyOrb.r*Math.cos(winAng),bodyOrb.r*Math.sin(winAng))
 g.strokeStyle='#ffde7a';g.lineWidth=1.5;g.beginPath();g.arc(wx,wy,5,0,tau);g.stroke();g.fillStyle='#ffde7a';g.fillText('Окно TLI',wx+8,wy+4)}
 let [sx,sy]=toScr(shipE.x,shipE.y)
 g.save();g.translate(sx,sy);g.rotate(-(m.angle||0)+pi/2)
@@ -801,7 +859,7 @@ g.fillStyle='#ffffff';g.beginPath();g.moveTo(0,-5.5);g.lineTo(4,4.5);g.lineTo(-4
 window.addEventListener('keydown',e=>{
 if(!dlg.open||!$('#spaceDeck')||!flightPage)return
 let m=activeMission();if(!m||!['out','back'].includes(m.phase))return
-if(e.code==='KeyM'){e.preventDefault();spaceView=spaceView==='ship'?'map':'ship';drawHudButtons();return}
+if(e.code==='KeyM'){e.preventDefault();spaceView=spaceView==='map'?lastShipView:'map';drawHudButtons();return}
 if(e.code==='KeyT'){e.preventDefault();pilotCmd({auto:!m.auto});return}
 if(e.code==='Space'){e.preventDefault();if(m.sub==='pad'&&!m.engineOn)pilotCmd({engineOn:true});else pilotCmd({stage:true});return}
 if(e.code==='KeyP'){e.preventDefault();pilotCmd({chute:1});return}
@@ -818,7 +876,7 @@ if(e.code==='Comma'&&wi>0){e.preventDefault();pilotCmd({warp:WARP_STEPS[wi-1]})}
 window.addEventListener('keyup',e=>{
 if(['KeyW','ShiftLeft','ShiftRight','KeyS','ControlLeft','ControlRight'].includes(e.code))holdThr=0
 if(holdTurn&&['KeyA','ArrowLeft','KeyD','ArrowRight'].includes(e.code)){holdTurn=0;pilotCmd({turn:0})}})
-dlg.addEventListener('close',()=>{flightPage=null;holdThr=0;if(holdTurn){holdTurn=0;pilotCmd({turn:0})}})
+dlg.addEventListener('close',()=>{flightPage=null;holdThr=0;if(holdTurn){holdTurn=0;pilotCmd({turn:0})}if(typeof FlightAudio!=='undefined')FlightAudio.stop();if(typeof Flight3D!=='undefined')Flight3D.dispose()})
 
 function missionFrame(ms,dt){
 if(holdThr&&dlg.open&&$('#spaceDeck')&&flightPage){
@@ -830,14 +888,20 @@ let moving=Object.values(s.towns).some(t=>E.flightLive(t.mission))
 if(moving&&!online){
 let changed=E.runFlights(s,dt*rate)
 if(changed||ms-lastSave>1500){lastSave=ms;try{localStorage.setItem(key,JSON.stringify(s))}catch{}if(changed)panel()}}
-if(!dlg.open||!$('#spaceDeck')||!flightPage)return
+if(!dlg.open||!$('#spaceDeck')||!flightPage){if(typeof FlightAudio!=='undefined')FlightAudio.stop();return}
 if(flightPage.sandbox){
 let m=testFlightTown.mission
 if(m?.phase!==flightPage.phase){spaceProgram(true);return}
-if(m&&!['done','lost'].includes(m.phase)){syncFlightControls(m);paintFlightDeck(m)}
+if(m&&!['done','lost'].includes(m.phase)){
+let b=E.bodyOf?E.bodyOf(m.body):(m.body==='moon'?E.MOON:E.EARTH)
+if(typeof FlightAudio!=='undefined')FlightAudio.update(m,Math.max(0,m.height||0),m.speed||0,b)
+syncFlightControls(m);paintFlightDeck(m,dt)}
 return}
 let t=s.towns[flightPage.id],m=t?.mission
 if(!t||id!==flightPage.id)return
 if(online&&E.flightLive(m)&&!lock&&ms-lastContact>360){lastContact=ms;send()}
 if(m?.phase!==flightPage.phase){spaceProgram();return}
-if(m&&!['done','lost'].includes(m.phase)){syncFlightControls(m);paintFlightDeck(m)}}
+if(m&&!['done','lost'].includes(m.phase)){
+let b=E.bodyOf?E.bodyOf(m.body):(m.body==='moon'?E.MOON:E.EARTH)
+if(typeof FlightAudio!=='undefined')FlightAudio.update(m,Math.max(0,m.height||0),m.speed||0,b)
+syncFlightControls(m);paintFlightDeck(m,dt)}}
