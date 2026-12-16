@@ -131,7 +131,16 @@ dialog[open]:has(#cofferApp)>.row{flex:0 0 auto;margin-bottom:8px}
 #sfsHudTR{top:calc(10px + env(safe-area-inset-top));right:10px;align-items:flex-end;text-align:right;max-width:46%}
 #sfsHudBL{left:10px;bottom:calc(10px + env(safe-area-inset-bottom));align-items:flex-start;max-width:44%}
 #sfsHudRight{right:10px;bottom:calc(12px + env(safe-area-inset-bottom));align-items:center;gap:6px}
-#sfsHudBC{left:50%;bottom:calc(12px + env(safe-area-inset-bottom));transform:translateX(-50%);flex-direction:row;gap:10px;align-items:center}
+#sfsHudBC{left:50%;bottom:calc(10px + env(safe-area-inset-bottom));transform:translateX(-50%);flex-direction:column;gap:5px;align-items:center}
+.sfsSasRow{display:flex;gap:4px;align-items:center;justify-content:center}
+.sfsSasRow .pillBtn{padding:4px 8px!important;font-size:11px!important}
+.sfsAxisWrap{display:flex;align-items:center;gap:8px}
+.sfsDpad{display:grid;grid-template-columns:repeat(3,36px);grid-template-rows:repeat(2,32px);gap:4px;align-items:center;justify-items:center}
+.sfsDpad .u{grid-column:2;grid-row:1}.sfsDpad .l{grid-column:1;grid-row:2}.sfsDpad .d{grid-column:2;grid-row:2}.sfsDpad .r{grid-column:3;grid-row:2}
+.sfsRollCol{display:flex;flex-direction:column;gap:4px}
+.sfsAxisBtn{width:36px!important;height:32px!important;padding:0!important;font-size:14px!important;border-radius:8px!important;background:#142133e0!important;border:1px solid #9dc0e644!important;color:#f0f7ff!important;display:inline-flex;align-items:center;justify-content:center}
+.sfsAxisBtn.on,.sfsAxisBtn:active{background:#8ae0bd!important;color:#0a2224!important;border-color:#8ae0bd!important}
+#navballCanvas{position:static!important;inset:auto!important;width:86px;height:86px;border-radius:50%;border:2px solid #8fc7f466;box-shadow:0 4px 18px #000a;background:#0a1322;flex:0 0 auto;pointer-events:none}
 .sfsRow{display:flex;gap:5px;flex-wrap:wrap;align-items:center}
 .sfsReadout{font-size:12px;line-height:1.35;color:#eef6ff;text-shadow:0 1px 4px #000c;font-variant-numeric:tabular-nums;background:#0812229c;padding:4px 8px;border-radius:9px;border:1px solid #8fc7f422}
 #warpLbl{font-size:12px;font-weight:700;padding:4px 7px;border-radius:7px;background:#0a1629cc;border:1px solid #7fc9f230;color:#d6ecff;min-width:36px;text-align:center}
@@ -198,6 +207,11 @@ dialog[open]:has(#cofferApp){width:98vw;max-width:98vw;height:92dvh;max-height:9
 .cfCat{min-width:66px}
 #thrTrack{height:132px;width:24px}
 .sfsTurnBtn{width:50px!important;height:40px;font-size:17px}
+.sfsDpad{grid-template-columns:repeat(3,30px);grid-template-rows:repeat(2,27px);gap:3px}
+.sfsAxisBtn{width:30px!important;height:27px!important;font-size:12px!important}
+.sfsAxisWrap{gap:5px}
+#navballCanvas{width:68px;height:68px}
+#sfsHudBL{max-width:34%}
 .sfsReadout{font-size:11px;padding:3px 6px}
 #sfsHudTL button,#sfsHudTR button,#sfsHudBL button,#sfsTopOverlay button,#sfsVabBL button{padding:6px 8px;font-size:11.5px}
 .sfsFuelBox{min-width:105px;max-width:138px}

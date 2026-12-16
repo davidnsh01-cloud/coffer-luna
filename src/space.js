@@ -70,6 +70,11 @@ const PARTS=SFS_PARTS
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v))
 const wrapPi=a=>{while(a>Math.PI)a-=tau;while(a<-Math.PI)a+=tau;return a}
 const cloneBp=bp=>bp.map(p=>[p[0],p[1],p[2]])
+function qNorm(q){let h=Math.hypot(q[0],q[1],q[2],q[3])||1;return [q[0]/h,q[1]/h,q[2]/h,q[3]/h]}
+function qMul(a,b){return [a[3]*b[0]+a[0]*b[3]+a[1]*b[2]-a[2]*b[1],a[3]*b[1]-a[0]*b[2]+a[1]*b[3]+a[2]*b[0],a[3]*b[2]+a[0]*b[1]-a[1]*b[0]+a[2]*b[3],a[3]*b[3]-a[0]*b[0]-a[1]*b[1]-a[2]*b[2]]}
+function qFromAxisAngle(ax,ay,az,ang){let l=Math.hypot(ax,ay,az)||1,s=Math.sin(ang*.5)/l;return [ax*s,ay*s,az*s,Math.cos(ang*.5)]}
+const qFromAngleZ=a=>qFromAxisAngle(0,0,1,a-Math.PI*.5)
+function qRot(q,vx,vy,vz){let ux=q[0],uy=q[1],uz=q[2],s=q[3],cx=uy*vz-uz*vy,cy=uz*vx-ux*vz,cz=ux*vy-uy*vx;return [vx+2*(s*cx+uy*cz-uz*cy),vy+2*(s*cy+uz*cx-ux*cz),vz+2*(s*cz+ux*cy-uy*cx)]}
 
 function normalizeConfig(raw){
 if(Array.isArray(raw)&&raw.length===3&&typeof raw[0]==='number'){
@@ -313,7 +318,7 @@ m.debris??=[]
 let cosA=Math.cos(m.angle),sinA=Math.sin(m.angle),nx=-sinA,ny=cosA
 let addDebris=(parts,vxOff,vyOff,om)=>{
 if(!parts.length)return
-m.debris.push({parts:cloneBp(parts),x:m.x,y:m.y,vx:m.vx+vxOff,vy:m.vy+vyOff,angle:m.angle,omega:om,age:0,puff:1})}
+m.debris.push({parts:cloneBp(parts),x:m.x,y:m.y,z:m.z||0,vx:m.vx+vxOff,vy:m.vy+vyOff,vz:m.vz||0,angle:m.angle,omega:om,age:0,puff:1})}
 if(dropped.boosters>0){
 let left=[],right=[]
 for(let p of dropped.parts){let w=PART_BY_ID[p[0]]?.w||1;(p[1]+w*.5<0?left:right).push(p)}
@@ -332,9 +337,10 @@ let d=design(raw),tgt=target==='mars'?'mars':'moon'
 let m={
 cfg:d.cfg,target:tgt,capacity:d.capacity,hasChute:d.hasChute,hasLegs:d.hasLegs,payloadParts:cloneBp(d.payloadParts),
 phase:'out',sub:'pad',body:'earth',
-x:0,y:EARTH.r+.5,vx:0,vy:0,angle:Math.PI/2,
-omega:0,gimbal:0,moi:100,comY:6,leverArm:4,halfLen:6,legsOpen:false,engineOn:!!auto,throttleSet:1,debris:[],
-throttle:0,turn:0,sas:'off',auto:!!auto,warp:1,chute:0,
+x:0,y:EARTH.r+.5,z:0,vx:0,vy:0,vz:0,angle:Math.PI/2,
+q:[0,0,0,1],wx:0,wy:0,wz:0,
+omega:0,gimbal:0,gimbalPitch:0,moi:100,comY:6,leverArm:4,halfLen:6,legsOpen:false,engineOn:!!auto,throttleSet:1,debris:[],
+throttle:0,turn:0,pitchIn:0,rollIn:0,sas:'off',auto:!!auto,warp:1,chute:0,
 payloadDry:d.payloadDry,stages:d.stages.map(s=>({id:s.id,name:s.name,dry:s.dry,fuel:s.fuel,maxFuel:s.maxFuel,thrust:s.thrust,isp:s.isp,boosters:s.boosters,parts:cloneBp(s.parts||[])})),
 stageIdx:0,milestones:{liftoff:false,leo:false,tli:false,moonSoi:false,moonOrbit:false,marsSoi:false,marsOrbit:false,landed:false,tei:false,reentry:false},
 time:0,age:0,cargo:0,ore:0,progress:0,fuel:d.fuel,maxFuel:d.fuel,dvLeft:d.totalDv,
@@ -455,30 +461,43 @@ m.throttle=Math.abs(wrapPi(m.angle-corr))<.35?(Math.abs(orb.pe-8000)<60000?.35:1
 m.throttle=0;aimAngle(m,Math.atan2(-m.vy,-m.vx),dt,4)
 m.warp=h<180000?10:h<750000?50:tgt==='mars'?500:250}}}}
 
+function sasVec3(m){
+let r=Math.hypot(m.x,m.y,m.z||0),v=Math.hypot(m.vx,m.vy,m.vz||0)
+if(m.sas==='prograde'&&v>.5)return [m.vx/v,m.vy/v,(m.vz||0)/v]
+if(m.sas==='retrograde'&&v>.5)return [-m.vx/v,-m.vy/v,-(m.vz||0)/v]
+if(m.sas==='radial'&&r>1)return [m.x/r,m.y/r,(m.z||0)/r]
+if((m.sas==='moon'||m.sas==='mars')&&m.body==='earth'){
+let tb=targetBody(m.sas,m.time),dx=tb.x-m.x,dy=tb.y-m.y,dz=-(m.z||0),dl=Math.hypot(dx,dy,dz)||1
+return [dx/dl,dy/dl,dz/dl]}
+return null}
+
 function integrateRK4(m,dt){
 let b=bodyOf(m.body),st=m.stages[m.stageIdx]
 let mass=massOf(m),hasFuel=st&&st.fuel>1e-5&&m.throttle>0
 let thrustN=hasFuel?clamp(m.throttle,0,1)*st.thrust*1000:0
-let aT=thrustN/(mass*1000),tx=aT*Math.cos(m.angle),ty=aT*Math.sin(m.angle)
+let aT=thrustN/(mass*1000)
+let fwd=m.auto||!m.q?[Math.cos(m.angle),Math.sin(m.angle),0]:qRot(m.q,0,1,0)
+let tx=aT*fwd[0],ty=aT*fwd[1],tz=aT*fwd[2]
 let dragArea=m.chute>=3?2600:m.chute===2?950:m.stageIdx>=m.stages.length-1?26:6
-function accel(px,py,vx,vy){
-let r2=px*px+py*py,r=Math.sqrt(r2),fg=-b.mu/(r2*r),ax=px*fg+tx,ay=py*fg+ty
+function accel(px,py,pz,vx,vy,vz){
+let r2=px*px+py*py+pz*pz,r=Math.sqrt(r2),fg=-b.mu/(r2*r),ax=px*fg+tx,ay=py*fg+ty,az=pz*fg+tz
 if(b.atm>0){
 let h=r-b.r
 if(h<b.atm){
-let rho=b.rho0*Math.exp(-Math.max(0,h)/b.scaleH),v=Math.hypot(vx,vy)
+let rho=b.rho0*Math.exp(-Math.max(0,h)/b.scaleH),v=Math.hypot(vx,vy,vz)
 let fd=.5*rho*v*dragArea/(mass*1000)
-ax-=vx*fd;ay-=vy*fd}}
-return [ax,ay]}
-let [ax1,ay1]=accel(m.x,m.y,m.vx,m.vy)
-let x2=m.x+m.vx*dt/2,y2=m.y+m.vy*dt/2,vx2=m.vx+ax1*dt/2,vy2=m.vy+ay1*dt/2
-let [ax2,ay2]=accel(x2,y2,vx2,vy2)
-let x3=m.x+vx2*dt/2,y3=m.y+vy2*dt/2,vx3=m.vx+ax2*dt/2,vy3=m.vy+ay2*dt/2
-let [ax3,ay3]=accel(x3,y3,vx3,vy3)
-let x4=m.x+vx3*dt,y4=m.y+vy3*dt,vx4=m.vx+ax3*dt,vy4=m.vy+ay3*dt
-let [ax4,ay4]=accel(x4,y4,vx4,vy4)
-m.x+=dt/6*(m.vx+2*vx2+2*vx3+vx4);m.y+=dt/6*(m.vy+2*vy2+2*vy3+vy4)
-m.vx+=dt/6*(ax1+2*ax2+2*ax3+ax4);m.vy+=dt/6*(ay1+2*ay2+2*ay3+ay4)
+ax-=vx*fd;ay-=vy*fd;az-=vz*fd}}
+return [ax,ay,az]}
+let mz=m.z||0,mvz=m.vz||0
+let [ax1,ay1,az1]=accel(m.x,m.y,mz,m.vx,m.vy,mvz)
+let x2=m.x+m.vx*dt/2,y2=m.y+m.vy*dt/2,z2=mz+mvz*dt/2,vx2=m.vx+ax1*dt/2,vy2=m.vy+ay1*dt/2,vz2=mvz+az1*dt/2
+let [ax2,ay2,az2]=accel(x2,y2,z2,vx2,vy2,vz2)
+let x3=m.x+vx2*dt/2,y3=m.y+vy2*dt/2,z3=mz+vz2*dt/2,vx3=m.vx+ax2*dt/2,vy3=m.vy+ay2*dt/2,vz3=mvz+az2*dt/2
+let [ax3,ay3,az3]=accel(x3,y3,z3,vx3,vy3,vz3)
+let x4=m.x+vx3*dt,y4=m.y+vy3*dt,z4=mz+vz3*dt,vx4=m.vx+ax3*dt,vy4=m.vy+ay3*dt,vz4=mvz+az3*dt
+let [ax4,ay4,az4]=accel(x4,y4,z4,vx4,vy4,vz4)
+m.x+=dt/6*(m.vx+2*vx2+2*vx3+vx4);m.y+=dt/6*(m.vy+2*vy2+2*vy3+vy4);m.z=mz+dt/6*(mvz+2*vz2+2*vz3+vz4)
+m.vx+=dt/6*(ax1+2*ax2+2*ax3+ax4);m.vy+=dt/6*(ay1+2*ay2+2*ay3+ay4);m.vz=mvz+dt/6*(az1+2*az2+2*az3+az4)
 if(thrustN>0){
 let used=thrustN*dt/(st.isp*G0*1000)
 st.fuel=Math.max(0,st.fuel-used);m.burn=m.throttle
@@ -486,42 +505,61 @@ st.fuel=Math.max(0,st.fuel-used);m.burn=m.throttle
 
 function stepRotation(m,dt,b,h,v){
 computeInertia(m)
-if(m.sub==='pad'&&!m.auto){m.omega=0;m.angle=Math.PI/2;m.gimbal=0;return}
-let st=m.stages[m.stageIdx],mass=massOf(m),I=m.moi||100,leverArm=m.leverArm||4,halfLen=m.halfLen||5
-let tauRW=clamp(24+Math.sqrt(mass)*2.2,26,60)
+if(!m.q)m.q=qFromAngleZ(m.angle||Math.PI*.5)
+if(m.sub==='pad'&&!m.auto){m.wx=0;m.wy=0;m.wz=0;m.omega=0;m.angle=Math.PI/2;m.q=[0,0,0,1];m.gimbal=0;m.gimbalPitch=0;return}
+let st=m.stages[m.stageIdx],mass=massOf(m),I=m.moi||100,Iy=Math.max(12,I*.22),leverArm=m.leverArm||4,halfLen=m.halfLen||5
+let tauRW=clamp(24+Math.sqrt(mass)*2.2,26,60),tauRoll=clamp(18+Math.sqrt(mass)*1.4,20,48)
 let thrustKN=(st&&st.fuel>1e-5&&m.throttle>0)?st.thrust*m.throttle:0
 let tauGimbal=thrustKN*.075*leverArm,maxTau=tauRW+tauGimbal
 let maxOmega=clamp(1.75/Math.pow(Math.max(1,I/35),.34),.32,2.0)
-let tauAero=0
+let fwd=qRot(m.q,0,1,0),right=qRot(m.q,1,0,0),belly=qRot(m.q,0,0,1)
+let tauAeroX=0,tauAeroY=0,tauAeroZ=0
 if(b.atm>0&&h<b.atm&&v>8){
-let rho=b.rho0*Math.exp(-Math.max(0,h)/b.scaleH),q=.5*rho*v*v/1000,velAng=Math.atan2(m.vy,m.vx)
-let aeroTarget=m.chute>=2?Math.atan2(m.y,m.x):(m.phase==='back'&&m.stageIdx>=m.stages.length-1)?wrapPi(velAng+Math.PI):velAng
-tauAero=Math.sin(wrapPi(aeroTarget-m.angle))*q*(m.chute>=2?95:1.1*halfLen)-m.omega*q*.55*halfLen}
-let cmdTau=0
-if(m.turn){
-cmdTau=m.turn*maxTau
-m.gimbal=clamp((m.gimbal||0)+(m.turn*.11-(m.gimbal||0))*Math.min(1,dt*10),-.11,.11)
-}else{
-let sa=sasAngle(m)
-if(sa!=null){
-let err=wrapPi(sa-m.angle),desiredW=clamp(err*1.4,-maxOmega,maxOmega)
-cmdTau=clamp((desiredW-m.omega)*I*1.8,-maxTau,maxTau)
-m.gimbal=clamp(err*.25,-.09,.09)
-}else{
-cmdTau=clamp(-m.omega*I*.9,-maxTau*.38,maxTau*.38)
-m.gimbal=(m.gimbal||0)*Math.max(0,1-dt*9)}}
-m.omega=clamp((m.omega||0)+((cmdTau+tauAero)/I)*dt,-maxOmega,maxOmega)
-if((m.warp||1)>5)m.omega*=.85
-m.angle=wrapPi(m.angle+m.omega*dt)}
+let rho=b.rho0*Math.exp(-Math.max(0,h)/b.scaleH),q=.5*rho*v*v/1000,mz=m.z||0,mvz=m.vz||0
+let tu
+if(m.chute>=2){let rn=Math.hypot(m.x,m.y,mz)||1;tu=[m.x/rn,m.y/rn,mz/rn]}
+else if(m.phase==='back'&&m.stageIdx>=m.stages.length-1){tu=[-m.vx/v,-m.vy/v,-mvz/v]}
+else{tu=[m.vx/v,m.vy/v,mvz/v]}
+let cx=fwd[1]*tu[2]-fwd[2]*tu[1],cy=fwd[2]*tu[0]-fwd[0]*tu[2],cz=fwd[0]*tu[1]-fwd[1]*tu[0]
+let kAero=q*(m.chute>=2?95:1.1*halfLen),dAero=q*.55*halfLen
+tauAeroX=(cx*right[0]+cy*right[1]+cz*right[2])*kAero-(m.wx||0)*dAero
+tauAeroZ=(cx*belly[0]+cy*belly[1]+cz*belly[2])*kAero-(m.wz||0)*dAero
+tauAeroY=-(m.wy||0)*dAero*.35}
+let sv=sasVec3(m),errX=0,errZ=0
+if(sv){
+let cx=fwd[1]*sv[2]-fwd[2]*sv[1],cy=fwd[2]*sv[0]-fwd[0]*sv[2],cz=fwd[0]*sv[1]-fwd[1]*sv[0]
+errX=cx*right[0]+cy*right[1]+cz*right[2]
+errZ=cx*belly[0]+cy*belly[1]+cz*belly[2]
+let dot=fwd[0]*sv[0]+fwd[1]*sv[1]+fwd[2]*sv[2]
+if(dot<-.95&&Math.abs(errX)<.05&&Math.abs(errZ)<.05)errZ=.6}
+let pIn=m.pitchIn||0,yIn=m.turn||0,rIn=m.rollIn||0
+let cmdTx=0,cmdTy=0,cmdTz=0
+if(pIn){cmdTx=pIn*maxTau;m.gimbalPitch=clamp((m.gimbalPitch||0)+(pIn*.11-(m.gimbalPitch||0))*Math.min(1,dt*10),-.11,.11)}
+else if(sv){let dw=clamp(errX*1.4,-maxOmega,maxOmega);cmdTx=clamp((dw-(m.wx||0))*I*1.8,-maxTau,maxTau);m.gimbalPitch=clamp(errX*.25,-.09,.09)}
+else{cmdTx=clamp(-(m.wx||0)*I*.9,-maxTau*.38,maxTau*.38);m.gimbalPitch=(m.gimbalPitch||0)*Math.max(0,1-dt*9)}
+if(yIn){cmdTz=yIn*maxTau;m.gimbal=clamp((m.gimbal||0)+(yIn*.11-(m.gimbal||0))*Math.min(1,dt*10),-.11,.11)}
+else if(sv){let dw=clamp(errZ*1.4,-maxOmega,maxOmega);cmdTz=clamp((dw-(m.wz||0))*I*1.8,-maxTau,maxTau);m.gimbal=clamp(errZ*.25,-.09,.09)}
+else{cmdTz=clamp(-(m.wz||0)*I*.9,-maxTau*.38,maxTau*.38);m.gimbal=(m.gimbal||0)*Math.max(0,1-dt*9)}
+if(rIn){cmdTy=rIn*tauRoll}
+else{cmdTy=clamp(-(m.wy||0)*Iy*.95,-tauRoll*.4,tauRoll*.4)}
+m.wx=clamp((m.wx||0)+((cmdTx+tauAeroX)/I)*dt,-maxOmega,maxOmega)
+m.wy=clamp((m.wy||0)+((cmdTy+tauAeroY)/Iy)*dt,-maxOmega*1.35,maxOmega*1.35)
+m.wz=clamp((m.wz||0)+((cmdTz+tauAeroZ)/I)*dt,-maxOmega,maxOmega)
+if((m.warp||1)>5){m.wx*=.85;m.wy*=.85;m.wz*=.85}
+let dq=[.5*m.wx*dt,.5*m.wy*dt,.5*m.wz*dt,1]
+m.q=qNorm(qMul(m.q,dq))
+m.omega=m.wz
+let newFwd=qRot(m.q,0,1,0)
+m.angle=Math.atan2(newFwd[1],newFwd[0])}
 
 function stepDebris(m,dt,b){
 if(!m.debris?.length)return
 let kept=[]
 for(let db of m.debris){
-let r2=db.x*db.x+db.y*db.y,r=Math.sqrt(r2),fg=-b.mu/(r2*r)
-db.vx+=db.x*fg*dt;db.vy+=db.y*fg*dt;db.x+=db.vx*dt;db.y+=db.vy*dt
+let dz=db.z||0,r2=db.x*db.x+db.y*db.y+dz*dz,r=Math.sqrt(r2),fg=-b.mu/(r2*r)
+db.vx+=db.x*fg*dt;db.vy+=db.y*fg*dt;db.vz=(db.vz||0)+dz*fg*dt;db.x+=db.vx*dt;db.y+=db.vy*dt;db.z=dz+db.vz*dt
 db.angle=wrapPi(db.angle+db.omega*dt);db.age+=dt;db.puff=Math.max(0,(db.puff||0)-dt*1.8)
-if(db.age<=35&&r>=b.r&&Math.hypot(db.x-m.x,db.y-m.y)<=6000)kept.push(db)}
+if(db.age<=35&&r>=b.r&&Math.hypot(db.x-m.x,db.y-m.y,db.z-(m.z||0))<=6000)kept.push(db)}
 m.debris=kept}
 
 function motion(m,dt,level=1){
@@ -532,27 +570,28 @@ m.progress=Math.min(1,m.age/need)
 if(m.progress>=1){m.phase='loaded';m.sub='loaded';m.cargo=design(m.cfg).capacity}
 return}
 if(!['out','back'].includes(m.phase))return
-let bPre=bodyOf(m.body),rPre=Math.hypot(m.x,m.y),hPre=rPre-bPre.r,vPre=Math.hypot(m.vx,m.vy)
+let bPre=bodyOf(m.body),rPre=Math.hypot(m.x,m.y,m.z||0),hPre=rPre-bPre.r,vPre=Math.hypot(m.vx,m.vy,m.vz||0)
 if(m.auto){
 let prevAng=m.angle
 stepAutopilot(m,dt)
 computeInertia(m)
-m.engineOn=m.throttle>.005;m.omega=0
+m.engineOn=m.throttle>.005;m.omega=0;m.wx=0;m.wy=0;m.wz=0;m.gimbalPitch=0
+m.q=qFromAngleZ(m.angle)
 m.gimbal=clamp(wrapPi(m.angle-prevAng)*3.5,-.09,.09)
 if(m.body!=='earth'&&m.sub==='descent'&&hPre<2500)m.legsOpen=true
 else if(m.body!=='earth'&&m.sub==='moon_ascent'&&hPre>400)m.legsOpen=false
 }else stepRotation(m,dt,bPre,hPre,vPre)
 let b=bodyOf(m.body)
 if(m.sub==='pad'&&!m.auto&&m.throttle<=0){
-m.x=0;m.y=EARTH.r+.5;m.vx=0;m.vy=0;m.speed=0;m.height=0;m.burn=0
+m.x=0;m.y=EARTH.r+.5;m.z=0;m.vx=0;m.vy=0;m.vz=0;m.speed=0;m.height=0;m.burn=0
 m.fuel=m.stages.reduce((n,s)=>n+s.fuel,0);m.dvLeft=dvRemaining(m);stepDebris(m,dt,b);return}
 if(m.sub==='pad'&&m.throttle>0){
 let st=m.stages[m.stageIdx],mass=massOf(m)
 if(st&&st.fuel>0&&st.thrust*m.throttle/(mass*9.80)>=1.01){m.milestones.liftoff=true;setSub(m,'ascent')}
-else{m.x=0;m.y=EARTH.r+.5;m.vx=0;m.vy=0;m.burn=0}}
+else{m.x=0;m.y=EARTH.r+.5;m.z=0;m.vx=0;m.vy=0;m.vz=0;m.burn=0}}
 if(m.sub!=='pad')integrateRK4(m,dt)
 stepDebris(m,dt,b)
-let r=Math.hypot(m.x,m.y),h=r-b.r,v=Math.hypot(m.vx,m.vy)
+let r=Math.hypot(m.x,m.y,m.z||0),h=r-b.r,v=Math.hypot(m.vx,m.vy,m.vz||0)
 if(b.atm>0&&h<b.atm){
 let rho=b.rho0*Math.exp(-Math.max(0,h)/b.scaleH)
 m.heat=clamp((rho*v*v-12000)/140000,0,1)
@@ -575,7 +614,7 @@ if(r>b.soi*1.03){
 let tb=targetBody(m.body,m.time)
 m.x+=tb.x;m.y+=tb.y;m.vx+=tb.vx;m.vy+=tb.vy
 m.body='earth';m.warp=1;m.path=[[m.x,m.y]];m.enc=null;if(!m.auto)setSub(m,'coast_earth')}}
-b=bodyOf(m.body);r=Math.hypot(m.x,m.y);h=r-b.r;v=Math.hypot(m.vx,m.vy)
+b=bodyOf(m.body);r=Math.hypot(m.x,m.y,m.z||0);h=r-b.r;v=Math.hypot(m.vx,m.vy,m.vz||0)
 m.speed=v;m.height=Math.max(0,h)
 m.fuel=m.stages.reduce((n,s)=>n+s.fuel,0);m.dvLeft=dvRemaining(m)
 if(!m.auto&&m.body==='earth'&&m.phase==='out'&&!m.milestones.leo){
@@ -587,13 +626,13 @@ m.path.push([m.x,m.y]);if(m.path.length>160)m.path.shift()}
 let maxLandV=(m.hasLegs&&(m.legsOpen||m.auto))?15:8
 if(r<=b.r){
 if(m.body==='moon'||m.body==='mars'){
-if(v<=maxLandV){m.phase='landed';m.sub='landed';m.milestones.landed=true;m.vx=m.vy=0;m.throttle=0;m.burn=0;m.speed=0;m.height=0;m.warp=1;let k=b.r/r;m.x*=k;m.y*=k}
+if(v<=maxLandV){m.phase='landed';m.sub='landed';m.milestones.landed=true;m.vx=m.vy=m.vz=0;m.throttle=0;m.burn=0;m.speed=0;m.height=0;m.warp=1;let k=b.r/r;m.x*=k;m.y*=k;m.z=(m.z||0)*k}
 else{m.phase='lost';m.sub='lost';m.burn=0;m.reason='Жёсткая посадка на '+(m.body==='mars'?'Марс':'Луну')+' ('+Math.round(v)+' м/с, предел '+maxLandV+' м/с)'}
 }else if(m.milestones.liftoff&&m.age>6){
-if(m.phase==='back'&&v<=maxLandV){m.phase='done';m.sub='done';m.vx=m.vy=0;m.throttle=0;m.burn=0;m.speed=0;m.height=0;m.warp=1}
+if(m.phase==='back'&&v<=maxLandV){m.phase='done';m.sub='done';m.vx=m.vy=m.vz=0;m.throttle=0;m.burn=0;m.speed=0;m.height=0;m.warp=1}
 else if(v<=maxLandV){m.phase='lost';m.sub='lost';m.burn=0;m.reason='Аварийное прекращение полёта на Земле'}
 else{m.phase='lost';m.sub='lost';m.burn=0;m.reason='Жёсткая посадка на Землю ('+Math.round(v)+' м/с, предел '+maxLandV+' м/с)'}
-}else{let k=(EARTH.r+.5)/r;m.x*=k;m.y*=k;if(m.vx*m.x+m.vy*m.y<0){m.vx=0;m.vy=0}}
+}else{let k=(EARTH.r+.5)/r;m.x*=k;m.y*=k;m.z=(m.z||0)*k;if(m.vx*m.x+m.vy*m.y+(m.vz||0)*(m.z||0)<0){m.vx=0;m.vy=0;m.vz=0}}
 }else if(m.body==='earth'&&r>12000000){m.phase='lost';m.sub='lost';m.burn=0;m.reason='Корабль ушёл в дальний космос'}}
 
 const flightLive=m=>m&&['out','back','drill'].includes(m.phase)
@@ -617,9 +656,9 @@ if(!flightLive(m))changed=true}}
 return changed}
 
 function launchReturn(m){
-let b=bodyOf(m.body),r=Math.hypot(m.x,m.y)||b.r,ux=m.x/r,uy=m.y/r
-m.phase='back';m.sub='moon_ascent';m.age=0;m.auto=true;m.chute=1;m.warp=1;m.throttle=0;m.engineOn=true;m.omega=0;m.gimbal=0;m.debris=[]
-m.x=ux*(b.r+1);m.y=uy*(b.r+1);m.vx=0;m.vy=0;m.angle=Math.atan2(uy,ux);m.path=[[m.x,m.y]]}
+let b=bodyOf(m.body),r=Math.hypot(m.x,m.y,m.z||0)||b.r,ux=m.x/r,uy=m.y/r
+m.phase='back';m.sub='moon_ascent';m.age=0;m.auto=true;m.chute=1;m.warp=1;m.throttle=0;m.engineOn=true;m.omega=0;m.wx=0;m.wy=0;m.wz=0;m.gimbal=0;m.gimbalPitch=0;m.debris=[]
+m.x=ux*(b.r+1);m.y=uy*(b.r+1);m.z=0;m.vx=0;m.vy=0;m.vz=0;m.angle=Math.atan2(uy,ux);m.q=qFromAngleZ(m.angle);m.path=[[m.x,m.y]]}
 
 function previewFlight(raw,ore=0,level=1){
 let m=createMission(raw,true),t={lots:[[29,level]],mission:m,minerals:[0,0],xp:0},s={towns:[t]}
@@ -628,6 +667,6 @@ if(m.phase==='landed'){m.phase='drill';m.ore=ore;m.age=0;for(let i=0;i<40&&m.pha
 if(m.phase==='loaded'){launchReturn(m);for(let i=0;i<2400&&m.phase==='back';i++)runFlights(s,1.5)}
 return m}
 
-return {G0,EARTH,MOON,MARS,CELL_M,PARTS,SFS_PARTS,PART_BY_ID,PRESETS,earthBody,lunarBody,marsBody,bodyOf,normalizeConfig,compileBlueprint,design,orbitInfo,conicPoints,predictEncounter,massOf,dvRemaining,computeInertia,stageRocket,createMission,launchReturn,motion,runFlights,flightLive,previewFlight}
+return {G0,EARTH,MOON,MARS,CELL_M,PARTS,SFS_PARTS,PART_BY_ID,PRESETS,earthBody,lunarBody,marsBody,bodyOf,qRot,normalizeConfig,compileBlueprint,design,orbitInfo,conicPoints,predictEncounter,massOf,dvRemaining,computeInertia,stageRocket,createMission,launchReturn,motion,runFlights,flightLive,previewFlight}
 })()
 if(typeof module!=='undefined')module.exports=Space

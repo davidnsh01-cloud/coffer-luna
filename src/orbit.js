@@ -1438,6 +1438,7 @@ if(!online&&!ticking&&!lock&&!gesture){hour+=dt*rate/2;if(hour>=24){hour=0
 if(me()&&!online){ticking=true;send({op:'tick',id:me().ids[0]}).then(ok=>{if(ok){for(let d of cache.values())if(d.signature!==signature(townOf(d.c.id)))drop(d);dirty=true;if(currentCell.r>=0&&current())spawnPeople();panel()}}).finally(()=>ticking=false)}}}
 $('#time').textContent=(me()?'День '+(online?(s.epoch||0)+1:s.towns[me().ids[0]].day)+' · ':'')+String(Math.floor(hour)).padStart(2,'0')+':'+String(Math.floor(hour%1*60)).padStart(2,'0')
 idleOrbit(ms,dt);animateCamera(ms,dt);turnMoon(dt);tide.value=ticker;lightSpot.value.copy(center).addScaledVector(right,-.5).addScaledVector(north,.28).normalize();missionFrame(ms,dt)
+if(dlg?.open&&typeof flightPage!=='undefined'&&flightPage)return
 if(tool&&(tool.id!==id||currentCell.r<0))endTool()
 if((zoom>20)!==prevStage){prevStage=zoom>20;panel()}
 let light=Math.min(1,Math.max(0,Math.sin((hour-6)*pi/12)*3))
