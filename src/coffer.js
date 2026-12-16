@@ -1,5 +1,32 @@
 let cofferTab='overview',cofferRange='all',cofferCat='all',cofferPrivate=false,cofferRecOpen=false,cofferSelHex=0
 let cofferHabits={categorized:true,reconciled:true,onPlan:true,habitStreak:true,recurringTracked:true}
+let cofferCsvRes=null,cofferAudit=null,cofferWalletOpen=false,cofferSpecOpen=false,cofferShowSeed=false,pendingCofferToken=''
+const CF_WALLET_KEY='cw-selene-wallet-v1'
+const CF_DEMO_CSV='Date,Category,Amount,Currency,Description\nDay-1,Продукти,-12,COF,Demo zero-cash row 1\nDay-2,Транспорт,-4,COF,Demo zero-cash row 2\nDay-3,Зв\'язок,-3,COF,Demo zero-cash row 3\nDay-4,Продукти,-8,COF,Demo zero-cash row 4\nDay-4,Підписки,-2,COF,Demo zero-cash row 5'
+
+function cfGetWallet(){
+let CC=E.CofferChain;if(!CC?.walletFromMnemonic)return null
+let phrase=''
+try{phrase=localStorage.getItem(CF_WALLET_KEY)||''}catch{}
+let w=CC.walletFromMnemonic(phrase)
+if(!w){phrase=CC.generateMnemonic(uid+':'+id);try{localStorage.setItem(CF_WALLET_KEY,phrase)}catch{};w=CC.walletFromMnemonic(phrase)}
+return w}
+
+function cfSetMnemonic(phrase){
+let CC=E.CofferChain,w=CC?.walletFromMnemonic?.(phrase)
+if(!w)return null
+try{localStorage.setItem(CF_WALLET_KEY,w.mnemonic)}catch{}
+return w}
+
+function cfCheckDeepLink(){
+try{
+let q=new URLSearchParams(location.search).get('coffer_zk')
+if(!q||!/^COF-ZK-[A-F0-9]{8,24}$/i.test(q.trim()))return
+pendingCofferToken=q.trim().toUpperCase()
+history.replaceState(null,'',location.pathname+location.hash)
+note('ZK-талон Coffer получен: '+pendingCofferToken)
+if(typeof own==='function'&&own())openCoffer('overview')
+}catch{}}
 
 const CF_CATS={all:'Все',tax:'Налоги',build:'Стройка',space:'Космос',trade:'Торговля',invest:'Инвестиции',debt:'Долги'}
 const CF_CAT_COL={tax:'#63e6be',build:'#9b8cff',space:'#58c4ff',trade:'#ffd479',invest:'#74f2ce',debt:'#ff7d8a'}
@@ -201,6 +228,12 @@ let alreadyToday=ch.nullifiers.includes(CC.createZkProof(uid,t.day,{...cofferHab
 zkCard.innerHTML=`<div class=cfRow><div><small>COFFER ZK-ЧЕК-ИН · PROOF-OF-DISCIPLINE</small><div class=cfSub>Раскрыто сумм в блокчейн: <b class=good>0 ◈</b> · Прогноз веса: <b id=cfZkWeight>${weightPreview}/100</b> (+${Math.max(4,Math.round(weightPreview*.25))} INF)</div></div><span class=cfBadgePriv>${alreadyToday?'✓ Отправлено за День '+t.day:'Доступно сейчас'}</span></div>
 <div class=cfCheckGrid id=cfHabitsWrap></div>
 <div class=cfBtnRow id=cfZkActions></div>
+<div class=cfDropZone id=cfCsvDrop>
+  <div><b>📂 Локальный CSV ZK-провер</b> · выписка из <code>app.coffer.capital</code> проверяется в браузере и никуда не отправляется</div>
+  <div class=cfBtnRow style="margin-top:6px"><button type=button id=cfPickCsv>Выбрать CSV файл</button><button type=button id=cfDemoCsv class=cfPill>Тест с демо-выпиской (0 ◈ кэша)</button></div>
+  <input type=file id=cfCsvFile accept=".csv,.txt" hidden>
+</div>
+<div id=cfCsvReceiptHost></div>
 <div class=cfRow style="margin-top:4px;border-top:1px solid #ffffff14;padding-top:8px"><input id=cfExtTok placeholder="Вставить ZK-талон из app.coffer.capital (COF-ZK-...)" style="margin:0;flex:1 1 220px;padding:7px 10px;border-radius:8px"><button id=cfExtBtn>Привязать талон</button></div>`
 midGrid.append(zkCard)
 let hw=zkCard.querySelector('#cfHabitsWrap')
@@ -212,7 +245,30 @@ hw.append(item)}
 let zka=zkCard.querySelector('#cfZkActions')
 let zkBtn=btn(zka,'⬡ Сформировать ZK-пруф и отправить в сеть',()=>runCh('attest',{flags:cofferHabits},'ZK-пруф принят в мемпул!'),'action')
 zkBtn.disabled=alreadyToday||!maskPreview
-zkCard.querySelector('#cfExtBtn').onclick=()=>{let tok=$('#cfExtTok').value.trim();runCh('attest',{token:tok},'Внешний ZK-талон Coffer подтверждён!')}
+let extIn=zkCard.querySelector('#cfExtTok')
+if(pendingCofferToken)extIn.value=pendingCofferToken
+zkCard.querySelector('#cfExtBtn').onclick=()=>{let tok=extIn.value.trim();pendingCofferToken='';runCh('attest',{token:tok},'Внешний ZK-талон Coffer подтверждён!')}
+
+function renderCsvReceipt(){
+let host=zkCard.querySelector('#cfCsvReceiptHost');host.innerHTML=''
+if(!cofferCsvRes)return
+if(!cofferCsvRes.ok){host.innerHTML='<div class=cfReceipt style="border-color:#ff7c8c66;color:#ffb4be">⚠ '+cofferCsvRes.error+'</div>';return}
+let {proof,receipt}=cofferCsvRes
+host.innerHTML=`<div class=cfReceipt><div class=cfRow><b>✓ Квитанция приватности (Privacy Receipt)</b><span class=cfBadgePriv>Утекло сумм: ${receipt.leakedBytes} ◈</span></div>
+<div class=muted style="font-size:11px;margin:4px 0">Проверено строк: <b>${receipt.rowsAnalyzed}</b> · Дней: <b>${receipt.distinctDays}</b> · Категоризация: <b>${receipt.catPct}%</b><br>Отброшены поля: <code>${receipt.strippedFields.join(', ')}</code><br>Тег: <b>${proof.tag}</b> · Вес: <b>${proof.weight}/100</b></div>
+<div class=cfBtnRow><button id=cfSendCsvProof class=action>⬡ Отправить CSV ZK-пруф в сеть</button><button id=cfClearCsv class=cfPill>Скрыть</button></div></div>`
+host.querySelector('#cfSendCsvProof').onclick=()=>{let pf=cofferCsvRes.proof;cofferCsvRes=null;runCh('attest',{proof:pf},'Локальный CSV ZK-пруф принят в SeleneNet!')}
+host.querySelector('#cfSendCsvProof').disabled=alreadyToday
+host.querySelector('#cfClearCsv').onclick=()=>{cofferCsvRes=null;renderCsvReceipt()}}
+let processCsv=txt=>{cofferCsvRes=CC.proveStatementLocally(txt,uid,t.day,c.seq||0);renderCsvReceipt()}
+let csvDrop=zkCard.querySelector('#cfCsvDrop'),csvFile=zkCard.querySelector('#cfCsvFile')
+zkCard.querySelector('#cfPickCsv').onclick=()=>csvFile.click()
+zkCard.querySelector('#cfDemoCsv').onclick=()=>processCsv(CF_DEMO_CSV)
+csvFile.onchange=()=>{let f=csvFile.files?.[0];if(!f)return;f.text().then(processCsv)}
+csvDrop.ondragover=ev=>{ev.preventDefault();csvDrop.classList.add('over')}
+csvDrop.ondragleave=()=>csvDrop.classList.remove('over')
+csvDrop.ondrop=ev=>{ev.preventDefault();csvDrop.classList.remove('over');let f=ev.dataTransfer?.files?.[0];if(f)f.text().then(processCsv)}
+renderCsvReceipt()
 
 let ordCard=document.createElement('div');ordCard.className='cfCard'
 ordCard.innerHTML=`<div class=cfRow><div><small>4 ОПОРЫ ПОРЯДКА (АНОНИМНО)</small><div class=cfSub>Никто не видит, сколько у города монет — важна только дисциплина</div></div></div><div id=cfOrdPillars></div>
@@ -243,6 +299,34 @@ statsBar.innerHTML=
 let actStrip=document.createElement('div');actStrip.className='cfBtnRow';body.append(actStrip)
 btn(actStrip,snap.isValidator?'Остановить ноду':'⚡ Запустить ноду-валидатор (от 10 INF, без монет)',()=>runCh('validator',{},snap.isValidator?'Нода остановлена':'Нода зарегистрирована в SeleneNet!'),snap.isValidator?'':'action').disabled=!snap.isValidator&&snap.influence<10
 btn(actStrip,'⛏ Собрать блок (SHA-256 · +4 INF, +2 COF)',()=>runCh('mine_block',{},'Новый блок добыт и подписан!'),'action').disabled=!ch.mempool.length&&!snap.isValidator
+btn(actStrip,'🔍 Аудит приватности цепи',()=>{cofferAudit=CC.auditPrivacy(ch);openCoffer('chain')})
+btn(actStrip,'🔑 Кошелёк SeleneNet',()=>{cofferWalletOpen=!cofferWalletOpen;openCoffer('chain')},'cfPill'+(cofferWalletOpen?' on':''))
+btn(actStrip,'</> API-мост app.coffer.capital',()=>{cofferSpecOpen=!cofferSpecOpen;openCoffer('chain')},'cfPill'+(cofferSpecOpen?' on':''))
+
+if(cofferAudit){
+let au=cofferAudit
+body.insertAdjacentHTML('beforeend',`<div class=cfReceipt><div class=cfRow><b>🔍 ОТЧЁТ АУДИТА SELENENET</b><span class=cfBadgePriv>${au.ok?'✓ АУДИТ ПРОЙДЕН':'⚠ ОБНАРУЖЕНА ОШИБКА'}</span></div><div class=muted style="font-size:11px;margin-top:4px">Целостность SHA-256 & Merkle: <b class="${au.integrityOk?'good':'bad'}">${au.integrityOk?'OK':'ERR'}</b> · Проверено блоков: <b>${au.blocksChecked}</b> (до #${au.height}) · Операций: <b>${au.txChecked}</b> · Утечек сумм/адресов: <b class="${au.zeroLeakOk?'good':'bad'}">${au.violations.length}</b></div></div>`)}
+
+if(cofferWalletOpen){
+let wal=cfGetWallet(),wc=document.createElement('div');wc.className='cfWalletBox';body.append(wc)
+wc.innerHTML=`<div class=cfRow><small>🔑 ПЕРЕНОСИМЫЙ АНОНИМНЫЙ КОШЕЛЁК SELENENET (12 СЛОВ)</small><span class=cfAddr>${wal?.addr||snap.addr}</span></div>
+<div class=muted style="font-size:11px;margin:4px 0">Публичный ключ: <code>${wal?.pub||'—'}</code> · Хранится только в этом браузере</div>
+<div class=cfHash style="margin:6px 0;padding:6px 8px;background:#091020;border-radius:8px">${cofferShowSeed?(wal?.mnemonic||''):'•••• •••• •••• •••• (нажми «Показать 12 слов»)'}</div>
+<div class=cfBtnRow id=cfWalBtns></div>`
+let wb=wc.querySelector('#cfWalBtns')
+btn(wb,cofferShowSeed?'Скрыть фразу':'Показать 12 слов',()=>{cofferShowSeed=!cofferShowSeed;openCoffer('chain')})
+btn(wb,'Копировать 12 слов',()=>{if(wal&&navigator.clipboard?.writeText)navigator.clipboard.writeText(wal.mnemonic).then(()=>note('12 слов скопированы'))})
+btn(wb,'Скачать JSON-бекап',()=>{if(!wal)return;let b=new Blob([JSON.stringify({addr:wal.addr,pub:wal.pub,mnemonic:wal.mnemonic},null,2)],{type:'application/json'});let u=URL.createObjectURL(b),a=document.createElement('a');a.href=u;a.download='selenenet-wallet.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)})
+let impRow=document.createElement('div');impRow.className='cfRow';impRow.style.marginTop='6px'
+impRow.innerHTML='<input id=cfImpSeed placeholder="Импорт 12 слов (через пробел)" style="margin:0;flex:1 1 220px;padding:6px 9px;border-radius:8px"><button id=cfImpBtn>Восстановить</button>'
+wc.append(impRow)
+wc.querySelector('#cfImpBtn').onclick=()=>{let nw=cfSetMnemonic($('#cfImpSeed').value);if(!nw)return note('Нужно минимум 6 слов через пробел');note('Кошелёк восстановлен: '+nw.addr);cofferShowSeed=true;openCoffer('chain')}}
+
+if(cofferSpecOpen){
+let specStr=JSON.stringify(CC.protocolSpec(),null,2),sc=document.createElement('div');sc.className='cfCard';body.append(sc)
+sc.innerHTML='<div class=cfRow><small>DEVELOPER API SPEC · МОСТ COFFER ↔ SELENENET</small><button id=cfCopySpec>Копировать JSON</button></div><pre class=cfSpecPre></pre>'
+sc.querySelector('pre').textContent=specStr
+sc.querySelector('#cfCopySpec').onclick=()=>navigator.clipboard?.writeText?.(specStr).then(()=>note('Спецификация скопирована'))}
 
 let midG=document.createElement('div');midG.className='cfGrid2';body.append(midG)
 let shCard=document.createElement('div');shCard.className='cfCard'
@@ -265,14 +349,22 @@ vb.disabled=voted||snap.influence<5
 daoCard.append(pe)}
 
 let expCard=document.createElement('div');expCard.className='cfCard'
-expCard.innerHTML=`<small>ОБОЗРЕВАТЕЛЬ БЛОКОВ SELENENET (ПОСЛЕДНИЕ ${Math.min(10,ch.blocks.length)} ИЗ #${snap.chainValid.height})</small>`
+expCard.innerHTML=`<small>РЕЙТИНГ ВАЛИДАТОРОВ PoD (${vals.length} · РАНЖИРОВАНИЕ ПО ДИСЦИПЛИНЕ)</small><div id=cfValBoard></div>`
 body.append(expCard)
+let vbEl=expCard.querySelector('#cfValBoard')
+for(let v of vals.slice().sort((x,y)=>(y.influence||0)-(x.influence||0))){
+let pct=v.active?Math.round((v.influence||0)/totInf*100):0,isMe=v.addr===snap.addr
+vbEl.insertAdjacentHTML('beforeend',`<div class=cfValRow><b>${isMe?'★ Вы · ':''}${v.label||v.addr}</b><span class=cfHash>${v.addr}</span><span><b>${v.influence||0} INF</b> · ${v.blocks||0} бл. · ${v.active?pct+'%':'выкл'}</span></div>`)}
+
+let blkCard=document.createElement('div');blkCard.className='cfCard'
+blkCard.innerHTML=`<small>ОБОЗРЕВАТЕЛЬ БЛОКОВ SELENENET (ПОСЛЕДНИЕ ${Math.min(10,ch.blocks.length)} ИЗ #${snap.chainValid.height})</small>`
+body.append(blkCard)
 for(let blk of ch.blocks.slice(-10).reverse()){
 let txsHtml=blk.txs.map(tx=>{
 let lbl=CF_TX_LABELS[tx.type]||tx.type
-let meta=tx.tag?tx.tag:tx.commit?'commit:'+tx.commit.slice(0,10):tx.propId?tx.propId:tx.addr||''
+let meta=tx.tag?tx.tag+(tx.src?' ['+tx.src+']':''):tx.commit?'commit:'+tx.commit.slice(0,10):tx.propId?tx.propId:tx.addr||''
 return `<span class=cfTxPill><b>${lbl}</b> ${meta}</span>`}).join('')
-expCard.insertAdjacentHTML('beforeend',`<div class=cfBlockCard><div class=cfRow><b>Блок #${blk.height} · Д${blk.day}</b><span class=cfHash title="${blk.hash}">hash: ${blk.hash.slice(0,12)}… · prev: ${blk.prevHash.slice(0,8)}… · merkle: ${blk.merkleRoot.slice(0,8)}…</span></div><div class=cfSub>Валидатор: <b>${blk.validator}</b> (вес ${blk.validatorWeight}) · Награда: +${blk.rewardInf} INF, +${blk.rewardCof} COF</div><div class=cfPills style="margin-top:4px">${txsHtml}</div></div>`)}
+blkCard.insertAdjacentHTML('beforeend',`<div class=cfBlockCard><div class=cfRow><b>Блок #${blk.height} · Д${blk.day}</b><span class=cfHash title="${blk.hash}">hash: ${blk.hash.slice(0,12)}… · prev: ${blk.prevHash.slice(0,8)}… · merkle: ${blk.merkleRoot.slice(0,8)}…</span></div><div class=cfSub>Валидатор: <b>${blk.validator}</b> (вес ${blk.validatorWeight}) · Награда: +${blk.rewardInf} INF, +${blk.rewardCof} COF</div><div class=cfPills style="margin-top:4px">${txsHtml}</div></div>`)}
 }else if(cofferTab==='ledger'){
 let recCard=document.createElement('div');recCard.className='cfCard'
 let lastChk=c.checks?.[0]

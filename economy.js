@@ -370,8 +370,9 @@ let h2=a.income>0&&a.health>=70&&runwayDays>=5
 let h3=(c.streak||0)>=3||c.vault>=250||v.marketVal>=250
 let h4=(t.routes?.length||0)>0||(s.satellites||[]).some(sv=>sv.id===t.id)||!!t.mission
 let hexReady=[h0,h1,h2,h3,h4,[h0,h1,h2,h3,h4].filter((ok,i)=>ok||!!t.buffs[i]).length>=4]
-let isValidator=!!ch.validators[addr]?.active,chainValid=C.verifyChain(ch)
-return {t,a,mk,c,ch,addr,...v,totals,runwayDays,creditLimit,dailyInterest,safeToSpend,unreconciled,pillars,healthScore,orderPillars,orderScore,influence:c.influence||0,cofTokens:c.cof||0,streak:c.streak||0,isValidator,chainValid,activePolicy:ch.activePolicy,shieldPool:ch.shieldPool,hexReady}}
+let isValidator=!!ch.validators[addr]?.active,chainValid=C.verifyChain(ch),audit=C.auditPrivacy(ch)
+let todayAttested=ch.nullifiers.includes(C.createZkProof(u||owner(s,cityId)||cityId,t.day,1).nullifier)
+return {t,a,mk,c,ch,addr,...v,totals,runwayDays,creditLimit,dailyInterest,safeToSpend,unreconciled,pillars,healthScore,orderPillars,orderScore,influence:c.influence||0,cofTokens:c.cof||0,streak:c.streak||0,isValidator,chainValid,audit,todayAttested,activePolicy:ch.activePolicy,shieldPool:ch.shieldPool,hexReady}}
 
 function cofferOp(s,p,t,a,n,k){
 let snap=cofferSnapshot(s,null,t.id),c=t.coffer,mk=snap.mk
@@ -418,17 +419,20 @@ function chainOp(s,u,p,t,a,n,k){
 let chain=C.initChain(s),addr=C.addressOf(u),snap=cofferSnapshot(s,u,t.id),c=t.coffer
 if(n==='attest'){
 let nextStreak=(t.day-(c.lastAttestDay??-10)<=2)?((c.streak||0)+1):1
-let proof=k?.token?C.parseExternalToken(k.token,u,t.day):C.createZkProof(u,t.day,{...(k?.flags||k||{}),streak:nextStreak},c.seq||0)
+let proof=k?.proof?k.proof:(k?.token?C.parseExternalToken(k.token,u,t.day):C.createZkProof(u,t.day,{...(k?.flags||k||{}),streak:nextStreak},c.seq||0))
 if(!proof)return 'Неверный формат ZK-талона (ожидается COF-ZK-...)'
+if(k?.proof&&(proof.addr!==addr||proof.epoch!==t.day))return 'ZK-пруф не совпадает с адресом или днём'
 if(!C.verifyZkProof(proof))return 'Отметь хотя бы одну привычку порядка'
 if(chain.nullifiers.includes(proof.nullifier))return 'ZK-аттестация за этот игровой день уже отправлена'
 chain.nullifiers.push(proof.nullifier);if(chain.nullifiers.length>200)chain.nullifiers.shift()
-chain.mempool.push({type:'zk_attest',addr:proof.addr,tag:proof.tag,mask:proof.mask,weight:proof.weight})
-c.streak=proof.external?Math.max(c.streak||0,7):nextStreak;c.lastAttestDay=t.day
+let src=proof.source==='csv-zk-local'?'csv-zk':(proof.external?'ext-zk':'checkin')
+chain.mempool.push({type:'zk_attest',addr:proof.addr,tag:proof.tag,mask:proof.mask,weight:proof.weight,src})
+c.streak=proof.external?Math.max(c.streak||0,7):proof.source==='csv-zk-local'?Math.max(nextStreak,proof.streak||1):nextStreak
+c.lastAttestDay=t.day
 let infGain=Math.max(4,Math.round(proof.weight*.25))
 c.influence=(c.influence||0)+infGain
 if(chain.validators[addr])chain.validators[addr].influence=c.influence
-points(t,12);return ''}
+points(t,proof.source==='csv-zk-local'?15:12);return ''}
 if(n==='validator'){
 let curV=chain.validators[addr]
 if(curV?.active){curV.active=false;chain.mempool.push({type:'validator_reg',addr,active:false});return ''}
@@ -480,6 +484,7 @@ simulate(t,before.get(t))
 let sn=cofferSnapshot(s,null,t.id)
 t.coffer.hist.push([t.day,sn.cash,sn.realEstate,sn.vault+sn.marketVal,sn.debt,sn.netWorth])
 if(t.coffer.hist.length>60)t.coffer.hist.shift()}
+if(ep%4===0){ch.shieldCount=(ch.shieldCount||0)+1;ch.shieldPool=Math.min(500,(ch.shieldPool||0)+10);ch.mempool.push(C.makeShieldedCommit(ep,'comm:'+ep))}
 if(ch.mempool.length>0||(ep%2===0&&Object.values(ch.validators).some(v=>v.active))){
 let blk=C.mintBlock(ch,ep,ep)
 if(blk.validator!=='cof1genesis0000'){

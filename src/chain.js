@@ -108,6 +108,12 @@ if(!s||typeof s!=='object')return null
 let c=s.chain??={}
 if(!Array.isArray(c.blocks)||!c.blocks.length)c.blocks=[makeGenesis()]
 c.mempool??=[];c.nullifiers??=[];c.validators??={}
+if(!Object.keys(c.validators).length){
+c.validators={
+cof1a7e4b902d11f:{addr:'cof1a7e4b902d11f',label:'Аскет-0 (0 кэша · 100% порядок)',influence:64,blocks:3,cof:6,active:true,bot:true},
+cof1c918f03e4b20:{addr:'cof1c918f03e4b20',label:'Селена-Релей',influence:52,blocks:2,cof:4,active:true,bot:true},
+cof1e305a77b881c:{addr:'cof1e305a77b881c',label:'Меридиан-Сверка',influence:41,blocks:1,cof:2,active:true,bot:true}
+}}
 c.shieldPool??=100;c.shieldCount??=0
 if(!Array.isArray(c.proposals)||!c.proposals.length){
 c.proposals=[
@@ -154,6 +160,74 @@ return {ok:true,height:bs.at(-1).height,count:bs.length,brokenAt:-1}}
 function makeShieldedCommit(epoch,salt){
 return {type:'shielded_commit',commit:sha256('sh:'+epoch+':'+String(salt)).slice(0,24),nullifier:sha256('shn:'+epoch+':'+String(salt)).slice(0,16)}}
 
-return {sha256,addressOf,disciplineWeight,flagsToMask,createZkProof,verifyZkProof,parseExternalToken,merkleRoot,hashBlock,initChain,selectValidator,mintBlock,verifyChain,makeShieldedCommit}
+const WORDLIST='orbit moon star pulse shield vault proof cipher relay node block hash mint trust clear calm spark bloom dawn crest drift echo flame frost gale halo iris jade keel link mist nova opal peak quest rift sage tide unity vector wave xenon yield zero amber birch cedar delta ember flora gleam haven ivory jasper karma lotus maple nexus olive prism quartz ruby'.split(' ')
+
+function generateMnemonic(seedStr=''){
+let entropy=sha256('mnem:'+String(seedStr)+':'+Math.random()+':'+Date.now()),words=[]
+for(let i=0;i<12;i++){let byte=parseInt(entropy.slice(i*4,i*4+4),16);words.push(WORDLIST[byte%WORDLIST.length])}
+return words.join(' ')}
+
+function walletFromMnemonic(phrase){
+let norm=String(phrase||'').trim().toLowerCase().replace(/\s+/g,' ')
+if(norm.split(' ').length<6)return null
+let priv=sha256('cof-wallet-v1:'+norm)
+let pub=sha256('cof-pub:'+priv).slice(0,32)
+let addr='cof1'+sha256('coffer-addr:'+pub).slice(0,12)
+return {mnemonic:norm,priv,pub,addr}}
+
+const signCommitment=(priv,msg)=>sha256('sig:'+String(priv)+':'+String(msg)).slice(0,32)
+const verifySignature=(priv,msg,sig)=>sig===signCommitment(priv,msg)
+
+function splitCsvLine(line,sep){
+let out=[],cur='',inQ=false
+for(let i=0;i<line.length;i++){
+let ch=line[i]
+if(ch==='"'){if(inQ&&line[i+1]==='"'){cur+='"';i++}else inQ=!inQ}
+else if(ch===sep&&!inQ){out.push(cur);cur=''}
+else cur+=ch}
+out.push(cur);return out}
+
+function proveStatementLocally(csvText,uid,epoch,salt='selene'){
+let clean=String(csvText||'').replace(/^\uFEFF/,'').replace(/\r\n?/g,'\n')
+let lines=clean.split('\n').map(l=>l.trim()).filter(Boolean)
+if(!lines.length)return {ok:false,error:'Файл пустой или не распознан как CSV выписка'}
+let headRaw=lines[0],sep=(headRaw.split(';').length>headRaw.split(',').length)?';':','
+let cols=splitCsvLine(headRaw,sep).map(s=>s.trim().toLowerCase())
+let hasHeader=cols.some(c=>/^(date|дата|day|день|cat|category|категор|amount|сума|сумма|desc|опис)/i.test(c))
+let dataLines=hasHeader?lines.slice(1):lines
+if(!dataLines.length)return {ok:false,error:'В CSV нет строк операций — проверьте экспорт из Coffer'}
+let dateIdx=hasHeader?Math.max(0,cols.findIndex(c=>/^(date|дата|day|день)/i.test(c))):0
+let catIdx=hasHeader?cols.findIndex(c=>/^(cat|category|категор|тип|type)/i.test(c)):1
+let descIdx=hasHeader?cols.findIndex(c=>/^(desc|description|опис|merchant|note|назв|коммент)/i.test(c)):(cols.length>3?cols.length-1:-1)
+let rows=0,days=new Set(),catOk=0,freq=new Map()
+for(let line of dataLines){
+let r=splitCsvLine(line,sep);if(!r.some(x=>x.trim()))continue
+rows++;let dv=(r[dateIdx]||'').trim();if(dv)days.add(dv)
+let cv=(catIdx>=0?r[catIdx]:r[descIdx]||'').trim()
+if(cv&&!/^(uncategorized|без категор|none|-)$/i.test(cv)){catOk++;freq.set(cv.toLowerCase(),(freq.get(cv.toLowerCase())||0)+1)}}
+if(!rows)return {ok:false,error:'Файл пустой или не распознан как CSV выписка'}
+let distinctDays=Math.max(1,days.size),catPct=Math.round(catOk/rows*100)
+let hasRecurring=rows>=5||[...freq.values()].some(v=>v>=2)
+let flags={categorized:catPct>=80,reconciled:distinctDays>=2||rows>=4,onPlan:rows>=2,habitStreak:distinctDays>=3,recurringTracked:hasRecurring}
+if(!flagsToMask(flags))flags.onPlan=true
+let proof=createZkProof(uid,epoch,{...flags,streak:Math.min(14,distinctDays)},salt)
+proof.source='csv-zk-local'
+return {ok:true,proof,receipt:{rowsAnalyzed:rows,distinctDays,catPct,strippedFields:['amounts','balances','accounts','descriptions'],leakedBytes:0}}}
+
+function auditPrivacy(chain){
+let integrity=verifyChain(chain),bad=new Set(['amount','cash','balance','netWorth','from','to','sender','recipient','email','bank']),violations=[],txChecked=0
+let checkObj=(obj,loc)=>{
+if(!obj||typeof obj!=='object')return
+for(let [k,v] of Object.entries(obj)){
+if(bad.has(k))violations.push(loc+'.'+k)
+if(v&&typeof v==='object')checkObj(v,loc+'.'+k)}}
+for(let b of (chain?.blocks||[]))for(let tx of (b.txs||[])){txChecked++;checkObj(tx,'b#'+b.height)}
+for(let tx of (chain?.mempool||[])){txChecked++;checkObj(tx,'mempool')}
+return {ok:integrity.ok&&violations.length===0,integrityOk:integrity.ok,zeroLeakOk:violations.length===0,height:integrity.height,blocksChecked:(chain?.blocks||[]).length,txChecked,violations}}
+
+function protocolSpec(){
+return {protocol:'SeleneNet-PoD/1.0',consensus:'Proof-of-Discipline',deepLink:'https://davidnsh01-cloud.github.io/coffer-luna/Coffer-Selene.html?coffer_zk=COF-ZK-<HEX>',endpoint:'POST /api/v1/zk-attestation',claims:['categorized','reconciled','onPlan','habitStreak','recurringTracked'],disclosedAmounts:0,commitmentFormula:'sha256("zk:"+addr+":"+epoch+":"+mask+":"+streak+":"+salt).slice(0,32)',nullifierFormula:'sha256("null:"+addr+":"+epoch).slice(0,20)'}}
+
+return {sha256,addressOf,disciplineWeight,flagsToMask,createZkProof,verifyZkProof,parseExternalToken,merkleRoot,hashBlock,initChain,selectValidator,mintBlock,verifyChain,makeShieldedCommit,WORDLIST,generateMnemonic,walletFromMnemonic,signCommitment,verifySignature,proveStatementLocally,auditPrivacy,protocolSpec}
 })()
 if(typeof module!=='undefined')module.exports=CofferChain
