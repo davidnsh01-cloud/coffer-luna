@@ -796,15 +796,34 @@ box(nameOf(id),'<p>'+nation(region)+' · '+E.capacity(id)+' участков. У
 async function get(k){if(await act('claim',null,k)){dlg.close();rebuild();panel();dirty=true;note('Город под твоим управлением')}}
 if(!p&&!g&&Object.keys(s.players).length<24)btn(dlg,'Губернатор · города одной страны',()=>get(1))
 btn(dlg,p?'Добавить город':'Мэр · любые два города',()=>get(0),'action')}
+function syncAsideBtn(){
+let m=$('#mobile');if(!m)return
+m.hidden=!side.hidden
+m.textContent='▲ Инфо'+(currentCell&&currentCell.r>=0?' · '+nameOf(id):'')
+m.classList.toggle('fold',side.hidden)}
+function setAsideHidden(hide){
+side.hidden=!!hide
+syncAsideBtn()
+dirty=true}
+function bindAsideClose(){
+let cb=side.querySelector('.asideClose'),hd=side.querySelector('.asideHead')
+if(cb)cb.onclick=()=>setAsideHidden(true)
+if(hd){
+let sy=null
+hd.onpointerdown=e=>{if(!e.target.closest('.asideClose'))sy=e.clientY}
+hd.onpointermove=e=>{if(sy!=null&&e.clientY-sy>36){sy=null;setAsideHidden(true)}}
+hd.onpointerup=hd.onpointercancel=()=>{sy=null}}
+syncAsideBtn()}
 function panel(){
 $('#mode').textContent=online?'Сеть · '+Object.keys(s.players).length:'Соло'
-if(currentCell.r<0){side.innerHTML='<small>Мировой океан</small><h1>Открытое море</h1><p>Отдаляй карту или перемещай её к суше.</p>';btn(side,'Ближайший берег',()=>{let c=land.reduce((a,b)=>a.v.dot(center)>b.v.dot(center)?a:b);travel(c.id,36)});return}
+if(currentCell.r<0){side.innerHTML='<div class=asideHead><div><small>Мировой океан</small><h1>Открытое море</h1></div><button type=button class=asideClose aria-label="Закрыть панель" title="Скрыть панель">✕</button></div><p>Отдаляй карту или перемещай её к суше.</p>';bindAsideClose();btn(side,'Ближайший берег',()=>{let c=land.reduce((a,b)=>a.v.dot(center)>b.v.dot(center)?a:b);travel(c.id,36)});return}
 let t=cur(),a=E.stats(t,s),p=me(),delta=n=>n>0?'+'+n:n
 let isOwn=own(),priv=typeof cofferPrivate!=='undefined'&&cofferPrivate,snap=E.cofferSnapshot?E.cofferSnapshot(s,isOwn?uid:null,id):null
 let info=isOwn
 ?[['Казна',priv?'•••• ◈':t.cash+' ◈','gold'],['За день',priv?'••••':delta(a.income),a.income<0?'bad':'good'],['Вакансии',a.jobs-a.staff,''],['Счастье',a.health+'%',a.health<60?'bad':'good'],['Энергия',delta(a.power),a.power<0?'bad':'good'],['Еда'+(a.trade?' · '+delta(a.trade):''),delta(a.fed),a.fed<0?'bad':'good']]
 :[['Порядок',snap?snap.orderScore+'%':'🔒','good'],['Влияние',snap?String(snap.influence):'0','gold'],['Вакансии',a.jobs-a.staff,''],['Счастье',a.health+'%',a.health<60?'bad':'good'],['Энергия',delta(a.power),a.power<0?'bad':'good'],['Еда'+(a.trade?' · '+delta(a.trade):''),delta(a.fed),a.fed<0?'bad':'good']]
-side.innerHTML='<small>'+nation(region)+' · '+(isOwn?p.region===null?'Мэр':'Губернатор':E.owner(s,id)?'Гость · 🔒':'Свободен')+'</small><h1>'+nameOf(id)+'</h1><span class=muted>'+E.population(t).toLocaleString('ru')+' жителей · '+(currentCell.high?'Горы':currentCell.near.some(v=>v.r<0)?'Побережье':'Равнина')+' · '+t.lots.filter(a=>!a[0]).length+' из '+t.lots.length+' свободно</span><div class=tagline><span>'+urbanStyle(id)+'</span><span>'+['Весна','Лето','Осень','Зима'][Math.floor((t.day-1)/6)%4]+'</span><span>Ур. '+E.tier(t)+'</span></div><div class=bar><div style="width:'+Math.min(100,t.xp/220*100)+'%"></div></div><div class=grid>'+info.map(([k,v,c])=>'<div class=cell>'+k+'<b class="'+c+'">'+v+'</b></div>').join('')+'</div><p>'+(zoom<20?'Приближай колёсиком или двумя пальцами. Двойной щелчок приближает точку на карте.':a.water<=0?'Недостаточно воды. Построй водоочистку.':a.power<0?'Нужны новые ветрогенераторы.':a.fed<0?a.food<t.pop?'Расширь фермы.':'Проверь пекарню, терминал и доставку на рынок.':'Белый пунктир разделяет города. Золотые линии показывают границы стран.')+'</p>'
+side.innerHTML='<div class=asideHead><div><small>'+nation(region)+' · '+(isOwn?p.region===null?'Мэр':'Губернатор':E.owner(s,id)?'Гость · 🔒':'Свободен')+'</small><h1>'+nameOf(id)+'</h1></div><button type=button class=asideClose aria-label="Закрыть панель" title="Скрыть панель">✕</button></div><span class=muted>'+E.population(t).toLocaleString('ru')+' жителей · '+(currentCell.high?'Горы':currentCell.near.some(v=>v.r<0)?'Побережье':'Равнина')+' · '+t.lots.filter(a=>!a[0]).length+' из '+t.lots.length+' свободно</span><div class=tagline><span>'+urbanStyle(id)+'</span><span>'+['Весна','Лето','Осень','Зима'][Math.floor((t.day-1)/6)%4]+'</span><span>Ур. '+E.tier(t)+'</span></div><div class=bar><div style="width:'+Math.min(100,t.xp/220*100)+'%"></div></div><div class=grid>'+info.map(([k,v,c])=>'<div class=cell>'+k+'<b class="'+c+'">'+v+'</b></div>').join('')+'</div><p>'+(zoom<20?'Приближай колёсиком или двумя пальцами. Двойной щелчок приближает точку на карте.':a.water<=0?'Недостаточно воды. Построй водоочистку.':a.power<0?'Нужны новые ветрогенераторы.':a.fed<0?a.food<t.pop?'Расширь фермы.':'Проверь пекарню, терминал и доставку на рынок.':'Белый пунктир разделяет города. Золотые линии показывают границы стран.')+'</p>'
+bindAsideClose()
 if(isOwn){side.querySelector('p')?.remove();cityGuide(t,a);btn(side,'План города',planMenu,'slim action');btn(side,'Космоцентр',spaceProgram,'slim');if(snap)btn(side,'✦ Coffer · Порядок '+snap.orderScore+'%'+(!snap.todayAttested?' ●':''),()=>openCoffer('overview'),'slim');btn(side,'Службы и логистика',dashboard,'slim');btn(side,'Бюджет и налоги',budget,'slim');btn(side,'Задания · '+t.done.length+' / '+E.tasks.length,quests,'slim action')}
 else if(!E.owner(s,id))btn(side,'Взять управление',claim,'slim action')
 else btn(side,'Мои города',mine,'slim')
@@ -904,7 +923,7 @@ for(let k in layers)btn($('#maps'),layers[k],()=>edit('map',k,layers[k]))
 }
 function endTool(){
 if(trace){dispose(trace);trace=null}
-hideMark();anchor=gesture=tool=null;lens='';$('#editor')?.remove();side.hidden=false
+hideMark();anchor=gesture=tool=null;lens='';$('#editor')?.remove();setAsideHidden(false)
 if(current()&&currentCell.r>=0)rebuild()}
 function edit(op,k,label){
 dlg.close();if(tool)endTool()
@@ -1169,10 +1188,48 @@ shape(p,white,.61,.4,-.58,.55,.57,.55)
 return 2.45}
 // Lunar mission UI & frame loop are provided by src/flight.js
 
+function initMobileGuards(){
+let tg=window.Telegram?.WebApp
+if(tg){try{tg.ready?.();tg.expand?.();tg.disableVerticalSwipes?.();tg.enableClosingConfirmation?.()}catch{}}
+const SCROLL_SEL='aside,dialog,.cfBody,.cfLedger,#list,#sfsPartList'
+const INTERACTIVE_SEL='button,a,input,select,textarea,label,.partCard'
+let gs=null
+function findScroller(el){
+let cur=el?.nodeType===1?el:el?.parentElement
+while(cur&&cur!==document.body){
+if(cur.matches?.(SCROLL_SEL)&&cur.scrollHeight>cur.clientHeight+1)return cur
+cur=cur.parentElement}
+return null}
+window.addEventListener('touchstart',e=>{
+if(!e.touches.length)return
+let t=e.touches[0],target=e.target
+gs={x:t.clientX,y:t.clientY,scroller:findScroller(target)}
+let interactive=!!target?.closest?.(INTERACTIVE_SEL)
+let nearEdge=t.clientX<=28||t.clientX>=innerWidth-28
+if(!interactive&&(nearEdge||e.touches.length>1))e.preventDefault()},{passive:false})
+window.addEventListener('touchmove',e=>{
+if(!e.touches.length)return
+if(e.target?.closest?.('input[type=range]'))return
+if(e.touches.length>1){e.preventDefault();return}
+let t=e.touches[0],sc=gs?.scroller
+if(sc){
+let dx=t.clientX-(gs.x??t.clientX),dy=t.clientY-(gs.y??t.clientY)
+let horiz=Math.abs(dx)>Math.abs(dy)&&Math.abs(dx)>4
+let atTop=sc.scrollTop<=0&&dy>0
+let atBot=sc.scrollTop+sc.clientHeight>=sc.scrollHeight-1&&dy<0
+if(horiz||atTop||atBot)e.preventDefault()
+return}
+e.preventDefault()},{passive:false})
+window.addEventListener('touchend',()=>{gs=null},{passive:true})
+window.addEventListener('touchcancel',()=>{gs=null},{passive:true})
+for(let ev of ['gesturestart','gesturechange','gestureend'])document.addEventListener(ev,e=>e.preventDefault(),{passive:false})
+let onVp=()=>{window.scrollTo(0,0);resize()}
+window.visualViewport?.addEventListener('resize',onVp)
+window.addEventListener('orientationchange',onVp)}
 function setup(){
 let nav=$('nav'),ft=$('footer');let orb=btn($('header'),'Орбита',spaceMenu);orb.id='orbit'
 $('#home').innerHTML='<svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M12 12l6 6"/></svg>Город';$('#home').title='Поиск города (/)';$('#home').setAttribute('aria-label','Поиск города');$('#home').onclick=find;$('#help').onclick=info
-$('#mobile').onclick=()=>{side.hidden=!side.hidden;$('#mobile').textContent=side.hidden?'Сводка':'Скрыть';dirty=true}
+$('#mobile').onclick=()=>setAsideHidden(false);syncAsideBtn()
 $('#badge').onclick=()=>{if(following>=0)profile(following);else if(currentCell.r>=0)travel(id,zoom<150?230:1)}
 btn(nav,'Мои города',mine)
 btn(nav,'Строить',()=>{if(!own()||currentCell.r<0)return claim()
@@ -1187,7 +1244,7 @@ ft.innerHTML='<span id=distance></span><button id=less>−</button><input id=dep
 $('#more').onclick=()=>wheel(1.85,dx,dy);$('#less').onclick=()=>wheel(.54,dx,dy)
 $('#all').onclick=()=>fly(center,1);$('#rotate').onclick=()=>{bearing+=pi/6;dirty=true}
 $('#depth').oninput=e=>{flight=zoomAt=null;following=-1;goal=zoom=Math.exp(+e.target.value);dirty=true}
-$('#clock').hidden=false;timeButtons();panel()}
+$('#clock').hidden=false;timeButtons();panel();initMobileGuards()}
 const touches=new Map()
 let tap=0,drag=99
 cv.onwheel=e=>{e.preventDefault();wheel(Math.exp(Math.min(.52,Math.max(-.52,-e.deltaY*(e.deltaMode?.07:.0035)))),e.clientX,e.clientY)}

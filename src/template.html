@@ -1,6 +1,6 @@
-<!doctype html><html lang=ru><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Coffer Worlds / Selene</title>
+<!doctype html><html lang=ru><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><title>Coffer Worlds / Selene</title>
 <style>
-*{box-sizing:border-box}body{margin:0;overflow:hidden;color:white;background:#0c1124;font:15px 'Segoe UI',sans-serif;user-select:none}canvas,#bg,#labels{position:fixed;inset:0;width:100%;height:100%;touch-action:none}#bg{background:radial-gradient(ellipse at 64% 50%,#324981,#161d3e 48%,#090c1e)}#labels{pointer-events:none;overflow:hidden}#labels span{position:absolute;transform:translate(-50%,-50%);white-space:nowrap;text-shadow:0 1px 4px #00112f,0 2px 6px #00112f;font-weight:700;font-size:13px}#labels .pin{padding:7px 12px;background:#141c36;color:#ffdf89;border:1px solid #ffe991;border-radius:25px;transform:translate(-50%,-110%)}
+*{box-sizing:border-box}html,body{margin:0;padding:0;position:fixed;inset:0;width:100%;height:100%;height:100dvh;overflow:hidden;overscroll-behavior:none;overscroll-behavior-x:none;overscroll-behavior-y:none;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}body{color:white;background:#0c1124;font:15px 'Segoe UI',sans-serif}aside,dialog,.cfBody,.cfLedger,#list,#sfsPartList{overscroll-behavior:contain;touch-action:pan-y;-webkit-overflow-scrolling:touch}input[type=range]{touch-action:pan-x}#flightStage,#sfsGridWrap,#thrTrack{touch-action:none}canvas,#bg,#labels{position:fixed;inset:0;width:100%;height:100%;touch-action:none}#bg{background:radial-gradient(ellipse at 64% 50%,#324981,#161d3e 48%,#090c1e)}#labels{pointer-events:none;overflow:hidden}#labels span{position:absolute;transform:translate(-50%,-50%);white-space:nowrap;text-shadow:0 1px 4px #00112f,0 2px 6px #00112f;font-weight:700;font-size:13px}#labels .pin{padding:7px 12px;background:#141c36;color:#ffdf89;border:1px solid #ffe991;border-radius:25px;transform:translate(-50%,-110%)}
 header,aside,footer,nav,#note,#mobile,#clock,#badge{position:fixed}header,nav,footer,.row,button,#clock{display:flex;gap:8px;align-items:center}
 button,aside,dialog,#clock,#note,#badge,nav,footer,#mode,input{color:inherit;background:#121a32ee;border:1px solid #b9d8ff30;box-shadow:0 6px 30px #07112024;border-radius:17px;font:inherit;padding:12px 15px}button{cursor:pointer;font-weight:600;justify-content:center}button:hover{background:#405072}button:disabled{opacity:.48;cursor:default}.active,.action{background:#b9acff;color:#141931}.action:hover,.active:hover{background:#d2c8ff}header{top:22px;left:3%;right:3%;font-size:21px;font-weight:bold;letter-spacing:-.6px;text-shadow:0 1px 7px #090e28}header button,#mode{font-size:14px;letter-spacing:0}#mode{margin-left:auto;color:#9affa9}.push{margin-left:auto}aside{top:49%;left:4%;transform:translateY(-50%);width:310px;max-height:76dvh;overflow:auto;padding:22px;border-radius:26px;background:linear-gradient(145deg,#212e4df7,#11152af5)}
 h1,h2,p{margin:0}h1{margin:6px 0;font-size:36px;letter-spacing:-1.6px}small{font-size:10px;color:#c8bfff;text-transform:uppercase;letter-spacing:1.6px;font-weight:bold}p{font-size:14px;line-height:1.45;color:#cbd6ea;margin:12px 0}.muted{font-size:13px;color:#b1bfd9}hr{border:0;height:1px;background:#ffffff22;margin:18px 0}aside button,dialog button,input{width:100%;margin-top:9px}.slim{font-size:13px;padding:9px}nav,footer{bottom:24px;padding:6px;gap:2px}nav,#badge,#note{left:50%;transform:translateX(-50%)}nav button,footer button,#clock button{background:transparent;box-shadow:none;border:none;font-size:14px;padding:10px 14px}footer{right:3%}footer button{font-size:19px}#clock{right:3%;top:88px;padding:6px 12px;font-size:14px}#clock button{padding:6px}#clock .active{background:#554484;color:white}#badge{bottom:95px;white-space:nowrap;padding:7px 12px;font-size:13px;pointer-events:none}#note{bottom:140px;background:#ffe09b;color:#1a2040;font-weight:600;text-align:center;pointer-events:none}dialog{width:min(455px,94vw);max-height:85dvh;padding:22px;background:#17203a}dialog::backdrop{background:#070d22ab;backdrop-filter:blur(5px)}dialog button{text-align:left;justify-content:space-between}dialog .close{margin-top:0;width:37px;height:37px;padding:10px}dialog button b,.gold{color:#ffe183!important}.grid{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:13px 0}.cell{padding:9px;border-radius:12px;background:#ffffff0c;font-size:12px;color:#bfcce6}.cell b{display:block;font-size:17px;color:white}.good{color:#92efce!important}.bad{color:#ffafb0!important}#mobile{display:none}[hidden]{display:none!important}
@@ -165,7 +165,51 @@ dialog[open]:has(#cofferApp)>.row{flex:0 0 auto;margin-bottom:8px}
 #surfaceDock{left:50%;bottom:18px;transform:translateX(-50%);background:#0a1629e8;backdrop-filter:blur(12px);border:1px solid #8ae0bd48;border-radius:14px;padding:10px 14px;gap:8px;flex-wrap:wrap;justify-content:center;max-width:92%}
 .warnBox{background:#ffaa441c;border:1px solid #ffbe5c55;color:#ffd98e;padding:7px 9px;border-radius:9px;font-size:12px}
 @media(max-width:980px){dialog[open]:has(#spaceDeck){width:98vw;height:96dvh;padding:10px}#vabGrid{grid-template-columns:1fr;overflow:auto}#vabBlueprint{min-height:220px}#milestonesBar{display:none}#hudTop{max-width:66%}.stageStack{display:none}}
-#home{gap:5px;padding-inline:10px}#placesCount{font-size:12px;color:#b6cde0;padding:11px 0}#find{width:100%;margin-top:14px;padding:14px;border-radius:14px;border:1px solid #80d8c1;background:#0a192e;color:white;font:inherit}#list{max-height:49dvh;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}#list button{margin:0 0 5px;text-align:left;justify-content:space-between;padding:11px 14px;border:1px solid transparent}#list small{display:block;color:#9fc6d9;margin-top:3px;font-size:12px}#list .placeDetail{font-weight:400;text-align:right;color:#bad3e0;font-size:12px;max-width:48%}#list button.selectedPlace{border-color:#70dfb9;background:#1f4950}#list button:hover{background:#2e546a}@media(max-width:600px){#home{padding-inline:6px}#list{max-height:42dvh}#find{font-size:16px}}</style><div id=bg></div><canvas id=sky></canvas><canvas id=view></canvas><div id=labels></div><header><span style="color:#c8b5ff;font-size:28px">◉</span><div>Coffer <span style="color:#c8b5ff">Worlds</span></div><div id=mode></div><button id=home>Страны</button><button id=help>?</button></header><div id=clock hidden></div><aside></aside><button id=mobile>Скрыть</button><nav></nav><footer></footer><div id=badge></div><div id=note hidden></div><dialog></dialog>
+#home{gap:5px;padding-inline:10px}#placesCount{font-size:12px;color:#b6cde0;padding:11px 0}#find{width:100%;margin-top:14px;padding:14px;border-radius:14px;border:1px solid #80d8c1;background:#0a192e;color:white;font:inherit}#list{max-height:49dvh;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}#list button{margin:0 0 5px;text-align:left;justify-content:space-between;padding:11px 14px;border:1px solid transparent}#list small{display:block;color:#9fc6d9;margin-top:3px;font-size:12px}#list .placeDetail{font-weight:400;text-align:right;color:#bad3e0;font-size:12px;max-width:48%}#list button.selectedPlace{border-color:#70dfb9;background:#1f4950}#list button:hover{background:#2e546a}@media(max-width:600px){#home{padding-inline:6px}#list{max-height:42dvh}#find{font-size:16px}}
+.asideHead{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
+.asideHead>div{min-width:0;flex:1 1 auto}
+aside .asideClose{flex:0 0 auto;width:30px;height:30px;min-width:30px;margin:0;padding:0!important;border-radius:10px;background:#ffffff14;border:1px solid #b9d8ff2c;color:#e6f2ff;font-size:14px;line-height:1;display:inline-flex;align-items:center;justify-content:center}
+aside .asideClose:hover{background:#ffffff26}
+body:has(#editor) #mobile{display:none!important}
+#mobile{max-width:66vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media(max-width:640px){
+header{top:calc(8px + env(safe-area-inset-top));left:10px;right:10px;font-size:15px;gap:5px}
+header button,#mode{font-size:12px;padding:6px 9px;border-radius:13px}
+#clock{top:calc(46px + env(safe-area-inset-top));right:10px;padding:4px 8px;font-size:11px;gap:3px;border-radius:13px}
+#clock button{padding:4px 6px;font-size:11px}
+#badge{top:calc(46px + env(safe-area-inset-top));left:10px;bottom:auto;max-width:calc(100vw - 210px);overflow:hidden;text-overflow:ellipsis;padding:6px 10px;font-size:11px;border-radius:13px}
+#orbit{position:fixed;top:calc(82px + env(safe-area-inset-top));right:10px;font-size:11px;padding:5px 9px;border-radius:13px}
+nav{left:10px;right:10px;width:auto;max-width:none;bottom:calc(6px + env(safe-area-inset-bottom));display:grid;grid-template-columns:repeat(4,1fr);gap:2px;padding:4px;border-radius:16px}
+nav button{padding:7px 2px;font-size:11.5px;min-height:32px;border-radius:11px}
+footer{left:10px;right:10px;width:auto;bottom:calc(78px + env(safe-area-inset-bottom));padding:3px 10px;height:38px;border-radius:14px;gap:4px}
+footer button{padding:4px 6px;font-size:15px}
+#depth{width:30%;flex:1 1 auto}
+aside{left:10px;right:10px;width:auto;bottom:calc(122px + env(safe-area-inset-bottom));top:auto;transform:none;max-height:38dvh;padding:10px 12px;border-radius:18px}
+aside h1{font-size:18px;margin:1px 0 2px;display:block;letter-spacing:-.4px}
+aside .muted{font-size:11.5px;display:block;line-height:1.3}
+aside .tagline{margin:5px 0 4px;gap:4px}
+aside .tagline span{padding:2px 6px;font-size:10.5px}
+aside .grid{grid-template-columns:repeat(3,1fr);gap:4px;margin:5px 0}
+aside .cell{padding:5px 6px;font-size:10px;border-radius:9px}
+aside .cell b{font-size:13px;margin-top:1px}
+aside .slim{width:auto;display:inline-flex;margin:4px 5px 0 0;padding:7px 10px!important;font-size:11.5px;border-radius:11px}
+#mobile,#mobile.fold{top:auto;left:10px;right:auto;bottom:calc(122px + env(safe-area-inset-bottom));height:auto;padding:8px 13px;font-size:12px;border-radius:14px;font-weight:600}
+#note{bottom:calc(168px + env(safe-area-inset-bottom));width:calc(100vw - 24px);font-size:13px;padding:9px 12px}
+dialog{width:96vw;max-width:96vw;max-height:calc(92dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom));padding:14px;border-radius:18px}
+dialog[open]:has(#cofferApp){width:98vw;max-width:98vw;height:92dvh;max-height:92dvh;padding:10px 11px;border-radius:18px}
+.cfTop{padding:6px 8px;gap:6px}
+.cfTabs{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;max-width:100%}
+#cofferApp .cfTab{padding:6px 9px;font-size:12px;white-space:nowrap;flex:0 0 auto}
+.cfCard,.cfSubCard{padding:11px 12px;gap:6px;border-radius:12px}
+.cfBig{font-size:20px}
+.cfScore{font-size:22px}
+.cfIntro{font-size:12px;padding:8px 11px}
+.cfTxRow{font-size:11px;gap:5px}
+.cfCat{min-width:66px}
+#sfsWrap{grid-template-rows:190px 1fr}
+#thrTrack{height:98px}
+#steerBar .steerBtn{width:46px;height:38px;font-size:15px}
+}</style><div id=bg></div><canvas id=sky></canvas><canvas id=view></canvas><div id=labels></div><header><span style="color:#c8b5ff;font-size:28px">◉</span><div>Coffer <span style="color:#c8b5ff">Worlds</span></div><div id=mode></div><button id=home>Страны</button><button id=help>?</button></header><div id=clock hidden></div><aside></aside><button id=mobile>Скрыть</button><nav></nav><footer></footer><div id=badge></div><div id=note hidden></div><dialog></dialog>
 <script>/*THREE*/</script><script>/*SPACE*/</script><script>/*CHAIN*/</script><script>/*ECONOMY*/
 /*GEO*/</script><script>
 const $=s=>document.querySelector(s),E=Engine,T=THREE,V=(...a)=>new T.Vector3(...a),pi=Math.PI,tau=pi*2,dlg=$('dialog'),side=$('aside'),cv=$('#view')

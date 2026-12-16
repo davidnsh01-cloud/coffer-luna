@@ -1,6 +1,6 @@
-<!doctype html><html lang=ru><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Coffer Worlds / Selene</title>
+<!doctype html><html lang=ru><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><title>Coffer Worlds / Selene</title>
 <style>
-*{box-sizing:border-box}body{margin:0;overflow:hidden;color:white;background:#0c1124;font:15px 'Segoe UI',sans-serif;user-select:none}canvas,#bg,#labels{position:fixed;inset:0;width:100%;height:100%;touch-action:none}#bg{background:radial-gradient(ellipse at 64% 50%,#324981,#161d3e 48%,#090c1e)}#labels{pointer-events:none;overflow:hidden}#labels span{position:absolute;transform:translate(-50%,-50%);white-space:nowrap;text-shadow:0 1px 4px #00112f,0 2px 6px #00112f;font-weight:700;font-size:13px}#labels .pin{padding:7px 12px;background:#141c36;color:#ffdf89;border:1px solid #ffe991;border-radius:25px;transform:translate(-50%,-110%)}
+*{box-sizing:border-box}html,body{margin:0;padding:0;position:fixed;inset:0;width:100%;height:100%;height:100dvh;overflow:hidden;overscroll-behavior:none;overscroll-behavior-x:none;overscroll-behavior-y:none;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}body{color:white;background:#0c1124;font:15px 'Segoe UI',sans-serif}aside,dialog,.cfBody,.cfLedger,#list,#sfsPartList{overscroll-behavior:contain;touch-action:pan-y;-webkit-overflow-scrolling:touch}input[type=range]{touch-action:pan-x}#flightStage,#sfsGridWrap,#thrTrack{touch-action:none}canvas,#bg,#labels{position:fixed;inset:0;width:100%;height:100%;touch-action:none}#bg{background:radial-gradient(ellipse at 64% 50%,#324981,#161d3e 48%,#090c1e)}#labels{pointer-events:none;overflow:hidden}#labels span{position:absolute;transform:translate(-50%,-50%);white-space:nowrap;text-shadow:0 1px 4px #00112f,0 2px 6px #00112f;font-weight:700;font-size:13px}#labels .pin{padding:7px 12px;background:#141c36;color:#ffdf89;border:1px solid #ffe991;border-radius:25px;transform:translate(-50%,-110%)}
 header,aside,footer,nav,#note,#mobile,#clock,#badge{position:fixed}header,nav,footer,.row,button,#clock{display:flex;gap:8px;align-items:center}
 button,aside,dialog,#clock,#note,#badge,nav,footer,#mode,input{color:inherit;background:#121a32ee;border:1px solid #b9d8ff30;box-shadow:0 6px 30px #07112024;border-radius:17px;font:inherit;padding:12px 15px}button{cursor:pointer;font-weight:600;justify-content:center}button:hover{background:#405072}button:disabled{opacity:.48;cursor:default}.active,.action{background:#b9acff;color:#141931}.action:hover,.active:hover{background:#d2c8ff}header{top:22px;left:3%;right:3%;font-size:21px;font-weight:bold;letter-spacing:-.6px;text-shadow:0 1px 7px #090e28}header button,#mode{font-size:14px;letter-spacing:0}#mode{margin-left:auto;color:#9affa9}.push{margin-left:auto}aside{top:49%;left:4%;transform:translateY(-50%);width:310px;max-height:76dvh;overflow:auto;padding:22px;border-radius:26px;background:linear-gradient(145deg,#212e4df7,#11152af5)}
 h1,h2,p{margin:0}h1{margin:6px 0;font-size:36px;letter-spacing:-1.6px}small{font-size:10px;color:#c8bfff;text-transform:uppercase;letter-spacing:1.6px;font-weight:bold}p{font-size:14px;line-height:1.45;color:#cbd6ea;margin:12px 0}.muted{font-size:13px;color:#b1bfd9}hr{border:0;height:1px;background:#ffffff22;margin:18px 0}aside button,dialog button,input{width:100%;margin-top:9px}.slim{font-size:13px;padding:9px}nav,footer{bottom:24px;padding:6px;gap:2px}nav,#badge,#note{left:50%;transform:translateX(-50%)}nav button,footer button,#clock button{background:transparent;box-shadow:none;border:none;font-size:14px;padding:10px 14px}footer{right:3%}footer button{font-size:19px}#clock{right:3%;top:88px;padding:6px 12px;font-size:14px}#clock button{padding:6px}#clock .active{background:#554484;color:white}#badge{bottom:95px;white-space:nowrap;padding:7px 12px;font-size:13px;pointer-events:none}#note{bottom:140px;background:#ffe09b;color:#1a2040;font-weight:600;text-align:center;pointer-events:none}dialog{width:min(455px,94vw);max-height:85dvh;padding:22px;background:#17203a}dialog::backdrop{background:#070d22ab;backdrop-filter:blur(5px)}dialog button{text-align:left;justify-content:space-between}dialog .close{margin-top:0;width:37px;height:37px;padding:10px}dialog button b,.gold{color:#ffe183!important}.grid{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:13px 0}.cell{padding:9px;border-radius:12px;background:#ffffff0c;font-size:12px;color:#bfcce6}.cell b{display:block;font-size:17px;color:white}.good{color:#92efce!important}.bad{color:#ffafb0!important}#mobile{display:none}[hidden]{display:none!important}
@@ -165,7 +165,51 @@ dialog[open]:has(#cofferApp)>.row{flex:0 0 auto;margin-bottom:8px}
 #surfaceDock{left:50%;bottom:18px;transform:translateX(-50%);background:#0a1629e8;backdrop-filter:blur(12px);border:1px solid #8ae0bd48;border-radius:14px;padding:10px 14px;gap:8px;flex-wrap:wrap;justify-content:center;max-width:92%}
 .warnBox{background:#ffaa441c;border:1px solid #ffbe5c55;color:#ffd98e;padding:7px 9px;border-radius:9px;font-size:12px}
 @media(max-width:980px){dialog[open]:has(#spaceDeck){width:98vw;height:96dvh;padding:10px}#vabGrid{grid-template-columns:1fr;overflow:auto}#vabBlueprint{min-height:220px}#milestonesBar{display:none}#hudTop{max-width:66%}.stageStack{display:none}}
-#home{gap:5px;padding-inline:10px}#placesCount{font-size:12px;color:#b6cde0;padding:11px 0}#find{width:100%;margin-top:14px;padding:14px;border-radius:14px;border:1px solid #80d8c1;background:#0a192e;color:white;font:inherit}#list{max-height:49dvh;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}#list button{margin:0 0 5px;text-align:left;justify-content:space-between;padding:11px 14px;border:1px solid transparent}#list small{display:block;color:#9fc6d9;margin-top:3px;font-size:12px}#list .placeDetail{font-weight:400;text-align:right;color:#bad3e0;font-size:12px;max-width:48%}#list button.selectedPlace{border-color:#70dfb9;background:#1f4950}#list button:hover{background:#2e546a}@media(max-width:600px){#home{padding-inline:6px}#list{max-height:42dvh}#find{font-size:16px}}</style><div id=bg></div><canvas id=sky></canvas><canvas id=view></canvas><div id=labels></div><header><span style="color:#c8b5ff;font-size:28px">◉</span><div>Coffer <span style="color:#c8b5ff">Worlds</span></div><div id=mode></div><button id=home>Страны</button><button id=help>?</button></header><div id=clock hidden></div><aside></aside><button id=mobile>Скрыть</button><nav></nav><footer></footer><div id=badge></div><div id=note hidden></div><dialog></dialog>
+#home{gap:5px;padding-inline:10px}#placesCount{font-size:12px;color:#b6cde0;padding:11px 0}#find{width:100%;margin-top:14px;padding:14px;border-radius:14px;border:1px solid #80d8c1;background:#0a192e;color:white;font:inherit}#list{max-height:49dvh;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}#list button{margin:0 0 5px;text-align:left;justify-content:space-between;padding:11px 14px;border:1px solid transparent}#list small{display:block;color:#9fc6d9;margin-top:3px;font-size:12px}#list .placeDetail{font-weight:400;text-align:right;color:#bad3e0;font-size:12px;max-width:48%}#list button.selectedPlace{border-color:#70dfb9;background:#1f4950}#list button:hover{background:#2e546a}@media(max-width:600px){#home{padding-inline:6px}#list{max-height:42dvh}#find{font-size:16px}}
+.asideHead{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
+.asideHead>div{min-width:0;flex:1 1 auto}
+aside .asideClose{flex:0 0 auto;width:30px;height:30px;min-width:30px;margin:0;padding:0!important;border-radius:10px;background:#ffffff14;border:1px solid #b9d8ff2c;color:#e6f2ff;font-size:14px;line-height:1;display:inline-flex;align-items:center;justify-content:center}
+aside .asideClose:hover{background:#ffffff26}
+body:has(#editor) #mobile{display:none!important}
+#mobile{max-width:66vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media(max-width:640px){
+header{top:calc(8px + env(safe-area-inset-top));left:10px;right:10px;font-size:15px;gap:5px}
+header button,#mode{font-size:12px;padding:6px 9px;border-radius:13px}
+#clock{top:calc(46px + env(safe-area-inset-top));right:10px;padding:4px 8px;font-size:11px;gap:3px;border-radius:13px}
+#clock button{padding:4px 6px;font-size:11px}
+#badge{top:calc(46px + env(safe-area-inset-top));left:10px;bottom:auto;max-width:calc(100vw - 210px);overflow:hidden;text-overflow:ellipsis;padding:6px 10px;font-size:11px;border-radius:13px}
+#orbit{position:fixed;top:calc(82px + env(safe-area-inset-top));right:10px;font-size:11px;padding:5px 9px;border-radius:13px}
+nav{left:10px;right:10px;width:auto;max-width:none;bottom:calc(6px + env(safe-area-inset-bottom));display:grid;grid-template-columns:repeat(4,1fr);gap:2px;padding:4px;border-radius:16px}
+nav button{padding:7px 2px;font-size:11.5px;min-height:32px;border-radius:11px}
+footer{left:10px;right:10px;width:auto;bottom:calc(78px + env(safe-area-inset-bottom));padding:3px 10px;height:38px;border-radius:14px;gap:4px}
+footer button{padding:4px 6px;font-size:15px}
+#depth{width:30%;flex:1 1 auto}
+aside{left:10px;right:10px;width:auto;bottom:calc(122px + env(safe-area-inset-bottom));top:auto;transform:none;max-height:38dvh;padding:10px 12px;border-radius:18px}
+aside h1{font-size:18px;margin:1px 0 2px;display:block;letter-spacing:-.4px}
+aside .muted{font-size:11.5px;display:block;line-height:1.3}
+aside .tagline{margin:5px 0 4px;gap:4px}
+aside .tagline span{padding:2px 6px;font-size:10.5px}
+aside .grid{grid-template-columns:repeat(3,1fr);gap:4px;margin:5px 0}
+aside .cell{padding:5px 6px;font-size:10px;border-radius:9px}
+aside .cell b{font-size:13px;margin-top:1px}
+aside .slim{width:auto;display:inline-flex;margin:4px 5px 0 0;padding:7px 10px!important;font-size:11.5px;border-radius:11px}
+#mobile,#mobile.fold{top:auto;left:10px;right:auto;bottom:calc(122px + env(safe-area-inset-bottom));height:auto;padding:8px 13px;font-size:12px;border-radius:14px;font-weight:600}
+#note{bottom:calc(168px + env(safe-area-inset-bottom));width:calc(100vw - 24px);font-size:13px;padding:9px 12px}
+dialog{width:96vw;max-width:96vw;max-height:calc(92dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom));padding:14px;border-radius:18px}
+dialog[open]:has(#cofferApp){width:98vw;max-width:98vw;height:92dvh;max-height:92dvh;padding:10px 11px;border-radius:18px}
+.cfTop{padding:6px 8px;gap:6px}
+.cfTabs{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;max-width:100%}
+#cofferApp .cfTab{padding:6px 9px;font-size:12px;white-space:nowrap;flex:0 0 auto}
+.cfCard,.cfSubCard{padding:11px 12px;gap:6px;border-radius:12px}
+.cfBig{font-size:20px}
+.cfScore{font-size:22px}
+.cfIntro{font-size:12px;padding:8px 11px}
+.cfTxRow{font-size:11px;gap:5px}
+.cfCat{min-width:66px}
+#sfsWrap{grid-template-rows:190px 1fr}
+#thrTrack{height:98px}
+#steerBar .steerBtn{width:46px;height:38px;font-size:15px}
+}</style><div id=bg></div><canvas id=sky></canvas><canvas id=view></canvas><div id=labels></div><header><span style="color:#c8b5ff;font-size:28px">◉</span><div>Coffer <span style="color:#c8b5ff">Worlds</span></div><div id=mode></div><button id=home>Страны</button><button id=help>?</button></header><div id=clock hidden></div><aside></aside><button id=mobile>Скрыть</button><nav></nav><footer></footer><div id=badge></div><div id=note hidden></div><dialog></dialog>
 <script>/*The MIT License
 
 Copyright © 2010-2023 three.js authors
@@ -2603,15 +2647,34 @@ box(nameOf(id),'<p>'+nation(region)+' · '+E.capacity(id)+' участков. У
 async function get(k){if(await act('claim',null,k)){dlg.close();rebuild();panel();dirty=true;note('Город под твоим управлением')}}
 if(!p&&!g&&Object.keys(s.players).length<24)btn(dlg,'Губернатор · города одной страны',()=>get(1))
 btn(dlg,p?'Добавить город':'Мэр · любые два города',()=>get(0),'action')}
+function syncAsideBtn(){
+let m=$('#mobile');if(!m)return
+m.hidden=!side.hidden
+m.textContent='▲ Инфо'+(currentCell&&currentCell.r>=0?' · '+nameOf(id):'')
+m.classList.toggle('fold',side.hidden)}
+function setAsideHidden(hide){
+side.hidden=!!hide
+syncAsideBtn()
+dirty=true}
+function bindAsideClose(){
+let cb=side.querySelector('.asideClose'),hd=side.querySelector('.asideHead')
+if(cb)cb.onclick=()=>setAsideHidden(true)
+if(hd){
+let sy=null
+hd.onpointerdown=e=>{if(!e.target.closest('.asideClose'))sy=e.clientY}
+hd.onpointermove=e=>{if(sy!=null&&e.clientY-sy>36){sy=null;setAsideHidden(true)}}
+hd.onpointerup=hd.onpointercancel=()=>{sy=null}}
+syncAsideBtn()}
 function panel(){
 $('#mode').textContent=online?'Сеть · '+Object.keys(s.players).length:'Соло'
-if(currentCell.r<0){side.innerHTML='<small>Мировой океан</small><h1>Открытое море</h1><p>Отдаляй карту или перемещай её к суше.</p>';btn(side,'Ближайший берег',()=>{let c=land.reduce((a,b)=>a.v.dot(center)>b.v.dot(center)?a:b);travel(c.id,36)});return}
+if(currentCell.r<0){side.innerHTML='<div class=asideHead><div><small>Мировой океан</small><h1>Открытое море</h1></div><button type=button class=asideClose aria-label="Закрыть панель" title="Скрыть панель">✕</button></div><p>Отдаляй карту или перемещай её к суше.</p>';bindAsideClose();btn(side,'Ближайший берег',()=>{let c=land.reduce((a,b)=>a.v.dot(center)>b.v.dot(center)?a:b);travel(c.id,36)});return}
 let t=cur(),a=E.stats(t,s),p=me(),delta=n=>n>0?'+'+n:n
 let isOwn=own(),priv=typeof cofferPrivate!=='undefined'&&cofferPrivate,snap=E.cofferSnapshot?E.cofferSnapshot(s,isOwn?uid:null,id):null
 let info=isOwn
 ?[['Казна',priv?'•••• ◈':t.cash+' ◈','gold'],['За день',priv?'••••':delta(a.income),a.income<0?'bad':'good'],['Вакансии',a.jobs-a.staff,''],['Счастье',a.health+'%',a.health<60?'bad':'good'],['Энергия',delta(a.power),a.power<0?'bad':'good'],['Еда'+(a.trade?' · '+delta(a.trade):''),delta(a.fed),a.fed<0?'bad':'good']]
 :[['Порядок',snap?snap.orderScore+'%':'🔒','good'],['Влияние',snap?String(snap.influence):'0','gold'],['Вакансии',a.jobs-a.staff,''],['Счастье',a.health+'%',a.health<60?'bad':'good'],['Энергия',delta(a.power),a.power<0?'bad':'good'],['Еда'+(a.trade?' · '+delta(a.trade):''),delta(a.fed),a.fed<0?'bad':'good']]
-side.innerHTML='<small>'+nation(region)+' · '+(isOwn?p.region===null?'Мэр':'Губернатор':E.owner(s,id)?'Гость · 🔒':'Свободен')+'</small><h1>'+nameOf(id)+'</h1><span class=muted>'+E.population(t).toLocaleString('ru')+' жителей · '+(currentCell.high?'Горы':currentCell.near.some(v=>v.r<0)?'Побережье':'Равнина')+' · '+t.lots.filter(a=>!a[0]).length+' из '+t.lots.length+' свободно</span><div class=tagline><span>'+urbanStyle(id)+'</span><span>'+['Весна','Лето','Осень','Зима'][Math.floor((t.day-1)/6)%4]+'</span><span>Ур. '+E.tier(t)+'</span></div><div class=bar><div style="width:'+Math.min(100,t.xp/220*100)+'%"></div></div><div class=grid>'+info.map(([k,v,c])=>'<div class=cell>'+k+'<b class="'+c+'">'+v+'</b></div>').join('')+'</div><p>'+(zoom<20?'Приближай колёсиком или двумя пальцами. Двойной щелчок приближает точку на карте.':a.water<=0?'Недостаточно воды. Построй водоочистку.':a.power<0?'Нужны новые ветрогенераторы.':a.fed<0?a.food<t.pop?'Расширь фермы.':'Проверь пекарню, терминал и доставку на рынок.':'Белый пунктир разделяет города. Золотые линии показывают границы стран.')+'</p>'
+side.innerHTML='<div class=asideHead><div><small>'+nation(region)+' · '+(isOwn?p.region===null?'Мэр':'Губернатор':E.owner(s,id)?'Гость · 🔒':'Свободен')+'</small><h1>'+nameOf(id)+'</h1></div><button type=button class=asideClose aria-label="Закрыть панель" title="Скрыть панель">✕</button></div><span class=muted>'+E.population(t).toLocaleString('ru')+' жителей · '+(currentCell.high?'Горы':currentCell.near.some(v=>v.r<0)?'Побережье':'Равнина')+' · '+t.lots.filter(a=>!a[0]).length+' из '+t.lots.length+' свободно</span><div class=tagline><span>'+urbanStyle(id)+'</span><span>'+['Весна','Лето','Осень','Зима'][Math.floor((t.day-1)/6)%4]+'</span><span>Ур. '+E.tier(t)+'</span></div><div class=bar><div style="width:'+Math.min(100,t.xp/220*100)+'%"></div></div><div class=grid>'+info.map(([k,v,c])=>'<div class=cell>'+k+'<b class="'+c+'">'+v+'</b></div>').join('')+'</div><p>'+(zoom<20?'Приближай колёсиком или двумя пальцами. Двойной щелчок приближает точку на карте.':a.water<=0?'Недостаточно воды. Построй водоочистку.':a.power<0?'Нужны новые ветрогенераторы.':a.fed<0?a.food<t.pop?'Расширь фермы.':'Проверь пекарню, терминал и доставку на рынок.':'Белый пунктир разделяет города. Золотые линии показывают границы стран.')+'</p>'
+bindAsideClose()
 if(isOwn){side.querySelector('p')?.remove();cityGuide(t,a);btn(side,'План города',planMenu,'slim action');btn(side,'Космоцентр',spaceProgram,'slim');if(snap)btn(side,'✦ Coffer · Порядок '+snap.orderScore+'%'+(!snap.todayAttested?' ●':''),()=>openCoffer('overview'),'slim');btn(side,'Службы и логистика',dashboard,'slim');btn(side,'Бюджет и налоги',budget,'slim');btn(side,'Задания · '+t.done.length+' / '+E.tasks.length,quests,'slim action')}
 else if(!E.owner(s,id))btn(side,'Взять управление',claim,'slim action')
 else btn(side,'Мои города',mine,'slim')
@@ -2711,7 +2774,7 @@ for(let k in layers)btn($('#maps'),layers[k],()=>edit('map',k,layers[k]))
 }
 function endTool(){
 if(trace){dispose(trace);trace=null}
-hideMark();anchor=gesture=tool=null;lens='';$('#editor')?.remove();side.hidden=false
+hideMark();anchor=gesture=tool=null;lens='';$('#editor')?.remove();setAsideHidden(false)
 if(current()&&currentCell.r>=0)rebuild()}
 function edit(op,k,label){
 dlg.close();if(tool)endTool()
@@ -2976,10 +3039,48 @@ shape(p,white,.61,.4,-.58,.55,.57,.55)
 return 2.45}
 // Lunar mission UI & frame loop are provided by src/flight.js
 
+function initMobileGuards(){
+let tg=window.Telegram?.WebApp
+if(tg){try{tg.ready?.();tg.expand?.();tg.disableVerticalSwipes?.();tg.enableClosingConfirmation?.()}catch{}}
+const SCROLL_SEL='aside,dialog,.cfBody,.cfLedger,#list,#sfsPartList'
+const INTERACTIVE_SEL='button,a,input,select,textarea,label,.partCard'
+let gs=null
+function findScroller(el){
+let cur=el?.nodeType===1?el:el?.parentElement
+while(cur&&cur!==document.body){
+if(cur.matches?.(SCROLL_SEL)&&cur.scrollHeight>cur.clientHeight+1)return cur
+cur=cur.parentElement}
+return null}
+window.addEventListener('touchstart',e=>{
+if(!e.touches.length)return
+let t=e.touches[0],target=e.target
+gs={x:t.clientX,y:t.clientY,scroller:findScroller(target)}
+let interactive=!!target?.closest?.(INTERACTIVE_SEL)
+let nearEdge=t.clientX<=28||t.clientX>=innerWidth-28
+if(!interactive&&(nearEdge||e.touches.length>1))e.preventDefault()},{passive:false})
+window.addEventListener('touchmove',e=>{
+if(!e.touches.length)return
+if(e.target?.closest?.('input[type=range]'))return
+if(e.touches.length>1){e.preventDefault();return}
+let t=e.touches[0],sc=gs?.scroller
+if(sc){
+let dx=t.clientX-(gs.x??t.clientX),dy=t.clientY-(gs.y??t.clientY)
+let horiz=Math.abs(dx)>Math.abs(dy)&&Math.abs(dx)>4
+let atTop=sc.scrollTop<=0&&dy>0
+let atBot=sc.scrollTop+sc.clientHeight>=sc.scrollHeight-1&&dy<0
+if(horiz||atTop||atBot)e.preventDefault()
+return}
+e.preventDefault()},{passive:false})
+window.addEventListener('touchend',()=>{gs=null},{passive:true})
+window.addEventListener('touchcancel',()=>{gs=null},{passive:true})
+for(let ev of ['gesturestart','gesturechange','gestureend'])document.addEventListener(ev,e=>e.preventDefault(),{passive:false})
+let onVp=()=>{window.scrollTo(0,0);resize()}
+window.visualViewport?.addEventListener('resize',onVp)
+window.addEventListener('orientationchange',onVp)}
 function setup(){
 let nav=$('nav'),ft=$('footer');let orb=btn($('header'),'Орбита',spaceMenu);orb.id='orbit'
 $('#home').innerHTML='<svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M12 12l6 6"/></svg>Город';$('#home').title='Поиск города (/)';$('#home').setAttribute('aria-label','Поиск города');$('#home').onclick=find;$('#help').onclick=info
-$('#mobile').onclick=()=>{side.hidden=!side.hidden;$('#mobile').textContent=side.hidden?'Сводка':'Скрыть';dirty=true}
+$('#mobile').onclick=()=>setAsideHidden(false);syncAsideBtn()
 $('#badge').onclick=()=>{if(following>=0)profile(following);else if(currentCell.r>=0)travel(id,zoom<150?230:1)}
 btn(nav,'Мои города',mine)
 btn(nav,'Строить',()=>{if(!own()||currentCell.r<0)return claim()
@@ -2994,7 +3095,7 @@ ft.innerHTML='<span id=distance></span><button id=less>−</button><input id=dep
 $('#more').onclick=()=>wheel(1.85,dx,dy);$('#less').onclick=()=>wheel(.54,dx,dy)
 $('#all').onclick=()=>fly(center,1);$('#rotate').onclick=()=>{bearing+=pi/6;dirty=true}
 $('#depth').oninput=e=>{flight=zoomAt=null;following=-1;goal=zoom=Math.exp(+e.target.value);dirty=true}
-$('#clock').hidden=false;timeButtons();panel()}
+$('#clock').hidden=false;timeButtons();panel();initMobileGuards()}
 const touches=new Map()
 let tap=0,drag=99
 cv.onwheel=e=>{e.preventDefault();wheel(Math.exp(Math.min(.52,Math.max(-.52,-e.deltaY*(e.deltaMode?.07:.0035)))),e.clientX,e.clientY)}
