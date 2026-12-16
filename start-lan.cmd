@@ -7,6 +7,6 @@ if errorlevel 1 (
  exit /b 1
 )
 set "HOST=0.0.0.0"
-set "PORT=48636"
+set "PORT=48639"
 node server.cjs
 pause

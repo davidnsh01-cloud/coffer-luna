@@ -46,45 +46,69 @@ let out=[],a=poly.at(-1);if(!a)return out
 let f=a.x*x+a.z*z-d
 for(let b of poly){let h=b.x*x+b.z*z-d;if((f<=0)!=(h<=0))out.push(mix(a,b,f/(f-h)));if(h<=0)out.push(b);a=b;f=h}return out}
 function localPoint(c,v){let k=R/v.dot(c.v);return V(k*v.dot(c.east),0,k*v.dot(c.south))}
-let outer=c.pts.map(v=>localPoint(c,v)),poly=outer.map(v=>v.clone().multiplyScalar(E.extent(c.id))),area=0,limits=[]
+let outer=c.pts.map(v=>localPoint(c,v)),poly=outer,area=0,limits=[]
 poly.forEach((p,i)=>{let b=poly[(i+1)%poly.length],x=b.z-p.z,z=p.x-b.x,d=Math.hypot(x,z);area+=p.x*b.z-p.z*b.x;limits.push([x/d,z/d,(x*p.x+z*p.z)/d])})
-let cap=E.capacity(c.id),kind=E.kindOf(c.id),step=Math.sqrt(area/2/(cap*1.25+16)/.94),ps=[],angle=c.i*2.4,co=Math.cos(angle),si=Math.sin(angle)
+let cap=E.capacity(c.id),style=E.layout(c.id),step=Math.sqrt(area*.5/cap),angle=c.i*2.404+style*.35,co=Math.cos(angle),si=Math.sin(angle)
 seed=c.i*97+13
-for(let j=-36;j<=36;j++)for(let i=-36;i<=36;i++){
-let a=(i+.17*Math.sin(j*.7)+.35*Math.sin(j*.27+i*.31)+(rand()-.5)*.29)*step,b=(j+.34*Math.sin(i*.45+j*.1)+(rand()-.5)*.28)*step*.94
-if(kind===1){a=i*step;b=j*.94*step}
-if(kind===2){a*=1.24;b/=.1+1.14}
-if(kind===3){b+=.9*step*Math.sin(i*.41);a+=.6*step*Math.cos(j*.33)}
-if(kind===4){a+=(j%2)*.44*step}
-if(kind===5){a+=step*1.6*Math.sin(j*.24)}
-let x=a*co-b*si,z=a*si+b*co
-if(limits.every(([u,v,d])=>u*x+v*z<d-step*.32))ps.push({v:V(x,0,z),i,j,order:Math.max(...limits.map(([u,v,d])=>(u*x+v*z)/d))+.065*rand()+(kind===5?.38*Math.abs(i)/10:kind===2?.33*Math.abs(j)/10:kind===3?.17*Math.sin(i*.45):0)})}
-ps.sort((a,b)=>a.order-b.order)
-if(ps.length<cap)throw Error('small district '+c.id+' '+ps.length)
-let tile={c,poly:outer,city:poly,lots:ps.slice(0,cap),nodes:[],edges:[],step,buildings:null,rotors:[]}
-let vertices=new Map(),neighbors=new Map(ps.map(p=>[p.i*100+p.j,p]))
+let ps=[],size=Math.sqrt(cap),offset=(rand()-.5)*.38*size,other=(rand()-.5)*.28*size,side=rand()<.5?-1:1
+function add(a,b){
+let x=(a*co-b*si)*step,z=(a*si+b*co)*step
+if(!limits.every(([u,v,d])=>u*x+v*z<d-.18*step))return
+let u=a-offset,v=b-other,r=Math.hypot(u,v),river=Math.abs(v-2*Math.sin(u*.49))
+let order=[r,Math.max(Math.abs(u)*.58,Math.abs(v)*1.28),Math.min(r,Math.hypot(u+size*.37*side,v-size*.15)+.6),river*1.8+Math.abs(u)*.34,Math.abs(r-size*.185)+.04*r,Math.min(Math.abs(u),Math.abs(v))*1.25+r*.46,Math.min(r,Math.hypot(u-size*.27,v+size*.24),Math.hypot(u+size*.31,v+size*.17)),Math.abs(v+u*.48)+Math.abs(u)*.23][style]
+ps.push({v:V(x,0,z),order:order+rand()*.57,trim:Math.max(...limits.map(([u,v,d])=>(u*x+v*z)/d))})}
+if(style===0||style===4){
+add(offset,other)
+for(let h=1;h<size*1.4;h++){let count=Math.round(h*6.6)
+for(let j=0;j<count;j++){let a=j/count*2*Math.PI+h*.027,d=h*.91+.1*rand();add(offset+d*Math.cos(a),other+d*Math.sin(a))}}}
+else for(let j=-45;j<=45;j++)for(let i=-45;i<=45;i++){
+let a=i*.9,b=j*.92
+if(style===1){a*=1.4;b/=1.4}
+else if(style===3){b+=2*Math.sin(a*.49);a+=.34*Math.sin(j*.39)}
+else if(style===5){a+=.16*Math.sin(j*.43);b+=.08*Math.cos(i*.65)}
+else if(style===7){b+=(i%2)*.46;a+=.36*Math.cos(j*.46+i*.14)}
+else{a+=(rand()-.5)*.59+.58*Math.sin(j*.3);b+=(rand()-.5)*.61+.73*Math.cos(i*.4)}
+add(a,b)}
+while(ps.length<cap){let a=(rand()-.5)*size,b=(rand()-.5)*size,x=(a*co-b*si)*step,z=(a*si+b*co)*step
+if(ps.every(p=>(x-p.v.x)**2+(z-p.v.z)**2>step*step*.14))add(a,b)}
+// Trim excess samples across the whole municipality, preserving complete coverage.
+for(let i=ps.length-1;i>0;i--){let j=Math.floor(rand()*(i+1));[ps[i],ps[j]]=[ps[j],ps[i]]}
+let keep=new Set(ps)
+for(let gap of [1.01,1.7,10])for(let p of ps){
+if(keep.size<=cap)break
+if(ps.some(q=>q!==p&&keep.has(q)&&p.v.distanceToSquared(q.v)<gap*gap*step*step))keep.delete(p)}
+ps=[...keep].sort((a,b)=>a.order-b.order)
+let tile={c,poly:outer,city:outer.map(p=>p.clone().multiplyScalar(Math.min(.69,E.extent(c.id)*.66))),lots:ps,ps,nodes:[],edges:[],step,buildings:null,rotors:[],highways:[],optional:[]}
+let vertices=new Map()
 function node(v){
-let k=Math.round(v.x*1000)+':'+Math.round(v.z*1000)
+let k=Math.round(v.x*10000)+':'+Math.round(v.z*10000)
 if(!vertices.has(k)){v.neighbors=[];v.num=vertices.size;vertices.set(k,v);tile.nodes.push(v)}
 return vertices.get(k)}
+let buckets=new Map(),stride=step*3,key=v=>Math.floor(v.x/stride)*512+Math.floor(v.z/stride)
+for(let p of ps){let k=key(p.v);if(!buckets.has(k))buckets.set(k,[]);buckets.get(k).push(p)}
 for(let p of ps){
-let {v,i,j}=p,cell=poly
-for(let a=-2;a<=2;a++)for(let b=-2;b<=2;b++){
-let n=neighbors.get((i+a)*100+j+b)
-if(!n||n===p)continue
-let x=n.v.x-v.x,z=n.v.z-v.z;cell=clip(cell,x,z,(x*(n.v.x+v.x)+z*(n.v.z+v.z))*.5)}
-p.cell=cell.map(node);p.gate=p.cell[0]
-for(let h=0;h<p.cell.length;h++){
-let a=p.cell[h],b=p.cell[(h+1)%p.cell.length]
+let v=p.v,cell=poly,k=key(v)
+function cut(n){
+if(n===p)return
+let x=n.v.x-v.x,z=n.v.z-v.z
+cell=clip(cell,x,z,(x*(n.v.x+v.x)+z*(n.v.z+v.z))*.5)}
+for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++)for(let n of buckets.get(k+i*512+j)||[])cut(n)
+if(cell.some(a=>a.distanceToSquared(v)>stride*stride*.25))for(let n of ps)if(n.v.distanceToSquared(v)>=stride*stride)cut(n)
+p.cell=[...new Set(cell.map(node))];p.gate=p.cell[0]
+for(let i=0;i<p.cell.length;i++){
+let a=p.cell[i],b=p.cell[(i+1)%p.cell.length]
 if(a===b||a.neighbors.includes(b))continue
 a.neighbors.push(b);b.neighbors.push(a);tile.edges.push([a,b])}}
-tile.ps=ps
+function hash(a,b){let q=Math.sin(Math.min(a,b)*217.13+Math.max(a,b)*91.7)*43182.328;return q-Math.floor(q)}
+function gateway(a,b){return a.near.filter(v=>v.r>=0).sort((x,y)=>hash(a.i,x.i)-hash(a.i,y.i)).slice(0,1+a.id%2).includes(b)}
 for(let j=0;j<poly.length;j++){
-let a=poly[j],b=poly[(j+1)%poly.length],dest=mix(a,b,.5)
+let next=c.near[j],a=poly[j],b=poly[(j+1)%poly.length],fraction=.19+.62*hash(c.i+11,next.i+11),dest=mix(a,b,c.i<next.i?fraction:1-fraction)
+if(next.r<0){tile.highways.push([]);continue}
 let near=tile.nodes.reduce((u,v)=>v.distanceToSquared(dest)<u.distanceToSquared(dest)?v:u)
-let path=route(tile.lots[0].gate,near);path.push(mix(outer[j],outer[(j+1)%outer.length],.5))
-for(let h=1;h<path.length;h++){let u=path[h-1],v=path[h];tile.edges.push([u,v,true])}
-if(!tile.highways)tile.highways=[];tile.highways.push(path)}
+let path=route(tile.lots[0].gate,near);path.push(dest);if(!(gateway(c,next)||gateway(next,c))){tile.optional[j]=path;tile.highways.push([]);continue}
+for(let h=1;h<path.length;h++)tile.edges.push([path[h-1],path[h],true])
+tile.highways.push(path)}
+
 function route(a,b){
 if(a===b)return [a]
 let q=[a],from=new Map([[a,null]])

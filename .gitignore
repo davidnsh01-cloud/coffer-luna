@@ -1,5 +1,5 @@
-world.json
-world.json.tmp
+world*.json
+world*.json.tmp
 node_modules/
 .DS_Store
 Thumbs.db

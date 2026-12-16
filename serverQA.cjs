@@ -1,6 +1,6 @@
 const fs=require('fs'),assert=require('assert/strict'),{spawn}=require('child_process'),path=require('path')
 const dir=fs.mkdtempSync('../qa-server-')
-for(let f of ['server.cjs','tickets.cjs','economy.js','neighbors.json','src','Coffer-Luna.html'])fs.cpSync(f,path.join(dir,f),{recursive:true})
+for(let f of ['server.cjs','tickets.cjs','economy.js','neighbors.json','src','Coffer-Selene.html'])fs.cpSync(f,path.join(dir,f),{recursive:true})
 let srv,url
 async function start(){srv=spawn(process.execPath,['server.cjs'],{cwd:dir,env:{...process.env,PORT:48719,HOST:'127.0.0.1'},windowsHide:true})
 srv.stderr.on('data',v=>console.log(String(v).slice(0,140)))

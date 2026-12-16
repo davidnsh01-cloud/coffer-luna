@@ -67,6 +67,7 @@ const types=[
 ['Школа',75,5,0,-3,0,5],
 ['Жилая башня',115,0,24,-6,0,4],['Завод деталей',105,14,0,-6,0,6],['Рынок',57,7,0,-2,0,3],['Грузовой терминал',88,9,0,-3,0,4],['Университет',145,12,0,-5,0,7],['Пожарное депо',85,6,0,-2,0,3],['Водоочистка',76,4,0,-2,0,3],['Отель',95,10,0,-4,0,4]]
 const fresh=()=>({players:{},towns:{},pool:0,donors:[],log:[]})
+function layout(id){return Math.floor(8*Math.abs(Math.sin((id+1)*873.7)*128.618%1))}
 function town(id){
 let seed=id*7919+7321,rand=()=>((seed=seed*16807%2147483647)/2147483647)
 let lots=Array.from({length:capacity(id)},()=>[0,0])
@@ -76,10 +77,14 @@ let extra=[[],[4,4,4,4,1,1,1,1,5],[1,1,1,1,7,8,6],[6,5,6,6,1,1],[4,4,1,1,4],[5,5
 used.push(...extra[kind]);used.splice(3,0,...[[14,11,9],[9,12,10,9],[11,15,10],[16,14,13,11],[15,10,10],[12,16,11]][kind])
 used.splice(15,0,15,14)
 
+let shape=layout(id)
+let extraHomes=Math.min(24,Math.max(0,Math.floor((lots.length-210)/28)))
+for(let j=0;j<extraHomes;j++)used.push(j%4===1?4:j%7===0?6:1)
+for(let j=used.length-1;j>=1;j--){let k=Math.floor(rand()*(j+1));[used[k],used[j]]=[used[j],used[k]]}
 let n=0
-for(let k of used){n+=rand()<.24?2:1;lots[n-1]=[k,1]}
-for(let k of [...Array([10,7,15,9,8,8][kind]).fill(2),...Array([7,8,8,7,11,8][kind]).fill(3)]){let a;do{a=Math.floor(rand()*(lots.length-96))+94}while(lots[a][0]);lots[a]=[k,1]}
-return init({id,wallets:[],lots,pop:119+id%13,cash:720,day:1,policy:0,done:[],grants:0})}
+for(let k of used){n+=rand()<.12+shape*.041?2:1;lots[n-1]=[k,1]}
+for(let k of [...Array([10,7,15,9,8,8][kind]).fill(2),...Array([7,8,8,7,11,8][kind]).fill(3)]){let a;do{a=Math.floor(rand()*(Math.min(lots.length-2,Math.max(118,n+38))))}while(lots[a][0]);lots[a]=[k,1]}
+return init({id,wallets:[],lots,pop:115+id%17+Math.floor(extraHomes*.78),cash:720,day:1,policy:0,done:[],grants:0})}
 function rawPower(t){let h=network(t);return Math.round(t.lots.reduce((n,[k,l],i)=>n+(h.access[i]?types[k][4]*l*(k===3?(t.fund?.[0]??100)/100:1):0),0))}
 function grid(t,s){
 let r=Math.floor(t.id/1000),g=s.players[governor(s,r)]
@@ -133,10 +138,11 @@ let path=[]
 if(from.has(b))for(let i=b;i!==-1;i=from.get(i))path.unshift(i)
 return path}
 function pave(t,path,k){for(let i=1;i<path.length;i++){let key=link(path[i-1],path[i]);if(k)t.roads[key]=k;else delete t.roads[key]}}
+function rawStart(t){return t.lots.reduce((v,[k,l])=>v+types[k][4]*l,0)}
 function found(t){
 Object.assign(t,{roads:{},fund:[100,100,100],stage:0,peak:t.pop,inv:{},traffic:{},runs:[],families:[],sold:0,events:[],served:t.pop})
 let g=graph(t.id)
-for(let b of t.lots.filter(a=>a[0]===3).slice(0,2))b[1]++
+for(let b of t.lots.filter(a=>a[0]===3).slice(0,2))b[1]++;while(rawStart(t)<16){let v=t.lots.find(a=>a[0]===3&&a[1]<4);if(!v)break;v[1]++}
 for(let path of g.main)pave(t,path,2)
 for(let k of [11,12,17,18,15])if(!t.lots.some(a=>a[0]===k))t.lots[t.lots.findIndex(a=>!a[0])]=[k,1]
 t.lots.forEach(([k],i)=>{if(k){let vs=g.lots[i];pave(t,plan(t,g.lots[0][0],vs[0]),2);pave(t,[...vs,vs[0]],2)
@@ -328,6 +334,98 @@ function governor(s,r){return Object.keys(s.players).find(u=>s.players[u].region
 const tasks=['Обеспечь 165 рабочих мест','Улучши любое здание до уровня 2','Достигни населения 150 при счастье 75%','Внеси вклад в общую железную дорогу','Открой второй город','Построй школу и клинику','Доведи население до 200 при счастье 85%','Миссия роли','Миссия роли','Проведи новую улицу с сетями','Засели участок через зонирование','Привези мебель с фабрики на склад','Запусти производство машин','Открой грузовую линию между городами','Вырасти город до миллиона жителей']
 function ready(t,p,s,u){let a=stats(t,s);return [a.jobs>=165,t.lots.some(x=>x[1]>=2),t.pop>=150&&a.health>=75,s.donors.includes(u)||s.pool>=150,p.ids.length>=2,a.levels[7]&&a.levels[8],t.pop>=200&&a.health>=85,p.region===null?a.levels[6]>=7&&a.health>=90:p.ids.length>=3&&p.ids.reduce((n,i)=>n+s.towns[i].pop,0)>=400,p.region===null?a.margin>=0&&a.power>=0&&a.fed>=0&&t.pop>=175:t.grants>=2,!!t.extended,!!t.settled,t.moved?.includes(4),t.moved?.includes(7),Object.values(s.cargo||{}).some(v=>[v.from,v.to].includes(t.id)),t.peak>=1e6]}
 function extent(id){let q=id===0?.92:id%1000===0?.61+.34*((id/1000*37)%101)/100:(.24+.72*Math.pow((capacity(id)-140)/700,.9));return Math.max(.28,Math.min(.97,q))}
+types.push(['Космический центр',320,8,0,-5,0,6])
+const flightLive=m=>m&&['out','back','drill'].includes(m.phase)
+const lunarBody=t=>{let a=-.43+t*.012;return {x:300*Math.cos(a),y:300*Math.sin(a),vx:-3.6*Math.sin(a),vy:3.6*Math.cos(a),r:21,mu:435}}
+const earthBody={x:0,y:0,vx:0,vy:0,r:48,mu:4100}
+function design(parts){
+let [engine,tank,drill]=parts
+return {cost:90+70*engine+55*tank+65*drill,capacity:6+drill*7,force:11+engine*5,fuel:90+55*tank,dry:3+.6*engine+.45*tank+.8*drill}}
+function expedition(t,a,n,k){
+let pad=t.lots.findIndex(v=>v[0]===29),m=t.mission
+if(pad<0)return 'Сначала построй космический центр'
+if(n==='assemble'){
+if(m&&!['done','lost','ready'].includes(m.phase))return 'Экспедиция уже идёт'
+if(!Array.isArray(k)||k.length!==3||!k.every(i=>[0,1,2].includes(i)))return 'Выбери три модуля'
+t.craft=k;return ''}
+if(n==='start'){
+if(m&&!['done','lost'].includes(m.phase))return 'Сначала заверши текущий полёт'
+if(!network(t).access[pad]||a.power<0)return 'Центру нужны дорога и электроэнергия'
+let parts=t.craft||[1,1,0],d=design(parts)
+if(t.cash<d.cost)return 'Недостаточно монет на запуск'
+t.cash-=d.cost
+let moon=lunarBody(0),x=moon.x*.161,y=moon.y*.161
+t.mission={parts,phase:'out',x,y,vx:0,vy:0,time:0,age:0,fuel:d.fuel,cargo:0,mode:'auto',path:[[x,y]],burn:0,bank:0}
+return ''}
+if(!m)return 'Нет активной экспедиции'
+if(n==='pilot'&&['out','back'].includes(m.phase)&&['auto','coast','boost','brake','left','right'].includes(k)){m.mode=k;return ''}
+if(n==='mine'&&m.phase==='landed'&&[0,1].includes(k)){
+m.phase='drill';m.ore=k;m.age=0;return ''}
+if(n==='return'&&m.phase==='loaded'){
+let b=lunarBody(m.time);m.phase='back';m.age=0;m.mode='auto'
+m.x=b.x*.928;m.y=b.y*.928;m.vx=b.vx;m.vy=b.vy;m.path=[[m.x,m.y]];return ''}
+if(n==='abort'&&!['done','lost'].includes(m.phase)){m.phase='lost';m.reason='Экспедиция остановлена';return ''}
+if(n==='use'&&[0,1].includes(k)&&(t.minerals?.[k]||0)>=1){
+let q=t.minerals[k]
+if(k===0){t.cash+=q*55}else{t.science=(t.science||0)+q*14}
+t.minerals[k]=0;return ''}
+return 'Действие недоступно'}
+function motion(m,dt,level){
+m.age+=dt;m.time+=dt
+let moon=lunarBody(m.time)
+if(m.phase==='drill'){
+let need=(m.ore?14:9)/level
+m.progress=Math.min(1,m.age/need)
+if(m.progress>=1){m.phase='loaded';m.cargo=design(m.parts).capacity}
+return}
+let back=m.phase==='back',target=back?earthBody:moon
+let dx=target.x-m.x,dy=target.y-m.y,dist=Math.hypot(dx,dy),ux=dx/dist,uy=dy/dist
+let vx=m.vx-target.vx,vy=m.vy-target.vy,v=Math.hypot(vx,vy),height=dist-target.r
+let gx=0,gy=0
+for(let b of [moon,earthBody]){
+let x=b.x-m.x,y=b.y-m.y,f=b.mu/Math.max(b.r,Math.hypot(x,y))**3
+gx+=x*f;gy+=y*f}
+let d=design(m.parts),mass=d.dry+m.cargo*.065+m.fuel*.013,max=d.force/mass,ax=0,ay=0
+if(m.mode==='auto'){
+let speed=Math.min(15,Math.sqrt(Math.max(0,height)*1.34+.64))
+ax=(ux*speed-vx)*2.4-gx;ay=(uy*speed-vy)*2.4-gy
+}else if(m.mode==='boost'){ax=ux*max;ay=uy*max}
+else if(m.mode==='brake'&&v>.03){ax=-vx/v*max;ay=-vy/v*max}
+else if(m.mode==='left'||m.mode==='right'){let n=m.mode==='left'?1:-1;ax=uy*max*n;ay=-ux*max*n}
+let amount=Math.hypot(ax,ay),f=amount?Math.min(1,max/amount,m.fuel/(amount*dt*mass*.22)):0
+ax*=f;ay*=f;m.burn=amount*f/max
+if(m.burn>.001)m.angle=Math.atan2(ay,ax)
+m.fuel=Math.max(0,m.fuel-amount*f*dt*mass*.22)
+m.vx+=(gx+ax)*dt;m.vy+=(gy+ay)*dt;m.x+=m.vx*dt;m.y+=m.vy*dt
+m.speed=v;m.height=Math.max(0,height)
+let prev=m.path.at(-1)
+if(Math.hypot(m.x-prev[0],m.y-prev[1])>3){m.path.push([m.x,m.y]);if(m.path.length>145)m.path.shift()}
+if(Math.hypot(target.x-m.x,target.y-m.y)<=target.r){
+if(v<=3){m.phase=back?'done':'landed';m.burn=0;m.height=m.speed=0}
+else{m.phase='lost';m.reason='Жёсткая посадка · скорость '+v.toFixed(1)+' при пределе 3'}
+}else if(m.age>120||Math.hypot(m.x,m.y)>560){m.phase='lost';m.reason='Аппарат вышел из зоны связи'}
+else if(back?Math.hypot(m.x-moon.x,m.y-moon.y)<21:Math.hypot(m.x,m.y)<48){m.phase='lost';m.reason='Не удалось набрать высоту'}}
+function runFlights(s,dt){
+let changed=false
+for(let t of Object.values(s.towns)){
+let m=t.mission
+if(!flightLive(m))continue
+let level=t.lots.find(b=>b[0]===29)?.[1]||1
+m.bank+=dt
+while(m.bank>=1/30&&flightLive(m)){
+m.bank-=1/30;motion(m,1/30,level)
+if(m.phase==='done'){t.minerals??=[0,0];t.minerals[m.ore]+=m.cargo;points(t,35)}
+if(!flightLive(m))changed=true}}
+return changed}
+
+
+function previewFlight(parts,ore,level){
+let t={lots:[[29,level]],craft:parts},d=design(parts),b=lunarBody(0),x=b.x*.161,y=b.y*.161
+t.mission={parts,phase:'out',x,y,vx:0,vy:0,time:0,age:0,fuel:d.fuel,cargo:0,mode:'auto',path:[[x,y]],burn:0,bank:0}
+let s={towns:[t]},m=t.mission;t.buffs={};t.xp=0
+runFlights(s,130)
+if(m.phase==='landed'){expedition(t,{},'mine',ore);runFlights(s,16);expedition(t,{},'return');runFlights(s,130)}
+return m}
 function act(s,u,x){
 let {op,id,n,k}=x,r=Math.floor(id/1000),p=s.players[u]
 if(!Number.isInteger(id)||id<0||r>=count||id%1000>=cities(r))return 'Нет такого города'
@@ -342,6 +440,7 @@ p.ids.push(id);s.towns[id]=town(id);found(s.towns[id]);return ''}
 if(op==='tick'&&p){advance(s);return ''}
 if(!p||!p.ids.includes(id))return 'Нет доступа'
 let t=init(s.towns[id]),a=stats(t,s)
+if(op==='expedition')return expedition(t,a,n,k)
 if(op==='launch'){
 let list=s.satellites??=[]
 if(list.some(v=>v.owner===u))return 'У тебя уже есть спутник'
@@ -351,14 +450,17 @@ t.science-=500;t.cash-=2500;list.push({owner:u,id,left:60});return ''}
 if(['road','paint','fund','scale','freight'].includes(op))return command(s,t,op,n,k)
 if(op==='build'){
 if(!Number.isInteger(n)||!t.lots[n]||!Number.isInteger(k)||!types[k]||!k)return 'Выбери участок'
-let [old,l]=t.lots[n],cost=price(t,k,l)
+let [old,l]=t.lots[n],cost=price(t,k,l);if(k===29&&!old&&t.lots.some(b=>b[0]===29))return 'Центр уже построен'
 if(!old&&k===28&&!generator(t.id).c.near.some(c=>c.r<0))return "Порт нужен в прибрежном городе";if(!old&&locked(t,k))return 'Откроется при населении '+locks[k]
 if(!old&&!network(t).access[n])return 'Проведи дорогу вдоль участка'
 if(old&&k!==old||l>=4)return 'Недоступно'
 if(t.cash<cost)return 'Недостаточно монет'
 t.cash-=cost;points(t,l?9:5);delete t.zones[n];t.lots[n]=[k,l+1]
-}else if(op==='remove'){if(!Number.isInteger(n)||!t.lots[n]?.[0])return 'Нет здания';let [k,l]=t.lots[n];if(types[k][3]&&a.beds-l*types[k][3]<t.pop)return 'Сначала построй другое жильё';if([5,6].includes(k)&&a.levels[5]+a.levels[6]===l)return 'Оставь хотя бы одно место отдыха';t.cash+=Math.floor(types[k][1]*l*.35);t.lots[n]=[0,0];delete t.inv[n] }else if(op==='route'){
+}else if(op==='remove'){if(!Number.isInteger(n)||!t.lots[n]?.[0])return 'Нет здания';let [k,l]=t.lots[n];if(k===29&&t.mission&&!['done','lost'].includes(t.mission.phase))return 'Сначала заверши экспедицию';if(types[k][3]&&a.beds-l*types[k][3]<t.pop)return 'Сначала построй другое жильё';if([5,6].includes(k)&&a.levels[5]+a.levels[6]===l)return 'Оставь хотя бы одно место отдыха';t.cash+=Math.floor(types[k][1]*l*.35);t.lots[n]=[0,0];delete t.inv[n] }else if(op==='route'){
 if(!Number.isInteger(n)||!s.towns[n]||n===id||t.cash<laneCost(t)||t.routes?.includes(n))return 'Линия недоступна'
+for(let [a,b] of [[t,s.towns[n]],[s.towns[n],t]]){
+let tile=generator(a.id),j=tile.c.near.findIndex(c=>c.id===b.id),path=tile.optional[j]
+if(path)pave(a,path.slice(0,-1).map(p=>p.num),2)}
 t.cash-=laneCost(t);points(t,12);(t.routes??=[]).push(n);(s.towns[n].routes??=[]).push(id)
 }else if(op==='grid'){
 if(p.region!==r||p.grid||t.cash<80)return 'Нужно 80 монет и полномочия губернатора'
@@ -378,6 +480,6 @@ if(t.cash>24||a.income>0||t.relief===t.day)return 'Резерв доступен
 t.relief=t.day;t.cash+=60
 }else return advanced(s,p,t,op,n,k)
 return ''}
-return {extent,zoneReason,configure,advance,network,link,plan,population,locks,locked,demand,resources,recipe,peopleOf,scales,hiring,tier,capacity,kindOf,districts,medals,price,laneCost,goods,quote,rate,bonus,town,resident,rawPower,act,fresh,cities,stats,tasks,ready,types,owner,governor,count}
+return {layout,design,previewFlight,runFlights,flightLive,lunarBody,extent,zoneReason,configure,advance,network,link,plan,population,locks,locked,demand,resources,recipe,peopleOf,scales,hiring,tier,capacity,kindOf,districts,medals,price,laneCost,goods,quote,rate,bonus,town,resident,rawPower,act,fresh,cities,stats,tasks,ready,types,owner,governor,count}
 })()
 if(typeof module!=='undefined')module.exports=Engine

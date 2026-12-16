@@ -70,6 +70,13 @@ let m=Math.max(...p.cells.map(v=>v.massif))
 p.strength=p.cells.some(c=>c.r<0)?0:Math.min(1,.07+1.25*m)*Math.min(1,...p.cells.map(c=>(1-E.extent(c.id))*4.8))}
 return p.strength}
 function countryRing(tile,band,P,C){
+let town=townOf(tile.c.id),mask=new Uint8Array(256*256),pad=Math.ceil(tile.step*1.12+1.8)
+function clearAt(v,r=pad){let x=Math.round(v.x)+128,z=Math.round(v.z)+128
+for(let j=-r;j<=r;j++){let w=Math.round(Math.sqrt(r*r-j*j));mask.fill(1,(z+j)*256+x-w,(z+j)*256+x+w+1)}}
+tile.lots.forEach((p,i)=>{if(town.lots[i][0]||town.zones[i])clearAt(p.v)})
+for(let [a,b,main] of tile.edges)if(main||town.roads?.[E.link(a.num,b.num)]){clearAt(a,3);clearAt(b,3);clearAt(mix(a,b,.5),3)}
+let editor=tool?.id===tile.c.id
+
 let {c,poly,city}=tile,extent=E.extent(c.id),strength=c.pts.map(summit),alpine=Math.max(...strength,c.massif)>.44
 let seed=(c.i+43)*311,random=()=>((seed=seed*16807%2147483647)/2147483647)
 let grass=new T.Color('#89bd75'),moss=new T.Color('#548e64'),fir=new T.Color('#216257'),stone=new T.Color('#80858e'),chalk=new T.Color('#b3b4b6'),ice=new T.Color('#f3fbff'),shadow=new T.Color('#85a6c6')
@@ -77,26 +84,23 @@ let county=[],state=[],pos=[],rgb=[],idx=[],pines=tile.pines=[],rocks=tile.rocks
 let rows=Math.max(4,Math.ceil(poly[0].length()*(1-extent)*(alpine?1.13:.72)))
 let axis=c.v,east=c.east,south=c.south,roads=[]
 for(let j=0;j<poly.length;j++){
-let k=(j+1)%poly.length,a=poly[j],b=poly[k],u=city[j],v=city[k],road=tile.highways[j],end=road.at(-1),start=road.at(-2)
-let bend=V(end.z-start.z,0,start.x-end.x).normalize().multiplyScalar(Math.min(2.6,start.distanceTo(end)*.11)*(j%2?-1:1)),route=[]
-for(let h=0;h<=rows;h++){let r=h/rows;route.push(mix(start,end,r).addScaledVector(bend,Math.sin(r*pi)))}
-roads.push(route);road.splice(road.length-1,1,...route.slice(1))
+let k=(j+1)%poly.length,a=poly[j],b=poly[k],u=city[j],v=city[k]
 let base=pos.length/3,coast=c.near[j].r<0
 for(let l=0;l<=rows;l++){
-let r=l/rows,pass=route[l]
+let r=l/rows
 for(let i=0;i<=cols;i++){
 let t=i/cols,x=blend(blend(u.x,a.x,r),blend(v.x,b.x,r),t),z=blend(blend(u.z,a.z,r),blend(v.z,b.z,r),t)
 let X=axis.x*R+east.x*x+south.x*z,Y=axis.y*R+east.y*x+south.y*z,Z=axis.z*R+east.z*x+south.z*z
 let unit=R/Math.hypot(X,Y,Z)
 X*=unit;Y*=unit;Z*=unit
 let grain=granite(X*.122,Y*.122,Z*.122),broad=granite(X*.032,Y*.032,Z*.032),detail=granite(X*.47,Y*.47,Z*.47)
-let dist=Math.hypot(x-pass.x,z-pass.z),gate=smooth(.8,5.8,dist)
+let gate=mask[(Math.round(z)+128)*256+128+Math.round(x)]||editor?0:1,dist=gate*3
 let mass=blend(strength[j],strength[k],smooth(0,1,t))
 let rise=blend(c.massif,mass,smooth(.05,.94,r)),foot=smooth(0,.66+grain*.28,r)
 let height=(.45+rise*12.5)*crest(X,Y,Z)*foot*gate*(.15+1.06*broad)*(.53+.89*granite(X*.014,Y*.014,Z*.014))
 if(coast)height*=1-smooth(.68,1,r)
 let rad=blend(1,unit*(1+(height+.075)/R),smooth(.1,.9,r)),y=height+.075+R*(unit-1)*(1+(height+.075)/R),n=pos.length/3;x*=rad;z*=rad
-pos.push(x,y,z);if(l===rows&&!coast&&c.i<c.near[j].i&&i%2===1){let border=c.r===c.near[j].r?county:state;border.push(pos[n*3-3],pos[n*3-2]+.065,pos[n*3-1],x,y+.065,z)}
+if(!gate)y-=.105;pos.push(x,y,z);if(l===rows&&!coast&&c.i<c.near[j].i&&i%2===1){let border=c.r===c.near[j].r?county:state;border.push(pos[n*3-3],pos[n*3-2]+.065,pos[n*3-1],x,y+.065,z)}
 let pine=smooth(.29,.71,grain*.6+broad*.4)
 let green=grass.clone().lerp(moss,smooth(.03,.65,r)*(.35+.6*grain)).lerp(fir,pine*smooth(.07,.52,r)*.86)
 let line=5.15+.83*grain+1.1*detail-Math.abs(axis.y)*1.25
@@ -121,10 +125,6 @@ rgb[i+1]=blend(rgb[i+1],.255,cliff*.84)*sun
 rgb[i+2]=blend(rgb[i+2],.295,cliff*.84)*(sun+.29*cold)}
 geom.setAttribute('color',new T.Float32BufferAttribute(rgb,3))
 let range=tile.range=new T.Mesh(geom,new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide,transparent:true}));rockDetail(range.material);tile.root.add(range);range.renderOrder=-5
-for(let path of roads)for(let i=1;i<path.length;i++){
-let a=path[i-1],b=path[i],width=Math.max(.32,tile.step*.19)
-band(a,b,width+.16,.105,new T.Color('#c6bda4'));band(a,b,width,.128,new T.Color('#526371'))
-if(i%2)band(a,mix(a,b,.65),.032,.15,new T.Color('#f9edc6'))}
 }
 function woods(tile,m){
 let needles=['#22594b','#30715b','#417c5b'],tips=['#37765e','#50906e','#659769']
@@ -143,10 +143,10 @@ for(let x=0;x<W;x++){
 let d=point(x+.5,y+.5,0).normalize()
 for(let n=0;n<48;n++){let q=prev;for(let c of prev.near)if(d.dot(c.v)>d.dot(q.v))q=c;if(prev===q)break;prev=q}
 let c=prev,h=c.r<0?2:22+Math.floor(c.relief*9)*22
-let tone=c.r<0?new T.Color('#093566').lerp(new T.Color('#3dcbd2'),Math.exp((c.h-sea)*5)*.93):palette[c.colorIndex].clone().lerp(new T.Color(c.snow?'#f4f8ff':c.high?'#766e6a':'#82c887'),c.snow?.82:c.high?.49:.13)
+let tone=c.r<0?new T.Color('#082762').lerp(new T.Color('#23ccd0'),c.near.some(n=>n.r>=0)?.88:Math.exp((c.h-sea)*3.8)*.49):palette[c.colorIndex].clone().lerp(new T.Color(c.snow?'#f4f8ff':c.high?'#766e6a':'#82c887'),c.snow?.82:c.high?.49:.13)
 if(c.r>=0&&c.flow>22)tone.lerp(new T.Color('#4dcbc3'),.35)
 if(c.r>=0&&c.near.some(n=>n.r<0))tone.lerp(new T.Color(0xf6d590),.47)
-tone.multiplyScalar((.96+.055*Math.sin(x*73+y*5)+.045*Math.cos((x+y)*.3))*(.73+.35*Math.max(0,d.dot(V(-.6,.65,.44)))))
+if(c.r>=0)tone.multiplyScalar((.96+.055*Math.sin(x*73+y*5)+.045*Math.cos((x+y)*.3))*(.73+.35*Math.max(0,d.dot(V(-.6,.65,.44)))))
 row.push({c,h,tone})}
 rows.push(row)}
 for(let y=0;y<H;y++)for(let x=0;x<W;x++){
@@ -158,7 +158,19 @@ if(c.r!==n.c.r&&c.r>=0&&n.c.r>=0)seg(L,u.clone().setLength(R+Math.max(h,n.h)+2),
 if(n.h===h)continue
 let m=u.clone().setLength(R+n.h),k=v.clone().setLength(R+n.h),wall=new T.Color(Math.min(h,n.h)<10?0xcb995e:0x526568)
 tri(u,v,k,wall,P,C);tri(u,k,m,wall,P,C)}}
-let tiles=mesh(blocks,P,C);let edges=lines(blocks,L,0xffefd5,.92)
+let tiles=mesh(blocks,P,C)
+tiles.material.onBeforeCompile=sh=>{
+sh.uniforms.tide=tide;sh.uniforms.lightSpot=lightSpot;sh.uniforms.crags={value:cragMap}
+sh.vertexShader='varying vec3 spherePoint;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nspherePoint=position;')
+sh.fragmentShader='varying vec3 spherePoint;uniform sampler2D crags;uniform float tide;uniform vec3 lightSpot;\n'+sh.fragmentShader.replace('#include <color_fragment>',`
+#include <color_fragment>
+if(length(spherePoint)<4005.){
+vec3 pt=normalize(spherePoint);vec2 uv=vec2(atan(pt.z,pt.x),asin(pt.y))*2.5;
+vec3 ripple=texture2D(crags,uv+vec2(tide*.004,tide*.009)).rgb;
+float gloss=pow(max(0.,dot(pt,lightSpot)),46.);
+diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.002,.062,.21),.16)*(.85+.28*ripple.r)+vec3(.42,.79,1.)*gloss*(.1+.55*ripple.g);
+}`)}
+let edges=lines(blocks,L,0xffefd5,.92)
 return z=>{blocks.visible=z<4.3;tiles.material.transparent=true;let alpha=1-smooth(2.55,4.25,z);tiles.material.opacity=alpha;edges.material.opacity=.85*alpha
 if(z<3){national.visible=false;shore.visible=false}}}
 
@@ -353,7 +365,7 @@ btn(bar,'Рост',skills)
 btn(bar,'Игроки',players)
 btn(bar,'✦ Coffer',club,'club')
 $('#mode').onclick=players
-let c=$('header div');if(c)c.innerHTML='Coffer <span style="color:#95e7cf">Luna</span>'}
+let c=$('header div');if(c)c.innerHTML='Coffer <span style="color:#95e7cf">Selene</span>'}
 
 
 const {cells,land,groups,byId,sea}=planet(T),R=4000,up=V(0,1,0),seaColor=0x0e4067
@@ -378,6 +390,9 @@ for(let [r,list] of groups.entries()){
 let used=new Set(list.flatMap(c=>c.near.map(n=>n.colorIndex))),idx=(r*7+3)%12
 for(let j=0;used.has(idx)&&j<12;j++)idx=(idx+5)%12
 for(let c of list)c.colorIndex=idx}
+const tide={value:0},lightSpot={value:V(0,0,1)}
+function seaFloor(c){return c.r>=0?0:c.near.some(n=>n.r>=0)?.76:1.23+Math.min(2.7,(sea-c.h)*2)}
+function edgeDepth(p){return p.cells.some(c=>c.r>=0)?0:p.cells.reduce((a,b)=>a+seaFloor(b)/3,0)}
 const heights=[],feature=[],terrain=[],colors=[],borders=[],coasts=[],municipal=[],links=[],dots=[]
 function tri(a,b,c,tint,P=terrain,C=colors){P.push(a.x,a.y,a.z,b.x,b.y,b.z,c.x,c.y,c.z);for(let i=0;i<3;i++)C.push(tint.r,tint.g,tint.b)}
 function seg(arr,a,b){arr.push(a.x,a.y,a.z,b.x,b.y,b.z)}
@@ -387,7 +402,7 @@ c.origin=origin;c.first=terrain.length/3
 let color=r<0?new T.Color(seaColor).lerp(new T.Color('#4fbbc2'),Math.exp((c.h-sea)*6)*.83):palette[c.colorIndex].clone().multiplyScalar(.86+Math.min(.2,c.h*.15)+rand()*.09)
 if(r>=0){let tone=new T.Color(Math.abs(v.y)>.79?0xdde8e8:c.h>1.0?0x487c61:Math.abs(v.y)<.22?0x349577:0xc0ce84);color.lerp(c.snow?new T.Color(0xf5f8ff):tone,c.snow?.8:.23)}for(let j=0;j<pts.length;j++){
 let a=pts[j],b=pts[(j+1)%pts.length],n=near[j]
-heights.push(c.massif,a.cells.reduce((s,v)=>s+v.massif,0)/3,b.cells.reduce((s,v)=>s+v.massif,0)/3);feature.push(r>=0?1:-1,r>=0?0:-1,r>=0?0:-1);tri(origin,a.clone().multiplyScalar(R),b.clone().multiplyScalar(R),color)
+heights.push(c.massif,a.cells.reduce((s,v)=>s+v.massif,0)/3,b.cells.reduce((s,v)=>s+v.massif,0)/3);feature.push(r>=0?1:-1-seaFloor(c),r>=0?0:-1-edgeDepth(a),r>=0?0:-1-edgeDepth(b));tri(origin,a.clone().multiplyScalar(R),b.clone().multiplyScalar(R),color)
 if(r>=0){
 seg(n.r<0?coasts:n.r!==r?borders:municipal,a.clone().multiplyScalar(R+.19),b.clone().multiplyScalar(R+.19))
 if(n.r>=0&&n.i>c.i)seg(links,v.clone().multiplyScalar(R+.28),n.v.clone().multiplyScalar(R+.28))}}
@@ -420,9 +435,9 @@ return atlas}
 const cragMap=terrainAtlas()
 globe.geometry.setAttribute('uplift',new T.Float32BufferAttribute(heights,1))
 globe.material.onBeforeCompile=sh=>{
-sh.uniforms.fadeMap=fadeMap;sh.uniforms.crags={value:cragMap}
+sh.uniforms.tide=tide;sh.uniforms.lightSpot=lightSpot;sh.uniforms.fadeMap=fadeMap;sh.uniforms.crags={value:cragMap}
 sh.vertexShader='attribute float settlement,uplift; varying float zone,alt; varying vec3 loc;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nzone=settlement;alt=uplift;loc=position;')
-sh.fragmentShader='varying float zone,alt; varying vec3 loc;uniform float fadeMap;uniform sampler2D crags;\n'+sh.fragmentShader.replace('#include <color_fragment>',`
+sh.fragmentShader='varying float zone,alt; varying vec3 loc;uniform float fadeMap,tide;uniform vec3 lightSpot;uniform sampler2D crags;\n'+sh.fragmentShader.replace('#include <color_fragment>',`
 #include <color_fragment>
 if(zone>=0.){
 vec3 n=normalize(loc);
@@ -435,7 +450,36 @@ terrainColor=mix(terrainColor,vec3(.89,.95,1.),smoothstep(.60,.79,ht+tex.b*.052)
 terrainColor*=.32+1.16*tex.g+.19*tex.b;
 terrainColor=mix(terrainColor,vec3(.56,.51,.32),smoothstep(.8,.99,zone)*.58);
 diffuseColor.rgb=mix(diffuseColor.rgb,terrainColor,max(fadeMap,smoothstep(.13,.54,ht)*.94));
-}`)}
+}else {
+vec3 normalW=normalize(loc);
+vec2 oceanUV=vec2(atan(normalW.z,normalW.x)/6.2831853+.5,asin(clamp(normalW.y,-1.,1.))/3.1415926+.5)*vec2(130.,65.);
+float t=tide;
+vec3 seaNoise=texture2D(crags,oceanUV*.53).rgb;
+vec2 surfaceUV=oceanUV*2.4+seaNoise.rg*.018;
+float rough=texture2D(crags,surfaceUV+vec2(t*.003,-t*.007)).r;
+vec3 curl=texture2D(crags,surfaceUV*vec2(1.4,2.7)+vec2(t*.011,t*.009)+rough*.012).rgb;
+float swell=texture2D(crags,surfaceUV*vec2(3.4,10.)-vec2(t*.021,t*.008)).g;
+float coastNoise=texture2D(crags,oceanUV*1.6).r;
+float d=-zone-1.-(.008+.134*pow(seaNoise.r,2.)+.021*coastNoise+.005*sin(tide*1.3+rough*6.));
+float depth=max(0.,d)*(.85+.28*seaNoise.b);
+vec3 cobalt=vec3(.004,.038,.137),azure=vec3(.003,.202,.409),lagoon=vec3(.027,.585,.628),sand=vec3(.42,.86,.69);
+vec3 water=mix(sand,lagoon,smoothstep(.0,.16,depth));
+water=mix(water,azure,smoothstep(.08,.72,depth));
+water=mix(water,cobalt,smoothstep(.5,2.65,depth));
+water*=.79+seaNoise.r*.35+.15*(curl.g-.5);
+float line=d*40.-t*1.64+rough*2.7+curl.r*1.46;
+float wash=(1.-smoothstep(.01,.17,d))*(.28+.72*smoothstep(.5,1.,sin(line)));
+water=mix(water,vec3(.81,1.,.94),wash*(.38+.62*curl.b));
+float spark=smoothstep(.63,.89,.47*curl.g+.53*swell);
+float bands=sin(d*101.+rough*7.+t*2.4);
+water+=vec3(.12,.22,.19)*smoothstep(.54,1.,bands)*smoothstep(.39,.79,curl.b)*(1.-smoothstep(.01,.42,d));
+float glint=pow(max(0.,dot(normalW,lightSpot)),68.);
+water+=vec3(.63,.94,1.)*(spark*(.26+.7*glint)+glint*(.11+.4*curl.g));
+vec3 beach=mix(vec3(.94,.77,.48),vec3(.63,.53,.33),smoothstep(-.038,.0,d));
+beach*=.95+.11*curl.b;
+diffuseColor.rgb=mix(beach,water,smoothstep(-.007,.006,d));
+}
+`)}
 function mountainRange(){
 let L=[]
 for(let c of land)if(c.flow>9&&c.down)seg(L,c.v.clone().multiplyScalar(R+1),c.down.v.clone().multiplyScalar(R+1))
@@ -473,6 +517,7 @@ function globalPoint(c,v){return c.origin.clone().addScaledVector(c.east,v.x).ad
 function surface(p,y=0){return V(p.x,y+.075-(p.x*p.x+p.z*p.z)/(2*R),p.z)}
 function district(c){
 let tile=streetMap(T,E,c),town=townOf(c.id)
+for(let [j,n] of c.near.entries())if(town.routes?.includes(n.id)&&tile.optional[j]){let path=tile.highways[j]=tile.optional[j];tile.edges.push([path.at(-2),path.at(-1),true])}
 let root=group(scene,...c.origin.toArray());root.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(c.east,c.v,c.south))
 tile.root=root
 cache.set(c.id,tile);paint(tile,town);syncRoutes();return tile}
@@ -500,7 +545,7 @@ tri(x,w,v,col,P,C);tri(x,v,u,col,P,C)}
 countryRing(tile,band,P,C)
 ps.forEach((p,i)=>{
 let k=town.lots[i]?.[0],color=k===2?field:k&&k!==6?sidewalk:green[Math.floor(rand()*6)]
-if(!k&&(c.high||i>=tile.lots.length))color=new T.Color('#99c78b').lerp(new T.Color('#74a984'),.19+.15*Math.sin(p.v.x*.45+p.v.z*.24)+rand()*.15);if(town.zones[i])color=new T.Color(zoneColors[town.zones[i]])
+if(!k&&(c.high||i>=tile.lots.length||p.v.length()>tile.step*5))color=new T.Color('#99c78b').lerp(new T.Color('#74a984'),.19+.15*Math.sin(p.v.x*.45+p.v.z*.24)+rand()*.15);if(town.zones[i])color=new T.Color(zoneColors[town.zones[i]])
 if(h&&!k&&tool?.op==='paint'&&!town.zones[i]&&i<tile.lots.length)color=new T.Color(h.wet[i]?'#8de4d2':'#727f83');if(lens&&lens!=='traffic'&&h)color=tint(town,h,i)||color;p.k=k;let center=surface(p.v)
 for(let h=0;h<p.cell.length;h++){let a=p.cell[h],b=p.cell[(h+1)%p.cell.length]
 tri(center,surface(a),surface(b),color,P,C)
@@ -510,7 +555,7 @@ if(k)for(let a of p.cell)a.built=true
 if(!k&&i<tile.lots.length){let d=step*.086
 for(let a of [V(d,0,0),V(0,0,d)])seg(signs,surface(p.v.clone().sub(a),.025),surface(p.v.clone().add(a),.025))}
 })
-for(let [a,b,main] of edges){if(main&&b.num==null)continue;
+for(let [a,b,main] of edges){if(main&&b.num==null){band(a,b,step*.16,.06,asphalt);continue}
 if(h&&b.num!=null){
 if(main)continue
 let key=E.link(a.num,b.num),lv=town.roads[key],load=(town.traffic[key]||0)/((lv===3?90:48)*town.fund[2]/100)
@@ -518,11 +563,11 @@ if(lv)band(a,b,step*[0,.105,.15,.226][lv],.043,lens==='traffic'?new T.Color(load
 if(lv===3||lv===2&&lens==='wet')seg(strip,surface(a,.06),surface(b,.06))
 }else if(main){band(a,b,step*.19,.042,asphalt);seg(strip,surface(a,.053),surface(b,.053))}
 else if(a.built||b.built){band(a,b,step*.118,.023,asphalt)}
-else if(!c.high&&a.distanceTo(b)>.4)band(a,b,.055,.012,dirt)}
+}
 for(let j=0;j<tile.poly.length;j++){
 let a=tile.poly[j],b=tile.poly[(j+1)%tile.poly.length],n=c.near[j]
 let col=new T.Color(n.r<0?'#ffe5a6':n.r===c.r?'#edf6d4':'#ffbe57')
-if(n.r<0)band(a,b,.68,.07,col);}
+if(n.r<0)band(a,b,.52,.085,new T.Color('#eed7a4'))}
 tile.pavement=mesh(root,P,C,true);tile.pavement.material.transparent=true;tile.pavement.renderOrder=-4
 tile.details=[lines(root,ln,0x346841,.33),lines(root,strip,0xffebae,.88),lines(root,signs,0xfffeed,.78)]
 tile.signs=tile.details.at(-1);tile.details[0].material.opacity=.11
@@ -536,7 +581,7 @@ let [a,b,d,f]=[[-1,-1],[-1,1],[1,1],[1,-1]].map(([x,z])=>surface(V(v.x+w*x,0,v.z
 tri(a,b,d,color,blocks,tints);tri(d,f,a,color,blocks,tints)}
 tile.hint=mesh(tile.dot,blocks,tints);tile.hint.material.transparent=true;tile.born=performance.now()
 tile.signature=signature(town)}
-function signature(t){return JSON.stringify([t.lots,t.zones,t.roads,lens?t.day:0])}
+function signature(t){return JSON.stringify([t.lots,t.zones,t.roads,t.routes,lens?t.day:0])}
 function dispose(o){o.removeFromParent();o.traverse(m=>{if(m.isInstancedMesh)m.dispose();else if(m.geometry&&![cube,cone,cyl,sphere].includes(m.geometry)){m.geometry.dispose();m.material.dispose()}})}
 function buildModels(tile){
 let town=townOf(tile.c.id),m=group(tile.root),{step,rotors}=tile;tile.buildings=m;seed=tile.c.i+113
@@ -547,7 +592,7 @@ let p=group(m,...surface(v,.038).toArray()),size=step*.335
 p.scale.setScalar(size);p.rotation.y=-tile.c.i*2.4
 if(k){parcel.h=(k===1?customHouse(p,l,i,tile.c):building(p,k,l,i,rotors))*size}
 else{
-let a=i>=tile.lots.length?3:i<62?0:rand()<(E.kindOf(tile.c.id)===3?.76:.36)?2:rand()<.45?1:0
+let a=i<62||parcel.v.length()>tile.poly[0].length()*E.extent(tile.c.id)*.6?0:rand()<(E.kindOf(tile.c.id)===3?.76:.36)?2:rand()<.45?1:0
 if(tile.c.high){for(let j=0;j<a;j++){let x=(rand()-.5)*2.2,z=(rand()-.5)*2.2,h=.98+rand()*1.1;shape(p,'#24604e',x,h*.33,z,.33*h,h*.77,.33*h,cone);shape(p,'#46846a',x,h*.68,z,.22*h,h*.63,.22*h,cone)}}else for(let j=0;j<a;j++)tree(p,(rand()-.5)*2.3,(rand()-.5)*2.3,.78+rand()*.9)}}
 let fs=rotors.map(f=>{let mat=new T.Matrix4();f.updateWorldMatrix(true,false);m.updateWorldMatrix(true,false);mat.copy(m.matrixWorld).invert().multiply(f.matrixWorld);f.removeFromParent();return [f,mat]})
 batch(m);fs.forEach(([f,mat])=>{let hub=group(m);mat.decompose(hub.position,hub.quaternion,hub.scale);hub.add(f);f.position.set(0,0,0)})
@@ -620,7 +665,6 @@ renderer.setPixelRatio(Math.min(devicePixelRatio,1.55));renderer.setSize(w,h,fal
 let sky=$('#sky'),g=sky.getContext('2d');sky.width=w;sky.height=h;seed=76
 cosmos(g,w,h);for(let i=0;i<0;i++){g.fillStyle='rgba(220,230,255,'+rand()*.8+')';g.beginPath();g.arc(rand()*w,rand()*h,rand()*1.2,0,7);g.fill()}
 dirty=true}
-function basis(){right.crossVectors(up,center);if(right.length()<.000001)right.set(1,0,0);right.normalize().applyAxisAngle(center,bearing);north.crossVectors(center,right).normalize()}
 function camera(){
 let w=innerWidth,h=innerHeight
 dx=mobile?w*.49:(w+(side.hidden?0:264))/2;dy=mobile&&!side.hidden?h*.39:h*.49
@@ -660,7 +704,7 @@ if(v.dot(center)<.42)return
 let [x,y]=screenPos(v);if(x<26||x>innerWidth-26||y<68||y>innerHeight-79||(!mobile&&!side.hidden&&x<306&&y>120&&y<innerHeight-120))return
 if(used.some(p=>Math.abs(x-p[0])<(zoom>6&&zoom<48?158:116)&&Math.abs(y-p[1])<(zoom>6&&zoom<48?69:38)))return
 used.push([x,y]);let b=document.createElement('span');b.style.left=x+'px';b.style.top=y+'px';b.textContent=n;b.className=cls;if(cls==='pin'){b.style.pointerEvents='none';b.style.cursor='pointer';b.onclick=()=>travel(id,260);b.onwheel=e=>wheel(Math.exp(Math.max(-.5,Math.min(.5,-e.deltaY*.0035))),dx,dy)}el.append(b)}
-if(zoom<140&&currentCell.r>=0)text(currentCell.v,nameOf(id),'pin')
+if(zoom<140&&currentCell.r>=0&&!E.owner(s,id))text(currentCell.v,nameOf(id),'pin')
 if(zoom<5.5)groups.forEach((r,i)=>text(r[0].v,nation(i)))
 else if(zoom<260)for(let g of groups){if(g[0].v.dot(center)<.64)continue;for(let c of g)if(c!==currentCell&&c.v.dot(center)>1-6/zoom**2)text(c.v,(ownId(c.id)?'★ ':'• ')+nameOf(c.id),ownId(c.id)?'mine':'')}
 $('#distance').textContent=zoom<3?'Планета':zoom<12?'Страны':zoom<50?'Области':zoom<150?'Города':zoom<480?'Районы':'Улицы'
@@ -684,7 +728,7 @@ let jobsQueue=[],lastTile=-1,landFocus=null
 function lod(){cull();
 fadeMap.value=smooth(6,32,zoom);let close=zoom>32
 halo.visible=zoom<2.6
-national.material.opacity=1-smooth(55,100,zoom);shore.material.opacity=1-smooth(55,100,zoom)
+national.material.opacity=1-smooth(55,100,zoom);shore.material.opacity=.65*(1-smooth(8,29,zoom))
 local.material.opacity=.27*smooth(3,16,zoom)*(1-smooth(64,108,zoom))
 roads.material.opacity=.16*smooth(9,21,zoom)*(1-smooth(30,66,zoom))
 pins.material.opacity=smooth(3,13,zoom)*(1-smooth(34,70,zoom))
@@ -762,8 +806,8 @@ $('#mode').textContent=online?'Сеть · '+Object.keys(s.players).length:'Со
 if(currentCell.r<0){side.innerHTML='<small>Мировой океан</small><h1>Открытое море</h1><p>Отдаляй карту или перемещай её к суше.</p>';btn(side,'Ближайший берег',()=>{let c=land.reduce((a,b)=>a.v.dot(center)>b.v.dot(center)?a:b);travel(c.id,36)});return}
 let t=cur(),a=E.stats(t,s),p=me(),delta=n=>n>0?'+'+n:n
 let info=[['Казна',t.cash+' ◈','gold'],['За день',delta(a.income),a.income<0?'bad':'good'],['Вакансии',a.jobs-a.staff,''],['Счастье',a.health+'%',a.health<60?'bad':'good'],['Энергия',delta(a.power),a.power<0?'bad':'good'],['Еда'+(a.trade?' · '+delta(a.trade):''),delta(a.fed),a.fed<0?'bad':'good']]
-side.innerHTML='<small>'+nation(region)+' · '+(own()?p.region===null?'Мэр':'Губернатор':E.owner(s,id)?'Гость':'Свободен')+'</small><h1>'+nameOf(id)+'</h1><span class=muted>'+E.population(t).toLocaleString('ru')+' жителей · '+(currentCell.high?'Горы':currentCell.near.some(v=>v.r<0)?'Побережье':'Равнина')+' · '+Math.round(105*E.extent(id)**2)+' км² · '+t.lots.filter(a=>!a[0]).length+' из '+t.lots.length+' свободно</span><div class=tagline><span>'+E.districts[E.kindOf(id)]+'</span><span>'+['Весна','Лето','Осень','Зима'][Math.floor((t.day-1)/6)%4]+'</span><span>Ур. '+E.tier(t)+'</span></div><div class=bar><div style="width:'+Math.min(100,t.xp/220*100)+'%"></div></div><div class=grid>'+info.map(([k,v,c])=>'<div class=cell>'+k+'<b class="'+c+'">'+v+'</b></div>').join('')+'</div><p>'+(zoom<20?'Приближай колёсиком или двумя пальцами. Двойной щелчок приближает точку на карте.':a.water<=0?'Недостаточно воды. Построй водоочистку.':a.power<0?'Нужны новые ветрогенераторы.':a.fed<0?a.food<t.pop?'Расширь фермы.':'Проверь пекарню, терминал и доставку на рынок.':'Белый пунктир разделяет города. Золотые линии показывают границы стран.')+'</p>'
-if(own()){side.querySelector('p')?.remove();cityGuide(t,a);btn(side,'План города',planMenu,'slim action');btn(side,'Службы и логистика',dashboard,'slim');btn(side,'Бюджет и налоги',budget,'slim');btn(side,'Задания · '+t.done.length+' / '+E.tasks.length,quests,'slim action')}
+side.innerHTML='<small>'+nation(region)+' · '+(own()?p.region===null?'Мэр':'Губернатор':E.owner(s,id)?'Гость':'Свободен')+'</small><h1>'+nameOf(id)+'</h1><span class=muted>'+E.population(t).toLocaleString('ru')+' жителей · '+(currentCell.high?'Горы':currentCell.near.some(v=>v.r<0)?'Побережье':'Равнина')+' · '+t.lots.filter(a=>!a[0]).length+' из '+t.lots.length+' свободно</span><div class=tagline><span>'+urbanStyle(id)+'</span><span>'+['Весна','Лето','Осень','Зима'][Math.floor((t.day-1)/6)%4]+'</span><span>Ур. '+E.tier(t)+'</span></div><div class=bar><div style="width:'+Math.min(100,t.xp/220*100)+'%"></div></div><div class=grid>'+info.map(([k,v,c])=>'<div class=cell>'+k+'<b class="'+c+'">'+v+'</b></div>').join('')+'</div><p>'+(zoom<20?'Приближай колёсиком или двумя пальцами. Двойной щелчок приближает точку на карте.':a.water<=0?'Недостаточно воды. Построй водоочистку.':a.power<0?'Нужны новые ветрогенераторы.':a.fed<0?a.food<t.pop?'Расширь фермы.':'Проверь пекарню, терминал и доставку на рынок.':'Белый пунктир разделяет города. Золотые линии показывают границы стран.')+'</p>'
+if(own()){side.querySelector('p')?.remove();cityGuide(t,a);btn(side,'План города',planMenu,'slim action');btn(side,'Космоцентр',spaceProgram,'slim');btn(side,'Службы и логистика',dashboard,'slim');btn(side,'Бюджет и налоги',budget,'slim');btn(side,'Задания · '+t.done.length+' / '+E.tasks.length,quests,'slim action')}
 else if(!E.owner(s,id))btn(side,'Взять управление',claim,'slim action')
 else btn(side,'Мои города',mine,'slim')
 btn(side,'Соседи · '+currentCell.near.filter(n=>n.r>=0).length,neighborsMenu,'slim')}
@@ -771,6 +815,7 @@ function neighborsMenu(){box('За границей города','<p>Пункт
 for(let n of currentCell.near)if(n.r>=0)btn(dlg,'<div>'+title(n.id)+'<br><span class=muted>'+E.districts[E.kindOf(n.id)]+' · еда '+E.stats(townOf(n.id),s).fed+'</span></div> ↗',()=>travel(n.id,110))}
 function syncRoutes(){
 for(let d of cache.values()){
+if(d.signature!==signature(townOf(d.c.id))){drop(d);dirty=true;continue}
 let key=JSON.stringify(townOf(d.c.id).routes||[])+':'+(s.pool>=150)
 if(d.routeKey===key)continue
 d.routeKey=key;d.routes?.forEach(m=>dispose(m));d.routes=[]
@@ -789,15 +834,48 @@ else if(s.towns[n.id])btn(dlg,'Соединить с '+nameOf(n.id),async()=>{if
 else btn(dlg,nameOf(n.id)+' · свободен ↗',()=>travel(n.id))}}
 function mine(){box('Мои города','<p>Все твои города получают доход каждый игровой день, пока открыта игра.</p>');for(let i of me()?.ids||[])btn(dlg,title(i)+'<b>'+s.towns[i].cash+' ◈</b>',()=>travel(i))
 if(!me())btn(dlg,'Взять управление',claim)}
+let placeIndex
+const cleanPlace=v=>v.toLowerCase().replaceAll('ё','е').replace(/[^а-яa-z0-9]+/g,'')
 function find(){
-box('Поиск на планете','<input id=find placeholder="Город, страна, горы, посёлок…"><p>216 стран · 23 754 города</p><div id=list></div>')
+if(tool)endTool()
+box('Поиск города','<input type=search autocomplete=off id=find aria-label="Название города" placeholder="Название города или его часть"><div id=placesCount role=status></div><div id=list></div>')
+let input=$('#find'),list=$('#list'),status=$('#placesCount'),rows=[],cursor=0,limit=0
+placeIndex??=[...byId.values()].map(c=>{let name=nameOf(c.id),country=nation(c.r),kind=terrainName(c)
+return {c,name,country,kind,key:cleanPlace(name),region:cleanPlace(country),tags:cleanPlace(kind+(E.extent(c.id)<.45?' посёлок':E.extent(c.id)>.78?' крупный':''))}})
+function jump(row){if(row)travel(row.c.id,row.group?6:225)}
+function more(){
+list.querySelector('.morePlaces')?.remove()
+let end=Math.min(rows.length,limit+35)
+for(;limit<end;limit++){
+let row=rows[limit],b=btn(list,'<span>'+row.name+'<small>'+row.country+'</small></span><span class=placeDetail>'+row.kind+'</span>',()=>jump(row))
+if(limit===cursor)b.classList.add('selectedPlace')}
+if(limit<rows.length)btn(list,'Показать ещё',more,'morePlaces')}
 function filter(){
-let q=$('#find').value.trim().toLowerCase(),l=$('#list');l.innerHTML=''
-let n=0
-for(let [r,g] of groups.entries())if(q&&nation(r).toLowerCase().includes(q)&&n<10){btn(l,nation(r)+'<span class=muted>'+g.length+' городов</span>',()=>travel(g[0].id,6));n++}
-for(let c of [byId.get(0),...land]){if(n>55)break;if(c.id===0&&n>0&&l.innerText.includes('Люксембург'))continue
-if(!q||(title(c.id)+' '+terrainName(c)+(E.extent(c.id)<.45?' посёлок':E.extent(c.id)>.78?' крупный':'')).toLowerCase().includes(q)){btn(l,nameOf(c.id)+'<span class=muted>'+nation(c.r)+' · '+terrainName(c)+'</span>',()=>travel(c.id,225));n++}}}
-$('#find').oninput=filter;filter();$('#find').focus()}
+let words=input.value.toLowerCase().trim().split(/[\s,·]+/).map(cleanPlace).filter(Boolean)
+let q=words.join(''),matches=[[],[],[],[],[]]
+if(q==='luxembourg'||q==='luxemburg'){q='люксембург';words=[q]}
+for(let row of placeIndex){
+let {key,region,tags}=row
+if(!q){matches[ownId(row.c.id)?0:row.c.id===id?1:2].push(row);continue}
+if(key===q)matches[0].push(row)
+else if(key.startsWith(q))matches[1].push(row)
+else if(key.includes(q))matches[2].push(row)
+else if(words.every(w=>key.includes(w)||region.includes(w)||tags.includes(w)))matches[words.includes(key)?0:4].push(row)}
+if(q)groups.forEach((g,i)=>{if(cleanPlace(nation(i)).includes(q))matches[3].push({c:g[0],name:nation(i),country:'Страна',kind:g.length+' городов',group:true})})
+rows=matches.flat();cursor=limit=0
+status.textContent=!rows.length?'Ничего не найдено. Проверь название или введи его часть.':q?'Найдено '+rows.length+' · можно уточнить страну через пробел':'23 754 города · например, Люксембург или Брайтсити'
+list.replaceChildren();more();list.scrollTop=0}
+input.oninput=filter
+input.onkeydown=e=>{
+if(e.isComposing)return
+if(e.key==='Enter'){e.preventDefault();jump(rows[cursor]);return}
+if(!rows.length||!['ArrowUp','ArrowDown'].includes(e.key))return
+e.preventDefault();list.children[cursor].classList.remove('selectedPlace')
+cursor=Math.min(rows.length-1,Math.max(0,cursor+(e.key==='ArrowUp'?-1:1)))
+if(cursor>=limit)more()
+let el=list.children[cursor];el.classList.add('selectedPlace');el.scrollIntoView({block:'nearest'})}
+filter();input.focus()}
+
 function info(){box('Одна планета','<p>Начни с «Плана города». Жёлтые точки — перекрёстки. Выбери «С сетями» и соедини действующую улицу со свободным участком. Затем выбери «Жильё» и закрась землю у дороги. Бирюзовые участки подключены к трубам. Для перемещения удерживай Shift, для выхода нажми Esc.</p><p>Службы и логистика открывают финансирование, склады и повышение плотности. При новом масштабе один житель представляет группу.</p><p>Колесо, жест двумя пальцами или ползунок приближают карту. Потяни за землю, чтобы перейти границу. Нажми на название через поиск, чтобы пролететь к месту.</p><p>На близком масштабе нажми на здание или свободную землю. Для изменений возьми управление городом. В городе от 145 до 820 участков. Нажми «Рост», чтобы выбрать постоянное улучшение. В «Торговле» ежедневная помощь в три разных дня за неделю открывает прямой авиарейс. Нажми на жителя или выбери его из списка, чтобы узнать маршрут.</p><p>Губернатор может развивать множество городов одной страны, мэр выбирает до двух в любых странах. Через «Союз» открой общую энергосеть и торговые линии.</p><p>Все названия и контуры в этой модели вымышлены. Сутки длятся 48 секунд. Клавиши + и − меняют масштаб, пробел ставит время на паузу только в соло. Сетевое время задаёт сервер.</p>')}
 function timeButtons(){
 let bar=$('#clock');bar.innerHTML='<span id=time></span>'
@@ -841,7 +919,7 @@ if(current())rebuild()}
 function preview(e){if(tool.op==='service')return testService(e)
 let d=current(),v=ground(e.clientX,e.clientY)
 if(!v||!d||tool.id!==id)return
-let a=localPoint(currentCell,v),road=tool.op==='road',list=road?d.nodes:d.lots,idx=-1,best=d.step*d.step
+let a=localPoint(currentCell,v),road=tool.op==='road',list=road?d.nodes:d.lots,idx=-1,best=d.step*d.step*3
 list.forEach((p,i)=>{let x=(p.v||p).distanceToSquared(a);if(x<best){idx=i;best=x}})
 if(idx<0)return
 if(road){anchor??=idx;gesture.end=idx}
@@ -891,7 +969,7 @@ for(let b of Object.values(s.towns))if(t!==b){let el=document.createElement('div
 ;['Поезд','Рейс','Судно'].forEach((label,i)=>btn(el.lastChild,label,async()=>{if(await act('freight',b.id,i)){dlg.close();syncRoutes();fly(center,1)}}))}}
 function civicModel(p,k,l,i){
 let b=(...args)=>shape(p,...args),ink='#344f63',wall='#ffe7bb',mint='#3bc6b2',brick='#d65b39'
-if(k===27){let h=4+l*.8;b(ink,0,h/2,0,1,h,1);for(let j=.3;j<h;j+=.28)b('#80cce0',0,j,0,1.05,.115,1.05);b(wall,0,h+.32,0,.055,.7,.055);return h+.7}
+if(k===29)return padModel(p,l);if(k===27){let h=4+l*.8;b(ink,0,h/2,0,1,h,1);for(let j=.3;j<h;j+=.28)b('#80cce0',0,j,0,1.05,.115,1.05);b(wall,0,h+.32,0,.055,.7,.055);return h+.7}
 if(k===19){for(let j=-1;j<=1;j++)for(let a of [-1,1])tree(p,j*.55,a*.38,.92);return 1.6}
 if(k===17){for(let x of [-.45,.45]){b(ink,x,.22,0,.83,.45,.83,cyl);b(mint,x,.46,0,.75,.02,.75,cyl)}return .5}
 b(ink,0,.08,0,1.94,.16,1.94)
@@ -905,26 +983,70 @@ else for(let a=0;a<1+(k%3);a++)b(c,-.57+a*.49,1.12,-.4,.28,.6+l*.11,.28,cyl)
 return 2.1}
 
 
+let lastActivity=performance.now(),previousNormal=null,lastBearing=0,moonClock=0
+function wakeWorld(){lastActivity=performance.now()}
+for(let event of ['pointerdown','pointermove','wheel','keydown','visibilitychange'])document.addEventListener(event,wakeWorld,{passive:true})
+function basis(){
+if(!previousNormal){right.crossVectors(up,center);if(right.lengthSq()<1e-8)right.set(1,0,0);previousNormal=V()}
+else right.applyQuaternion(new T.Quaternion().setFromUnitVectors(previousNormal,center))
+right.addScaledVector(center,-center.dot(right)).normalize().applyAxisAngle(center,bearing-lastBearing)
+previousNormal.copy(center);lastBearing=bearing;north.crossVectors(center,right).normalize()}
+function idleOrbit(ms,dt){
+if(zoom>1.55||dlg.open||flight||tool||touches.size||following>=0||document.hidden||Math.abs(goal-zoom)>.001||ms-lastActivity<12000)return
+let angle=dt*.044*smooth(12000,14500,ms-lastActivity)
+center.applyAxisAngle(up,angle).normalize()
+if(previousNormal){previousNormal.applyAxisAngle(up,angle);right.applyAxisAngle(up,angle)}
+dirty=true}
 function cosmos(g,w,h){
-let grad=g.createLinearGradient(0,0,w*.83,h)
-for(let [v,c] of [[0,'#060d20'],[.5,'#131737'],[1,'#03081a']])grad.addColorStop(v,c)
-g.fillStyle=grad;g.fillRect(0,0,w,h)
-function glow(x,y,r,c){let b=g.createRadialGradient(x,y,0,x,y,r);b.addColorStop(0,c);b.addColorStop(1,'#00001800');g.fillStyle=b;g.fillRect(x-r,y-r,r*2,r*2)}
+let W=Math.min(1000,w),H=Math.ceil(W*h/w),tmp=document.createElement('canvas')
+tmp.width=W;tmp.height=H;let b=tmp.getContext('2d'),im=b.createImageData(W,H)
+for(let j=0;j<H;j++)for(let i=0;i<W;i++){
+let x=i/W,y=j/H,u=x*3.4,v=y*2.6,warp=granite(u,v,5),q=granite(u*2+warp,v*2,4)
+let band=y-.86+.76*x-.29*(warp-.4)-.18*Math.sin(5*x+.8),cloud=0,a=.55
+for(let k=0;k<6;k++){cloud+=a*granite(u+q,v+warp,25);u=u*2.09+12;v=v*2.09+1;a*=.55}
+let mist=Math.pow(Math.max(0,cloud-.22),2)*Math.exp(-band*band*8),dust=Math.pow(Math.max(0,.89-cloud),2)*Math.exp(-Math.abs(band+.06)*12)
+let core=mist*Math.exp(-Math.abs(band)*19)*1.3,teal=smooth(.19,.9,warp),n=rand()*2.6,p=(j*W+i)*4
+im.data[p]=4+n+mist*(175-139*teal)+core*123+dust*30
+im.data[p+1]=9+n+mist*(47+117*teal)+core*105+dust*33
+im.data[p+2]=25+n+mist*226+core*122+dust*106
+im.data[p+3]=255}
+b.putImageData(im,0,0);g.drawImage(tmp,0,0,w,h)
 g.globalCompositeOperation='lighter'
-for(let i=0;i<210;i++){let t=rand(),x=w*t,y=h*(.88-.7*t+.12*Math.sin(5*t)+(rand()-.5)*.48);glow(x,y,w*(.035+.095*rand()),i%3?'#275fc10b':'#a159aa13')}
-for(let i=0;i<w*h/460;i++){let x=rand()*w,y=rand()*h,q=rand()**7,r=.32+q*1.04
-if(q>.94){glow(x,y,9,'#9edaff60');g.fillStyle='#aedeff50';g.fillRect(x-4,y,8,.6);g.fillRect(x,y-4,.6,8)}
-g.fillStyle='rgba(219,241,255,'+(.18+rand()*.75)+')';g.beginPath();g.arc(x,y,r,0,7);g.fill()}
-g.globalCompositeOperation='source-over'
-let radius=Math.floor(Math.min(w,h)*(mobile?.059:.066)),x=w*(mobile?.89:.882),y=h*(mobile?.245:.231)
-glow(x,y,radius*2.3,'#80afff48')
-g.save();g.translate(x,y);g.beginPath();g.arc(0,0,radius,0,7);g.clip()
-let face=g.createRadialGradient(-radius*.55,-radius*.55,0,0,0,radius*1.13)
-for(let [v,c] of [[0,'#fff9de'],[.49,'#c4cedf'],[.84,'#7485a3'],[1,'#354365']])face.addColorStop(v,c)
-g.fillStyle=face;g.fillRect(-radius,-radius,radius*2,radius*2)
-for(let j=0;j<340;j++){let x=(rand()*2-1)*radius,y=(rand()*2-1)*radius,q=radius*(.008+rand()**8*.125)
-for(let a of [1,0]){g.beginPath();g.ellipse(x+a*q*.1,y+a*q*.18,q*(1-Math.abs(x/radius)*.65),q,0,0,7);g.fillStyle=a?'#ffffff48':'#34415b50';g.fill()}}
-g.beginPath();g.arc(radius*.68,radius*.48,radius*.998,0,7);g.fillStyle='#0e1939a6';g.fill();g.restore()}
+for(let i=0;i<w*h/218;i++){
+let x=rand()*w,y=rand()*h,s=rand()**12,r=.28+.89*s
+g.fillStyle=['#8dc3ff','#ffe5c4','#cdbfff','#eefaff'][i%4];g.globalAlpha=.24+.66*rand()
+if(s>.958){g.shadowBlur=7;g.shadowColor=g.fillStyle;g.fillRect(x-4,y-.22,8,.44);g.fillRect(x-.22,y-4,.44,8)}
+g.beginPath();g.arc(x,y,r,0,7);g.fill();g.shadowBlur=0}
+g.globalAlpha=1;g.globalCompositeOperation='source-over'}
+function makeLuna(){
+let canvas=document.createElement('canvas');canvas.width=768;canvas.height=384
+let g=canvas.getContext('2d'),img=g.createImageData(768,384)
+for(let j=0;j<384;j++)for(let i=0;i<768;i++){
+let a=i*pi/384,b=(j-192)*pi/384,x=Math.cos(a)*Math.cos(b),y=Math.sin(b),z=Math.sin(a)*Math.cos(b)
+let maria=granite(3*x,3*y,3*z)*.74+.26*granite(8*x,8*y,8*z)
+let f=129+64*smooth(.31,.58,maria)+granite(x*18,y*18,z*18)*38+stoneHash(i,j,2)*24
+let p=(j*768+i)*4;img.data.set([f,f*1.01,f*1.04,255],p)}
+g.putImageData(img,0,0)
+for(let i=0;i<1400;i++){let x=stoneHash(i,8,9)*768,y=stoneHash(i,5,3)*384,r=1+stoneHash(i,2,7)**8*11
+for(let j of [1,0]){g.beginPath();g.arc(x+j*r*.2,y+j*r*.2,r,0,tau);g.fillStyle=j?'#ffffff4d':'#1c264448';g.fill()}}
+let tex=new T.CanvasTexture(canvas);tex.colorSpace=T.SRGBColorSpace
+let m=new T.Mesh(new T.SphereGeometry(1,64,40),new T.ShaderMaterial({uniforms:{atlas:{value:tex}},vertexShader:'varying vec2 st;varying vec3 norm;void main(){st=uv;norm=normalMatrix*normal;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',fragmentShader:`uniform sampler2D atlas;varying vec2 st;varying vec3 norm;
+void main(){vec3 n=normalize(norm);float light=dot(n,normalize(vec3(-.78,.47,.22)));vec3 col=texture2D(atlas,st).rgb;
+gl_FragColor=vec4(col*(vec3(.04,.055,.105)+max(0.,light)*1.3)+vec3(.07,.11,.21)*pow(1.-max(0.,n.z),4.),1.);
+#include <colorspace_fragment>
+}`}))
+scene.add(m);return m}
+const luna=makeLuna()
+function turnMoon(dt){
+moonClock+=dt
+luna.visible=zoom<2.55
+if(!luna.visible)return
+let phase=.53+moonClock*.018,rad=R*scale,r=(mobile?26:Math.min(68,innerHeight*.079))*(1-smooth(1.7,2.55,zoom))
+let x=Math.min(innerWidth-dx-r-12,1.42*rad)*Math.cos(phase),y=rad*(.58+.53*Math.sin(phase))
+luna.position.copy(center).multiplyScalar(-R*1.15).addScaledVector(right,x/scale).addScaledVector(north,y/scale)
+luna.quaternion.copy(cam.quaternion);luna.rotateZ(-.19);luna.rotateY(moonClock*.088)
+luna.scale.setScalar(r/scale)}
+
 const satellites=[]
 function buildSatellite(j){
 let g=group(scene),gold=['#ffc556','#ffd779','#fa8790','#a0f2dc'][j]
@@ -969,7 +1091,7 @@ if(a){
 dlg.insertAdjacentHTML('beforeend','<div id="satData"></div>');refresh()
 let timer=setInterval(()=>{if(!dlg.open||!$('#satData'))clearInterval(timer);else refresh()},1000)
 btn(dlg,'Перейти в '+nameOf(a.id)+' ↗',()=>travel(a.id,195),'action')
-}else dlg.insertAdjacentHTML('beforeend','<p>Постоянный спутник планеты. Летает по собственной орбите и не занимает ни одного из трёх мест для игроков.</p><p>Принадлежит научной программе Coffer Luna. Доход городам не начисляет.</p>')
+}else dlg.insertAdjacentHTML('beforeend','<p>Постоянный спутник планеты. Летает по собственной орбите и не занимает ни одного из трёх мест для игроков.</p><p>Принадлежит научной программе Coffer Selene. Доход городам не начисляет.</p>')
 btn(dlg,'Все спутники →',spaceMenu)}
 
 function orbitals(){
@@ -985,7 +1107,7 @@ hintSatellite();$('#orbit').textContent='◉ Орбита · '+(n-1)+'/3'}
 function spaceMenu(){
 let list=s.satellites||[],owned=list.find(a=>a.owner===uid)
 box('Низкая орбита','<p>Над планетой летает научный спутник «Рассвет». Для игроков есть три места. Один аппарат на игрока. Спутник приносит городу запуска 25 ◈ и 2 очка за сутки в течение 60 дней.</p>')
-btn(dlg,'Рассвет · научный спутник ↗',()=>satelliteInfo(null))
+btn(dlg,'Лунная программа →',spaceProgram,'action');btn(dlg,'Рассвет · научный спутник ↗',()=>satelliteInfo(null))
 for(let i=0;i<3;i++){
 let a=list[i]
 if(a)btn(dlg,'Орбита 0'+(i+1)+' · '+playerName(a.owner)+' · '+nameOf(a.id)+' · '+a.left+' дн.',()=>satelliteInfo(a.owner))
@@ -998,11 +1120,11 @@ else if(!own()&&!owned)btn(dlg,'Выбрать город',mine)
 btn(dlg,'Показать планету',()=>{dlg.close();fly(center,1)})}
 
 const showLand=mountainRange()
-function terrainName(c){return (c.high?'Горы':c.near.some(n=>n.r<0)?'Берег':'Равнина')+' · '+Math.round(105*E.extent(c.id)**2)+' км²'}
+function terrainName(c){return (c.high?'Горы':c.near.some(n=>n.r<0)?'Берег':'Равнина')+' · '+urbanStyle(c.id)+' · '+E.capacity(c.id)+' уч.'}
 function testService(e){
 let d=current(),v=ground(e.clientX,e.clientY)
 if(!d||!v||tool.id!==id)return
-let near=localPoint(currentCell,v),idx=-1,best=d.step**2
+let near=localPoint(currentCell,v),idx=-1,best=3*d.step**2
 d.lots.forEach((p,i)=>{let q=p.v.distanceToSquared(near);if(q<best){best=q;idx=i}})
 let t=cur(),k=tool.k,field=({6:'park',7:'care',8:'school'})[k]
 if(idx===tool.pick&&tool.day===t.day)return
@@ -1035,9 +1157,115 @@ let label=a.power<0?'Не хватает энергии':a.water<0?'Нужна �
 let b=btn(side,label+' ↗',()=>{if(a.power<0||a.water<0||a.sewer<0)dashboard();else if(a.fed<0)logistics();else if(a.jam)edit('map','traffic','Трафик');else planMenu()},'slim guide')
 b.title='Подсказка на сегодня'} 
 
+function urbanStyle(i){return ['Радиальный центр','Длинные кварталы','Два центра','Излучина','Кольцевой город','Перекрёсток','Три посёлка','Линейный город'][E.layout(i)]}
+function padModel(p,l){
+let steel='#39526a',white='#faf8e8',orange='#ff694a'
+shape(p,steel,0,.12,0,2,.22,2)
+shape(p,white,0,.23,0,.79,.1,.79,cyl)
+shape(p,steel,-.6,1.05,0,.2,2,.23)
+for(let j=0;j<4;j++)shape(p,orange,-.6,.5+j*.41,0,.23,.12,.28)
+shape(p,white,0,1.15,0,.22,1.47,.22,cyl)
+shape(p,orange,0,2.13,0,.22,.55,.22,cone)
+for(let x of [-.32,.32])shape(p,orange,x,.81,0,.11,1,.11,cyl)
+shape(p,white,.61,.4,-.58,.55,.57,.55)
+return 2.45}
+let lastSave=0,flightPage=null
+const flightNames={out:'Перелёт на Луну',landed:'Посадка на Луну',drill:'Добыча',loaded:'Груз готов',back:'Возвращение',done:'Груз доставлен',lost:'Полёт завершён'}
+function spaceProgram(){
+if(!own()||currentCell.r<0){mine();return}
+let t=cur(),m=t.mission,site=t.lots.findIndex(b=>b[0]===29)
+flightPage=null
+if(site<0){
+let net=E.network(t),n=t.lots.findIndex(([k],i)=>!k&&net.access[i]&&!t.zones[i])
+box('Лунная программа','<p>'+nameOf(id)+' · '+t.cash+' ◈</p><p>Построй космоцентр, собери корабль и доставь на Землю лунную руду или кристаллы. Центру нужны подъездная дорога и 5 единиц энергии. Содержание стоит 6 ◈ в сутки.</p>')
+if(n>=0)btn(dlg,'Построить на участке № '+(n+1)+' · '+E.price(t,29,0)+' ◈',async()=>{if(await act('build',n,29))spaceProgram()},'action')
+else btn(dlg,'Провести дорогу',planMenu)
+btn(dlg,'Выбрать участок на карте',()=>{dlg.close();travel(id,250);note('Выбери свободный участок и космический центр в списке')});return}
+let phase=m?.phase,live=m&&!['done','lost'].includes(phase),level=t.lots[site][1]
+let parts=(t.craft||[1,1,0]).slice()
+box(live?flightNames[phase]:'Космоцентр','<div id=mc><div class=status>'+nameOf(id)+' · Уровень '+level+' <strong>'+t.cash+' ◈</strong></div><canvas id=mcView width=900 height=386></canvas><div id=metrics></div><div id=controls></div></div>')
+let el=$('#controls'),add=html=>el.insertAdjacentHTML('beforeend',html),cmd=async(n,k)=>{if(await act('expedition',n,k))spaceProgram()}
+flightPage={id,phase,parts}
+if(!live){
+if(m)add('<p class=result>'+(phase==='done'?'✓ Доставлено '+m.cargo+' ед. · +35 опыта':m.reason)+'</p>')
+for(let k of [0,1])if(t.minerals?.[k])btn(el,(k?'Кристаллы':'Руда')+' × '+t.minerals[k]+' → '+t.minerals[k]*(k?14:55)+(k?' очков':' ◈'),()=>cmd('use',k))
+let rows=[['Двигатель','Искра','Вектор','Пульс'],['Бак','Малый','Средний','Большой'],['Бур','6 ед.','13 ед.','20 ед.']]
+for(let [j,[label,...opts]] of rows.entries()){
+add('<label>'+label+'<select id=part'+j+'>'+opts.map((s,i)=>'<option value='+i+'>'+s+'</option>').join('')+'</select></label>')
+let sel=$('#part'+j);sel.value=parts[j];sel.onchange=()=>{parts[j]=Number(sel.value);refresh()}}
+add('<p id=prediction></p>')
+let launch=btn(el,'',async()=>{if(await act('expedition','assemble',parts))await cmd('start')},'action')
+function refresh(){
+let d=E.design(parts),results=[0,1].map(k=>E.previewFlight(parts,k,level))
+$('#metrics').textContent='Тяга '+d.force+'   ·   Топливо '+d.fuel+'   ·   Груз '+d.capacity
+$('#prediction').textContent=results.every(a=>a.phase==='done')?'Автопилот • возврат с запасом от '+Math.floor(Math.min(...results.map(a=>a.fuel)))+' ед. топлива.':results.some(a=>a.phase==='done')?'Возврат возможен только с '+(results[0].phase==='done'?'рудой':'кристаллами')+'.':'Риск потери корабля. '+results[0].reason+'. Измени сборку.'
+launch.textContent='Собрать и запустить · '+d.cost+' ◈'}
+refresh();btn(el,'Показать космоцентр ↗',()=>{dlg.close();if(!current())district(currentCell);let pt=globalPoint(currentCell,current().lots[site].v);fly(pt,610)})
+}else{
+if(phase==='landed'){add('<p>Мягкая посадка. Выбери груз для обратного рейса.</p>')
+btn(el,'Руда · 55 ◈ за единицу',()=>cmd('mine',0),'action')
+btn(el,'Кристаллы · 14 очков за единицу',()=>cmd('mine',1))}
+if(phase==='loaded')btn(el,'Вернуться на Землю · '+m.cargo+' ед.',()=>cmd('return'),'action')
+if(phase==='drill')add('<p>Бур работает. Улучшение космоцентра ускоряет добычу.</p>')
+if(['out','back'].includes(phase)){
+add('<p>Автопилот ведёт корабль и тормозит перед посадкой. Ручная команда действует до переключения. Для мягкой посадки нужна скорость до 3.</p><div id=helm></div>')
+for(let [key,label] of Object.entries({auto:'Автопилот',coast:'Инерция',boost:'Тяга',brake:'Тормоз',left:'← Влево',right:'Вправо →'}))btn($('#helm'),label,async()=>{if(await act('expedition','pilot',key))for(let b of $('#helm').children)b.classList.toggle('action',b.textContent===label)},m.mode===key?'action':'')}
+if(!online)btn(el,'Скорость · '+(rate?rate+'×':'пауза')+' ↻',()=>{rate=rate===1?4:1;timeButtons();spaceProgram()})
+btn(el,'Прервать экспедицию',()=>{flightPage=null;box('Прервать полёт?','<p>Корабль и груз будут потеряны.</p>');btn(dlg,'Продолжить',spaceProgram,'action');btn(dlg,'Списать корабль',()=>cmd('abort'))})}
+paintFlight(live?m:null)}
+function paintFlight(m){
+let c=$('#mcView');if(!c)return
+let g=c.getContext('2d'),parts=flightPage.parts
+g.setTransform(2,0,0,2,0,0);g.fillStyle='#060f26';g.fillRect(0,0,450,193)
+for(let j=0;j<230;j++){g.fillStyle=j%3?'#879dc5':'#e5edff';g.fillRect(stoneHash(j,2,9)*450,stoneHash(j,9,2)*193,j%4?.7:1.6,1)}
+function planet(x,y,r,color){
+let grad=g.createRadialGradient(x-r*.47,y-r*.6,0,x,y,r)
+grad.addColorStop(0,'#edfaff');grad.addColorStop(.53,color);grad.addColorStop(1,'#112141')
+g.fillStyle=grad;g.beginPath();g.arc(x,y,r,0,tau);g.fill();g.strokeStyle=color;g.stroke()}
+function vessel(x,y,angle,size,burn){
+g.save();g.translate(x,y);g.rotate(angle+pi/2);g.scale(size,size)
+function rect(x,y,w,h,col){g.fillStyle=col;g.fillRect(x,y,w,h)}
+if(burn){g.fillStyle='#ffb256';g.beginPath();g.moveTo(-5,21);g.lineTo(0,28+burn*17+Math.sin(performance.now()*.05)*2);g.lineTo(5,21);g.fill()}
+let h=10+parts[1]*5
+rect(-6,-h,12,h+16,'#f5efe6');rect(-6,6,12,4,'#263654');rect(-4,13,8,9,'#92b4d4')
+g.fillStyle='#ff7045';g.beginPath();g.moveTo(-6,-h);g.lineTo(0,-h-13);g.lineTo(6,-h);g.fill()
+rect(-3,-h+3,6,5,'#3376a4')
+for(let s of [-1,1]){rect(s*8-2,4-parts[2]*3,4,16+parts[2]*3,'#ff824e');rect(s*8-2,17,4,3+parts[0]*2,'#90a2c6')}
+g.restore()}
+g.font='bold 11px system-ui';g.fillStyle='#b9ddff'
+if(!m){planet(379,43,26,'#94aec6');planet(99,325,191,'#238ab2');g.fillStyle='#182b41';g.fillRect(164,153,121,8);g.fillRect(182,40,8,118);g.fillRect(187,67,31,5);g.fillRect(187,110,31,5)
+vessel(228,104,-pi/2,2.1,0);g.fillStyle='#adfff0';g.fillText('SELENE   /   АНГАР',15,23);return}
+let moon=E.lunarBody(m.time),d=E.design(m.parts),stat=$('#metrics')
+if(['out','back'].includes(m.phase)){
+let turn=-Math.atan2(moon.y,moon.x),co=Math.cos(turn),si=Math.sin(turn),P=(x,y)=>[78+(x*co-y*si)*.96,96+(x*si+y*co)*.96]
+g.strokeStyle='#4f7398';g.setLineDash([3,5]);g.beginPath();g.moveTo(78,96);g.lineTo(366,96);g.stroke();g.setLineDash([])
+g.beginPath();for(let [x,y] of m.path)g.lineTo(...P(x,y));g.strokeStyle='#85f4db';g.stroke()
+planet(78,96,46,'#228cce');planet(366,96,20,'#8d9aaf');g.fillStyle='#daf6ff';g.fillText('ЗЕМЛЯ',57,159);g.fillText('ЛУНА',350,134)
+let [x,y]=P(m.x,m.y);vessel(Math.max(10,Math.min(440,x)),Math.max(10,Math.min(183,y)),turn+(m.angle||0),.54,m.burn)
+stat.textContent='Скорость '+(m.speed||0).toFixed(1)+' · До цели '+Math.round(m.height||0)+' · Топливо '+Math.ceil(m.fuel)+'/'+d.fuel
+}else{
+planet(345,43,26,'#1686c2');planet(223,683,538,'#8b9cb6')
+vessel(210,112,-pi/2,1.55,0)
+let progress=m.progress||0
+g.fillStyle='#6ff2d0';g.fillRect(0,187,450*progress,6)
+if(m.phase==='drill')for(let i=0;i<30;i++){g.fillStyle='#fadb88';g.fillRect(210+25*Math.sin(i*3+progress*16),148-12*Math.abs(Math.cos(i+progress*40)),2,2)}
+stat.textContent='Топливо '+Math.ceil(m.fuel)+' · Груз '+m.cargo+'/'+d.capacity+(m.phase==='drill'?' · Добыто '+Math.floor(progress*100)+'%':'')}}
+let lastContact=0
+function missionFrame(ms,dt){
+let moving=Object.values(s.towns).some(t=>E.flightLive(t.mission))
+if(moving&&!online){
+let changed=E.runFlights(s,dt*rate)
+if(changed||ms-lastSave>1500){lastSave=ms;try{localStorage.setItem(key,JSON.stringify(s))}catch{}if(changed)panel()}}
+if(!dlg.open||!$('#mcView')||!flightPage)return
+let t=s.towns[flightPage.id],m=t?.mission
+if(!t||id!==flightPage.id)return
+if(online&&E.flightLive(m)&&!lock&&ms-lastContact>420){lastContact=ms;send()}
+if(m?.phase!==flightPage.phase){spaceProgram();return}
+if(m&&!['done','lost'].includes(m.phase))paintFlight(m)}
+
 function setup(){
 let nav=$('nav'),ft=$('footer');let orb=btn($('header'),'Орбита',spaceMenu);orb.id='orbit'
-$('#home').textContent='Поиск';$('#home').onclick=find;$('#help').onclick=info
+$('#home').innerHTML='<svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M12 12l6 6"/></svg>Город';$('#home').title='Поиск города (/)';$('#home').setAttribute('aria-label','Поиск города');$('#home').onclick=find;$('#help').onclick=info
 $('#mobile').onclick=()=>{side.hidden=!side.hidden;$('#mobile').textContent=side.hidden?'Сводка':'Скрыть';dirty=true}
 $('#badge').onclick=()=>{if(following>=0)profile(following);else if(currentCell.r>=0)travel(id,zoom<150?230:1)}
 btn(nav,'Мои города',mine)
@@ -1065,7 +1293,7 @@ let [x,y]=touches.get(e.pointerId),a=e.clientX,b=e.clientY,pinch=touches.size===
 touches.set(e.pointerId,[a,b]);drag+=Math.hypot(x-a,y-b)
 if(pinch&&prior>0){let [u,v]=touches.values();wheel(gap()/prior,(u[0]+v[0])/2,(u[1]+v[1])/2);return}
 if(drag<4||satPress&&e.pointerType!=='mouse'&&drag<=12)return
-center.addScaledVector(right,(x-a)/scale/R).addScaledVector(north,(b-y)/scale/R/Math.cos(tilt)).normalize();dirty=true}
+center.addScaledVector(right,(x-a)/scale/R).addScaledVector(north,(b-y)/scale/R/Math.cos(tilt)).normalize();basis();dirty=true}
 cv.onpointercancel=e=>touches.delete(e.pointerId)
 cv.onpointerup=e=>{
 if(!touches.has(e.pointerId))return;touches.delete(e.pointerId)
@@ -1089,8 +1317,8 @@ d.lots.forEach((p,i)=>{let m=p.v.distanceToSquared(a)
 if(p.k){let mid=surface(p.v,(p.h||0)*.55).applyMatrix4(d.root.matrixWorld);m=Math.min(m,ray.ray.distanceSqToPoint(mid)*.8)}
 if(m<dist){dist=m;idx=i}})
 if(tool?.op==='map'){let h=E.network(cur()),a=E.stats(cur(),s);$('#hint').textContent='№ '+(idx+1)+' · '+(lens==='traffic'?'Перегружено сегментов '+a.jam:lens==='value'?h.value[idx]+'/100':lens==='smog'?h.smog[idx]?'Загрязнение':'Чисто':lens==='access'?h.access[idx]&&a.power>=0?'Есть свет':'Нет света':lens==='wet'?h.wet[idx]&&a.water>=0&&a.sewer>=0?'Сети работают':'Нет воды или стоков':h[lens]?.[idx]?'В зоне обслуживания':'Вне охвата');return}if(!own()){inspectLot(idx);return}
-if(dist<d.step*d.step*1.9)lot(idx);else note('Зелёный пояс у границы')}
-onkeydown=e=>{if(dlg.open)return;if(e.key==='+'||e.key==='=')wheel(1.7,dx,dy);if(e.key==='-')wheel(.58,dx,dy);if(!online&&e.code==='Space'){e.preventDefault();rate=rate?0:1;timeButtons()}}
+lot(idx)}
+onkeydown=e=>{if(dlg.open)return;if(e.code==='Slash'||e.key==='/'){e.preventDefault();find();return}if(e.key==='+'||e.key==='=')wheel(1.7,dx,dy);if(e.key==='-')wheel(.58,dx,dy);if(!online&&e.code==='Space'){e.preventDefault();rate=rate?0:1;timeButtons()}}
 let previous=0,prevStage=0
 function frame(ms){
 requestAnimationFrame(frame);if(ms-previous<23)return
@@ -1099,7 +1327,7 @@ if(online){hour=Math.min(23.999,serverHour+(performance.now()-received)/2000);ti
 if(!online&&!ticking&&!lock&&!gesture){hour+=dt*rate/2;if(hour>=24){hour=0
 if(me()&&!online){ticking=true;send({op:'tick',id:me().ids[0]}).then(ok=>{if(ok){for(let d of cache.values())if(d.signature!==signature(townOf(d.c.id)))drop(d);dirty=true;if(currentCell.r>=0&&current())spawnPeople();panel()}}).finally(()=>ticking=false)}}}
 $('#time').textContent=(me()?'День '+(online?(s.epoch||0)+1:s.towns[me().ids[0]].day)+' · ':'')+String(Math.floor(hour)).padStart(2,'0')+':'+String(Math.floor(hour%1*60)).padStart(2,'0')
-animateCamera(ms,dt)
+idleOrbit(ms,dt);animateCamera(ms,dt);turnMoon(dt);tide.value=ticker;lightSpot.value.copy(center).addScaledVector(right,-.5).addScaledVector(north,.28).normalize();missionFrame(ms,dt)
 if(tool&&(tool.id!==id||currentCell.r<0))endTool()
 if((zoom>20)!==prevStage){prevStage=zoom>20;panel()}
 let light=Math.min(1,Math.max(0,Math.sin((hour-6)*pi/12)*3))
