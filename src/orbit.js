@@ -863,7 +863,7 @@ else if(key.includes(q))matches[2].push(row)
 else if(words.every(w=>key.includes(w)||region.includes(w)||tags.includes(w)))matches[words.includes(key)?0:4].push(row)}
 if(q)groups.forEach((g,i)=>{if(cleanPlace(nation(i)).includes(q))matches[3].push({c:g[0],name:nation(i),country:'Страна',kind:g.length+' городов',group:true})})
 rows=matches.flat();cursor=limit=0
-status.textContent=!rows.length?'Ничего не найдено. Проверь название или введи его часть.':q?'Найдено '+rows.length+' · можно уточнить страну через пробел':'23 754 города · например, Люксембург или Брайтсити'
+status.textContent=!rows.length?'Ничего не найдено. Проверь название или введи его часть.':q?'Найдено '+rows.length+' · можно уточнить страну через пробел':'23 754 города · например, Люксембург или Люменпорт'
 list.replaceChildren();more();list.scrollTop=0}
 input.oninput=filter
 input.onkeydown=e=>{
@@ -1169,99 +1169,7 @@ shape(p,orange,0,2.13,0,.22,.55,.22,cone)
 for(let x of [-.32,.32])shape(p,orange,x,.81,0,.11,1,.11,cyl)
 shape(p,white,.61,.4,-.58,.55,.57,.55)
 return 2.45}
-let lastSave=0,flightPage=null
-const flightNames={out:'Перелёт на Луну',landed:'Посадка на Луну',drill:'Добыча',loaded:'Груз готов',back:'Возвращение',done:'Груз доставлен',lost:'Полёт завершён'}
-function spaceProgram(){
-if(!own()||currentCell.r<0){mine();return}
-let t=cur(),m=t.mission,site=t.lots.findIndex(b=>b[0]===29)
-flightPage=null
-if(site<0){
-let net=E.network(t),n=t.lots.findIndex(([k],i)=>!k&&net.access[i]&&!t.zones[i])
-box('Лунная программа','<p>'+nameOf(id)+' · '+t.cash+' ◈</p><p>Построй космоцентр, собери корабль и доставь на Землю лунную руду или кристаллы. Центру нужны подъездная дорога и 5 единиц энергии. Содержание стоит 6 ◈ в сутки.</p>')
-if(n>=0)btn(dlg,'Построить на участке № '+(n+1)+' · '+E.price(t,29,0)+' ◈',async()=>{if(await act('build',n,29))spaceProgram()},'action')
-else btn(dlg,'Провести дорогу',planMenu)
-btn(dlg,'Выбрать участок на карте',()=>{dlg.close();travel(id,250);note('Выбери свободный участок и космический центр в списке')});return}
-let phase=m?.phase,live=m&&!['done','lost'].includes(phase),level=t.lots[site][1]
-let parts=(t.craft||[1,1,0]).slice()
-box(live?flightNames[phase]:'Космоцентр','<div id=mc><div class=status>'+nameOf(id)+' · Уровень '+level+' <strong>'+t.cash+' ◈</strong></div><canvas id=mcView width=900 height=386></canvas><div id=metrics></div><div id=controls></div></div>')
-let el=$('#controls'),add=html=>el.insertAdjacentHTML('beforeend',html),cmd=async(n,k)=>{if(await act('expedition',n,k))spaceProgram()}
-flightPage={id,phase,parts}
-if(!live){
-if(m)add('<p class=result>'+(phase==='done'?'✓ Доставлено '+m.cargo+' ед. · +35 опыта':m.reason)+'</p>')
-for(let k of [0,1])if(t.minerals?.[k])btn(el,(k?'Кристаллы':'Руда')+' × '+t.minerals[k]+' → '+t.minerals[k]*(k?14:55)+(k?' очков':' ◈'),()=>cmd('use',k))
-let rows=[['Двигатель','Искра','Вектор','Пульс'],['Бак','Малый','Средний','Большой'],['Бур','6 ед.','13 ед.','20 ед.']]
-for(let [j,[label,...opts]] of rows.entries()){
-add('<label>'+label+'<select id=part'+j+'>'+opts.map((s,i)=>'<option value='+i+'>'+s+'</option>').join('')+'</select></label>')
-let sel=$('#part'+j);sel.value=parts[j];sel.onchange=()=>{parts[j]=Number(sel.value);refresh()}}
-add('<p id=prediction></p>')
-let launch=btn(el,'',async()=>{if(await act('expedition','assemble',parts))await cmd('start')},'action')
-function refresh(){
-let d=E.design(parts),results=[0,1].map(k=>E.previewFlight(parts,k,level))
-$('#metrics').textContent='Тяга '+d.force+'   ·   Топливо '+d.fuel+'   ·   Груз '+d.capacity
-$('#prediction').textContent=results.every(a=>a.phase==='done')?'Автопилот • возврат с запасом от '+Math.floor(Math.min(...results.map(a=>a.fuel)))+' ед. топлива.':results.some(a=>a.phase==='done')?'Возврат возможен только с '+(results[0].phase==='done'?'рудой':'кристаллами')+'.':'Риск потери корабля. '+results[0].reason+'. Измени сборку.'
-launch.textContent='Собрать и запустить · '+d.cost+' ◈'}
-refresh();btn(el,'Показать космоцентр ↗',()=>{dlg.close();if(!current())district(currentCell);let pt=globalPoint(currentCell,current().lots[site].v);fly(pt,610)})
-}else{
-if(phase==='landed'){add('<p>Мягкая посадка. Выбери груз для обратного рейса.</p>')
-btn(el,'Руда · 55 ◈ за единицу',()=>cmd('mine',0),'action')
-btn(el,'Кристаллы · 14 очков за единицу',()=>cmd('mine',1))}
-if(phase==='loaded')btn(el,'Вернуться на Землю · '+m.cargo+' ед.',()=>cmd('return'),'action')
-if(phase==='drill')add('<p>Бур работает. Улучшение космоцентра ускоряет добычу.</p>')
-if(['out','back'].includes(phase)){
-add('<p>Автопилот ведёт корабль и тормозит перед посадкой. Ручная команда действует до переключения. Для мягкой посадки нужна скорость до 3.</p><div id=helm></div>')
-for(let [key,label] of Object.entries({auto:'Автопилот',coast:'Инерция',boost:'Тяга',brake:'Тормоз',left:'← Влево',right:'Вправо →'}))btn($('#helm'),label,async()=>{if(await act('expedition','pilot',key))for(let b of $('#helm').children)b.classList.toggle('action',b.textContent===label)},m.mode===key?'action':'')}
-if(!online)btn(el,'Скорость · '+(rate?rate+'×':'пауза')+' ↻',()=>{rate=rate===1?4:1;timeButtons();spaceProgram()})
-btn(el,'Прервать экспедицию',()=>{flightPage=null;box('Прервать полёт?','<p>Корабль и груз будут потеряны.</p>');btn(dlg,'Продолжить',spaceProgram,'action');btn(dlg,'Списать корабль',()=>cmd('abort'))})}
-paintFlight(live?m:null)}
-function paintFlight(m){
-let c=$('#mcView');if(!c)return
-let g=c.getContext('2d'),parts=flightPage.parts
-g.setTransform(2,0,0,2,0,0);g.fillStyle='#060f26';g.fillRect(0,0,450,193)
-for(let j=0;j<230;j++){g.fillStyle=j%3?'#879dc5':'#e5edff';g.fillRect(stoneHash(j,2,9)*450,stoneHash(j,9,2)*193,j%4?.7:1.6,1)}
-function planet(x,y,r,color){
-let grad=g.createRadialGradient(x-r*.47,y-r*.6,0,x,y,r)
-grad.addColorStop(0,'#edfaff');grad.addColorStop(.53,color);grad.addColorStop(1,'#112141')
-g.fillStyle=grad;g.beginPath();g.arc(x,y,r,0,tau);g.fill();g.strokeStyle=color;g.stroke()}
-function vessel(x,y,angle,size,burn){
-g.save();g.translate(x,y);g.rotate(angle+pi/2);g.scale(size,size)
-function rect(x,y,w,h,col){g.fillStyle=col;g.fillRect(x,y,w,h)}
-if(burn){g.fillStyle='#ffb256';g.beginPath();g.moveTo(-5,21);g.lineTo(0,28+burn*17+Math.sin(performance.now()*.05)*2);g.lineTo(5,21);g.fill()}
-let h=10+parts[1]*5
-rect(-6,-h,12,h+16,'#f5efe6');rect(-6,6,12,4,'#263654');rect(-4,13,8,9,'#92b4d4')
-g.fillStyle='#ff7045';g.beginPath();g.moveTo(-6,-h);g.lineTo(0,-h-13);g.lineTo(6,-h);g.fill()
-rect(-3,-h+3,6,5,'#3376a4')
-for(let s of [-1,1]){rect(s*8-2,4-parts[2]*3,4,16+parts[2]*3,'#ff824e');rect(s*8-2,17,4,3+parts[0]*2,'#90a2c6')}
-g.restore()}
-g.font='bold 11px system-ui';g.fillStyle='#b9ddff'
-if(!m){planet(379,43,26,'#94aec6');planet(99,325,191,'#238ab2');g.fillStyle='#182b41';g.fillRect(164,153,121,8);g.fillRect(182,40,8,118);g.fillRect(187,67,31,5);g.fillRect(187,110,31,5)
-vessel(228,104,-pi/2,2.1,0);g.fillStyle='#adfff0';g.fillText('SELENE   /   АНГАР',15,23);return}
-let moon=E.lunarBody(m.time),d=E.design(m.parts),stat=$('#metrics')
-if(['out','back'].includes(m.phase)){
-let turn=-Math.atan2(moon.y,moon.x),co=Math.cos(turn),si=Math.sin(turn),P=(x,y)=>[78+(x*co-y*si)*.96,96+(x*si+y*co)*.96]
-g.strokeStyle='#4f7398';g.setLineDash([3,5]);g.beginPath();g.moveTo(78,96);g.lineTo(366,96);g.stroke();g.setLineDash([])
-g.beginPath();for(let [x,y] of m.path)g.lineTo(...P(x,y));g.strokeStyle='#85f4db';g.stroke()
-planet(78,96,46,'#228cce');planet(366,96,20,'#8d9aaf');g.fillStyle='#daf6ff';g.fillText('ЗЕМЛЯ',57,159);g.fillText('ЛУНА',350,134)
-let [x,y]=P(m.x,m.y);vessel(Math.max(10,Math.min(440,x)),Math.max(10,Math.min(183,y)),turn+(m.angle||0),.54,m.burn)
-stat.textContent='Скорость '+(m.speed||0).toFixed(1)+' · До цели '+Math.round(m.height||0)+' · Топливо '+Math.ceil(m.fuel)+'/'+d.fuel
-}else{
-planet(345,43,26,'#1686c2');planet(223,683,538,'#8b9cb6')
-vessel(210,112,-pi/2,1.55,0)
-let progress=m.progress||0
-g.fillStyle='#6ff2d0';g.fillRect(0,187,450*progress,6)
-if(m.phase==='drill')for(let i=0;i<30;i++){g.fillStyle='#fadb88';g.fillRect(210+25*Math.sin(i*3+progress*16),148-12*Math.abs(Math.cos(i+progress*40)),2,2)}
-stat.textContent='Топливо '+Math.ceil(m.fuel)+' · Груз '+m.cargo+'/'+d.capacity+(m.phase==='drill'?' · Добыто '+Math.floor(progress*100)+'%':'')}}
-let lastContact=0
-function missionFrame(ms,dt){
-let moving=Object.values(s.towns).some(t=>E.flightLive(t.mission))
-if(moving&&!online){
-let changed=E.runFlights(s,dt*rate)
-if(changed||ms-lastSave>1500){lastSave=ms;try{localStorage.setItem(key,JSON.stringify(s))}catch{}if(changed)panel()}}
-if(!dlg.open||!$('#mcView')||!flightPage)return
-let t=s.towns[flightPage.id],m=t?.mission
-if(!t||id!==flightPage.id)return
-if(online&&E.flightLive(m)&&!lock&&ms-lastContact>420){lastContact=ms;send()}
-if(m?.phase!==flightPage.phase){spaceProgram();return}
-if(m&&!['done','lost'].includes(m.phase))paintFlight(m)}
+// Lunar mission UI & frame loop are provided by src/flight.js
 
 function setup(){
 let nav=$('nav'),ft=$('footer');let orb=btn($('header'),'Орбита',spaceMenu);orb.id='orbit'
