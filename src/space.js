@@ -1,7 +1,7 @@
 const Space=(()=>{
 const G0=9.81,tau=Math.PI*2
 const EARTH={name:'Земля',r:315000,mu:9.724e11,atm:30000,scaleH:5500,rho0:1.225}
-const MOON={name:'Луна',orbitR:2400000,r:75000,mu:9.1125e9,soi:370000,omega:Math.sqrt(9.724e11/Math.pow(2400000,3)),phase0:.72}
+const MOON={name:'Луна',orbitR:2400000,r:75000,mu:9.1125e9,soi:370000,omega:-Math.sqrt(9.724e11/Math.pow(2400000,3)),phase0:-.72}
 const earthBody={x:0,y:0,vx:0,vy:0,r:EARTH.r,mu:EARTH.mu,atm:EARTH.atm}
 function lunarBody(t=0){
 let a=MOON.phase0+t*MOON.omega,v=MOON.omega*MOON.orbitR
@@ -152,7 +152,7 @@ upper=m0}
 return dv}
 
 function stageRocket(m){
-if(m.stageIdx>=m.stages.length-1)return false
+if(m.sub==='pad'||m.stageIdx>=m.stages.length-1)return false
 m.stageIdx++;m.throttle=0;return true}
 
 function createMission(raw,auto=true){
@@ -209,9 +209,9 @@ else{m.throttle=0;m.warp=h>31000?25:1}
 return}
 if(m.sub==='leo'){
 m.throttle=0;aimAngle(m,proAngle,dt,4)
-let moon=lunarBody(m.time),lead=wrapPi(moon.angle-orb.posAngle)
+let moon=lunarBody(m.time),lead=wrapPi(orb.posAngle-moon.angle)
 if(lead>=1.70&&lead<=1.92){m.warp=1;setSub(m,'tli')}
-else{m.warp=lead>1.92||lead<1.25?100:25}
+else{m.warp=(lead>1.92&&lead<2.45)?25:100}
 return}
 if(m.sub==='tli'){
 m.warp=1;aimAngle(m,proAngle,dt,5)
@@ -279,7 +279,7 @@ let b=m.body==='moon'?MOON:EARTH,st=m.stages[m.stageIdx]
 let mass=massOf(m),hasFuel=st&&st.fuel>1e-5&&m.throttle>0
 let thrustN=hasFuel?clamp(m.throttle,0,1)*st.thrust*1000:0
 let aT=thrustN/(mass*1000),tx=aT*Math.cos(m.angle),ty=aT*Math.sin(m.angle)
-let dragArea=m.chute===2?950:m.stageIdx>=m.stages.length-1?26:6
+let dragArea=m.chute===2?2200:m.stageIdx>=m.stages.length-1?26:6
 function accel(px,py,vx,vy){
 let r2=px*px+py*py,r=Math.sqrt(r2),fg=-b.mu/(r2*r),ax=px*fg+tx,ay=py*fg+ty
 if(m.body==='earth'){
@@ -313,7 +313,7 @@ return}
 if(!['out','back'].includes(m.phase))return
 if(m.auto)stepAutopilot(m,dt)
 else{
-if(m.turn)aimAngle(m,m.angle+m.turn*1.5*dt,dt,10)
+if(m.turn)aimAngle(m,m.angle+m.turn*1.9*dt,dt,10)
 else{let sa=sasAngle(m);if(sa!=null)aimAngle(m,sa,dt,3.2)}}
 let rBefore=Math.hypot(m.x,m.y),b=m.body==='moon'?MOON:EARTH
 if(m.sub==='pad'&&!m.auto&&m.throttle<=0){

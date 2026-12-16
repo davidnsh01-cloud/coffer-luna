@@ -36,30 +36,41 @@ dialog[open]:has(#spaceDeck)>.row{flex:0 0 auto;margin-bottom:10px}
 .dvBar{position:relative;height:10px;background:#ffffff14;border-radius:99px;overflow:hidden;margin:4px 0 2px}
 .dvFill{height:100%;background:linear-gradient(90deg,#64d4ff,#8ae0bd)}
 .dvMarks{display:flex;justify-content:space-between;font-size:10px;color:#9ab6cc}
-#hudBar{display:grid;grid-template-columns:auto repeat(7,minmax(0,1fr));gap:6px;align-items:center;background:#0a1526;border:1px solid #82d3ff28;border-radius:12px;padding:8px 10px;flex:0 0 auto}
-.hudPill{padding:4px 9px;border-radius:8px;font-size:12px;font-weight:700;background:#1a3758;color:#93f3d8;white-space:nowrap}
-.hudCell{font-size:11px;color:#9fb6cc;line-height:1.25}
-.hudCell b{display:block;font-size:14px;color:#fff;font-variant-numeric:tabular-nums}
-#flightMain{flex:1 1 auto;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:12px}
-#flightStage{position:relative;background:#050b18;border:1px solid #6ec2f038;border-radius:14px;overflow:hidden;min-height:260px}
-#viewBar{position:absolute;top:10px;left:10px;display:flex;gap:6px;z-index:2;flex-wrap:wrap}
-#viewBar button,#warpBar button{margin:0;width:auto;padding:6px 10px;font-size:12px;border-radius:9px;background:#101f35d9}
-#viewBar button.action,#warpBar button.action{background:#8ae0bd;color:#0e2532}
-#warpBar{position:absolute;bottom:10px;left:10px;display:flex;gap:4px;z-index:2;align-items:center}
-#zoomBar{position:absolute;top:10px;right:10px;display:flex;gap:4px;z-index:2}
-#zoomBar button{margin:0;width:auto;padding:6px 9px;font-size:12px;border-radius:9px;background:#101f35d9}
-#flightPanel{background:#0b1628c9;border:1px solid #96d8ff24;border-radius:14px;padding:12px;overflow:auto;display:flex;flex-direction:column;gap:9px;scrollbar-width:thin}
-.checkList{display:grid;grid-template-columns:1fr 1fr;gap:4px;font-size:11px}
-.checkList span{padding:4px 7px;border-radius:7px;background:#ffffff0a;color:#98afc7}
-.checkList span.ok{background:#34b98d29;color:#94f7cf}
-.rowBtn{display:grid;grid-template-columns:1fr 1fr;gap:6px}
-.rowBtn button,.sasGrid button{margin:0;padding:8px 6px;font-size:12px;border-radius:9px;justify-content:center;text-align:center}
-.sasGrid{display:grid;grid-template-columns:repeat(3,1fr);gap:4px}
-.fuelTrack{height:7px;background:#ffffff14;border-radius:99px;overflow:hidden;margin-top:4px}
-.fuelTrack div{height:100%;background:#8ae0bd;transition:width .1s}
-#throttle{width:100%;margin:4px 0;padding:0;accent-color:#8ae0bd;height:18px;border:none;background:transparent;box-shadow:none}
+#flightStage{position:relative;flex:1 1 auto;min-height:0;background:#040915;border:1px solid #6ec2f038;border-radius:14px;overflow:hidden}
+.hudOverlay{position:absolute;z-index:3;pointer-events:none;display:flex;gap:8px;align-items:center}
+.hudOverlay>*{pointer-events:auto}
+#hudTop{top:10px;left:10px;flex-wrap:wrap;max-width:58%}
+.hudBox{display:flex;gap:10px;align-items:center;background:#0a1629d6;backdrop-filter:blur(10px);border:1px solid #82d3ff2e;border-radius:11px;padding:6px 11px}
+.hudPill{padding:3px 8px;border-radius:7px;font-size:11px;font-weight:700;background:#1a3758;color:#93f3d8;white-space:nowrap}
+.hudStat{font-size:10px;color:#92adc6;line-height:1.2}
+.hudStat b{display:block;font-size:13px;color:#fff;font-variant-numeric:tabular-nums}
+#milestonesBar{top:10px;left:50%;transform:translateX(-50%);background:#0a1629c4;backdrop-filter:blur(8px);border:1px solid #82d3ff24;border-radius:99px;padding:4px 8px;gap:4px}
+#milestonesBar span{font-size:10px;padding:2px 7px;border-radius:99px;color:#809bb6;background:#ffffff08;white-space:nowrap}
+#milestonesBar span.ok{color:#0b2b27;background:#7ce9c0;font-weight:700}
+#topRightBar{top:10px;right:10px;flex-wrap:wrap;justify-content:flex-end}
+#spaceDeck .pillBtn{margin:0;width:auto;padding:6px 10px;font-size:12px;border-radius:9px;background:#0d1c33e0;border:1px solid #7fc9f230;backdrop-filter:blur(8px)}
+#spaceDeck .pillBtn.action{background:#8ae0bd;color:#0b272c;border-color:#8ae0bd}
+#spaceDeck .pillBtn.danger{color:#ffadb2;border-color:#ff7b8244}
+#throttleDeck{left:12px;bottom:12px;align-items:flex-end;gap:10px}
+.thrUnit{display:flex;flex-direction:column;align-items:center;gap:6px;background:#0a1629d9;backdrop-filter:blur(10px);border:1px solid #82d3ff2e;border-radius:13px;padding:9px 8px}
+#thrTrack{position:relative;width:30px;height:132px;background:#162943;border:1px solid #5987b3;border-radius:10px;overflow:hidden;cursor:ns-resize;touch-action:none}
+#thrFill{position:absolute;left:0;right:0;bottom:0;background:linear-gradient(0deg,#49d5aa,#ffe17d);pointer-events:none}
+#thrKnob{position:absolute;left:2px;right:2px;height:10px;border-radius:4px;background:#ffffff;box-shadow:0 1px 4px #0008;pointer-events:none;transform:translateY(50%)}
+#thrVal{font-size:12px;font-weight:700;font-variant-numeric:tabular-nums;color:#9df5da}
+.stageStack{display:flex;flex-direction:column;gap:5px;min-width:155px;max-width:200px}
+.stagePill{background:#0a1629d4;border:1px solid #78c4f02b;border-radius:9px;padding:5px 8px;font-size:11px}
+.stagePill .row{justify-content:space-between;gap:6px}
+.fuelTrack{height:5px;background:#ffffff14;border-radius:99px;overflow:hidden;margin-top:4px}
+.fuelTrack div{height:100%;background:#8ae0bd;transition:width .08s}
+#helmDeck{left:50%;bottom:12px;transform:translateX(-50%);flex-direction:column;gap:6px;align-items:center}
+#sasBar{display:flex;gap:4px;background:#0a1629d4;backdrop-filter:blur(8px);border:1px solid #7ec8f22b;border-radius:11px;padding:4px}
+#steerBar{display:flex;gap:10px;align-items:center}
+#steerBar .steerBtn{width:54px;height:42px;padding:0;font-size:17px;border-radius:12px;background:#0f213be6;border:1px solid #83d2ff3d;display:flex;align-items:center;justify-content:center}
+#steerBar .steerBtn:active{background:#8ae0bd;color:#0b272c}
+#warpBar{right:12px;bottom:12px;background:#0a1629d4;backdrop-filter:blur(8px);border:1px solid #7ec8f22b;border-radius:11px;padding:4px;gap:3px}
+#surfaceDock{left:50%;bottom:18px;transform:translateX(-50%);background:#0a1629e8;backdrop-filter:blur(12px);border:1px solid #8ae0bd48;border-radius:14px;padding:10px 14px;gap:8px;flex-wrap:wrap;justify-content:center;max-width:92%}
 .warnBox{background:#ffaa441c;border:1px solid #ffbe5c55;color:#ffd98e;padding:7px 9px;border-radius:9px;font-size:12px}
-@media(max-width:980px){dialog[open]:has(#spaceDeck){width:98vw;height:96dvh;padding:10px}#vabGrid{grid-template-columns:1fr;overflow:auto}#vabBlueprint{min-height:240px}#flightMain{grid-template-columns:1fr;grid-template-rows:minmax(230px,1fr) auto;overflow:auto}#hudBar{grid-template-columns:repeat(4,1fr)}}
+@media(max-width:980px){dialog[open]:has(#spaceDeck){width:98vw;height:96dvh;padding:10px}#vabGrid{grid-template-columns:1fr;overflow:auto}#vabBlueprint{min-height:220px}#milestonesBar{display:none}#hudTop{max-width:66%}.stageStack{display:none}}
 #home{gap:5px;padding-inline:10px}#placesCount{font-size:12px;color:#b6cde0;padding:11px 0}#find{width:100%;margin-top:14px;padding:14px;border-radius:14px;border:1px solid #80d8c1;background:#0a192e;color:white;font:inherit}#list{max-height:49dvh;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}#list button{margin:0 0 5px;text-align:left;justify-content:space-between;padding:11px 14px;border:1px solid transparent}#list small{display:block;color:#9fc6d9;margin-top:3px;font-size:12px}#list .placeDetail{font-weight:400;text-align:right;color:#bad3e0;font-size:12px;max-width:48%}#list button.selectedPlace{border-color:#70dfb9;background:#1f4950}#list button:hover{background:#2e546a}@media(max-width:600px){#home{padding-inline:6px}#list{max-height:42dvh}#find{font-size:16px}}</style><div id=bg></div><canvas id=sky></canvas><canvas id=view></canvas><div id=labels></div><header><span style="color:#c8b5ff;font-size:28px">◉</span><div>Coffer <span style="color:#c8b5ff">Worlds</span></div><div id=mode></div><button id=home>Страны</button><button id=help>?</button></header><div id=clock hidden></div><aside></aside><button id=mobile>Скрыть</button><nav></nav><footer></footer><div id=badge></div><div id=note hidden></div><dialog></dialog>
 <script>/*THREE*/</script><script>/*SPACE*/</script><script>/*ECONOMY*/
 /*GEO*/</script><script>

@@ -1,6 +1,6 @@
-let lastSave=0,lastContact=0,lastPilotSync=0,flightPage=null,spaceView='ship',mapFocus='ship',mapScale=1,shipZoom=1,mapPan={x:0,y:0},mapDrag=null,holdTurn=0,launchAuto=true,vabCfg=null
-const flightTitles={out:'Центр управления полётом',landed:'Посадка на Луну',drill:'Лунная добыча',loaded:'Луна · груз готов',back:'Возвращение на Землю'}
-const subNames={pad:'На стартовом столе',ascent:'Выведение и гравитационный разворот',circ:'Выход на круговую орбиту (НОО)',leo:'Орбита Земли · ожидание окна TLI',tli:'Импульс к Луне (TLI)',coast_moon:'Перелёт по траектории к Луне',loi:'Захват лунной орбиты (LOI)',descent:'Посадка на Луну',landed:'На поверхности Луны',drill:'Работа бура',loaded:'Груз на борту · готов к старту',moon_ascent:'Взлёт с Луны (TEI)',coast_earth:'Возвращение к Земле',reentry:'Атмосферное торможение',chute:'Спуск на парашюте',done:'Успешная посадка',lost:'Полёт завершён'}
+let lastSave=0,lastContact=0,lastPilotSync=0,flightPage=null,spaceView='ship',mapFocus='ship',mapScale=1,shipZoom=1,mapPan={x:0,y:0},mapDrag=null,holdTurn=0,holdThr=0,launchAuto=true,vabCfg=null
+const flightTitles={out:'Полёт к Луне',landed:'Луна · посадка',drill:'Луна · добыча',loaded:'Луна · груз готов',back:'Возврат на Землю'}
+const shortSub={pad:'На столе',ascent:'Взлёт',circ:'Выход в НОО',leo:'НОО (ожидание)',tli:'Разгон TLI',coast_moon:'К Луне',loi:'Торможение LOI',descent:'Посадка',landed:'На Луне',drill:'Бурение',loaded:'Готов к старту',moon_ascent:'Взлёт с Луны',coast_earth:'К Земле',reentry:'Атмосфера',chute:'Парашют',done:'На Земле',lost:'Завершён'}
 const fmtAlt=m=>!isFinite(m)?'∞':Math.abs(m)>=10000?(m/1000).toFixed(1)+' км':Math.round(m)+' м'
 const fmtTime=sec=>{let s=Math.max(0,Math.floor(sec)),h=Math.floor(s/3600),m=Math.floor((s%3600)/60),r=s%60;return 'T+ '+(h?h+':'+String(m).padStart(2,'0')+':':'')+String(m).padStart(2,'0')+':'+String(r).padStart(2,'0')}
 
@@ -129,85 +129,94 @@ for(let k of [0,1])if(t.minerals?.[k])btn(right,(k?'Кристаллы':'Руд�
 right.insertAdjacentHTML('beforeend','<div class=stageCard><strong><span>Суммарная Δv</span><span>'+Math.round(d.totalDv)+' м/с</span></strong><div class=dvBar><div class=dvFill style="width:'+Math.min(100,d.totalDv/8000*100)+'%"></div></div><div class=dvMarks><span>2150 НОО</span><span>3300 Луна</span><span>4200+ Возврат</span></div></div>')
 if(d.liftoffTwr<1.01)right.insertAdjacentHTML('beforeend','<div class=warnBox>⚠ TWR на старте '+d.liftoffTwr.toFixed(2)+' &lt; 1.00 — выберите мощнее двигатель 1-й ступени или ускорители!</div>')
 else if(d.totalDv<4200)right.insertAdjacentHTML('beforeend','<div class=warnBox>⚠ Δv ниже 4 200 м/с — хватит на НОО или пролёт, но может не хватить на посадку и возврат.</div>')
-for(let st of d.stages)right.insertAdjacentHTML('beforeend','<div class=stageCard><strong><span>'+st.name+'</span><span>Δv '+Math.round(st.dv)+' м/с</span></strong>Масса '+st.m0.toFixed(1)+' т · Топливо '+st.fuel.toFixed(1)+' т · Импульс '+Math.round(st.isp)+' с<br>TWR Земля '+st.twrEarth.toFixed(2)+' · Луна '+st.twrMoon.toFixed(2)+' · Работа '+Math.round(st.burnTime)+' с</div>')
+for(let st of d.stages)right.insertAdjacentHTML('beforeend','<div class=stageCard><strong><span>'+st.name+'</span><span>Δv '+Math.round(st.dv)+' м/с</span></strong>'+st.m0.toFixed(1)+' т · Топл. '+st.fuel.toFixed(1)+' т · TWR '+st.twrEarth.toFixed(2)+' · '+Math.round(st.burnTime)+'с</div>')
 let launchBtn=btn(right,'Запустить ракету · '+d.cost+' ◈',async()=>{if(await act('expedition','assemble',vabCfg))await cmd('start',{auto:launchAuto})},'action')
 launchBtn.disabled=d.liftoffTwr<1.01||t.cash<d.cost
 btn(right,'Показать космоцентр ↗',()=>{dlg.close();if(!current())district(currentCell);let pt=globalPoint(currentCell,current().lots[site].v);fly(pt,610)})
 paintVabBlueprint(vabCfg);requestAnimationFrame(()=>paintVabBlueprint(vabCfg))}
 renderVab();return}
 
-deck.innerHTML='<div id=hudBar><div class=hudCell><span class=hudPill id=hudBody>ЗЕМЛЯ</span><b id=hudSub style="font-size:12px;margin-top:3px"></b></div><div class=hudCell>Высота<b id=hudAlt></b></div><div class=hudCell>Скорость<b id=hudVel></b></div><div class=hudCell>Апогей (Ap)<b id=hudAp></b></div><div class=hudCell>Перигей (Pe)<b id=hudPe></b></div><div class=hudCell>Ступень<b id=hudFuel></b></div><div class=hudCell>Запас Δv<b id=hudDv></b></div><div class=hudCell>Полёт<b id=hudMet></b></div></div><div id=flightMain><div id=flightStage><div id=viewBar></div><div id=zoomBar></div><div id=warpBar></div><canvas id=flightCanvas></canvas></div><div id=flightPanel></div></div>'
-let vb=$('#viewBar'),zb=$('#zoomBar'),wb=$('#warpBar'),fp=$('#flightPanel')
-function drawViewButtons(){
-vb.innerHTML='';zb.innerHTML='';wb.innerHTML=''
-btn(vb,'🚀 Корабль',()=>{spaceView='ship';drawViewButtons()},spaceView==='ship'?'action':'')
-btn(vb,'🪐 Карта орбит (M)',()=>{spaceView='map';drawViewButtons()},spaceView==='map'?'action':'')
-if(spaceView==='map'){
-for(let [k,lbl] of [['earth','Земля'],['ship','Корабль'],['moon','Луна']])btn(vb,lbl,()=>{mapFocus=k;mapPan={x:0,y:0};drawViewButtons()},mapFocus===k?'action':'')}
-btn(zb,'+',()=>{if(spaceView==='map')mapScale*=1.45;else shipZoom=Math.min(3,shipZoom*1.3)})
-btn(zb,'−',()=>{if(spaceView==='map')mapScale=Math.max(.2,mapScale/1.45);else shipZoom=Math.max(.35,shipZoom/1.3)})
-for(let w of [1,5,25,100,500])btn(wb,w+'×',()=>pilotCmd({warp:w}),m.warp===w?'action':'')}
-drawViewButtons()
+deck.innerHTML='<div id=flightStage><canvas id=flightCanvas></canvas><div class=hudOverlay id=hudTop><div class=hudBox><span class=hudPill id=hudBody>ЗЕМЛЯ</span><span id=hudSub style="font-size:12px;font-weight:600;color:#d6ecff"></span></div><div class=hudBox><div class=hudStat>Высота<b id=hudAlt></b></div><div class=hudStat>Скорость<b id=hudVel></b></div><div class=hudStat>Ap<b id=hudAp></b></div><div class=hudStat>Pe<b id=hudPe></b></div><div class=hudStat>Δv<b id=hudDv></b></div><div class=hudStat>Время<b id=hudMet></b></div></div></div><div class=hudOverlay id=milestonesBar></div><div class=hudOverlay id=topRightBar></div><div class=hudOverlay id=throttleDeck></div><div class=hudOverlay id=helmDeck></div><div class=hudOverlay id=warpBar></div><div class=hudOverlay id=surfaceDock></div></div>'
+
+let topRight=$('#topRightBar'),thrDeck=$('#throttleDeck'),helmDeck=$('#helmDeck'),warpBar=$('#warpBar'),surfDock=$('#surfaceDock')
+function drawTopRight(){
+topRight.innerHTML=''
+btn(topRight,'🚀 Корабль',()=>{spaceView='ship';drawTopRight()},'pillBtn'+(spaceView==='ship'?' action':''))
+btn(topRight,'🪐 Карта (M)',()=>{spaceView='map';drawTopRight()},'pillBtn'+(spaceView==='map'?' action':''))
+if(spaceView==='map')for(let [k,lbl] of [['earth','Земля'],['ship','Корабль'],['moon','Луна']])btn(topRight,lbl,()=>{mapFocus=k;mapPan={x:0,y:0};drawTopRight()},'pillBtn'+(mapFocus===k?' action':''))
+btn(topRight,'+',()=>{if(spaceView==='map')mapScale*=1.45;else shipZoom=Math.min(3,shipZoom*1.3)},'pillBtn')
+btn(topRight,'−',()=>{if(spaceView==='map')mapScale=Math.max(.2,mapScale/1.45);else shipZoom=Math.max(.35,shipZoom/1.3)},'pillBtn')
+btn(topRight,'На планету',()=>dlg.close(),'pillBtn')
+let ab=btn(topRight,'✕',()=>{flightPage=null;box('Прервать экспедицию?','<p>Корабль и груз будут потеряны.</p>');btn(dlg,'Продолжить',spaceProgram,'action');btn(dlg,'Списать корабль',()=>cmd('abort'))},'pillBtn danger');ab.title='Прервать миссию'}
+drawTopRight()
+
 let fc=$('#flightCanvas')
 fc.onwheel=e=>{e.preventDefault();let f=e.deltaY<0?1.2:.83;if(spaceView==='map')mapScale=Math.max(.18,Math.min(60,mapScale*f));else shipZoom=Math.max(.35,Math.min(3,shipZoom*f))}
 fc.onpointerdown=e=>{if(spaceView!=='map')return;mapDrag={x:e.clientX,y:e.clientY,px:mapPan.x,py:mapPan.y};fc.setPointerCapture(e.pointerId)}
 fc.onpointermove=e=>{if(!mapDrag)return;mapPan.x=mapDrag.px+(e.clientX-mapDrag.x);mapPan.y=mapDrag.py+(e.clientY-mapDrag.y)}
 fc.onpointerup=()=>{mapDrag=null}
 
-fp.innerHTML='<div class=checkList id=chkList></div><div id=ctrlBody></div>'
-let cb=$('#ctrlBody')
+for(let w of [1,5,25,100,500])btn(warpBar,w+'×',()=>pilotCmd({warp:w}),'pillBtn')
+
 if(phase==='landed'){
-cb.innerHTML='<p style="margin:0 0 6px">Мягкая посадка на Луну выполнена! Выберите полезный груз для добычи:</p>'
-btn(cb,'Руда · 55 ◈ за единицу',()=>cmd('mine',0),'action')
-btn(cb,'Кристаллы · 14 очков за единицу',()=>cmd('mine',1))
+thrDeck.hidden=helmDeck.hidden=true;surfDock.hidden=false
+btn(surfDock,'⛏ Добыть руду · 55 ◈/ед.',()=>cmd('mine',0),'pillBtn action')
+btn(surfDock,'💎 Добыть кристаллы · 14 очк/ед.',()=>cmd('mine',1),'pillBtn')
 }else if(phase==='drill'){
-cb.innerHTML='<p id=drillStat>Бур работает…</p><div class=fuelTrack><div id=drillBar></div></div>'
+thrDeck.hidden=helmDeck.hidden=true;surfDock.hidden=false
+surfDock.innerHTML='<div style="min-width:240px"><div id=drillStat style="font-size:12px;margin-bottom:4px;text-align:center">Бурение…</div><div class=fuelTrack><div id=drillBar></div></div></div>'
 }else if(phase==='loaded'){
-cb.innerHTML='<p style="margin:0 0 6px">Груз '+m.cargo+' ед. загружен в отсек. Можно стартовать обратно к Земле!</p>'
-btn(cb,'Старт с Луны к Земле 🚀',()=>cmd('return'),'action')
+thrDeck.hidden=helmDeck.hidden=true;surfDock.hidden=false
+btn(surfDock,'🚀 Старт с Луны к Земле · '+m.cargo+' ед.',()=>cmd('return'),'pillBtn action')
 }else{
-cb.innerHTML='<div class=rowBtn id=modeRow></div><div id=apHint class=muted style="font-size:12px"></div><div><div style="display:flex;justify-content:space-between;font-size:12px"><span>Тяга двигателя</span><b id=thrPct>0%</b></div><input id=throttle type=range min=0 max=100 value=0><div class=rowBtn style="grid-template-columns:repeat(3,1fr)" id=thrBtns></div></div><div class=rowBtn id=turnRow></div><div class=sasGrid id=sasRow></div><div id=stageStack></div><div class=rowBtn id=actRow></div>'
-let mr=$('#modeRow'),tb=$('#thrBtns'),tr=$('#turnRow'),sr=$('#sasRow'),ar=$('#actRow')
-btn(mr,'🤖 Автопилот',()=>pilotCmd({auto:true}))
-btn(mr,'🕹 Вручную',()=>pilotCmd({auto:false,turn:0}))
-let sl=$('#throttle');sl.oninput=()=>pilotCmd({throttle:sl.value/100})
-btn(tb,'0% (X)',()=>pilotCmd({throttle:0}))
-btn(tb,'50%',()=>pilotCmd({throttle:.5}))
-btn(tb,'100% (Z)',()=>pilotCmd({throttle:1}))
-let bL=btn(tr,'⟲ Влево (A)',()=>{}),bR=btn(tr,'Вправо (D) ⟳',()=>{})
+surfDock.hidden=true;thrDeck.hidden=helmDeck.hidden=false
+thrDeck.innerHTML='<div class=thrUnit><div id=thrVal>0%</div><div id=thrTrack><div id=thrFill></div><div id=thrKnob></div></div><button id=engBtn class=pillBtn style="width:46px;padding:5px 0;justify-content:center">OFF</button></div><div style="display:flex;flex-direction:column;gap:6px"><div class=stageStack id=stageStack></div><div style="display:flex;gap:5px"><button id=stageBtn class=pillBtn title="Отделить ступень / Старт (Space)">⬆ Ступень</button><button id=chuteBtn class=pillBtn title="Парашют (P)">☂</button></div></div>'
+let trk=$('#thrTrack'),dragThr=false
+function setThrFromPointer(e){
+let r=trk.getBoundingClientRect(),pct=Math.max(0,Math.min(1,(r.bottom-e.clientY)/r.height))
+pilotCmd({throttle:pct<.03?0:pct>.97?1:pct})}
+trk.onpointerdown=e=>{e.preventDefault();dragThr=true;trk.setPointerCapture(e.pointerId);setThrFromPointer(e)}
+trk.onpointermove=e=>{if(dragThr)setThrFromPointer(e)}
+trk.onpointerup=trk.onpointercancel=()=>{dragThr=false}
+$('#engBtn').onclick=()=>{let cm=cur()?.mission;if(cm)pilotCmd({throttle:(cm.throttle||0)>.02?0:1})}
+$('#stageBtn').onclick=()=>{let cm=cur()?.mission;if(!cm)return;if(cm.sub==='pad'&&(cm.throttle||0)<=0)pilotCmd({throttle:1});else pilotCmd({stage:true})}
+$('#chuteBtn').onclick=()=>pilotCmd({chute:1})
+
+helmDeck.innerHTML='<div id=sasBar></div><div id=steerBar></div>'
+let sb=$('#sasBar'),stBar=$('#steerBar')
+for(let [k,lbl,tip] of [['auto','AUTO','Автопилот (T)'],['prograde','⊕','По вектору скорости'],['retrograde','⊗','Торможение против скорости'],['radial','↑','От планеты'],['moon','☾','На Луну'],['off','ВЫКЛ','Свободное ручное управление']]){
+let b=btn(sb,lbl,()=>k==='auto'?pilotCmd({auto:true}):pilotCmd({sas:k}),'pillBtn');b.title=tip}
+let bL=btn(stBar,'◀',()=>{},'steerBtn');bL.title='Поворот влево (A)'
+let sp=document.createElement('div');sp.style.width='68px';stBar.append(sp)
+let bR=btn(stBar,'▶',()=>{},'steerBtn');bR.title='Поворот вправо (D)'
 let bindHold=(b,dir)=>{b.onpointerdown=e=>{e.preventDefault();holdTurn=dir;pilotCmd({turn:dir})};let stop=()=>{if(holdTurn===dir){holdTurn=0;pilotCmd({turn:0})}};b.onpointerup=b.onpointercancel=b.onpointerleave=stop}
-bindHold(bL,1);bindHold(bR,-1)
-for(let [k,lbl] of [['off','SAS Выкл'],['prograde','Проград ⊕'],['retrograde','Ретро ⊗'],['radial','Радиал ↑'],['moon','К Луне ☾']])btn(sr,lbl,()=>pilotCmd({sas:k}))
-btn(ar,'Отделить (Space)',()=>pilotCmd({stage:true}))
-btn(ar,'Парашют (P)',()=>pilotCmd({chute:1}))}
-let foot=document.createElement('div');foot.className='rowBtn';foot.style.marginTop='auto'
-btn(foot,'На планету',()=>dlg.close())
-btn(foot,'Прервать полёт',()=>{flightPage=null;box('Прервать экспедицию?','<p>Корабль и груз будут потеряны.</p>');btn(dlg,'Продолжить',spaceProgram,'action');btn(dlg,'Списать корабль',()=>cmd('abort'))})
-fp.append(foot)
+bindHold(bL,1);bindHold(bR,-1)}
 syncFlightControls(m);paintFlightDeck(m)}
 
 function syncFlightControls(m){
 if(!$('#spaceDeck')||!m)return
-let checks=[['liftoff','Старт'],['leo','Орбита Земли'],['tli','TLI к Луне'],['moonOrbit','Орбита Луны'],['landed','Посадка'],['reentry','Возврат']]
-let cl=$('#chkList');if(cl)cl.innerHTML=checks.map(([k,lbl])=>'<span class="'+(m.milestones?.[k]?'ok':'')+'">'+(m.milestones?.[k]?'✓ ':'○ ')+lbl+'</span>').join('')
+let checks=[['liftoff','Старт'],['leo','НОО'],['tli','TLI'],['moonOrbit','Луна'],['landed','Посадка'],['reentry','Земля']]
+let mb=$('#milestonesBar');if(mb)mb.innerHTML=checks.map(([k,lbl])=>'<span class="'+(m.milestones?.[k]?'ok':'')+'">'+lbl+'</span>').join('')
+let ws=[1,5,25,100,500];Array.from($('#warpBar')?.children||[]).forEach((b,i)=>b.classList.toggle('action',m.warp===ws[i]))
 if(!['out','back'].includes(m.phase))return
-let mr=$('#modeRow'),sr=$('#sasRow'),sl=$('#throttle'),ss=$('#stageStack'),wb=$('#warpBar')
-if(mr){mr.children[0].classList.toggle('action',!!m.auto);mr.children[1].classList.toggle('action',!m.auto)}
-if($('#apHint'))$('#apHint').textContent=m.auto?'Автопилот: '+(subNames[m.sub]||m.sub):'Ручное: A/D поворот · W/S/Z/X тяга · Space ступень · P парашют'
-if(sl&&document.activeElement!==sl)sl.value=Math.round((m.throttle||0)*100)
-if($('#thrPct'))$('#thrPct').textContent=Math.round((m.throttle||0)*100)+'%'
-if(sr){let modes=['off','prograde','retrograde','radial','moon'];Array.from(sr.children).forEach((b,i)=>b.classList.toggle('action',!m.auto&&m.sas===modes[i]))}
-if(wb){let ws=[1,5,25,100,500];Array.from(wb.children).forEach((b,i)=>b.classList.toggle('action',m.warp===ws[i]))}
-if(ss){
+let pctThr=Math.round((m.throttle||0)*100)
+if($('#thrVal'))$('#thrVal').textContent=pctThr+'%'
+if($('#thrFill'))$('#thrFill').style.height=pctThr+'%'
+if($('#thrKnob'))$('#thrKnob').style.bottom=pctThr+'%'
+let eb=$('#engBtn');if(eb){let on=pctThr>2;eb.textContent=on?'ON':'OFF';eb.classList.toggle('action',on)}
+let sb=$('#sasBar');if(sb){let ks=['auto','prograde','retrograde','radial','moon','off'];Array.from(sb.children).forEach((b,i)=>b.classList.toggle('action',i===0?!!m.auto:!m.auto&&m.sas===ks[i]))}
+let ss=$('#stageStack');if(ss){
 let html=''
 for(let i=m.stageIdx;i<m.stages.length;i++){
 let st=m.stages[i],pct=Math.round(st.fuel/Math.max(.001,st.maxFuel)*100)
-html+='<div class=stageCard style="padding:6px 8px"><strong><span>'+(i===m.stageIdx?'▶ ':'')+st.name+'</span><span>'+pct+'%</span></strong><div class=fuelTrack><div style="width:'+pct+'%"></div></div></div>'}
+html+='<div class=stagePill><div class=row><span>'+(i===m.stageIdx?'▶ ':'')+st.name+'</span><b>'+pct+'%</b></div><div class=fuelTrack><div style="width:'+pct+'%"></div></div></div>'}
 ss.innerHTML=html}
-let ar=$('#actRow');if(ar){
-ar.children[0].disabled=m.stageIdx>=m.stages.length-1
-ar.children[1].textContent=m.chute===2?'Парашют раскрыт':m.chute===1?'Парашют взведён ✓':'Парашют (P)'
-ar.children[1].classList.toggle('action',m.chute>0)}}
+let stBtn=$('#stageBtn');if(stBtn){
+stBtn.textContent=m.sub==='pad'&&(m.throttle||0)<=0?'🔥 Старт':'⬆ Ступень'
+stBtn.disabled=m.sub!=='pad'&&m.stageIdx>=m.stages.length-1}
+let chBtn=$('#chuteBtn');if(chBtn){
+chBtn.textContent=m.chute===2?'☂ Открыт':m.chute===1?'☂ Готов':'☂'
+chBtn.classList.toggle('action',m.chute>0)}}
 
 let encCache={t:-9,val:null}
 function paintFlightDeck(m){
@@ -217,13 +226,11 @@ let w=Math.max(260,Math.round(rect.width)),h=Math.max(220,Math.round(rect.height
 if(c.width!==w*dpr||c.height!==h*dpr){c.width=w*dpr;c.height=h*dpr}
 let g=c.getContext('2d');g.setTransform(dpr,0,0,dpr,0,0)
 let b=m.body==='moon'?E.MOON:E.EARTH,orb=E.orbitInfo(m.x,m.y,m.vx,m.vy,b.mu,b.r)
-let st=m.stages[m.stageIdx],pct=st?Math.round(st.fuel/Math.max(.001,st.maxFuel)*100):0
-if($('#hudBody')){$('#hudBody').textContent=m.body==='moon'?'🌕 ЛУНА':'🌍 ЗЕМЛЯ';$('#hudSub').textContent=subNames[m.sub]||m.sub}
+if($('#hudBody')){$('#hudBody').textContent=m.body==='moon'?'🌕 ЛУНА':'🌍 ЗЕМЛЯ';$('#hudSub').textContent=(m.auto?'🤖 ':'')+(shortSub[m.sub]||m.sub)}
 if($('#hudAlt'))$('#hudAlt').textContent=fmtAlt(m.height)
 if($('#hudVel'))$('#hudVel').textContent=Math.round(m.speed)+' м/с'
 if($('#hudAp'))$('#hudAp').textContent=fmtAlt(orb.ap)
 if($('#hudPe'))$('#hudPe').textContent=fmtAlt(orb.pe)
-if($('#hudFuel'))$('#hudFuel').textContent=pct+'%'
 if($('#hudDv'))$('#hudDv').textContent=Math.round(m.dvLeft||0)+' м/с'
 if($('#hudMet'))$('#hudMet').textContent=fmtTime(m.time)
 if(m.phase==='drill'){
@@ -243,7 +250,7 @@ let atmo=Math.max(0,1-alt/28000)
 let sg=g.createLinearGradient(0,0,0,h)
 sg.addColorStop(0,'rgba(24,84,148,'+(atmo*.55)+')');sg.addColorStop(1,'rgba(72,162,216,'+(atmo*.88)+')')
 g.fillStyle=sg;g.fillRect(0,0,w,h)}
-let radAng=Math.atan2(m.y,m.x),shipX=w*.5,shipY=h*.54
+let radAng=Math.atan2(m.y,m.x),shipX=w*.5,shipY=h*.48
 let pxPerM=alt<600?1.35*shipZoom:Math.max(55/Math.max(400,alt),0.00018)*shipZoom
 let groundOffset=alt*pxPerM
 let bodyRpx=b.r*pxPerM
@@ -310,14 +317,14 @@ g.strokeStyle='rgba(255,210,115,.45)';g.setLineDash([3,3]);g.beginPath();g.arc(e
 g.fillStyle='#ffe184';g.beginPath();g.arc(sx2,sy2,4,0,tau);g.fill()
 g.fillText('Встреча · Pe Луны '+fmtAlt(enc.lunarOrbit.pe),sx2+8,sy2-6)}}
 if(m.body==='earth'&&m.milestones.leo&&!m.milestones.tli){
-let winAng=moon.angle-1.78,[wx,wy]=toScr(bodyOrb.r*Math.cos(winAng),bodyOrb.r*Math.sin(winAng))
+let winAng=moon.angle+1.78,[wx,wy]=toScr(bodyOrb.r*Math.cos(winAng),bodyOrb.r*Math.sin(winAng))
 g.strokeStyle='#ffde7a';g.lineWidth=1.6;g.beginPath();g.arc(wx,wy,6,0,tau);g.stroke();g.fillStyle='#ffde7a';g.fillText('Окно TLI',wx+9,wy+4)}
 let [sx,sy]=toScr(shipE.x,shipE.y)
 g.save();g.translate(sx,sy);g.rotate(-(m.angle||0)+pi/2)
 g.fillStyle='#ffffff';g.beginPath();g.moveTo(0,-7);g.lineTo(5,6);g.lineTo(-5,6);g.closePath();g.fill();g.restore()}
 
-// Mini Navball (bottom-right)
-let nbR=34,nbX=w-48,nbY=h-48
+if(['out','back'].includes(m.phase)){
+let nbR=28,nbX=w*.5,nbY=h-122
 g.save();g.beginPath();g.arc(nbX,nbY,nbR,0,tau);g.clip()
 let radAng=Math.atan2(m.y,m.x),rel=radAng-m.angle
 g.translate(nbX,nbY);g.rotate(-rel)
@@ -325,31 +332,38 @@ g.fillStyle='#246ca8';g.fillRect(-nbR,-nbR,nbR*2,nbR)
 g.fillStyle='#6b4933';g.fillRect(-nbR,0,nbR*2,nbR)
 g.strokeStyle='#d9f4ff';g.lineWidth=1.5;g.beginPath();g.moveTo(-nbR,0);g.lineTo(nbR,0);g.stroke()
 g.restore()
+if(orb.v>2){
+let proA=Math.atan2(m.vy,m.vx)-m.angle
+g.fillStyle='#86f4c7';g.beginPath();g.arc(nbX-Math.sin(proA)*(nbR+4),nbY-Math.cos(proA)*(nbR+4),3.5,0,tau);g.fill()
+g.fillStyle='#ffad75';g.beginPath();g.arc(nbX+Math.sin(proA)*(nbR+4),nbY+Math.cos(proA)*(nbR+4),3,0,tau);g.fill()}
 g.strokeStyle='#7cc8f0';g.lineWidth=1.5;g.beginPath();g.arc(nbX,nbY,nbR,0,tau);g.stroke()
-g.strokeStyle='#ffe184';g.lineWidth=2;g.beginPath();g.moveTo(nbX-9,nbY);g.lineTo(nbX-3,nbY);g.lineTo(nbX,nbY-4);g.lineTo(nbX+3,nbY);g.lineTo(nbX+9,nbY);g.stroke()}
+g.strokeStyle='#ffe184';g.lineWidth=2;g.beginPath();g.moveTo(nbX-8,nbY);g.lineTo(nbX-2.5,nbY);g.lineTo(nbX,nbY-3.5);g.lineTo(nbX+2.5,nbY);g.lineTo(nbX+8,nbY);g.stroke()}}
 
 window.addEventListener('keydown',e=>{
 if(!dlg.open||!$('#spaceDeck')||!flightPage)return
 let m=cur()?.mission;if(!m||!['out','back'].includes(m.phase))return
-if(e.code==='KeyM'){e.preventDefault();let target=spaceView==='ship'?1:0;$('#viewBar')?.children[target]?.click();return}
+if(e.code==='KeyM'){e.preventDefault();spaceView=spaceView==='ship'?'map':'ship';drawTopRight();return}
 if(e.code==='KeyT'){e.preventDefault();pilotCmd({auto:!m.auto});return}
-if(e.code==='Space'){e.preventDefault();pilotCmd({stage:true});return}
+if(e.code==='Space'){e.preventDefault();if(m.sub==='pad'&&(m.throttle||0)<=0)pilotCmd({throttle:1});else pilotCmd({stage:true});return}
 if(e.code==='KeyP'){e.preventDefault();pilotCmd({chute:1});return}
 if(e.code==='KeyZ'){e.preventDefault();pilotCmd({throttle:1});return}
 if(e.code==='KeyX'){e.preventDefault();pilotCmd({throttle:0});return}
-if(['KeyW','ShiftLeft','ShiftRight'].includes(e.code)){e.preventDefault();pilotCmd({throttle:Math.min(1,(m.throttle||0)+.1)});return}
-if(['KeyS','ControlLeft','ControlRight'].includes(e.code)){e.preventDefault();pilotCmd({throttle:Math.max(0,(m.throttle||0)-.1)});return}
+if(['KeyW','ShiftLeft','ShiftRight'].includes(e.code)){e.preventDefault();holdThr=1;return}
+if(['KeyS','ControlLeft','ControlRight'].includes(e.code)){e.preventDefault();holdThr=-1;return}
 if(['KeyA','ArrowLeft'].includes(e.code)&&!e.repeat){e.preventDefault();holdTurn=1;pilotCmd({turn:1});return}
 if(['KeyD','ArrowRight'].includes(e.code)&&!e.repeat){e.preventDefault();holdTurn=-1;pilotCmd({turn:-1});return}
 let ws=[1,5,25,100,500],wi=ws.indexOf(m.warp||1)
 if(e.code==='Period'&&wi<ws.length-1){e.preventDefault();pilotCmd({warp:ws[wi+1]})}
 if(e.code==='Comma'&&wi>0){e.preventDefault();pilotCmd({warp:ws[wi-1]})}})
 window.addEventListener('keyup',e=>{
-if(!holdTurn)return
-if(['KeyA','ArrowLeft','KeyD','ArrowRight'].includes(e.code)){holdTurn=0;pilotCmd({turn:0})}})
-dlg.addEventListener('close',()=>{flightPage=null;if(holdTurn){holdTurn=0;pilotCmd({turn:0})}})
+if(['KeyW','ShiftLeft','ShiftRight','KeyS','ControlLeft','ControlRight'].includes(e.code))holdThr=0
+if(holdTurn&&['KeyA','ArrowLeft','KeyD','ArrowRight'].includes(e.code)){holdTurn=0;pilotCmd({turn:0})}})
+dlg.addEventListener('close',()=>{flightPage=null;holdThr=0;if(holdTurn){holdTurn=0;pilotCmd({turn:0})}})
 
 function missionFrame(ms,dt){
+if(holdThr&&dlg.open&&$('#spaceDeck')&&flightPage){
+let m=cur()?.mission
+if(m&&['out','back'].includes(m.phase))pilotCmd({throttle:Math.max(0,Math.min(1,(m.throttle||0)+holdThr*dt*.75))})}
 let moving=Object.values(s.towns).some(t=>E.flightLive(t.mission))
 if(moving&&!online){
 let changed=E.runFlights(s,dt*rate)
