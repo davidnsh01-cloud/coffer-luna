@@ -89,4 +89,6 @@ if(!me().grid)btn(dlg,'Соединить города · 80 ◈',async()=>{if(a
 routesMenu();if(s.pool<150&&own())btn(dlg,'Внести 30 ◈',async()=>{if(await act('rail'))union()})
 dlg.insertAdjacentHTML('beforeend','<p>Помощь городам · 20 ◈ из казны. '+(online?'Открой эту же ссылку на втором устройстве, чтобы играть вместе.':'В одиночном мире можно помогать своим городам.')+'</p>')
 for(let i of Object.keys(s.towns).map(Number))if(i!==id&&own())btn(dlg,title(i)+'<b>+20</b>',async()=>{if(await act('aid',i))union()})
-for(let [a,b] of s.log)dlg.insertAdjacentHTML('beforeend','<p>'+nameOf(a)+' → '+nameOf(b)+' · 20 ◈</p>')}
+dlg.insertAdjacentHTML('beforeend','<p>Анонимные переводы идут через Shielded Relay Pool без раскрытия отправителя и получателя. История пересылается обезличенно.</p>')
+if(typeof openCoffer==='function')btn(dlg,'⛓ Открыть Shielded Pool →',()=>openCoffer('chain'),'action')
+for(let _entry of s.log)dlg.insertAdjacentHTML('beforeend','<p>🔒 Анонимный релей сети · транш подтверждён</p>')}

@@ -1,4 +1,5 @@
 let cofferTab='overview',cofferRange='all',cofferCat='all',cofferPrivate=false,cofferRecOpen=false,cofferSelHex=0
+let cofferHabits={categorized:true,reconciled:true,onPlan:true,habitStreak:true,recurringTracked:true}
 
 const CF_CATS={all:'Все',tax:'Налоги',build:'Стройка',space:'Космос',trade:'Торговля',invest:'Инвестиции',debt:'Долги'}
 const CF_CAT_COL={tax:'#63e6be',build:'#9b8cff',space:'#58c4ff',trade:'#ffd479',invest:'#74f2ce',debt:'#ff7d8a'}
@@ -7,6 +8,21 @@ const CF_ASSETS=[
 {k:'eth',code:'ETH',name:'Ethereum',col:'#8f9eff',sub:'Смарт-контракты (±6%)'},
 {k:'sel',code:'SEL',name:'Селена-ETF',col:'#5eead4',sub:'Растёт с орбитой (±3.5%+)'}
 ]
+const CF_HABIT_LIST=[
+['categorized','Разобрал операции','Категории и теги актуальны'],
+['reconciled','Сверил остатки','Баланс проверен без расхождений'],
+['onPlan','В рамках плана','Нет бесконтрольного перерасхода'],
+['habitStreak','Держу серию','Регулярный учёт каждый цикл'],
+['recurringTracked','Подписки под контролем','Учтены будущие списания и налоги']
+]
+const CF_TX_LABELS={
+genesis:'Genesis SeleneNet',
+zk_attest:'ZK-Аттестация',
+validator_reg:'Регистрация ноды',
+shielded_commit:'Shielded Commit',
+gov_vote:'DAO Голос',
+gov_exec:'Исполнение DAO'
+}
 
 function fmtCf(v,signed=false){
 if(cofferPrivate)return '•••• ◈'
@@ -18,13 +34,13 @@ function cfLabel(txt){
 return String(txt||'').replace(/#(\d+)/g,(_,num)=>typeof nameOf==='function'?nameOf(+num):'#'+num)}
 
 function requireOwnedTown(){
-if(!own()){box('Coffer Capital','<p>Финансовый кабинет доступен для городов под вашим управлением. Выберите свой город или возьмите управление свободным.</p>');btn(dlg,'Мои города',mine,'action');return false}
+if(!own()){box('Coffer · SeleneNet','<p>Личный кабинет и ZK-пруфы доступны только для городов под вашим управлением. В чужих городах балансы скрыты ради анонимности.</p>');btn(dlg,'Мои города',mine,'action');return false}
 return true}
 
 function cfDrawNetChart(canvas,snap){
 if(!canvas)return
 let r=canvas.getBoundingClientRect(),dpr=Math.min(devicePixelRatio||1,2)
-let w=Math.max(260,Math.round(r.width)),h=Math.max(150,Math.round(r.height))
+let w=Math.max(260,Math.round(r.width)),h=Math.max(120,Math.round(r.height))
 if(canvas.width!==w*dpr||canvas.height!==h*dpr){canvas.width=w*dpr;canvas.height=h*dpr}
 let g=canvas.getContext('2d');g.setTransform(dpr,0,0,dpr,0,0)
 g.clearRect(0,0,w,h)
@@ -36,10 +52,10 @@ if(cofferRange==='7d')pts=pts.slice(-7)
 else if(cofferRange==='30d')pts=pts.slice(-30)
 if(pts.length===1)pts=[pts[0],pts[0]]
 let vals=pts.map(p=>p[5]),maxV=Math.max(100,...vals,snap.realEstate+snap.cash+snap.vault+snap.marketVal)*1.08
-let padL=10,padR=48,padT=14,padB=22,pw=w-padL-padR,ph=h-padT-padB
+let padL=8,padR=44,padT=10,padB=18,pw=w-padL-padR,ph=h-padT-padB
 g.strokeStyle='rgba(155,185,235,.12)';g.lineWidth=1;g.font='10px ui-monospace,monospace';g.fillStyle='#89a3c2';g.textAlign='left'
-for(let i=0;i<=3;i++){
-let y=padT+ph*i/3,v=Math.round(maxV*(1-i/3))
+for(let i=0;i<=2;i++){
+let y=padT+ph*i/2,v=Math.round(maxV*(1-i/2))
 g.beginPath();g.moveTo(padL,y);g.lineTo(w-padR,y);g.stroke()
 g.fillText(cofferPrivate?'••••':v>=1000?(v/1000).toFixed(1)+'k':v,w-padR+5,y+3)}
 let xAt=i=>padL+(pw*i/Math.max(1,pts.length-1))
@@ -57,13 +73,12 @@ g.setLineDash([4,4]);g.strokeStyle='#ff7c8c';g.lineWidth=1.4;g.beginPath()
 pts.forEach((p,i)=>{let x=xAt(i),y=yAt(p[4]);i?g.lineTo(x,y):g.moveTo(x,y)})
 g.stroke();g.setLineDash([])}
 g.fillStyle='#7e98b8';g.textAlign='center'
-let idxs=[0,Math.floor((pts.length-1)/2),pts.length-1]
-for(let i of new Set(idxs))g.fillText('Д'+pts[i][0],xAt(i),h-6)}
+for(let i of new Set([0,Math.floor((pts.length-1)/2),pts.length-1]))g.fillText('Д'+pts[i][0],xAt(i),h-4)}
 
 function cfDrawSpark(canvas,hist,col){
 if(!canvas||!hist?.length)return
 let r=canvas.getBoundingClientRect(),dpr=Math.min(devicePixelRatio||1,2)
-let w=Math.max(80,Math.round(r.width||120)),h=Math.max(34,Math.round(r.height||38))
+let w=Math.max(80,Math.round(r.width||120)),h=Math.max(32,Math.round(r.height||36))
 canvas.width=w*dpr;canvas.height=h*dpr
 let g=canvas.getContext('2d');g.setTransform(dpr,0,0,dpr,0,0)
 let min=Math.min(...hist),max=Math.max(...hist),span=Math.max(.5,max-min)
@@ -76,20 +91,21 @@ g.fillStyle=col+'26';g.fill()}
 function cfHexLayout(w,h,snap){
 let cx=w*.5,cy=h*.52,rad=Math.min(w,h)*.128
 let items=[]
-items.push({idx:-1,x:cx,y:cy,title:'1 МЛН ◈',sub:'Цель капитала',ready:snap.netWorth>=1e6,active:snap.netWorth>=1e6,icon:'◈',desc:'Главная веха Coffer: чистый капитал города 1 000 000 ◈.',buff:'Легендарный статус мира Selene'})
+items.push({idx:-1,x:cx,y:cy,title:'100% ПОРЯДОК',sub:'Цель сети · 1 000 INF',ready:snap.orderScore>=90||snap.influence>=1000,active:snap.influence>=1000,icon:'⬡',desc:'Главная веха CofferChain: максимальная дисциплина и 1 000 Влияния без единого раскрытия баланса.',buff:'Максимальный авторитет ноды в SeleneNet'})
+let votedAny=(snap.ch.proposals||[]).some(pr=>pr.voters.includes(snap.addr))
 let outerMeta=[
-{idx:6,title:'Орбита',icon:'🛰',cond:'Запустите спутник или полёт',ok:(s.satellites||[]).some(v=>v.id===snap.t.id)||!!snap.t.mission,buff:'Признание космической державы'},
-{idx:7,title:'Луна',icon:'🌕',cond:'Прилунение или добытая руда',ok:!!snap.t.mission?.milestones?.landed||(snap.t.minerals?.[0]||0)+(snap.t.minerals?.[1]||0)>0,buff:'Лунная сырьевая база'},
-{idx:8,title:'Крипто',icon:'₿',cond:'Портфель от 300 ◈',ok:snap.marketVal>=300,buff:'Диверсификация в рынках'},
-{idx:9,title:'Подушка',icon:'🛡',cond:'Запас казны на 8+ дней',ok:snap.runwayDays>=8,buff:'Устойчивость к кризисам'},
-{idx:10,title:'Торговец',icon:'✈',cond:'Открытая линия или рейс',ok:(snap.t.routes?.length||0)>0,buff:'Межгородской торговый узел'},
-{idx:11,title:'Магнат',icon:'🏛',cond:'Чистые активы 25 000+ ◈',ok:snap.netWorth>=25000,buff:'Крупный капитал города'}
+{idx:6,title:'Валидатор',icon:'⚡',cond:'Запустите ноду-валидатор (от 10 INF, без монет)',ok:snap.isValidator||(snap.ch.validators[snap.addr]?.blocks||0)>0,buff:'Добыча блоков и +4 INF / +2 COF'},
+{idx:7,title:'ZK-Пруф',icon:'🔒',cond:'Отправьте хотя бы 1 ZK-пруф привычек',ok:snap.streak>=1||(snap.c.lastAttestDay||-1)>0,buff:'Доказательство порядка без раскрытия сумм'},
+{idx:8,title:'Серия 7д',icon:'🔥',cond:'Серия регулярного учёта от 7 дней',ok:snap.streak>=7,buff:'Бонус роста города +3 жит./день'},
+{idx:9,title:'DAO Голос',icon:'🗳',cond:'Проголосуйте Влиянием в DAO сети',ok:votedAny,buff:'Управление правилами планеты Selene'},
+{idx:10,title:'Луна',icon:'🌕',cond:'Прилунение или добыча лунной руды',ok:!!snap.t.mission?.milestones?.landed||(snap.t.minerals?.[0]||0)+(snap.t.minerals?.[1]||0)>0,buff:'Освоение орбитальной экономики'},
+{idx:11,title:'Орбита',icon:'🛰',cond:'Запущенный спутник или космический полёт',ok:(s.satellites||[]).some(v=>v.id===snap.t.id)||!!snap.t.mission,buff:'Космическая независимость города'}
 ]
 for(let i=0;i<6;i++){
 let a=-Math.PI/2+i*Math.PI/3,m=E.medals[i]
-items.push({idx:i,x:cx+Math.cos(a)*rad*1.92,y:cy+Math.sin(a)*rad*1.92,title:m[0],sub:m[1],buff:m[2],len:m[3],ready:snap.hexReady[i],active:!!snap.t.buffs[i],rem:snap.t.buffs[i]||0,icon:['⬡','✓','▦','◈','↻','★'][i]})
+items.push({idx:i,x:cx+Math.cos(a)*rad*1.92,y:cy+Math.sin(a)*rad*1.92,title:m[0],sub:m[1],buff:m[2],len:m[3],ready:snap.hexReady[i],active:!!snap.t.buffs[i],rem:snap.t.buffs[i]||0,icon:['⬡','✓','▦','🔥','↻','★'][i]})
 let ao=-Math.PI/2+i*Math.PI/3+Math.PI/6,om=outerMeta[i]
-items.push({idx:om.idx,x:cx+Math.cos(ao)*rad*3.22,y:cy+Math.sin(ao)*rad*3.22,title:om.title,sub:'Мастерство',cond:om.cond,buff:om.buff,ready:om.ok,active:om.ok,icon:om.icon})}
+items.push({idx:om.idx,x:cx+Math.cos(ao)*rad*3.22,y:cy+Math.sin(ao)*rad*3.22,title:om.title,sub:'Сеть',cond:om.cond,buff:om.buff,ready:om.ok,active:om.ok,icon:om.icon})}
 return {rad:rad*.86,items}}
 
 function cfDrawHexTree(canvas,snap){
@@ -113,9 +129,9 @@ g.fill()
 g.strokeStyle=it.idx===cofferSelHex?'#ffffff':it.active?'#69efc4':it.ready?'#b29cff':'#33486b'
 g.lineWidth=it.idx===cofferSelHex?2.8:1.6;g.stroke()
 g.fillStyle=it.active?'#8ef4cf':it.ready?'#e0d6ff':'#8da4c4'
-g.font=(it.idx<0?'bold 15px':'bold 14px')+' system-ui';g.textAlign='center';g.textBaseline='middle'
+g.font=(it.idx<0?'bold 14px':'bold 14px')+' system-ui';g.textAlign='center';g.textBaseline='middle'
 g.fillText(it.icon,it.x,it.y-hr*.22)
-g.font=(it.idx<0?'bold 11px':'10px')+' system-ui';g.fillStyle='#eaf2ff'
+g.font=(it.idx<0?'bold 10px':'10px')+' system-ui';g.fillStyle='#eaf2ff'
 g.fillText(it.title,it.x,it.y+hr*.28)
 if(it.idx>=0&&it.idx<6&&it.rem>0){
 g.fillStyle='#ffe183';g.font='bold 9px ui-monospace,monospace';g.fillText(it.rem+'д',it.x,it.y+hr*.58)}}}
@@ -135,24 +151,29 @@ if(tab)cofferTab=tab
 if(!requireOwnedTown())return
 let snap=E.cofferSnapshot(s,uid,id)
 if(!snap)return
-box('◉ Coffer Capital · '+nameOf(id),'<div id=cofferApp></div>')
-let app=$('#cofferApp'),t=snap.t,a=snap.a,c=snap.c,mk=snap.mk
+box('◉ Coffer · SeleneNet · '+nameOf(id),'<div id=cofferApp></div>')
+let app=$('#cofferApp'),t=snap.t,a=snap.a,c=snap.c,mk=snap.mk,ch=snap.ch,CC=E.CofferChain
 let ownedIds=me()?.ids||[id]
-let run=async(n,k,msg)=>{if(await act('coffer',n,k)){if(msg)note(msg);openCoffer(cofferTab)}}
+let runCf=async(n,k,msg)=>{if(await act('coffer',n,k)){if(msg)note(msg);openCoffer(cofferTab)}}
+let runCh=async(n,k,msg)=>{if(await act('chain',n,k)){if(msg)note(msg);openCoffer(cofferTab)}}
+
 let head=document.createElement('div');head.className='cfTop'
+let idWrap=document.createElement('div');idWrap.className='cfPills'
+idWrap.innerHTML='<span class=cfAddr title="Псевдонимный адрес без раскрытия казны">'+snap.addr+'</span><span class=cfBadgePriv>🔒 ZERO-WEALTH</span>'
 if(ownedIds.length>1){
-let citiesWrap=document.createElement('div');citiesWrap.className='cfPills'
-for(let cid of ownedIds){let b=btn(citiesWrap,nameOf(cid),()=>{dlg.close();travel(cid,148);id=cid;openCoffer(cofferTab)},'cfPill'+(cid===id?' on':''))}
-head.append(citiesWrap)}
+for(let cid of ownedIds)btn(idWrap,nameOf(cid),()=>{dlg.close();travel(cid,148);id=cid;openCoffer(cofferTab)},'cfPill'+(cid===id?' on':''))}
+head.append(idWrap)
+
 let tabsWrap=document.createElement('div');tabsWrap.className='cfTabs'
 ;[
-['overview','Огляд'],
-['accounts','Рахунки'],
-['ledger','Транзакції'+(snap.unreconciled?' ('+snap.unreconciled+')':'')],
-['budget','Бюджет'],
-['achievements','Досягнення']
+['overview','🛡 Порядок и Влияние'],
+['chain','⛓ Блокчейн'+(ch.mempool.length?' ('+ch.mempool.length+')':'')],
+['ledger','🧾 Сверка'+(snap.unreconciled?' ('+snap.unreconciled+')':'')],
+['budget','🎯 Бюджет'],
+['achievements','⬡ Дерево Coffer']
 ].forEach(([tk,tl])=>btn(tabsWrap,tl,()=>{cofferTab=tk;openCoffer()},'cfTab'+(cofferTab===tk?' on':'')))
 head.append(tabsWrap)
+
 let rightCtrl=document.createElement('div');rightCtrl.className='cfPills'
 btn(rightCtrl,cofferPrivate?'👁 Скрыто':'👁 Стример',()=>{cofferPrivate=!cofferPrivate;panel();openCoffer()},'cfPill'+(cofferPrivate?' on':''))
 let ext=document.createElement('a');ext.className='cfExt';ext.href='https://app.coffer.capital/';ext.target='_blank';ext.rel='noopener';ext.textContent='app.coffer.capital ↗'
@@ -162,106 +183,100 @@ app.append(head)
 let body=document.createElement('div');body.className='cfBody';app.append(body)
 
 if(cofferTab==='overview'){
-let hist=c.hist||[],prevNw=hist.length?hist[Math.max(0,hist.length-2)][5]:snap.netWorth
-let dNw=snap.netWorth-prevNw,allVals=hist.map(x=>x[5]).concat(snap.netWorth)
-let hiV=Math.max(...allVals),loV=Math.min(...allVals)
-let topGrid=document.createElement('div');topGrid.className='cfGrid2';body.append(topGrid)
-let hero=document.createElement('div');hero.className='cfCard cfHero'
-hero.innerHTML=`<div class=cfRow><div><small>ЧИСТЫЕ АКТИВЫ · ${nameOf(id)}</small><div class=cfBig>${fmtCf(snap.netWorth)}</div>
-<div class=cfSub><span class="${dNw>=0?'good':'bad'}">${fmtCf(dNw,true)}</span> за сутки · H ${fmtCf(hiV)} · L ${fmtCf(loV)}${ownedIds.length>1?' · Портфель ('+ownedIds.length+' гор.): <b>'+fmtCf(snap.totals.netWorth)+'</b>':''}</div></div>
-<div class=cfPills id=cfRangePills></div></div><canvas id=cfNetChart height=168></canvas><div class=cfAlloc id=cfAllocBar></div><div class=cfLeg id=cfAllocLeg></div>`
-topGrid.append(hero)
-for(let [rk,rl] of [['7d','7д'],['30d','30д'],['all','Усе']])btn($('#cfRangePills'),rl,()=>{cofferRange=rk;cfDrawNetChart($('#cfNetChart'),snap);renderRangeState()},'cfPill'+(cofferRange===rk?' on':''))
-function renderRangeState(){[...$('#cfRangePills').children].forEach((b,i)=>b.classList.toggle('on',['7d','30d','all'][i]===cofferRange))}
-let segs=[
-['Казна',snap.cash,'#62e5b4'],
-['Подушка',snap.vault,'#38bdf8'],
-['Рынки',snap.marketVal,'#5496ff'],
-['Недвижимость',snap.realEstate,'#9f8bff'],
-['Склад и Луна',snap.goodsVal+snap.mineralsVal,'#ffd479']
-],totPos=Math.max(1,segs.reduce((s,x)=>s+x[1],0))
-let ab=$('#cfAllocBar'),lg=$('#cfAllocLeg')
-for(let [sn,sv,sc] of segs){if(sv<=0)continue;let pct=(sv/totPos*100);ab.insertAdjacentHTML('beforeend','<div style="width:'+pct.toFixed(1)+'%;background:'+sc+'" title="'+sn+': '+fmtCf(sv)+'"></div>');lg.insertAdjacentHTML('beforeend','<span><i style="background:'+sc+'"></i>'+sn+' '+Math.round(pct)+'%</span>')}
-if(snap.debt>0){ab.insertAdjacentHTML('beforeend','<div class=cfDebtBar style="width:'+Math.min(35,Math.round(snap.debt/totPos*100))+'%" title="Долг: '+fmtCf(snap.debt)+'"></div>');lg.insertAdjacentHTML('beforeend','<span><i style="background:#ff7c8c"></i>Долг −'+fmtCf(snap.debt)+'</span>')}
+let bonusGrowth=snap.influence>0?Math.min(3,Math.floor(snap.streak/2)+(snap.activePolicy==='growth'?2:1)):0
+let scaleDisc=snap.influence>=40?'−40%':'0%'
+let topStrip=document.createElement('div');topStrip.className='cfGrid3';body.append(topStrip)
+topStrip.innerHTML=
+`<div class=cfCard><small>ВЛИЯНИЕ В СЕТИ (PoD)</small><div class=cfBig style="color:#a799ff">${snap.influence} INF</div><div class=cfSub>Рост города: <b class=good>+${bonusGrowth} жит./дн.</b> · Скидка развития: <b>${scaleDisc}</b></div></div>`+
+`<div class=cfCard><small>ИНДЕКС ПОРЯДКА</small><div class=cfScore>${snap.orderScore}<span>/100</span></div><div class=cfSub>Зависит только от дисциплины, не от монет</div></div>`+
+`<div class=cfCard><small>СЕРИЯ ПРИВЫЧЕК</small><div class=cfBig style="color:#8ef2cc">${snap.streak} дн.</div><div class=cfSub>Баланс токенов: <b>${snap.cofTokens} COF</b> · Нода: <b>${snap.isValidator?'Активна':'Выкл.'}</b></div></div>`
 
-let healthCard=document.createElement('div');healthCard.className='cfCard'
-let hGrade=snap.healthScore>=80?'Відмінно':snap.healthScore>=55?'Надійно':'Увага'
-healthCard.innerHTML=`<div class=cfRow><div><small>ФІНАНСОВЕ ЗДОРОВ'Я</small><div class=cfScore>${snap.healthScore}<span>/100</span> <em>${hGrade}</em></div></div><span class=cfTag>Подушка: ${snap.runwayDays} дн.</span></div><div id=cfPillars></div>`
-topGrid.append(healthCard)
-let pEl=healthCard.querySelector('#cfPillars')
-for(let [pl,ps,pd] of snap.pillars){
-pEl.insertAdjacentHTML('beforeend',`<div class=cfPillar><div class=cfRow><b>${pl}</b><span>${pd} · <b>${ps}/20</b></span></div><div class=cfBar><div style="width:${ps*5}%;background:${ps>=14?'#62e5b4':ps>=8?'#ffd479':'#ff7c8c'}"></div></div></div>`)}
+let midGrid=document.createElement('div');midGrid.className='cfGrid2';body.append(midGrid)
 
-let botGrid=document.createElement('div');botGrid.className='cfGrid2';body.append(botGrid)
-let msCard=document.createElement('div');msCard.className='cfCard'
-let miles=[1500,5000,15000,50000,100000,1000000],nextM=miles.find(m=>snap.netWorth<m)||1e6
-msCard.innerHTML=`<small>ВІХИ КАПІТАЛУ</small><div class=cfRow style="margin:6px 0"><b>Следующая цель: ${fmtCf(nextM)}</b><span>${Math.min(100,Math.round(snap.netWorth/nextM*100))}%</span></div><div class=cfMiles>${miles.map(m=>'<div class="cfMile'+(snap.netWorth>=m?' on':'')+'">'+(m>=1e6?'1M':(m/1000)+'k')+'</div>').join('')}</div>`
-botGrid.append(msCard)
+let zkCard=document.createElement('div');zkCard.className='cfCard'
+let maskPreview=CC.flagsToMask(cofferHabits)
+let nextStk=(t.day-(c.lastAttestDay??-10)<=2)?(snap.streak+1):1
+let weightPreview=CC.disciplineWeight(maskPreview,nextStk)
+let alreadyToday=ch.nullifiers.includes(CC.createZkProof(uid,t.day,{...cofferHabits,streak:nextStk},c.seq||0).nullifier)
+zkCard.innerHTML=`<div class=cfRow><div><small>COFFER ZK-ЧЕК-ИН · PROOF-OF-DISCIPLINE</small><div class=cfSub>Раскрыто сумм в блокчейн: <b class=good>0 ◈</b> · Прогноз веса: <b id=cfZkWeight>${weightPreview}/100</b> (+${Math.max(4,Math.round(weightPreview*.25))} INF)</div></div><span class=cfBadgePriv>${alreadyToday?'✓ Отправлено за День '+t.day:'Доступно сейчас'}</span></div>
+<div class=cfCheckGrid id=cfHabitsWrap></div>
+<div class=cfBtnRow id=cfZkActions></div>
+<div class=cfRow style="margin-top:4px;border-top:1px solid #ffffff14;padding-top:8px"><input id=cfExtTok placeholder="Вставить ZK-талон из app.coffer.capital (COF-ZK-...)" style="margin:0;flex:1 1 220px;padding:7px 10px;border-radius:8px"><button id=cfExtBtn>Привязать талон</button></div>`
+midGrid.append(zkCard)
+let hw=zkCard.querySelector('#cfHabitsWrap')
+for(let [hk,hl,hs] of CF_HABIT_LIST){
+let item=document.createElement('button');item.type='button';item.className='cfCheckItem'+(cofferHabits[hk]?' on':'')
+item.innerHTML='<span>'+(cofferHabits[hk]?'☑ ':'☐ ')+'<b>'+hl+'</b></span><small>'+hs+'</small>'
+item.onclick=()=>{cofferHabits[hk]=!cofferHabits[hk];openCoffer('overview')}
+hw.append(item)}
+let zka=zkCard.querySelector('#cfZkActions')
+let zkBtn=btn(zka,'⬡ Сформировать ZK-пруф и отправить в сеть',()=>runCh('attest',{flags:cofferHabits},'ZK-пруф принят в мемпул!'),'action')
+zkBtn.disabled=alreadyToday||!maskPreview
+zkCard.querySelector('#cfExtBtn').onclick=()=>{let tok=$('#cfExtTok').value.trim();runCh('attest',{token:tok},'Внешний ZK-талон Coffer подтверждён!')}
 
-let actCard=document.createElement('div');actCard.className='cfCard'
-actCard.innerHTML=`<small>БЫСТРЫЕ ДЕЙСТВИЯ · ДЕНЬ ${t.day}</small><p class=muted>Сверено до чека #${c.recSeq} · не сверено операций: <b>${snap.unreconciled}</b> · доход города: <b class="${a.income>=0?'good':'bad'}">${fmtCf(a.income,true)}</b>/дн.</p><div class=cfBtnRow id=cfQuickBtns></div>`
-botGrid.append(actCard)
-let qb=actCard.querySelector('#cfQuickBtns')
-btn(qb,'✓ Сверка (Точный учёт −30%)',()=>{cofferRecOpen=true;openCoffer('ledger')},'action')
-btn(qb,'🛡 +100 ◈ в Подушку',()=>run('vault',{amount:100},'+100 ◈ в Подушку')).disabled=t.cash<100
-btn(qb,'🚀 Космоцентр',spaceProgram)
+let ordCard=document.createElement('div');ordCard.className='cfCard'
+ordCard.innerHTML=`<div class=cfRow><div><small>4 ОПОРЫ ПОРЯДКА (АНОНИМНО)</small><div class=cfSub>Никто не видит, сколько у города монет — важна только дисциплина</div></div></div><div id=cfOrdPillars></div>
+<div class=cfBanner style="margin-top:auto"><span>Большой город ≠ богатый город. Порядок ускоряет рост даже при нулевой казне.</span></div>`
+midGrid.append(ordCard)
+let opEl=ordCard.querySelector('#cfOrdPillars')
+for(let [pl,ps,pd] of snap.orderPillars){
+opEl.insertAdjacentHTML('beforeend',`<div class=cfPillar><div class=cfRow><b>${pl}</b><span>${pd} · <b>${ps}/25</b></span></div><div class=cfBar><div style="width:${ps*4}%;background:${ps>=18?'#62e5b4':ps>=10?'#ffd479':'#ff7c8c'}"></div></div></div>`)}
 
+let privCard=document.createElement('div');privCard.className='cfCard';body.append(privCard)
+privCard.innerHTML=`<div class=cfRow><div><small>🔒 ЛИЧНЫЙ ПРИВАТНЫЙ ОБЗОР (ТОЛЬКО ДЛЯ ВАС)</small><div class=cfSub>Чистые активы: <b>${fmtCf(snap.netWorth)}</b>${ownedIds.length>1?' · Портфель ('+ownedIds.length+' гор.): <b>'+fmtCf(snap.totals.netWorth)+'</b>':''} · Подушка: <b>${snap.runwayDays} дн.</b></div></div>
+<div class=cfPills><button class=cfPill id=cfGoChain>⛓ Сеть SeleneNet →</button><button class=cfPill id=cfGoRec>✓ Сверка казны</button></div></div><canvas id=cfNetChart height=120></canvas>`
+privCard.querySelector('#cfGoChain').onclick=()=>openCoffer('chain')
+privCard.querySelector('#cfGoRec').onclick=()=>{cofferRecOpen=true;openCoffer('ledger')}
 requestAnimationFrame(()=>cfDrawNetChart($('#cfNetChart'),snap))
-}else if(cofferTab==='accounts'){
-let topG=document.createElement('div');topG.className='cfGrid2';body.append(topG)
+}else if(cofferTab==='chain'){
+let vals=Object.values(ch.validators||{}),activeVals=vals.filter(v=>v.active)
+let totInf=Math.max(1,activeVals.reduce((sum,v)=>sum+(v.influence||0),0)),myV=ch.validators[snap.addr]
+let myShare=myV?.active?Math.round((myV.influence||0)/totInf*100):0
+let polTitle={growth:'Приоритет Порядка (+рост)',space:'Открытый Космос (−20% запуск)',green:'Чистая Сеть (+8 счастья)'}[ch.activePolicy]||'Не выбрана'
 
-let vCard=document.createElement('div');vCard.className='cfCard'
-let nextYDay=Math.max(0,6-(t.day-(c.lastVaultDay||0)))
-vCard.innerHTML=`<small>ПОДУШКА · COFFER VAULT (+4% / 6 ДН.)</small><div class=cfBig>${fmtCf(snap.vault)}</div><p class=muted>Защита от кризисов и пассивный сложный доход: +${fmtCf(Math.max(1,Math.round(snap.vault*.04)))} каждые 6 дней (${snap.vault>0?'до начисления '+nextYDay+' дн.':'пополните от 100 ◈'}). Казна: <b>${fmtCf(snap.cash)}</b>.</p><div class=cfBtnRow id=cfVaultBtns></div>`
-topG.append(vCard)
-let vb=vCard.querySelector('#cfVaultBtns')
-btn(vb,'+100 ◈',()=>run('vault',{amount:100},'+100 ◈ в Подушку'),'action').disabled=t.cash<100
-btn(vb,'+250 ◈',()=>run('vault',{amount:250},'+250 ◈ в Подушку')).disabled=t.cash<250
-btn(vb,'−100 ◈',()=>run('vault',{amount:-100},'Вывод 100 ◈')).disabled=snap.vault<100
-btn(vb,'Снять всё',()=>run('vault',{amount:-snap.vault},'Подушка переведена в казну')).disabled=snap.vault<=0
+let statsBar=document.createElement('div');statsBar.className='cfGrid3';body.append(statsBar)
+statsBar.innerHTML=
+`<div class=cfCard><small>SELENENET · CONSENSUS PoD</small><div class=cfBig>#${snap.chainValid.height}</div><div class=cfSub><b class="${snap.chainValid.ok?'good':'bad'}">${snap.chainValid.ok?'✓ SHA-256 цепь валидна':'⚠ Ошибка хеша'}</b> · Мемпул: <b>${ch.mempool.length}</b></div></div>`+
+`<div class=cfCard><small>МОЯ НОДА-ВАЛИДАТОР</small><div class=cfRow><b style="font-size:18px;color:#8ef2cc">${snap.isValidator?'● АКТИВНА ('+myShare+'%)':'○ ОСТАНОВЛЕНА'}</b></div><div class=cfSub>Блоков: <b>${myV?.blocks||0}</b> · <b>${snap.cofTokens} COF</b> · <b>${snap.influence} INF</b></div></div>`+
+`<div class=cfCard><small>ПРАВИЛО СЕТИ (DAO)</small><div style="font-size:15px;font-weight:700;color:#d6cbff">${polTitle}</div><div class=cfSub>Активных нод: <b>${activeVals.length}</b> · Выбирает Влияние, не капитал</div></div>`
 
-let dCard=document.createElement('div');dCard.className='cfCard'
-dCard.innerHTML=`<small>КРЕДИТНАЯ ЛИНИЯ COFFER</small><div class=cfBig style="color:${snap.debt?'#ff98a4':'#8ef2cc'}">${fmtCf(snap.debt)}</div><p class=muted>Доступный лимит под залог недвижимости (25%): <b>${fmtCf(snap.creditLimit)}</b>. Ставка: <b>2.5%/день</b>${snap.debt?' (~'+fmtCf(snap.dailyInterest)+'/день)':''}.</p><div class=cfBtnRow id=cfDebtBtns></div>`
-topG.append(dCard)
-let db=dCard.querySelector('#cfDebtBtns')
-btn(db,'Взять +300 ◈',()=>run('loan',{amount:300},'+300 ◈ кредит')).disabled=snap.debt+300>snap.creditLimit
-btn(db,'Погасить 150 ◈',()=>run('loan',{amount:-150},'Погашено по займу'),'action').disabled=snap.debt<=0||t.cash<=0
-btn(db,'Погасить всё',()=>run('loan',{amount:-snap.debt},'Займ полностью погашен')).disabled=snap.debt<=0||t.cash<=0
+let actStrip=document.createElement('div');actStrip.className='cfBtnRow';body.append(actStrip)
+btn(actStrip,snap.isValidator?'Остановить ноду':'⚡ Запустить ноду-валидатор (от 10 INF, без монет)',()=>runCh('validator',{},snap.isValidator?'Нода остановлена':'Нода зарегистрирована в SeleneNet!'),snap.isValidator?'':'action').disabled=!snap.isValidator&&snap.influence<10
+btn(actStrip,'⛏ Собрать блок (SHA-256 · +4 INF, +2 COF)',()=>runCh('mine_block',{},'Новый блок добыт и подписан!'),'action').disabled=!ch.mempool.length&&!snap.isValidator
 
-let mkCard=document.createElement('div');mkCard.className='cfCard';mkCard.innerHTML=`<small>КРИПТО И ФОНДЫ · ПОРТФЕЛЬ ${fmtCf(snap.marketVal)}</small><div class=cfGrid3 id=cfMkList></div>`;body.append(mkCard)
-let ml=mkCard.querySelector('#cfMkList')
-for(let as of CF_ASSETS){
-let hst=mk.hist[as.k]||[mk[as.k]],px=mk[as.k],prev=hst.at(-2)??px,pct=prev?((px-prev)/prev*100):0,hold=c.port[as.k]||0
-let boxEl=document.createElement('div');boxEl.className='cfSubCard'
-boxEl.innerHTML=`<div class=cfRow><b>${as.code} · ${as.name}</b><span class="${pct>=0?'good':'bad'}">${pct>=0?'+':''}${pct.toFixed(1)}%</span></div>
-<div class=cfRow style="margin:4px 0"><b style="font-size:18px;color:${as.col}">${px.toFixed(1)} ◈</b><span class=muted>В портфеле: ${hold} (${fmtCf(hold*px)})</span></div>
-<canvas class=cfSpark id="cfSp_${as.k}" height=40></canvas><div class=muted style="font-size:11px;margin:4px 0">${as.sub}</div><div class=cfBtnRow id="cfAb_${as.k}"></div>`
-ml.append(boxEl)
-let ab=boxEl.querySelector('#cfAb_'+as.k)
-btn(ab,'+1',()=>run('trade',{asset:as.k,qty:1},'Куплено 1 '+as.code),'action').disabled=t.cash<Math.round(px)
-btn(ab,'+5',()=>run('trade',{asset:as.k,qty:5},'Куплено 5 '+as.code)).disabled=t.cash<Math.round(px*5)
-btn(ab,'−1',()=>run('trade',{asset:as.k,qty:-1},'Продано 1 '+as.code)).disabled=hold<1
-btn(ab,'Всё',()=>run('trade',{asset:as.k,qty:-hold},'Продано '+hold+' '+as.code)).disabled=hold<1
-requestAnimationFrame(()=>cfDrawSpark($('#cfSp_'+as.k),hst,as.col))}
+let midG=document.createElement('div');midG.className='cfGrid2';body.append(midG)
+let shCard=document.createElement('div');shCard.className='cfCard'
+let canClaimDay=t.day-(c.lastShieldClaim??-10)>=5
+shCard.innerHTML=`<small>SHIELDED RELAY POOL · АНОНИМНАЯ КАССА ВЗАИМОПОМОЩИ</small><div class=cfBig style="color:#62e5b4">${ch.shieldPool} ◈</div>
+<p class=muted>Вместо прямых переводов между друзьями (которые можно отследить) переводы идут через общий пул в виде обезличенных ZK-обязательств (0 адресов и 0 сумм в блокчейне).</p>
+<div class=cfBtnRow id=cfShBtns></div>`
+midG.append(shCard)
+let sb=shCard.querySelector('#cfShBtns')
+btn(sb,'🔒 Внести 20 ◈ → +8 INF',()=>runCh('shielded_send',{},'Анонимный commit записан в сеть!')).disabled=t.cash<20
+btn(sb,'🎁 Грант сети +25 ◈',()=>runCh('shielded_claim',{},'Анонимный грант зачислен (+25 ◈)!'),'action').disabled=snap.orderScore<65||ch.shieldPool<25||!canClaimDay
 
-let astCard=document.createElement('div');astCard.className='cfCard'
-astCard.innerHTML=`<small>СЧЕТА ГОРОДОВ И МАТЕРИАЛЬНЫЕ АКТИВЫ</small><div class=cfGrid2 id=cfCityAccts></div>`
-body.append(astCard)
-let ca=astCard.querySelector('#cfCityAccts')
-let realCol=document.createElement('div');realCol.className='cfSubCard'
-realCol.innerHTML=`<b>Имущество города</b><div class=muted>Застройка и участки (65%): <b>${fmtCf(snap.realEstate)}</b><br>Товары на складах: <b>${fmtCf(snap.goodsVal)}</b><br>Лунная руда и кристаллы: <b>${fmtCf(snap.mineralsVal)}</b></div>`
-ca.append(realCol)
-let cityCol=document.createElement('div');cityCol.className='cfSubCard';cityCol.innerHTML='<b>Управление счетами</b>'
-for(let cid of ownedIds){
-let row=document.createElement('div');row.className='cfRow';row.style.marginTop='6px'
-row.innerHTML='<span>'+(cid===id?'● ':'○ ')+nameOf(cid)+' · <b>'+fmtCf(s.towns[cid]?.cash||0)+'</b></span>'
-if(cid!==id)btn(row,'Перевести 100 ◈',()=>run('transfer',{toId:cid,amount:100},'Перевод 100 ◈ в '+nameOf(cid))).disabled=t.cash<100
-cityCol.append(row)}
-ca.append(cityCol)
+let daoCard=document.createElement('div');daoCard.className='cfCard';daoCard.innerHTML='<small>DAO СЕТИ · ГОЛОСОВАНИЕ ВЛИЯНИЕМ (НЕ КАПИТАЛОМ)</small>';midG.append(daoCard)
+for(let pr of ch.proposals){
+let voted=pr.voters.includes(snap.addr),activeP=ch.activePolicy===pr.id
+let pe=document.createElement('div');pe.className='cfPropCard'
+pe.innerHTML=`<div class=cfRow><b>${pr.title}${activeP?' ✓':''}</b><span>${pr.votes}/35 INF</span></div><div class=muted style="font-size:11px">${pr.desc}</div><div class=cfBar><div style="width:${Math.min(100,Math.round(pr.votes/35*100))}%;background:#9f8bff"></div></div>`
+let vb=btn(pe,voted?'Голос учтён':'Голосовать ('+snap.influence+' INF)',()=>runCh('vote',{propId:pr.id},'Голос записан в мемпул DAO!'),'cfPill'+(voted?' on':''))
+vb.disabled=voted||snap.influence<5
+daoCard.append(pe)}
+
+let expCard=document.createElement('div');expCard.className='cfCard'
+expCard.innerHTML=`<small>ОБОЗРЕВАТЕЛЬ БЛОКОВ SELENENET (ПОСЛЕДНИЕ ${Math.min(10,ch.blocks.length)} ИЗ #${snap.chainValid.height})</small>`
+body.append(expCard)
+for(let blk of ch.blocks.slice(-10).reverse()){
+let txsHtml=blk.txs.map(tx=>{
+let lbl=CF_TX_LABELS[tx.type]||tx.type
+let meta=tx.tag?tx.tag:tx.commit?'commit:'+tx.commit.slice(0,10):tx.propId?tx.propId:tx.addr||''
+return `<span class=cfTxPill><b>${lbl}</b> ${meta}</span>`}).join('')
+expCard.insertAdjacentHTML('beforeend',`<div class=cfBlockCard><div class=cfRow><b>Блок #${blk.height} · Д${blk.day}</b><span class=cfHash title="${blk.hash}">hash: ${blk.hash.slice(0,12)}… · prev: ${blk.prevHash.slice(0,8)}… · merkle: ${blk.merkleRoot.slice(0,8)}…</span></div><div class=cfSub>Валидатор: <b>${blk.validator}</b> (вес ${blk.validatorWeight}) · Награда: +${blk.rewardInf} INF, +${blk.rewardCof} COF</div><div class=cfPills style="margin-top:4px">${txsHtml}</div></div>`)}
 }else if(cofferTab==='ledger'){
 let recCard=document.createElement('div');recCard.className='cfCard'
 let lastChk=c.checks?.[0]
-recCard.innerHTML=`<div class=cfRow><div><small>ЗВІРКА КАЗНИ · CHECKPOINTS</small><div>Не сверено операций: <b style="color:${snap.unreconciled?'#ffd479':'#8ef2cc'}">${snap.unreconciled}</b>${lastChk?' · Последний чек: День '+lastChk.day+' («'+lastChk.note+'»)':''}</div></div>
+recCard.innerHTML=`<div class=cfRow><div><small>ЗВІРКА КАЗНИ · 🔒 ПРИВАТНЫЙ ЖУРНАЛ (НЕ ПУБЛИКУЕТСЯ В БЛОКЧЕЙН)</small><div>Не сверено операций: <b style="color:${snap.unreconciled?'#ffd479':'#8ef2cc'}">${snap.unreconciled}</b>${lastChk?' · Последний чек: День '+lastChk.day+' («'+lastChk.note+'»)':''}</div></div>
 <div class=cfBtnRow><button class="cfBtnPrimary" id=cfToggleRec>✓ Провести звірку</button><button id=cfCsvBtn>⬇ Выписка CSV</button></div></div>`
 body.append(recCard)
 recCard.querySelector('#cfToggleRec').onclick=()=>{cofferRecOpen=!cofferRecOpen;openCoffer('ledger')}
@@ -270,17 +285,17 @@ if(cofferRecOpen){
 let canBuff=t.day-(c.lastRecDay??-10)>=6
 let panelRec=document.createElement('div');panelRec.className='cfRecBox'
 panelRec.innerHTML=`<div><b>Мастер сверки · 3 шага</b><div class=muted>1. Сверка остатка казны: <b>${fmtCf(snap.cash)}</b> · 2. Проверка последних ${snap.unreconciled} записей · 3. ${canBuff?'Награда: «Точный учёт» (−30% содержания на 5 дн.) и +10 опыта':'Сброс чекпоинта (бонус раз в 6 дн.)'}</div></div>
-<div class=cfRow style="margin-top:8px"><input id=cfRecNote maxlength=48 placeholder="Комментарий к чеку сверки (например: Сверка дня ${t.day})"><button class="action" id=cfRecDone>Поставить печать сверки</button></div>`
+<div class=cfRow style="margin-top:8px"><input id=cfRecNote maxlength=48 placeholder="Комментарий к чеку сверки (День ${t.day})"><button class="action" id=cfRecDone>Поставить печать сверки</button></div>`
 recCard.append(panelRec)
-panelRec.querySelector('#cfRecDone').onclick=()=>{let nv=$('#cfRecNote').value;cofferRecOpen=false;run('reconcile',{note:nv},'Чек сверки сохранён')}}
+panelRec.querySelector('#cfRecDone').onclick=()=>{let nv=$('#cfRecNote').value;cofferRecOpen=false;runCf('reconcile',{note:nv},'Чек сверки сохранён')}}
 
 let ledCard=document.createElement('div');ledCard.className='cfCard'
-ledCard.innerHTML=`<div class=cfRow style="margin-bottom:8px"><small>ТРАНЗАКЦІЇ (${c.ledger.length})</small><div class=cfPills id=cfCatPills></div></div><div class=cfLedger id=cfTxList></div>`
+ledCard.innerHTML=`<div class=cfRow style="margin-bottom:8px"><small>ЛИЧНЫЕ ТРАНЗАКЦІЇ (${c.ledger.length})</small><div class=cfPills id=cfCatPills></div></div><div class=cfLedger id=cfTxList></div>`
 body.append(ledCard)
 for(let [ck,cl] of Object.entries(CF_CATS))btn($('#cfCatPills'),cl,()=>{cofferCat=ck;openCoffer('ledger')},'cfPill'+(cofferCat===ck?' on':''))
 let rows=c.ledger.filter(tx=>cofferCat==='all'||tx[2]===cofferCat)
 let txEl=$('#cfTxList')
-if(!rows.length)txEl.innerHTML='<p class=muted>Записей пока нет — они появятся с наступлением новых игровых суток, стройками, сделками и полётами.</p>'
+if(!rows.length)txEl.innerHTML='<p class=muted>Записей пока нет — они появятся с наступлением новых игровых суток, стройками и полётами.</p>'
 for(let tx of rows){
 let col=CF_CAT_COL[tx[2]]||'#9ebad0',recd=tx[0]<=(c.recSeq||0)
 txEl.insertAdjacentHTML('beforeend',`<div class=cfTxRow><span class=cfDay>Д${tx[1]}</span><span class=cfDot style="background:${col}"></span><span class=cfCat>${CF_CATS[tx[2]]||tx[2]}</span><span class=cfDesc>${cfLabel(tx[4])}</span><span class=cfStatus title="${recd?'Сверено':'После чека'}">${recd?'✓':'○'}</span><b class="${tx[3]>=0?'good':'bad'}">${fmtCf(tx[3],true)}</b></div>`)}
@@ -288,46 +303,66 @@ if(c.checks.length){
 body.insertAdjacentHTML('beforeend',`<div class=cfCard><small>ИСТОРИЯ СВЕРОК</small><div class=cfPills style="margin-top:6px">${c.checks.slice(0,6).map(ch=>'<span class=cfTag>✓ Д'+ch.day+' · '+fmtCf(ch.cash)+' · '+ch.note+'</span>').join('')}</div></div>`)}
 }else if(cofferTab==='budget'){
 let bHero=document.createElement('div');bHero.className='cfCard'
-bHero.innerHTML=`<div class=cfGrid3><div><small>МОЖНО ПОТРАТИТЬ</small><div class=cfBig>${fmtCf(snap.safeToSpend)}</div><div class=muted>Свободный лимит сверх резерва на 3 дня</div></div>
-<div><small>ЗАПАС · RUNWAY</small><div class=cfBig>${snap.runwayDays} дн.</div><div class=muted>Казна + Подушка при расходе ${fmtCf(a.cost)}/дн.</div></div>
-<div><small>ПРОГНОЗ ЗА 6 ДНЕЙ</small><div class="cfBig ${a.income>=0?'good':'bad'}">${fmtCf(a.income*6,true)}</div><div class=muted>Сальдо: ${fmtCf(a.income,true)}/день</div></div></div>
+bHero.innerHTML=`<div class=cfRow style="margin-bottom:6px"><small>🔒 ПРИВАТНЫЙ БЮДЖЕТ · НЕ ВЛИЯЕТ НА ВЕС НОДЫ В СЕТИ</small><span class=cfBadgePriv>Личные расчёты</span></div>
+<div class=cfGrid3><div><small>МОЖНО ПОТРАТИТЬ</small><div class=cfBig>${fmtCf(snap.safeToSpend)}</div><div class=muted>Сверх 3-дневного резерва</div></div>
+<div><small>ПОДУШКА · RUNWAY</small><div class=cfBig>${snap.runwayDays} дн.</div><div class=muted>В резерве: ${fmtCf(snap.vault)}</div></div>
+<div><small>САЛЬДО ЗА 6 ДНЕЙ</small><div class="cfBig ${a.income>=0?'good':'bad'}">${fmtCf(a.income*6,true)}</div><div class=muted>Доход: ${fmtCf(a.income,true)}/день</div></div></div>
 <div class=cfRow style="margin-top:10px;border-top:1px solid #ffffff16;padding-top:10px"><span>Налоговая ставка:</span><div class=cfPills id=cfTaxPills></div></div>`
 body.append(bHero)
 let taxName=['Низкие (+счастье)','Обычные','Высокие (+доход)'][t.policy+1]
 btn($('#cfTaxPills'),taxName+' ↻',async()=>{if(await act('policy'))openCoffer('budget')},'cfPill on')
 if(a.income<=0&&t.cash<=24)btn($('#cfTaxPills'),'Запросить резерв +60 ◈',async()=>{if(await act('reserve'))openCoffer('budget')},'action')
 
-let envCard=document.createElement('div');envCard.className='cfCard';envCard.innerHTML='<small>КОНВЕРТЫ РАСХОДОВ И ФИНАНСИРОВАНИЕ СЛУЖБ</small>';body.append(envCard)
-let envItems=[
-[0,'Энергия, вода, стоки',[3,15,17]],
-[1,'Школы, клиники, парки',[6,7,8,13,14]],
-[2,'Дороги и логистика',[]]
-]
-for(let [fi,fl,kinds] of envItems){
+let envCard=document.createElement('div');envCard.className='cfCard';envCard.innerHTML='<small>КОНВЕРТЫ РАСХОДОВ СЛУЖБ</small>';body.append(envCard)
+for(let [fi,fl,kinds] of [[0,'Энергия, вода, стоки',[3,15,17]],[1,'Школы, клиники, парки',[6,7,8,13,14]],[2,'Дороги и логистика',[]]]){
 let curF=t.fund?.[fi]??100,upkeep=fi===2?Math.round(Object.keys(t.roads||{}).length*.018*curF/100):Math.round(t.lots.reduce((sum,[k,l])=>sum+(kinds.includes(k)?E.types[k][6]*l*curF/100:0),0))
-let over=curF>100
 let er=document.createElement('div');er.className='cfEnv'
 er.innerHTML=`<div class=cfRow><b>${fl}</b><span>${curF}% · ${fmtCf(upkeep)}/день</span></div>
-<div class=cfPaceTrack><div class="cfPaceFill${over?' over':''}" style="width:${Math.min(100,Math.round(curF/150*100))}%"></div><i class=cfPaceTick style="left:66.6%" title="Норма 100%"></i></div>
+<div class=cfPaceTrack><div class="cfPaceFill${curF>100?' over':''}" style="width:${Math.min(100,Math.round(curF/150*100))}%"></div><i class=cfPaceTick style="left:66.6%"></i></div>
 <input type=range min=50 max=150 step=25 value=${curF}>`
 er.querySelector('input').onchange=async ev=>{if(await act('fund',fi,+ev.target.value))openCoffer('budget')}
 envCard.append(er)}
 
-let upList=[]
-for(let sv of (s.satellites||[]))if(sv.id===t.id)upList.push(['🛰 Спутник города',sv.left+' дн. осталось','+25 ◈ и +2 очка/дн.'])
-E.medals.forEach((m,i)=>{if(t.buffs[i])upList.push(['✦ '+m[1],t.buffs[i]+' дн.',m[2]])})
-if(snap.debt>0)upList.push(['💳 Проценты по займу','ежедневно','−'+fmtCf(snap.dailyInterest)])
-if(snap.vault>0)upList.push(['🛡 Доход Подушки','через '+Math.max(0,6-(t.day-(c.lastVaultDay||0)))+' дн.','+'+fmtCf(Math.max(1,Math.round(snap.vault*.04)))])
-if(t.mission&&!['done','lost'].includes(t.mission.phase))upList.push(['🚀 Экспедиция к Луне',t.mission.sub,'в полёте'])
-body.insertAdjacentHTML('beforeend',`<div class=cfCard><small>ПОПЕРЕДУ · ПРЕДСТОЯЩИЕ СОБЫТИЯ</small>${upList.length?upList.map(x=>'<div class=cfTxRow><b>'+x[0]+'</b><span class=cfDesc>'+x[2]+'</span><span class=cfTag>'+x[1]+'</span></div>').join(''):'<p class=muted>Нет активных подписок и обязательств.</p>'}</div>`)
+let vdGrid=document.createElement('div');vdGrid.className='cfGrid2';body.append(vdGrid)
+let vCard=document.createElement('div');vCard.className='cfCard'
+vCard.innerHTML=`<small>ПОДУШКА (VAULT · +4% / 6 ДН.)</small><div class=cfBig>${fmtCf(snap.vault)}</div><p class=muted>Начисление каждые 6 дней (+${fmtCf(Math.max(1,Math.round(snap.vault*.04)))}). Казна: <b>${fmtCf(snap.cash)}</b>.</p><div class=cfBtnRow id=cfVaultBtns></div>`
+vdGrid.append(vCard)
+let vb=vCard.querySelector('#cfVaultBtns')
+btn(vb,'+100 ◈',()=>runCf('vault',{amount:100},'+100 ◈ в Подушку'),'action').disabled=t.cash<100
+btn(vb,'−100 ◈',()=>runCf('vault',{amount:-100},'Вывод 100 ◈')).disabled=snap.vault<100
+btn(vb,'Снять всё',()=>runCf('vault',{amount:-snap.vault},'Подушка переведена в казну')).disabled=snap.vault<=0
+
+let dCard=document.createElement('div');dCard.className='cfCard'
+dCard.innerHTML=`<small>КРЕДИТНАЯ ЛИНИЯ</small><div class=cfBig style="color:${snap.debt?'#ff98a4':'#8ef2cc'}">${fmtCf(snap.debt)}</div><p class=muted>Лимит 25% застройки: <b>${fmtCf(snap.creditLimit)}</b> · Ставка: <b>2.5%/дн.</b></p><div class=cfBtnRow id=cfDebtBtns></div>`
+vdGrid.append(dCard)
+let db=dCard.querySelector('#cfDebtBtns')
+btn(db,'Взять +300 ◈',()=>runCf('loan',{amount:300},'+300 ◈ кредит')).disabled=snap.debt+300>snap.creditLimit
+btn(db,'Погасить 150 ◈',()=>runCf('loan',{amount:-150},'Погашено по займу'),'action').disabled=snap.debt<=0||t.cash<=0
+btn(db,'Погасить всё',()=>runCf('loan',{amount:-snap.debt},'Займ погашен')).disabled=snap.debt<=0||t.cash<=0
+
+let mkCard=document.createElement('div');mkCard.className='cfCard';mkCard.innerHTML=`<small>ЛИЧНЫЕ РЫНКИ · ПОРТФЕЛЬ ${fmtCf(snap.marketVal)}</small><div class=cfGrid3 id=cfMkList></div>`;body.append(mkCard)
+let ml=mkCard.querySelector('#cfMkList')
+for(let as of CF_ASSETS){
+let hst=mk.hist[as.k]||[mk[as.k]],px=mk[as.k],prev=hst.at(-2)??px,pct=prev?((px-prev)/prev*100):0,hold=c.port[as.k]||0
+let boxEl=document.createElement('div');boxEl.className='cfSubCard'
+boxEl.innerHTML=`<div class=cfRow><b>${as.code} · ${as.name}</b><span class="${pct>=0?'good':'bad'}">${pct>=0?'+':''}${pct.toFixed(1)}%</span></div>
+<div class=cfRow style="margin:4px 0"><b style="font-size:17px;color:${as.col}">${px.toFixed(1)} ◈</b><span class=muted>В портфеле: ${hold}</span></div>
+<canvas class=cfSpark id="cfSp_${as.k}" height=36></canvas><div class=cfBtnRow id="cfAb_${as.k}"></div>`
+ml.append(boxEl)
+let ab=boxEl.querySelector('#cfAb_'+as.k)
+btn(ab,'+1',()=>runCf('trade',{asset:as.k,qty:1},'Куплено 1 '+as.code),'action').disabled=t.cash<Math.round(px)
+btn(ab,'+5',()=>runCf('trade',{asset:as.k,qty:5},'Куплено 5 '+as.code)).disabled=t.cash<Math.round(px*5)
+btn(ab,'−1',()=>runCf('trade',{asset:as.k,qty:-1},'Продано 1 '+as.code)).disabled=hold<1
+btn(ab,'Всё',()=>runCf('trade',{asset:as.k,qty:-hold},'Продано '+hold+' '+as.code)).disabled=hold<1
+requestAnimationFrame(()=>cfDrawSpark($('#cfSp_'+as.k),hst,as.col))}
 }else if(cofferTab==='achievements'){
 let hxWrap=document.createElement('div');hxWrap.className='cfHexLayout';body.append(hxWrap)
-let leftHex=document.createElement('div');leftHex.className='cfCard';leftHex.innerHTML='<small>ДЕРЕВО НАВЫКОВ · COFFER CLUB</small><canvas id=cfHexCanvas height=320></canvas><div class=muted style="font-size:11px;text-align:center">Нажми на любой гекс, чтобы посмотреть условия и активировать бонус</div>'
+let leftHex=document.createElement('div');leftHex.className='cfCard';leftHex.innerHTML='<small>ДЕРЕВО НАВЫКОВ · COFFER CLUB & SELENENET</small><canvas id=cfHexCanvas height=320></canvas><div class=muted style="font-size:11px;text-align:center">Нажми на любой гекс — успех считается по Порядку и исследованиям, а не по деньгам</div>'
 let rightHex=document.createElement('div');rightHex.className='cfCard';rightHex.id='cfHexDetail'
 hxWrap.append(leftHex,rightHex)
 
 let renderDetail=()=>{
-let hc=$('#cfHexCanvas'),{rad,items}=cfHexLayout(hc.clientWidth||380,320,snap)
+let hc=$('#cfHexCanvas'),{items}=cfHexLayout(hc.clientWidth||380,320,snap)
 cfDrawHexTree(hc,snap)
 let sel=items.find(x=>x.idx===cofferSelHex)||items[1]
 let det=$('#cfHexDetail')
@@ -336,7 +371,7 @@ let condMap=[
 'Все здания подключены к дороге и нет дефицита энергии/воды/стоков',
 'Проведена сверка казны и не более 5 несверенных операций',
 'Положительный доход, счастье ≥ 70% и Подушка от 5 дней',
-'В Подушке от 250 ◈ или на рынках от 250 ◈',
+'Серия регулярного учёта от 3 дней (или Подушка/рынок от 250 ◈)',
 'Открыта линия, запущен спутник или лунная миссия',
 'Выполнены хотя бы 4 из 5 базовых вех Coffer'
 ]
@@ -346,12 +381,12 @@ det.innerHTML=`<small>ИНСПЕКТОР ГЕКСА</small><h3 style="margin:6px
 <p class=muted><b>Эффект:</b> ${sel.buff}</p><div id=cfHexBtns></div>`
 let hb=det.querySelector('#cfHexBtns')
 if(sel.idx>=0&&sel.idx<6){
-btn(hb,sel.active?'Бонус активен':'Активировать бонус (+8 очк.)',()=>run('claim_hex',{idx:sel.idx},'Активирован бонус: '+sel.sub),'action').disabled=!sel.ready||sel.active
+btn(hb,sel.active?'Бонус активен':'Активировать бонус (+8 очк.)',()=>runCf('claim_hex',{idx:sel.idx},'Активирован бонус: '+sel.sub),'action').disabled=!sel.ready||sel.active
 if(!online)btn(hb,'Демо-просмотр бонуса',async()=>{if(await act('demo',sel.idx))openCoffer('achievements')}).disabled=sel.active}
 if(online){
-det.insertAdjacentHTML('beforeend','<hr><small>ПОДКЛЮЧЕНИЕ СЕРВЕРА COFFER</small><p class=muted>Талон игрока: <b>'+uid+'</b></p><input id=cfTicket placeholder="Подписанный талон Coffer">')
+det.insertAdjacentHTML('beforeend','<hr><small>ПОДКЛЮЧЕНИЕ СЕРВЕРА COFFER</small><p class=muted>Адрес ноды: <b>'+snap.addr+'</b></p><input id=cfTicket placeholder="Подписанный талон Coffer">')
 btn(det,'Применить талон',async()=>{if(await act('ticket',$('#cfTicket').value.trim()))openCoffer('achievements')})}
-det.insertAdjacentHTML('beforeend','<div class=cfBanner><span>Реальные финансы веди в <b>Coffer Capital</b></span><a href="https://app.coffer.capital/" target="_blank" rel="noopener">Открыть app.coffer.capital ↗</a></div>')}
+det.insertAdjacentHTML('beforeend','<div class=cfBanner><span>Веди реальный учёт без утечек в</span><a href="https://app.coffer.capital/" target="_blank" rel="noopener">app.coffer.capital ↗</a></div>')}
 
 requestAnimationFrame(()=>{
 renderDetail()
