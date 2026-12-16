@@ -1,0 +1,12 @@
+@echo off
+cd /d "%~dp0"
+where node >nul 2>nul
+if errorlevel 1 (
+ echo Install Node.js 20 or newer to launch multiplayer.
+ pause
+ exit /b 1
+)
+set "HOST=0.0.0.0"
+set "PORT=48636"
+node server.cjs
+pause
