@@ -27,7 +27,7 @@ let paint=(h,s,l)=>'#'+new T.Color().setHSL(h%1,s,l,T.SRGBColorSpace).getHexStri
 return {style,wall:paint(.03+(r%22)*.005,.38+(r%3)*.09,.75+r%5*.033),trim:paint(hue,.50,.39),tile:paint((hue+.14)%1,.45,.44),field:paint(.17+(r%17)*.012,.34,.50+r%4*.05)}
 }
 function customHouse(p,l,i,c){
-let {style,wall,trim,tile}=nationalStyle(c);if(i%3===0)tile=trim;else if(i%3===1)tile=['#b95940','#455e78','#846256','#47877b'][c.r%4];let alpine=c.high,k=alpine?6:style,h=.71+l*.31+(i%3)*.09
+let {style,wall,trim,tile}=nationalStyle(c);if(i%3===0)tile=trim;else if(i%3===1)tile=['#b95940','#455e78','#846256','#47877b'][c.r%4];let alpine=c.high,k=alpine?6:i%5===0?(style+2)%6:style,h=.71+l*.31+(i%3)*.09
 let b=(...a)=>shape(p,...a),wood='#754831',linen='#ffeed4',ink='#33455b'
 b('#bbb39c',0,.055,0,1.77,.11,1.64)
 b(alpine?i%2?wood:'#c79563':wall,0,h/2,0,1.34,h,1.16)
@@ -35,6 +35,7 @@ for(let j=0;j<l+1;j++){
 for(let x of [-.42,0,.42])for(let sign of [-1,1])b((j+i)%4?glass:lamp,x,.29+j*.31,.59*sign,.225,.19,.034)
 for(let sign of [-1,1])b(glass,.68*sign,.29+j*.31,0,.035,.20,.56)}
 b(ink,0,.25,.615,.23,.48,.06)
+if(i%3===0){for(let j of [-1,1])b(wood,j*.24,.29,.63,.055,.56,.08);b(linen,0,.57,.72,.65,.07,.34)}
 if(k===6||k===0||k===4){
 let slope=alpine?.81:k===4?.25:.49
 for(let a of [-1,1]){b(alpine?['#463b35','#314757','#805d50'][i%3]:tile,a*.404,h+.405*Math.tan(slope),0,.87/Math.cos(slope),.10,1.55).rotation.z=-a*slope
@@ -69,7 +70,7 @@ if(p.strength==null){
 let m=Math.max(...p.cells.map(v=>v.massif))
 p.strength=p.cells.some(c=>c.r<0)?0:Math.min(1,.07+1.25*m)*Math.min(1,...p.cells.map(c=>(1-E.extent(c.id))*4.8))}
 return p.strength}
-function countryRing(tile,band,P,C){
+function countryRing(tile,band,P,C,meadow){
 let town=townOf(tile.c.id),mask=new Uint8Array(256*256),pad=Math.ceil(tile.step*1.12+1.8)
 function clearAt(v,r=pad){let x=Math.round(v.x)+128,z=Math.round(v.z)+128
 for(let j=-r;j<=r;j++){let w=Math.round(Math.sqrt(r*r-j*j));mask.fill(1,(z+j)*256+x-w,(z+j)*256+x+w+1)}}
@@ -107,7 +108,7 @@ let line=5.15+.83*grain+1.1*detail-Math.abs(axis.y)*1.25
 green.lerp(stone,smooth(1.6,3.35,height+.85*detail)).lerp(chalk,smooth(2.8,4.65,height))
 green.lerp(ice,smooth(line-.45,line+.25,height))
 if(coast)green.lerp(new T.Color('#e6d499'),smooth(.83,.99,r))
-green.multiplyScalar(.9+.17*detail+.09*(broad-.5));rgb.push(green.r,green.g,green.b)
+green.multiplyScalar(.9+.17*detail+.09*(broad-.5));green.lerp(meadow({x,z}),.87*(1-smooth(.04,.43,r))*(1-smooth(.1,.75,height)));rgb.push(green.r,green.g,green.b)
 if(l&&i){
 let m=n-cols-1
 if((l+i)%2)idx.push(m-1,n,m,m-1,n-1,n)
@@ -225,7 +226,7 @@ b(gold,0,.42,.69,.88,.1,.44);b(red,.46,h+.18,0,.47,.36,.11);tree(p,-.66,.72,.73)
 return h}
 function zoneMenu(n){
 let t=cur()
-box('Зонирование','<p>Отметь район вокруг участка № '+(n+1)+'. До шести ближайших пустых участков. Разметка стоит 18 ◈. Жители застраивают по одному участку в сутки при наличии спроса.</p>')
+box('Зонирование','<p>Отметь район вокруг участка № '+(n+1)+'. До шести ближайших пустых участков. Разметка стоит 18 ◈. Жители застраивают при наличии спроса. Дом строится один день, офис или завод — два.</p>')
 let ids=current().lots.map((p,i)=>[i,p.v.distanceTo(current().lots[n].v)]).filter(([i,d])=>!t.zones[i]&&!t.lots[i][0]&&d<current().step*2.3).sort((a,b)=>a[1]-b[1]).slice(0,6).map(a=>a[0])
 for(let [k,name,rule] of [[1,'Жилая','Если свободно меньше 12 мест'],[11,'Торговая','Если на рынок приходится более 60 жителей'],[10,'Промышленная','Если запас деталей ниже 30'],[4,'Деловая','Если осталось менее 10 вакансий']]){
 btn(dlg,'<div>'+name+' · '+ids.length+'<br><span class=muted>'+rule+'</span></div>',async()=>{if(await act('zone',ids,k)){dlg.close();rebuild();note('Разметка района завершена')}}).disabled=!ids.length||t.cash<18}}
@@ -515,7 +516,7 @@ function localPoint(c,v){let k=R/v.dot(c.v);return V(k*v.dot(c.east),0,k*v.dot(c
 function globalPoint(c,v){return c.origin.clone().addScaledVector(c.east,v.x).addScaledVector(c.south,v.z).normalize()}
 function surface(p,y=0){return V(p.x,y+.075-(p.x*p.x+p.z*p.z)/(2*R),p.z)}
 function district(c){
-let tile=streetMap(T,E,c),town=townOf(c.id)
+let town=townOf(c.id),tile=E.groundMap(town,streetMap(T,E,c))
 for(let [j,n] of c.near.entries())if(town.routes?.includes(n.id)&&tile.optional[j]){let path=tile.highways[j]=tile.optional[j];tile.edges.push([path.at(-2),path.at(-1),true])}
 let root=group(scene,...c.origin.toArray());root.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(c.east,c.v,c.south))
 tile.root=root
@@ -529,7 +530,7 @@ if(!from.has(b))return [a,b]
 let path=[];for(let v=b;v;v=from.get(v))path.unshift(v);return path}
 function paint(tile,town){
 let {root,ps,edges,step,c}=tile,P=[],C=[],ln=[],strip=[],acc=[],hedge=[],signs=[]
-let green=['#85bd7a','#9eca79','#94c674','#91bf69','#aad083','#74b37b'].map(x=>new T.Color(x))
+let green=['#aac988','#98c288','#94be86','#86b586','#abc982','#629c73'].map(x=>new T.Color(x))
 let h=town.roads?E.network(town):null
 let starterRoads=h?null:E.starter(town,E.streetGraph(tile))
 if(h){tile.lots.forEach((p,i)=>{if(h.access[i])p.gate=tile.nodes[h.gates[i]]})
@@ -542,29 +543,73 @@ function band(a,b,width,y,col){
 let n=V(b.z-a.z,0,a.x-b.x).normalize().multiplyScalar(width/2)
 let x=surface(a.clone().add(n),y),w=surface(a.clone().sub(n),y),v=surface(b.clone().sub(n),y),u=surface(b.clone().add(n),y)
 tri(x,w,v,col,P,C);tri(x,v,u,col,P,C)}
-countryRing(tile,band,P,C)
+countryRing(tile,band,P,C,meadow)
+let streets=town.roads||starterRoads,kerb=new T.Color('#d8d1be'),paveColor=new T.Color('#444e5c'),ivory=new T.Color('#fff9df'),verge=new T.Color('#79a571')
+let crossings=new Map()
+for(let [a,b,main] of edges)if(!main&&streets[E.link(a.num,b.num)])for(let n of [a,b])crossings.set(n,(crossings.get(n)||0)+1)
+function round(v,r,y,col){
+let c=surface(v,y),a=surface(V(v.x+r,0,v.z),y)
+for(let i=1;i<=10;i++){let b=surface(V(v.x+r*Math.cos(i*tau/10),0,v.z+r*Math.sin(i*tau/10)),y);tri(c,b,a,col,P,C);a=b}}
+function boulevard(a,b,lv,key){
+let len=a.distanceTo(b),width=step*[0,.102,.146,.215][lv]
+let load=(town.traffic?.[key]||0)/((lv===3?90:48)*(town.fund?.[2]||100)/100)
+let color=lens==='traffic'?new T.Color(load>1?'#e85746':load>.55?'#fdb839':'#1fb993'):lv===1?dirt:paveColor
+if(lv>1){band(a,b,width+step*.058,.026,kerb)
+for(let p of [a,b])round(p,width*.5+step*.029,.026,kerb)}
+band(a,b,width,.047,color)
+for(let p of [a,b])round(p,width*.5,.047,color)
+if(lv===1||len<step*.32||lens)return
+let n=Math.max(1,Math.round(len/step*5)),dir=b.clone().sub(a).normalize(),perp=V(dir.z,0,-dir.x)
+for(let j=1;j<n;j++)band(mix(a,b,(j-.21)/n),mix(a,b,(j+.21)/n),step*.009,.054,ivory)
+for(let v of [a,b])if(crossings.get(v)>=3&&len>step*.54){
+let center=v.clone().addScaledVector(dir,(v===a?1:-1)*step*.165)
+for(let i=-2;i<=2;i++){let mid=center.clone().addScaledVector(perp,i*width*.158)
+band(mid.clone().addScaledVector(dir,-step*.027),mid.clone().addScaledVector(dir,step*.027),width*.085,.057,ivory)}}
+if(lv===3)band(mix(a,b,.21),mix(a,b,.79),step*.027,.058,verge)}
+function meadow(v){
+let f=.52+.15*Math.sin(v.x*.44+v.z*.09)+.16*Math.cos(v.z*.55)+.11*Math.sin((v.x-v.z)*.86)
+return green[0].clone().lerp(green[5],f)}
+
 ps.forEach((p,i)=>{
 let k=town.lots[i]?.[0],color=k===2?field:k&&k!==6?sidewalk:green[Math.floor(rand()*6)]
-if(!k&&(c.high||i>=tile.lots.length||p.v.length()>tile.step*5))color=new T.Color('#99c78b').lerp(new T.Color('#74a984'),.19+.15*Math.sin(p.v.x*.45+p.v.z*.24)+rand()*.15);if(town.zones[i])color=new T.Color(zoneColors[town.zones[i]])
+let natural=tool?.op!=='ward'&&k!==2&&!town.zones[i]&&!lens&&tool?.op!=='paint'
+if(k===1||k===6)color=meadow(p.v).lerp(verge,.36)
+else if(k&&k!==2)color=new T.Color('#b9bdaf')
+if(town.zones[i])color=meadow(p.v).lerp(new T.Color(zoneColors[town.zones[i]]),tool?.op==='paint'?.85:.42)
+if(tool?.op==='ward')color=new T.Color(wardColors[town.wards?.[i]||0])
+let dist=Infinity
+p.front=null
+for(let j=0;j<p.cell.length;j++){
+let a=p.cell[j],b=p.cell[(j+1)%p.cell.length]
+if(!streets[E.link(a.num,b.num)])continue
+let mid=mix(a,b,.5),score=mid.distanceTo(p.v)-.28*a.distanceTo(b)
+if(score<dist){p.front=mid;dist=score}}
+if(natural&&k&&![1,6].includes(k)){
+let sz=step*.32*(p.fit??1),axis=p.front?p.front.clone().sub(p.v).normalize():V(1,0,0)
+let a=p.v.clone().addScaledVector(axis,-sz),b=p.v.clone().addScaledVector(axis,sz)
+band(a,b,sz*2.02,.011,sidewalk)}
+if(k&&p.front)band(p.v,p.front,step*(k===1?.064:.105),.019,kerb)
+
 if(h&&!k&&tool?.op==='paint'&&!town.zones[i]&&i<tile.lots.length)color=new T.Color(h.wet[i]?'#8de4d2':'#727f83');if(lens&&lens!=='traffic'&&h)color=tint(town,h,i)||color;p.k=k;let center=surface(p.v)
 for(let h=0;h<p.cell.length;h++){let a=p.cell[h],b=p.cell[(h+1)%p.cell.length]
-tri(center,surface(a),surface(b),color,P,C)
-if(i<tile.lots.length&&a!==b&&!k)seg(ln,surface(a,.015),surface(b,.015))}
+if(natural){for(let v of [p.v,a,b]){P.push(...surface(v).toArray());let tone=meadow(v);C.push(tone.r,tone.g,tone.b)}}
+else tri(center,surface(a),surface(b),color,P,C)
+if(tool?.id===c.id&&i<tile.lots.length&&a!==b&&!k)seg(ln,surface(a,.015),surface(b,.015))}
 if(h&&tool?.id===c.id&&tool.op==='road'&&i<tile.lots.length)for(let v of p.cell){let r=step*.042;band(v.clone().add(V(-r,0,0)),v.clone().add(V(r,0,0)),2*r,.09,new T.Color('#ffeb95'))}
 
-if(!k&&i<tile.lots.length){let d=step*.086
+if(!k&&tool?.op==='paint'&&i<tile.lots.length){let d=step*.086
 for(let a of [V(d,0,0),V(0,0,d)])seg(signs,surface(p.v.clone().sub(a),.025),surface(p.v.clone().add(a),.025))}
 })
 for(let [a,b,main] of edges){if(main&&b.num==null){band(a,b,step*.16,.06,asphalt);continue}
-if(h&&b.num!=null){
 if(main)continue
-let key=E.link(a.num,b.num),lv=town.roads[key],load=(town.traffic[key]||0)/((lv===3?90:48)*town.fund[2]/100)
-if(town.walk?.[key])band(a,b,step*.065,.049,new T.Color(lens==='traffic'?'#69ecff':'#fbe3b2'))
-if(lv)band(a,b,step*[0,.105,.15,.226][lv],.043,lens==='traffic'?new T.Color(load>1?'#ff3726':load>.55?'#ffb737':'#1fb993'):lv===1?dirt:asphalt)
-if(lv===3||lv===2&&lens==='wet')seg(strip,surface(a,.06),surface(b,.06))
-}else if(main){band(a,b,step*.19,.042,asphalt);seg(strip,surface(a,.053),surface(b,.053))}
-else if(starterRoads[E.link(a.num,b.num)]){band(a,b,step*.118,.023,asphalt)}
+let key=E.link(a.num,b.num),lv=streets[key]
+if(town.walk?.[key])band(a,b,step*.063,.041,new T.Color(lens==='traffic'?'#69ecff':'#f3d9ac'))
+if(lv)boulevard(a,b,lv,key)
+if(lens==='wet'&&lv>=2)seg(strip,surface(a,.06),surface(b,.06))
 }
+for(let [node,count] of crossings)if(count>=3&&(town.signals?.[node.num]||tool?.op==='signal')){
+let tone=new T.Color(['#ffecaa','#72f4c5','#ffaf57'][town.signals?.[node.num]||0])
+round(node,step*.069,.065,paveColor);round(node,step*.043,.069,tone)}
 for(let j=0;j<tile.poly.length;j++){
 let a=tile.poly[j],b=tile.poly[(j+1)%tile.poly.length],n=c.near[j]
 let col=new T.Color(n.r<0?'#ffe5a6':n.r===c.r?'#edf6d4':'#ffbe57')
@@ -583,18 +628,40 @@ tri(a,b,d,color,blocks,tints);tri(d,f,a,color,blocks,tints)}
 tile.hint=mesh(tile.dot,blocks,tints);tile.hint.material.transparent=true;tile.born=performance.now()
 tile.signature=signature(town)}
 function isTownValidator(town){let ow=E.owner(s,town.id);return !!(ow&&E.CofferChain&&s.chain?.validators?.[E.CofferChain.addressOf(ow)]?.active)}
-function signature(t){return JSON.stringify([t.lots,t.zones,t.roads,t.walk,t.routes,lens?t.day:0,isTownValidator(t)])}
+function signature(t){return JSON.stringify([t.lots,t.zones,t.roads,t.walk,t.cuts,t.sites,t.wards,t.signals,t.routes,lens?t.day:0,isTownValidator(t)])}
 function dispose(o){o.removeFromParent();o.traverse(m=>{if(m.isInstancedMesh)m.dispose();else if(m.geometry&&![cube,cone,cyl,sphere].includes(m.geometry)){m.geometry.dispose();m.material.dispose()}})}
 function buildModels(tile){
 let town=townOf(tile.c.id),m=group(tile.root),{step,rotors}=tile;tile.buildings=m;seed=tile.c.i+113
 woods(tile,m)
+for(let [key,mode] of Object.entries(town.signals||{})){
+let v=tile.nodes[+key];if(!v)continue
+let post=group(m,...surface(v,.061).toArray())
+post.scale.setScalar(step*.28)
+shape(post,'#303941',.27,.45,0,.045,.91,.045)
+shape(post,'#253042',.27,.84,0,.16,.4,.14)
+for(let i=0;i<3;i++)shape(post,mode===2?'#ffe08a':['#ff7153','#fadc69','#4fdf9b'][i],.27,.96-i*.114,.074,.09,.085,.04)}
 for(let [i,parcel] of tile.ps.entries()){
 let [k,l]=town.lots[i]||[0,0],v=parcel.v
-let p=group(m,...surface(v,.038).toArray()),size=step*.335
-p.scale.setScalar(size);p.rotation.y=-tile.c.i*2.4
+let p=group(m,...surface(v,.038).toArray()),size=step*(k===1?.266:.301)*(parcel.fit??1)
+p.scale.setScalar(size);p.rotation.y=parcel.front?Math.atan2(parcel.front.x-v.x,parcel.front.z-v.z):-tile.c.i*2.4
+if(k===1){
+let side=i%2?-1:1
+shape(p,'#618656',0,.065,-1.04,1.94,.18,.086)
+shape(p,'#49785a',side*.99,.082,-.17,.085,.19,1.76)
+shape(p,'#e6dbba',0,.053,.86,.25,.045,.61)
+for(let n=0;n<3;n++)shape(p,n%2?'#e99d77':'#f6d486',-side*(.48+n*.165),.12,.87,.13,.14,.17,sphere)
+if(i%4===1){shape(p,'#faf2d4',.72,.35,.2,.52,.66,.64);shape(p,'#466278',.73,.71,.2,.61,.11,.76)}
+if(i%3===1)tree(p,side*.83,-.81,.94)
+}
+if(!k&&town.sites?.[i]){
+shape(p,'#ab9277',0,.04,0,1.85,.08,1.75)
+for(let x of [-.76,.76])for(let z of [-.65,.65])shape(p,'#f5ba5b',x,.61,z,.06,1.22,.06)
+for(let h of [.26,.68,1.1])shape(p,'#e8dfcd',0,h,0,1.64,.064,1.41)
+shape(p,'#db9042',-.82,1.2,0,.09,2.4,.09);shape(p,'#f9be5f',-.39,2.38,0,1.74,.1,.11)
+continue}
 if(k){parcel.h=(k===1?customHouse(p,l,i,tile.c):building(p,k,l,i,rotors))*size}
 else{
-let a=i<62||parcel.v.length()>tile.poly[0].length()*E.extent(tile.c.id)*.6?0:rand()<(E.kindOf(tile.c.id)===3?.76:.36)?2:rand()<.45?1:0
+let a=parcel.fit!=null||i<62||parcel.v.length()>tile.poly[0].length()*E.extent(tile.c.id)*.6?0:rand()<(E.kindOf(tile.c.id)===3?.76:.36)?2:rand()<.45?1:0
 if(tile.c.high){for(let j=0;j<a;j++){let x=(rand()-.5)*2.2,z=(rand()-.5)*2.2,h=.98+rand()*1.1;shape(p,'#24604e',x,h*.33,z,.33*h,h*.77,.33*h,cone);shape(p,'#46846a',x,h*.68,z,.22*h,h*.63,.22*h,cone)}}else for(let j=0;j<a;j++)tree(p,(rand()-.5)*2.3,(rand()-.5)*2.3,.78+rand()*.9)}}
 let fs=rotors.map(f=>{let mat=new T.Matrix4();f.updateWorldMatrix(true,false);m.updateWorldMatrix(true,false);mat.copy(m.matrixWorld).invert().multiply(f.matrixWorld);f.removeFromParent();return [f,mat]})
 batch(m);fs.forEach(([f,mat])=>{let hub=group(m);mat.decompose(hub.position,hub.quaternion,hub.scale);hub.add(f);f.position.set(0,0,0)})
@@ -638,8 +705,9 @@ avatar=new T.InstancedMesh(cube,new T.MeshLambertMaterial(),Math.max(1,people.le
 for(let [i,run] of (cur().runs||d.highways.map(()=>null)).entries()){
 let path=run?run.path.map(v=>d.nodes[v]):d.highways[i]
 if(path.length<2||path.some(p=>!p))continue
+if(run&&run.r<0)continue
 let g=group(crowd);shape(g,[roof,cream,'#ffd05a','#4bbae7'][i%4],0,.105,0,.185,.105,.36);shape(g,glass,0,.173,0,.15,.065,.21);if(run?.r>=0)g.scale.setScalar(1.32);if(run?.r>=0)shape(g,['#ffba3a','#ffebaf','#ba8141','#ae7348','#924c37','#888888','#bfd7e2','#3087bf','#624579'][run.r],0,.19,-.16,.22,.2,.34)
-vehicles.push({g,path})}}
+vehicles.push({g,path,run})}}
 let mt=new T.Matrix4(),qtn=new T.Quaternion(),color=new T.Color(),ticker=0
 function at(path,t){
 if(path.length===1)return path[0].clone()
@@ -653,12 +721,13 @@ crowd.visible=zoom>125;if(!crowd.visible&&following<0)return
 let count=0
 for(let [i,p] of people.entries()){
 let t=(hour+24-i%12*.13)%24,path=null,f=0,home=p.home,k=home
-if(t<6||t>=21)p.status='Дома'
-else if(t<9){path=p.paths[0];f=(t-6)/3;p.status=p.job==null?'На прогулке':path.walk===false?'Едет на работу':'Идёт на работу'}
+let duration=p.paths.map(q=>q.minutes?Math.max(.12,Math.min(2,q.minutes/60)):1.3)
+if(t<6||t>=19+duration[2])p.status='Дома'
+else if(t<6+duration[0]){path=p.paths[0];f=(t-6)/duration[0];p.status=p.job==null?'На прогулке':path.walk===false?'Едет на работу':'Идёт на работу'}
 else if(t<15){p.status=p.job==null?'На прогулке':'На работе';k=p.job??p.park}
-else if(t<17){path=p.paths[1];f=(t-15)/2;p.status=p.shopping?'Идёт за покупками':'Идёт отдыхать'}
+else if(t<15+duration[1]){path=p.paths[1];f=(t-15)/duration[1];p.status=p.shopping?'Идёт за покупками':'Идёт отдыхать'}
 else if(t<19){k=p.park;p.status=p.shopping?'В магазине':'Отдыхает'}
-else{path=p.paths[2];f=(t-19)/2;p.status='Идёт домой'}
+else{path=p.paths[2];f=(t-19)/duration[2];p.status='Идёт домой'}
 p.visible=!!path||k===p.park||i===following
 if(!p.visible)continue
 let v=path?at(path,f):mix(current().lots[k].gate,current().lots[k].v,.2)
@@ -666,11 +735,23 @@ v.x+=.06*Math.sin(i);v.z+=.07*Math.cos(i);v=surface(v,.065);p.v.copy(v)
 let leg=path?.031*Math.sin(ticker*12+i):0
 function part(x,y,z,w,h,l,c){
 mt.makeScale(w,h,l).setPosition(v.x+x,v.y+y,v.z+z);avatar.setMatrixAt(count,mt);avatar.setColorAt(count++,color.set(c))}
+if(path?.walk===false){
+let z=at(path,Math.min(1,f+.02)),alongX=Math.abs(z.x-v.x)>Math.abs(z.z-v.z)
+part(0,.084,0,alongX?.34:.17,.12,alongX?.17:.34,i===following?'#ffee48':['#a6d4dc','#e35b4a','#fff2dc'][i%3])
+part(0,.16,0,alongX?.19:.14,.075,alongX?.14:.19,glass)
+continue}
 part(0,.136,0,.09,.122,.082,i===following?'#ffff28':['#ea5d42','#7c4cee','#16836e','#ffca45','#287abb'][i%5])
 part(0,.238,0,.098,.102,.098,['#fbd69a','#ba825f','#f2b383'][i%3]);part(0,.283,0,.105,.042,.103,i%2?glass:'#59331d')
 for(let m of [-1,1])part(.024*m,.046,leg*m,.035,.091,.04,glass)}
 avatar.count=count;avatar.instanceMatrix.needsUpdate=true;if(avatar.instanceColor)avatar.instanceColor.needsUpdate=true
-vehicles.forEach(({g,path},j)=>{let phase=(ticker*.055+j*.371)%2,dir=phase<1?1:-1,t=dir>0?phase:2-phase,p=at(path,t),z=at(path,t+.005*dir),theta=Math.atan2(z.x-p.x,z.z-p.z);p.x+=.093*Math.cos(theta);p.z-=.093*Math.sin(theta);g.position.copy(surface(p,.055));g.rotation.y=theta})}
+vehicles.forEach(({g,path,run},j)=>{
+let phase=(ticker*.055+j*.371)%2,dir=phase<1?1:-1,t=dir>0?phase:2-phase
+if(run){
+let start=8+(j*3.81)%10,duration=Math.min(5,.6+(run.minutes||1)/25)
+g.visible=hour>=start&&hour<=start+duration
+if(!g.visible)return
+dir=1;t=(hour-start)/duration}
+let p=at(path,t),z=at(path,t+.005*dir),theta=Math.atan2(z.x-p.x,z.z-p.z);p.x+=.093*Math.cos(theta);p.z-=.093*Math.sin(theta);g.position.copy(surface(p,.055));g.rotation.y=theta})}
 const drawBlocks=blockWorld()
 function resize(){
 let w=innerWidth,h=innerHeight;mobile=w<=980||h<=590
@@ -924,16 +1005,29 @@ function tint(t,h,i){
 if(!h||i>=t.lots.length)return
 let v=lens==='value'?h.value[i]/100:lens==='smog'?+!h.smog[i]:lens==='access'?+(h.access[i]&&h.power>=0):lens==='wet'?+(h.wet[i]&&h.water>=0&&h.sewer>=0):+h[lens]?.[i]
 return new T.Color('#e16158').lerp(new T.Color('#49ddbf'),v)}
+const wardColors=['#99acaa','#95d7ad','#e8ac5f','#aab1ff'],wardNames=['Без правил','Садовый','Производственный','Торговый']
 function planMenu(){
 if(!own())return note('Сначала возьми город под управление')
 let t=cur(),a=E.stats(t,s),need=E.demand(t,a)
-box('Городской план','<div id="choices"></div><div class="grid" id="roads"></div><div class="grid" id="zones"></div><div class="grid" id="civic"></div><div class="grid" id="maps"></div><p id="explain"></p>')
-let tabs=['roads','zones','civic','maps'],tips=['Выбери тип дороги и соедини жёлтые точки. Цена указана за участок пути.','Выше число — больше спрос. Проведи кистью по подключённым участкам.','Укажи место на карте. Жёлтая обводка показывает прирост охвата. Подтверди стройку отдельной кнопкой.','Красный отмечает проблемные районы. Нажми на участок, чтобы узнать подробности.']
+box('Городской план','<div id="choices"></div><div class="grid" id="roads"></div><div class="grid" id="zones"></div><div class="grid" id="civic"></div><div class="grid" id="maps"></div><div class="grid" id="wards"></div><p id="explain"></p>')
+let tabs=['roads','zones','civic','maps','wards'],tips=['Протяни улицу через пустую землю. Концы дойдут до границ участков. Для изменения уже существующих дорог используй узлы.','Выше число — больше спрос. Проведи кистью по подключённым участкам.','Укажи место на карте. Жёлтая обводка показывает прирост охвата. Подтверди стройку отдельной кнопкой.','Красный отмечает проблемные районы. Нажми на участок, чтобы узнать подробности.','Проведи кистью по земле и зданиям. Новое правило заменяет предыдущее. Число справа показывает площадь в участках.']
 function selectTab(i){tabs.forEach((name,j)=>{$('#'+name).style.display=i===j?'grid':'none';$('#choices').children[j].classList.toggle('active',i===j)});$('#explain').textContent=tips[i]}
-;['Улицы','Зоны','Службы','Карта'].forEach((label,i)=>btn($('#choices'),label,()=>selectTab(i)))
+;['Улицы','Зоны','Службы','Карта','Районы'].forEach((label,i)=>btn($('#choices'),label,()=>selectTab(i)))
 for(let k of [6,8,7]){let locked=E.locked(t,k);btn($('#civic'),E.types[k][0]+(locked?' · от '+E.locks[k]+' жителей':' · '+E.price(t,k,0)+' ◈'),()=>services(k)).disabled=locked}
 selectTab(0)
-;['Бульдозер','Улица · 1','С сетями · 2','Проспект · 4','Тропа · 1'].forEach((label,i)=>btn($('#roads'),label,()=>edit('road',i,label)))
+for(let k of [1,2,3,0]){
+let count=t.lots.filter((_,i)=>(t.wards?.[i]||0)===k).length
+let rules=['Снять правило','Земля +10 · содержание ¼ монеты в день','Выпуск +1 за уровень · земля −10','Выручка магазина +25% с округлением вверх']
+let b=btn($('#wards'),'<span>'+wardNames[k]+'<br><span class="muted">'+rules[k]+'</span></span><b>'+count+'</b>',()=>edit('ward',k,wardNames[k]))
+b.style.borderLeft='4px solid '+wardColors[k]}
+$('#roads').insertAdjacentHTML('beforeend','<small>Свободная прокладка · за квартал</small>')
+for(let [k,name] of [[2,'Улица с сетями'],[3,'Проспект'],[1,'Грунтовка'],[4,'Пешеходная тропа']]){
+let b=btn($('#roads'),'<span class="sample s'+k+'"></span><span>'+name+'</span><b>'+[0,2,3,6,1][k]+' ◈</b>',()=>edit('avenue',k,name))
+b.classList.add('roadType')}
+$('#roads').insertAdjacentHTML('beforeend','<details><summary>Изменить дорогу по узлам</summary><div class="grid" id="edgesList"></div></details>')
+;['Бульдозер','Улица · 1','С сетями · 2','Проспект · 4','Тропа · 1'].forEach((label,i)=>btn($('#edgesList'),label,()=>edit('road',i,label)))
+$('#roads').insertAdjacentHTML('beforeend','<small>Перекрёстки</small>')
+;['Убрать регулировку','Светофор','Приоритет проспекта'].forEach((name,k)=>btn($('#roads'),name,()=>edit('signal',k,name)))
 for(let k of [1,11,4,2,10,0]){
 let label=['Стереть зону','Жильё','Агро',null,'Офисы',,,,,,'Заводы','Торговля'][k]
 let b=btn($('#zones'),label+(k?' · '+need[k]:''),()=>edit('paint',k,label))
@@ -949,17 +1043,40 @@ dlg.close();if(tool)endTool()
 if(zoom<175)travel(id,260)
 tool={op,k,id};lens=op==='map'?k:op==='service'?({6:'park',7:'care',8:'school'})[k]:'';side.hidden=true
 let bar=document.createElement('div');bar.id='editor';document.body.append(bar)
-bar.innerHTML='<div><b>'+label+'</b><br><span id=hint>'+(op==='road'?'Начало → конец · цена за сегмент':op==='paint'?'Проведи кистью по участкам':'Красный — проблема · бирюза — норма')+'</span></div>'
+bar.innerHTML='<div><b>'+label+'</b><br><span id=hint>'+(op==='signal'?'Выбери отмеченный перекрёсток':op==='ward'?'Закрась территорию района':op==='avenue'?'Проведи линию через пустые участки':op==='road'?'Начало → конец · цена за сегмент':op==='paint'?'Проведи кистью по участкам':'Красный — проблема · бирюза — норма')+'</span></div>'
 btn(bar,'План',()=>{endTool();planMenu()});btn(bar,'Готово',endTool,'action')
 if(current())rebuild()}
+function insideLot(p,v){
+let pos=false,neg=false,a=p.cell.at(-1)
+for(let b of p.cell){let cross=(b.x-a.x)*(v.z-a.z)-(b.z-a.z)*(v.x-a.x);pos||=cross>1e-7;neg||=cross< -1e-7;a=b}
+return !(pos&&neg)}
+function sketch(d,a){
+gesture.start??=a
+let v=gesture.start,n=[v.x,v.z,a.x,a.z],p=E.survey(d,cur(),n,tool.k),arr=[],lots=[]
+gesture.line=p.error?null:n
+if(trace)dispose(trace)
+if(p.error)seg(arr,surface(v,.24),surface(a,.24))
+else for(let [u,w] of p.front){
+let r=V(w.z-u.z,0,u.x-w.x).normalize().multiplyScalar(d.step*.061)
+for(let sign of [-1,1])seg(arr,surface(u.clone().addScaledVector(r,sign),.21),surface(w.clone().addScaledVector(r,sign),.21))}
+for(let i of p.protectedLots||p.cut?.jobs.map(j=>j[0])||[]){
+let cell=d.lots[i].cell
+cell.forEach((u,j)=>seg(lots,surface(u,.15),surface(cell[(j+1)%cell.length],.15)))}
+trace=lines(d.root,arr,p.error?0xff604b:0xfff7c4)
+if(lots.length)lines(trace,lots,p.error?0xff512c:p.connected?0x74ffed:0xffbf6a)
+$('#hint').textContent=p.error||p.cost+' ◈ · Новых участков '+p.cut.jobs.length+' · '+(!p.connected?'Нет связи с центром':tool.k===4?'Только пешком':'Есть выезд')}
 function preview(e){if(tool.op==='service')return testService(e)
 let d=current(),v=ground(e.clientX,e.clientY)
-if(!v||!d||tool.id!==id)return
+if(!v||!d||tool.id!==id){if(gesture)gesture.line=null;return}
 let a=localPoint(currentCell,v),road=tool.op==='road',list=road?d.nodes:d.lots,idx=-1,best=d.step*d.step*3
-list.forEach((p,i)=>{let x=(p.v||p).distanceToSquared(a);if(x<best){idx=i;best=x}})
+if(tool.op==='avenue')return sketch(d,a)
+if(tool.op==='signal'){
+let node=d.nodes.filter(v=>v.distanceTo(a)<d.step*.4&&v.neighbors.filter(w=>cur().roads[E.link(v.num,w.num)]).length>=3).sort((v,w)=>v.distanceTo(a)-w.distanceTo(a))[0]
+gesture.pick=node?.num;return}
+list.forEach((p,i)=>{let x=!road&&insideLot(p,a)?-1:(p.v||p).distanceToSquared(a);if(x<best){idx=i;best=x}})
 if(idx<0)return
 if(road){anchor??=idx;gesture.end=idx}
-else if(!cur().lots[idx][0]&&gesture.lots.size<96)gesture.lots.add(idx)
+else if((tool.op==='ward'||!cur().lots[idx][0])&&gesture.lots.size<96)gesture.lots.add(idx)
 let arr=[]
 if(road){let proposal=E.proposal(cur(),anchor,idx,tool.k),{path}=proposal
 for(let i=1;i<path.length;i++)seg(arr,surface(d.nodes[path[i-1]],.18),surface(d.nodes[path[i]],.18))
@@ -980,13 +1097,15 @@ cv.addEventListener('pointermove',e=>{if(gesture||tool?.op==='service'&&e.pointe
 cv.addEventListener('pointerup',async e=>{
 if(!gesture)return
 e.stopImmediatePropagation()
-let {lots,end}=gesture;gesture=null
+if(tool.op==='avenue'&&gesture.start)preview(e)
+let {lots,end,line,pick}=gesture;gesture=null
+if(tool.op==='signal'){if(pick==null)return note('Нажми на цветную точку в центре перекрёстка');if(await act('signal',pick,tool.k)){rebuild();side.hidden=true;note('Режим перекрёстка изменён')}return}
 if(tool.op==='service')return
 if(tool.op==='road'&&(end==null||anchor===end))return
-let n=tool.op==='road'?[anchor,end]:[...lots]
+let n=tool.op==='avenue'?(line||[]):tool.op==='road'?[anchor,end]:[...lots]
 anchor=null;if(trace)dispose(trace);trace=null
 if(id===tool.id&&n.length&&await act(tool.op,n,tool.k)){rebuild();if(tool){side.hidden=true;$('#hint').textContent=tool.op==='paint'&&tool.k?E.zoneReason(cur(),n[0],s):'Готово · казна '+cur().cash+' ◈'}}},true)
-cv.addEventListener('pointercancel',()=>{gesture=null;anchor=null})
+cv.addEventListener('pointercancel',()=>{gesture=null;anchor=null;if(trace){dispose(trace);trace=null}})
 window.addEventListener('keydown',e=>{if(e.key==='Escape'&&tool)endTool()})
 function dashboard(){
 let t=cur(),a=E.stats(t,s),ps=E.peopleOf(t),pop=E.population(t)
@@ -995,6 +1114,11 @@ btn(dlg,'План, дороги и слои →',planMenu,'action')
 btn(dlg,'Склады и перевозки →',logistics)
 for(let [n,label] of ['Энергия, вода, стоки','Охват школ и клиник','Пропускная способность улиц'].entries()){
 let el=document.createElement('p');dlg.append(el);el.innerHTML=label+' · '+t.fund[n]+'%<br><input type=range min=50 max=150 step=25 value='+t.fund[n]+' style="width:100%;accent-color:#64efd1">'
+let forecast=document.createElement('span');forecast.className='muted';el.append(forecast)
+el.querySelector('input').oninput=e=>{
+let fund=t.fund.slice();fund[n]=+e.target.value
+let next=E.stats({...t,fund},s)
+forecast.textContent=fund[n]+'% · '+(n===0?'Энергия '+delta(next.power)+' · вода '+delta(next.water)+' · стоки '+delta(next.sewer):n===1?'Счастье '+next.health+'%':'Перегрузки '+next.jam)+' · бюджет '+delta(next.income)+' ◈/день'}
 el.querySelector('input').onchange=async e=>{if(await act('fund',n,+e.target.value))dashboard()}}
 if(E.scales[t.stage+1]){
 dlg.insertAdjacentHTML('beforeend','<p>Для повышения плотности нужны счастье от 60%, ресурсы без дефицита, '+(120+t.stage*5)+' представителей и грузовые терминалы суммарного уровня '+(1+Math.floor(t.stage/3))+'.</p>')
@@ -1003,7 +1127,9 @@ for(let [n,l] of [[100,'Жильё и фермы'],[500,'Школы и клин�
 for(let e of t.events)dlg.insertAdjacentHTML('beforeend','<p>День '+e.day+' · Переехали '+e.count+' · '+nameOf(e.from)+' → '+nameOf(e.to)+'</p>')}
 function logistics(){
 let t=cur()
-box('Грузовые рейсы','<p>Ферма → пекарня → терминал → рынок или кафе<br>Лес → лесопилка → мебель → терминал → рынок<br>Руда → сталь → машины или детали → терминал</p><p>Доставка за прошлый день. Нажми на рейс, чтобы открыть получателя.</p>')
+box('Грузовые рейсы','<p>Ферма → пекарня → терминал → рынок или кафе<br>Лес → лесопилка → мебель → терминал → рынок<br>Руда → сталь → машины или детали → терминал</p><p>Разгрузка в начале следующего дня. Нажми на рейс, чтобы открыть получателя.</p>')
+dlg.insertAdjacentHTML('beforeend','<div class=grid><div class=cell>Ожидают разгрузки<b>'+(t.haul?.length||0)+'</b></div><div class=cell>Задержано пробками<b>'+(t.delays?.length||0)+'</b></div></div>')
+if(t.delays?.length)btn(dlg,'Найти пробку на карте',()=>edit('map','traffic','Трафик'))
 for(let x of t.runs.filter(x=>x.r>=0))btn(dlg,E.resources[x.r]+' × '+x.num+(x.minutes?' · '+x.minutes+' мин ':' ')+'<b>№ '+(x.i+1)+' → '+(x.j+1)+'</b>',()=>lot(x.j))
 dlg.insertAdjacentHTML('beforeend','<p>Междугородние линии · 100 ◈. Постройте однотипные терминалы в обоих городах. Для поезда нужен общий фонд 150 ◈, для корабля — два берега.</p>')
 for(let b of Object.values(s.towns))if(t!==b){let el=document.createElement('div');dlg.append(el);el.innerHTML='<p>'+nameOf(b.id)+'</p><div class=grid></div>'
@@ -1166,7 +1292,7 @@ function testService(e){
 let d=current(),v=ground(e.clientX,e.clientY)
 if(!d||!v||tool.id!==id)return
 let near=localPoint(currentCell,v),idx=-1,best=3*d.step**2
-d.lots.forEach((p,i)=>{let q=p.v.distanceToSquared(near);if(q<best){best=q;idx=i}})
+d.lots.forEach((p,i)=>{let q=insideLot(p,near)?-1:p.v.distanceToSquared(near);if(q<best){best=q;idx=i}})
 let t=cur(),k=tool.k,field=({6:'park',7:'care',8:'school'})[k]
 if(idx===tool.pick&&tool.day===t.day)return
 tool.day=t.day;tool.pick=idx;tool.valid=false;$('#place').disabled=true
@@ -1257,10 +1383,7 @@ $('#mobile').onclick=()=>setAsideHidden(false);syncAsideBtn()
 $('#badge').onclick=()=>{if(following>=0)profile(following);else if(currentCell.r>=0)travel(id,zoom<150?230:1)}
 btn(nav,'Мои города',mine)
 btn(nav,'Строить',()=>{if(!own()||currentCell.r<0)return claim()
-if(zoom<160||!current()){travel(id,290);note('Выбери свободный участок на карте');return}
-let connectedLots=E.network(cur()).access,p=localPoint(currentCell,center),n=-1,d=1e9
-current().lots.forEach((a,i)=>{if(!connectedLots[i])return;let t=a.v.distanceTo(p);if(!cur().lots[i][0]&&t<d){n=i;d=t}})
-if(n<0)return note('Свободных участков нет');lot(n)})
+planMenu()})
 btn(nav,'Жители',()=>{if(currentCell.r<0)return note('Здесь океан')
 if(!current())district(currentCell);if(!people.length)spawnPeople();residents()})
 addUI()
@@ -1300,7 +1423,7 @@ if(zoom>220){
 for(let [i,p] of people.entries())if(p.visible){
 let projected=p.v.clone().addScaledVector(up,.16).applyMatrix4(d.root.matrixWorld).project(cam);let x=innerWidth*(projected.x+1)/2,y=innerHeight*(1-projected.y)/2
 if(Math.hypot(x-e.clientX,y-e.clientY)<11)return profile(i)}}
-d.lots.forEach((p,i)=>{let m=p.v.distanceToSquared(a)
+d.lots.forEach((p,i)=>{let m=insideLot(p,a)?-1:p.v.distanceToSquared(a)
 if(p.k){let mid=surface(p.v,(p.h||0)*.55).applyMatrix4(d.root.matrixWorld);m=Math.min(m,ray.ray.distanceSqToPoint(mid)*.8)}
 if(m<dist){dist=m;idx=i}})
 if(tool?.op==='map'){let h=E.network(cur()),a=E.stats(cur(),s);$('#hint').textContent='№ '+(idx+1)+' · '+(lens==='traffic'?'Перегружено сегментов '+a.jam:lens==='value'?h.value[idx]+'/100':lens==='smog'?h.smog[idx]?'Загрязнение':'Чисто':lens==='access'?h.access[idx]&&a.power>=0?'Есть свет':'Нет света':lens==='wet'?h.wet[idx]&&a.water>=0&&a.sewer>=0?'Сети работают':'Нет воды или стоков':h[lens]?.[idx]?'В зоне обслуживания':'Вне охвата');return}if(!own()){inspectLot(idx);return}
@@ -1325,7 +1448,7 @@ let opacity=smooth(32,64,zoom)*smooth(0,235,ms-d.born)
 d.fringe[0].material.opacity=.39*opacity;d.fringe[1].material.opacity=.94*opacity;d.range.material.opacity=opacity;d.pavement.material.opacity=opacity;d.hint.material.opacity=opacity
 d.details[0].material.opacity=.14*opacity;d.details[1].material.opacity=.82*opacity
 d.signs.visible=zoom>280&&!!ownId(d.c.id)
-if(d.buildings)d.buildings.scale.y=Math.max(.01,smooth(66,105,zoom)*(lens||tool?.op==='road'?.24:1))}
+if(d.buildings)d.buildings.scale.y=Math.max(.01,smooth(66,105,zoom)*(lens||tool?.op==='road'||tool?.op==='avenue'?.24:1))}
 if(zoom>60)for(let d of cache.values())if(d.root.visible)for(let f of d.rotors)f.rotation.z=ticker*1.55
 if(currentCell.r>=0&&current())animatePeople()
 $('#badge').textContent=following>=0&&people[following]?people[following].name+' · '+people[following].status:currentCell.r<0?'Океан':zoom<12?'216 стран · 23 754 города':zoom<125?title(id):'◉ '+nameOf(id)+' · '+nation(region)

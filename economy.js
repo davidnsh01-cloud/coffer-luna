@@ -136,14 +136,121 @@ let path=[]
 for(let v=b;v;v=seen.get(v))path.unshift(v.i)
 return path}
 const link=(a,b)=>Math.min(a,b)+'/'+Math.max(a,b)
+// A survey records stable edge and parcel IDs. Replay never depends on current occupancy.
+function survey(d,t,n,k){
+if(!Array.isArray(n)||n.length!==4||!n.every(v=>Number.isFinite(v)&&Math.abs(v)<500)||![1,2,3,4].includes(k))return {error:'Выбери две точки на земле'}
+function snap(x,z){
+let near=[x,z],radius=d.step*.29
+for(let [a,b,main] of d.edges){
+if(main||!t.roads[link(a.num,b.num)]&&!(k===4&&t.walk?.[link(a.num,b.num)]))continue
+let dx=b.x-a.x,dz=b.z-a.z,f=Math.max(0,Math.min(1,((x-a.x)*dx+(z-a.z)*dz)/(dx*dx+dz*dz||1)))
+let u=a.x+dx*f,v=a.z+dz*f,r=Math.hypot(u-x,v-z)
+if(r<radius){near=[u,v];radius=r}}
+return near}
+let [x,z]=snap(n[0],n[1]),[u,v]=snap(n[2],n[3]),len=Math.hypot(u-x,v-z),step=d.step
+if(len<step*.28)return {error:'Протяни линию через свободную землю'}
+let dx=(u-x)/len,dz=(v-z)/len
+let side=p=>(p.z-z)*dx-(p.x-x)*dz,along=p=>(p.x-x)*dx+(p.z-z)*dz
+let crossings=new Map(),jobs=[],splits=[],nodes=[],front=[],protectedLots=[],eps=step*1e-6
+function crossing(a,b){
+let key=link(a.num,b.num)
+if(crossings.has(key))return crossings.get(key)
+let f=side(a)/(side(a)-side(b)),p=a.clone().lerp(b,f)
+let hit={key,a:a.num,b:b.num,f,p,t:along(p)}
+crossings.set(key,hit);return hit}
+function assign(h){
+if(h.index!=null)return h.index
+if(h.f<1e-6)return h.a
+if(h.f>1-1e-6)return h.b
+h.index=d.nodes.length+nodes.length;nodes.push(h.p);splits.push([h.a,h.b,h.f]);return h.index}
+let dist=0
+for(let [i,p] of d.lots.entries()){
+let hits=[],a=p.cell.at(-1)
+for(let b of p.cell){
+if((side(a)>0)!==(side(b)>0))hits.push(crossing(a,b))
+a=b}
+if(hits.length!==2)continue
+let [l,r]=hits.sort((a,b)=>a.t-b.t)
+if(r.t<=eps||l.t>=len-eps||r.t-l.t<eps)continue
+if(t.lots[i][0]||t.sites?.[i]){protectedLots.push(i);continue}
+let left=assign(l),right=assign(r)
+if(left===right)continue
+if(p.cell.some((a,j)=>link(a.num,p.cell[(j+1)%p.cell.length].num)===link(left,right)))continue
+jobs.push([i,left,right]);front.push([l.p,r.p]);dist+=(r.t-l.t)/step}
+if(protectedLots.length)return {error:'Мешает здание № '+(protectedLots[0]+1),protectedLots}
+if(!jobs.length)return {error:'Проведи линию поперёк участка'}
+if(jobs.length>60||t.lots.length+jobs.length>2000)return {error:'Слишком много участков для одной улицы'}
+let cost=Math.ceil(dist*[0,2,3,6,1][k])
+let queue=[d.lots[0].cell[0]],reach=new Set(queue.map(a=>a.num))
+for(let a of queue)for(let b of a.neighbors)if(!reach.has(b.num)&&(t.roads[link(a.num,b.num)]||k===4&&t.walk?.[link(a.num,b.num)])){reach.add(b.num);queue.push(b)}
+let connected=jobs.some(([,a,b])=>reach.has(a)||reach.has(b))||splits.some(([a,b])=>reach.has(a)&&(t.roads[link(a,b)]||k===4&&t.walk?.[link(a,b)]))
+return {cut:{jobs,splits},front,cost,connected}}
+function subdivide(d,cut,t=null,k=0){
+let split=new Map(),changed=new Map(cut.jobs.map(([i,a,b])=>[i,[a,b]]))
+for(let [a,b,f] of cut.splits){
+let mid=d.nodes[a].clone().lerp(d.nodes[b],f);mid.num=d.nodes.length;d.nodes.push(mid)
+let key=link(a,b);split.set(key,mid)
+if(t)for(let obj of [t.roads,t.walk,t.traffic])if(obj?.[key]){
+obj[link(a,mid.num)]=obj[link(b,mid.num)]=obj[key];delete obj[key]}}
+function insert(cell,loop){
+let out=[]
+for(let i=0;i<cell.length;i++){
+let a=cell[i],b=cell[(i+1)%cell.length];out.push(a)
+if(!loop&&i===cell.length-1)break
+let m=split.get(link(a.num,b.num));if(m)out.push(m)}
+return out}
+function update(p,cell){
+p.cell=cell;p.gate=cell[0];p.v=cell.reduce((v,n)=>v.add(n),cell[0].clone().set(0,0,0)).multiplyScalar(1/cell.length)
+let radius=Infinity,a=cell.at(-1)
+for(let b of cell){let dx=b.x-a.x,dz=b.z-a.z
+radius=Math.min(radius,Math.abs(dx*(p.v.z-a.z)-dz*(p.v.x-a.x))/Math.max(1e-8,Math.hypot(dx,dz)));a=b}
+p.fit=Math.min(1,radius/(d.step*.36))}
+let count=d.lots.length
+for(let i=0;i<count;i++){
+let p=d.lots[i],cell=p.cell=insert(p.cell,true)
+if(!changed.has(i))continue
+let [a,b]=changed.get(i),l=cell.indexOf(d.nodes[a]),r=cell.indexOf(d.nodes[b])
+if(l>r)[l,r]=[r,l]
+let first=cell.slice(l,r+1),second=cell.slice(r).concat(cell.slice(0,l+1))
+if(first.length<3||second.length<3)throw Error('Invalid subdivision')
+let q={...p};update(p,first);update(q,second);d.lots.push(q)
+if(t){
+let j=t.lots.length;t.lots.push([0,0])
+if(t.zones[i])t.zones[j]=t.zones[i]
+if(t.wards?.[i])t.wards[j]=t.wards[i]
+if(k===4)(t.walk??={})[link(a,b)]=1
+else t.roads[link(a,b)]=k}}
+for(let list of [d.highways,d.optional])list.forEach((path,i)=>{if(path)list[i]=insert(path,false)})}
+function reconnect(d){
+for(let a of d.nodes)a.neighbors=[]
+d.edges=[]
+for(let p of d.lots){let a=p.cell.at(-1)
+for(let b of p.cell){if(a!==b&&!a.neighbors.includes(b)){a.neighbors.push(b);b.neighbors.push(a);d.edges.push([a,b])}a=b}}
+for(let path of d.highways)for(let j=1;j<path.length;j++)d.edges.push([path[j-1],path[j],true])
+return d}
+function groundMap(t,d=generator(t.id)){
+if(!t.cuts?.length)return d
+for(let cut of t.cuts)subdivide(d,cut)
+return reconnect(d)}
+function avenue(t,n,k){
+let d=groundMap(t),p=survey(d,t,n,k)
+if(p.error)return p.error
+if(t.cash<p.cost)return 'Нужно '+p.cost+' ◈'
+subdivide(d,p.cut,t,k);(t.cuts??=[]).push(p.cut)
+t.cash-=p.cost;logTx(t,'build',-p.cost,'Прокладка улицы')
+if(k===2||k===3)t.extended=true
+t.runs=[];t.traffic={}
+return ''}
+
 function streetGraph(d){
 let adj=d.nodes.map(v=>v.neighbors.map(n=>n.num)),length={}
 for(let v of d.nodes)for(let n of v.neighbors)if(n.num>v.num)length[link(v.num,n.num)]=Math.max(.04,v.distanceTo(n)/d.step)
-return {adj,length,lots:d.lots.map(p=>p.cell.map(v=>v.num)),main:d.highways.map(path=>path.slice(0,-1).map(n=>n.num))}}
-function graph(id){
+return {adj,length,fit:d.lots.map(p=>p.fit??1),lots:d.lots.map(p=>p.cell.map(v=>v.num)),main:d.highways.map(path=>path.slice(0,-1).map(n=>n.num))}}
+function graph(t){
+let id=t.cuts?.length?t.id+JSON.stringify(t.cuts):t.id
 if(!graphs.has(id)){
 if(graphs.size>=32)graphs.delete(graphs.keys().next().value)
-graphs.set(id,streetGraph(generator(id)))}
+graphs.set(id,streetGraph(groundMap(t)))}
 return graphs.get(id)}
 // Distances are in local block widths. Each route shares one traffic snapshot.
 function search(g,starts,weight,stop,limit=Infinity){
@@ -171,28 +278,29 @@ function back(tree,b){
 let path=[]
 if(tree.prev.has(b))for(let v=b;v!==-1;v=tree.prev.get(v))path.push(v)
 return path.reverse()}
-function minutes(t,key,len,walk){
+function minutes(t,key,len,walk,node){
 let lv=t.roads[key]
 if(walk)return lv||t.walk?.[key]?1.65*len:Infinity
 if(!lv)return Infinity
 let ratio=Math.min(4,(t.traffic?.[key]||0)/capacityRoad(t,key))
-return len*[0,.83,.49,.28][lv]*(1+.85*ratio*ratio)+.065}
+let mode=t.signals?.[node],wait=mode===1?.27:mode===2?(lv===3?.02:.55):.065
+return len*[0,.83,.49,.28][lv]*(1+(mode===1?.42:.85)*ratio*ratio)+wait}
 function navigatorFor(t){
-let g=graph(t.id),trees=new Map()
+let g=graph(t),trees=new Map()
 return (a,b,walk=false)=>{
 let k=2*a+Number(walk)
-if(!trees.has(k))trees.set(k,search(g,[a],(key,len)=>minutes(t,key,len,walk)))
+if(!trees.has(k))trees.set(k,search(g,[a],(key,len,v)=>minutes(t,key,len,walk,v)))
 let tree=trees.get(k)
 return {path:back(tree,b),time:tree.dist.get(b)??Infinity}}}
 function commute(nav,a,b){
 let foot=nav(a,b,true),car=nav(a,b)
 return foot.time<=car.time+3?{...foot,walk:true}:{...car,time:car.time+3,walk:false}}
 function plan(t,a,b,built=false){
-let g=graph(t.id)
+let g=graph(t)
 if(!Number.isInteger(a)||!Number.isInteger(b)||!g.adj[a]||!g.adj[b])return []
-return back(search(g,[a],(key,len)=>built?minutes(t,key,len,false):len+.09,v=>v===b),b)}
+return back(search(g,[a],(key,len,v)=>built?minutes(t,key,len,false,v):len+.09,v=>v===b),b)}
 // Grow a shared street frontage from existing gateways, one address at a time.
-function starter(t,g=graph(t.id)){
+function starter(t,g=graph(t)){
 let roads={},connected=new Set([g.lots[0][0]])
 function add(a,b){roads[link(a,b)]=2;connected.add(a);connected.add(b)}
 for(let path of g.main)for(let j=1;j<path.length;j++)add(path[j-1],path[j])
@@ -234,7 +342,7 @@ function pave(t,path,k){for(let i=1;i<path.length;i++){let key=link(path[i-1],pa
 function rawStart(t){return t.lots.reduce((v,[k,l])=>v+types[k][4]*l,0)}
 function found(t){
 Object.assign(t,{roads:{},fund:[100,100,100],stage:0,peak:t.pop,inv:{},traffic:{},runs:[],families:[],sold:0,events:[],served:t.pop})
-let g=graph(t.id)
+let g=graph(t)
 for(let b of t.lots.filter(a=>a[0]===3).slice(0,2))b[1]++;while(rawStart(t)<16){let v=t.lots.find(a=>a[0]===3&&a[1]<4);if(!v)break;v[1]++}
 t.walk={}
 for(let k of [11,12,17,18,15])if(!t.lots.some(a=>a[0]===k))t.lots[t.lots.findIndex(a=>!a[0])]=[k,1]
@@ -246,7 +354,7 @@ if(k===12)t.inv[i]={1:12}}})
 peopleOf(t)}
 function network(t){
 if(!t.roads)return {access:t.lots.map(()=>true),wet:t.lots.map(()=>true),value:t.lots.map(()=>50),smog:[],care:[],school:[],gates:[]}
-let g=graph(t.id),root=g.lots[0][0]
+let g=graph(t),root=g.lots[0][0]
 function flood(start,min=1,max=Infinity){
 let dist=new Map(start.map(v=>[v,0]))
 for(let [a,d] of dist)if(d<max)for(let b of g.adj[a])if(!dist.has(b)&&t.roads[link(a,b)]>=min)dist.set(b,d+1)
@@ -258,7 +366,7 @@ function service(k,range,slots){
 let result=gates.map(()=>false)
 for(let [i,[kind,l]] of t.lots.entries()){
 if(!k.includes(kind)||gates[i]<0)continue
-let foot=!k.includes(7),field=search(g,[gates[i]],(key,len)=>minutes(t,key,len,foot),null,(range+2*l)*t.fund[1]/100*(foot?1.65:.56)).dist,left=Math.floor(slots*l*t.fund[1]/100)
+let foot=!k.includes(7),field=search(g,[gates[i]],(key,len,v)=>minutes(t,key,len,foot,v),null,(range+2*l)*t.fund[1]/100*(foot?1.65:.56)).dist,left=Math.floor(slots*l*t.fund[1]/100)
 for(let [j,v] of gates.map((v,j)=>[j,field.get(v)]).filter(a=>a[1]!=null).sort((a,b)=>a[1]-b[1])){
 if(result[j])continue
 let [b,lv]=t.lots[j],need=types[b][3]*lv
@@ -266,7 +374,7 @@ if(need>left)continue
 result[j]=true;left-=need}}
 return result}
 let care=service([7],10,135),school=service([8,13],10,112),park=service([6],6,88),smog=cover([10,20,22,23,24,17],6)
-let value=gates.map((a,i)=>Math.max(0,(access[i]?25:0)+20*wet[i]+20*park[i]+18*care[i]+17*school[i]-35*smog[i]))
+let value=gates.map((a,i)=>Math.min(100,Math.max(0,(access[i]?25:0)+20*wet[i]+20*park[i]+18*care[i]+17*school[i]-35*smog[i]+(t.wards?.[i]===1?10:t.wards?.[i]===2?-10:0))))
 return {access,wet,value,smog,care,school,park,gates}}
 function peopleOf(t){
 let arr=t.families||[]
@@ -307,7 +415,7 @@ let staff=hiring(t,net).filter(Number.isInteger).length,fed=Math.min(food,t.serv
 let jam=Object.entries(t.traffic||{}).filter(([key,v])=>v>capacityRoad(t,key)).length
 let greenAct=s?.chain?.activePolicy==='green'&&(t.coffer?.checks?.length||0)>0
 let health=Math.round(Math.min(100,Math.max(0,(greenAct?8:0)+39+quality/Math.max(1,homes)*.54+Math.min(8,levels[14]*4)+(t.skills.includes(2)?8:0)+(s.pool>=150?6:0)-t.policy*8-(water<0?16:0)-(sewer<0?15:0)-(power<0?30:0)-(fed<0?15:0)-Math.min(15,jam)-Math.max(0,t.pop-staff)*.35)))
-cost=Math.ceil((cost+Object.keys(t.roads||{}).length*.018*(t.fund?.[2]??100)/100)*(t.buffs[1]?.7:1)*(greenAct?.85:1))
+cost=Math.ceil((cost+Object.values(t.wards||{}).filter(v=>v===1).length*.25+Object.values(t.signals||{}).filter(v=>v===1).length*.5+Object.keys(t.roads||{}).length*.018*(t.fund?.[2]??100)/100)*(t.buffs[1]?.7:1)*(greenAct?.85:1))
 let income=Math.floor(staff*(1.69+t.policy*.22)*(power<0?.55:1)*(t.buffs[2]?1.2:1)*(levels[8]?1.18:1)*(levels[13]?1.08:1)+(s.pool>=150?5:0)+(t.sold||0)+levels[16]*8+(t.routes?.length||0)*((t.skills.includes(3)?20:9)+levels[12]*4)-trade*.5)-cost
 let discCap=(levels[7]?5:3)+((t.coffer?.influence||0)>0?Math.min(3,Math.floor((t.coffer?.streak||0)/2)+(s?.chain?.activePolicy==='growth'?2:1)):0)
 let growth=health<38?-2:health>=60&&water>=0&&sewer>=0&&fed>=0?Math.max(0,Math.min(beds-t.pop,margin,food-t.pop,discCap)):0
@@ -315,17 +423,26 @@ return {water,sewer,jam,offline,trade,power,imported,beds,jobs,food,cost,levels,
 function capacityRoad(t,key){return (t.roads[key]===3?90:48)*t.fund[2]/100}
 function demand(t,a){return {1:Math.max(0,Math.ceil(t.pop*1.35)+12-a.beds),4:Math.max(0,25-a.margin),2:Math.max(0,t.pop+45-a.food),10:Math.max(0,35-t.goods[1]),11:Math.max(0,t.pop-95*a.levels[11])}}
 function command(s,t,op,n,k){
+if(op==='ward'){
+if(!Array.isArray(n)||!n.length||n.length>96||![0,1,2,3].includes(k)||!n.every(i=>Number.isInteger(i)&&t.lots[i]))return 'Укажи границы района'
+t.wards??={}
+for(let i of n)if(k)t.wards[i]=k;else delete t.wards[i]}
+if(op==='signal'){
+if(!Number.isInteger(n)||![0,1,2].includes(k)||!(graph(t).adj[n]?.filter(a=>t.roads[link(n,a)]).length>=3))return 'Выбери перекрёсток трёх или более улиц'
+t.signals??={};if(k)t.signals[n]=k;else delete t.signals[n]}
 if(op==='fund'){if(![0,1,2].includes(n)||![50,75,100,125,150].includes(k))return 'Недоступно';t.fund[n]=k}
 if(op==='road'){
 if(!Array.isArray(n)||n.length!==2||![0,1,2,3,4].includes(k))return 'Выбери две точки'
 let {path,cost,roads,walk,edges}=proposal(t,...n,k)
 if(path.length<2)return 'Выбери другой узел'
 if(cost>t.cash)return 'Нужно '+cost+' ◈'
-if((k===2||k===3)&&path.some((v,i)=>i&&!t.roads[link(path[i-1],v)]))t.extended=true;t.cash-=cost;if(cost>0)logTx(t,'build',-cost,'Дороги');t.roads=roads;t.walk=walk;t.runs=t.runs.filter(({path})=>path.every((v,i)=>!i||t.roads[link(path[i-1],v)]));for(let key of edges)delete t.traffic[key]}
+if((k===2||k===3)&&path.some((v,i)=>i&&!t.roads[link(path[i-1],v)]))t.extended=true;t.cash-=cost;if(cost>0)logTx(t,'build',-cost,'Дороги');t.roads=roads;t.walk=walk
+for(let v in t.signals||{})if(graph(t).adj[v].filter(n=>roads[link(+v,n)]).length<3)delete t.signals[v]
+t.runs=t.runs.filter(({path})=>path.every((v,i)=>!i||t.roads[link(path[i-1],v)]));for(let key of edges)delete t.traffic[key]}
 if(op==='paint'){
 if(!Array.isArray(n)||!n.length||n.length>96||![0,1,2,4,10,11].includes(k)||!n.every(i=>Number.isInteger(i)&&t.lots[i]?.[0]===0))return 'Нужны пустые участки'
 if(locked(t,k))return 'Нужно жителей: '+locks[k]
-for(let i of n)if(k)t.zones[i]=k;else delete t.zones[i]}
+for(let i of n){if(t.sites?.[i]&&t.zones[i]!==k)delete t.sites[i];if(k)t.zones[i]=k;else delete t.zones[i]}}
 if(op==='scale'){
 let disc=(t.coffer?.influence||0)>=40?.6:1,a=stats(t,s),cost=Math.round((200+150*t.stage)*disc)
 if(!scales[t.stage+1]||t.cash<cost||a.health<60||a.power<0||a.water<0||a.sewer<0||t.pop<120+5*t.stage||a.levels[12]<1+Math.floor(t.stage/3))return 'Проверь условия развития'
@@ -348,13 +465,20 @@ t.lots.forEach(([k,l],i)=>{if(!k||!net.access[i])return
 for(let n=0;n<types[k][3]*l;n++)beds.push(i)
 if(work.includes(i)||!types[k][2])active.push(i)})
 let nav=navigatorFor(t)
+let pending=[],delayed=[]
+for(let trip of t.haul||[]){
+let {i,j,r,num,kind}=trip
+if(t.lots[j]?.[0]!==kind){if(t.lots[i]?.[0]===trip.source){let inv=stock[i]??={};inv[r]=Math.min(48,(inv[r]||0)+num)}continue}
+if(!net.access[j]){pending.push(trip);continue}
+let inv=stock[j]??={};inv[r]=(inv[r]||0)+num}
+t.haul=pending;t.delays=delayed
 function travel(i,j,load,r=-1,num=0){
 let a=net.gates[i],b=net.gates[j],route=r<0?commute(nav,a,b):nav(a,b)
 let {path}=route
 if(route.walk)return !!path.length
 if(!path.length)return false
 let keys=path.slice(1).map((b,h)=>link(path[h],b))
-if(r>=0&&keys.some(key=>flow[key]>=capacityRoad(t,key)*1.6))return false
+if(r>=0&&keys.some(key=>flow[key]>=capacityRoad(t,key)*1.6)){delayed.push({i,j,r,num});return false}
 for(let key of keys)flow[key]=(flow[key]||0)+load
 if(r>=0||runs.length<8)runs.push({i,j,r,num,path,minutes:Math.ceil(route.time)})
 return true}
@@ -372,7 +496,7 @@ let sites=k=>active.filter(i=>t.lots[i][0]===k)
 for(let i of active){
 let [k,l]=t.lots[i],b=stock[i]??={},rec=recipe[k]
 if(rec&&a.power>=0&&net.wet[i]&&a.water>=0){
-let [raw,res]=rec,q=Math.min(l*(k===18?16:k===2?3:4),raw<0?99:b[raw]||0,48-(b[res]||0))
+let [raw,res]=rec,q=Math.min(l*((k===18?16:k===2?3:4)+(t.wards?.[i]===2?1:0)),raw<0?99:b[raw]||0,48-(b[res]||0))
 if(raw>=0)b[raw]=(b[raw]||0)-q
 b[res]=(b[res]||0)+q}
 if(k===11||k===5){
@@ -380,13 +504,18 @@ for(let r of [1,4,7]){
 let q=Math.min(b[r]||0,r===1?need:2*l)
 b[r]=(b[r]||0)-q
 if(r===1){need-=q;served+=12*q
-for(let j of customers.splice(0,q*12)){ps[j].meal=true;ps[j].shop=i;t.wallets[j]--}}
+if(q){
+let times=new Map()
+for(let j of customers){let home=ps[j].home
+if(!times.has(home))times.set(home,commute(nav,net.gates[i],net.gates[home]).time)}
+customers.sort((a,b)=>times.get(ps[a].home)-times.get(ps[b].home))
+for(let j of customers.splice(0,q*12)){ps[j].meal=true;ps[j].shop=i;t.wallets[j]--;travel(ps[j].home,i,.5)}}}
 
-sold+=q*(r===7?12:r===4?5:1)}}
+sold+=q*(r===7?12:r===4?5:1)+(t.wards?.[i]===3?Math.ceil(q*.25):0)}}
 if(k===4||k===11)out[2]+=l}
 function move(i,j,r,max){
-let x=stock[i],y=stock[j],q=Math.min(max,x[r]||0,48-(y[r]||0))
-if(q>0&&travel(i,j,3,r,q)){x[r]-=q;y[r]=(y[r]||0)+q;return q}return 0}
+let x=stock[i],y=stock[j],reserved=pending.reduce((sum,p)=>sum+(p.j===j&&p.r===r?p.num:0),0),q=Math.min(max,x[r]||0,48-(y[r]||0)-reserved)
+if(q>0&&travel(i,j,3,r,q)){x[r]-=q;pending.push({i,j,r,num:q,kind:t.lots[j][0],source:t.lots[i][0]});return q}return 0}
 for(let i of sites(12))for(let r of [1,4,7])for(let j of [...sites(11),...sites(5)])move(i,j,r,18)
 for(let i of active){
 let rec=recipe[t.lots[i][0]]
@@ -406,14 +535,22 @@ if(cf.debt>0){let intr=Math.max(1,Math.ceil(cf.debt*.025));if(t.cash>=intr){t.ca
 for(let k in t.buffs)if(--t.buffs[k]===0)delete t.buffs[k]
 t.pop=Math.max(12,t.pop+a.growth);if(served>=ps.length)t.served=Math.max(t.served,t.pop);peopleOf(t);t.wallets.length=t.pop;t.day++;t.peak=Math.max(t.peak,population(t))
 if(cf.vault>0&&t.day-(cf.lastVaultDay||0)>=6){let y=Math.max(1,Math.round(cf.vault*.04));cf.vault+=y;cf.lastVaultDay=t.day;logTx(t,'invest',y,'Доход Подушки +4%')}
-let needZone=demand(t,a)
-for(let j of Object.keys(t.zones).sort((a,b)=>net.value[b]-net.value[a])){
+let needZone=demand(t,a),g=graph(t),projects=t.sites??={}
+let crews=1+Math.min(3,Math.floor(t.pop/150))
+for(let j of Object.keys(t.zones).sort((a,b)=>Number(!!projects[b])-Number(!!projects[a])||net.value[b]-net.value[a])){
 let k=t.zones[j]
-if(net.wet[j]&&needZone[k]>0&&a.power>=0&&a.water>=0&&a.sewer>=0&&!locked(t,k)&&(k!==1||net.value[j]>=40)){
-if(k===1)t.settled=true;t.lots[j]=[k,1];delete t.zones[j];points(t,3);break}}}
+if(g.fit[j]<.35||!net.wet[j]||a.power<0||a.water<0||a.sewer<0)continue
+if(projects[j]){
+if(--projects[j]===0){
+if(k===1)t.settled=true
+t.lots[j]=[k,1];delete t.zones[j];delete projects[j];points(t,3)}
+continue}
+if(Object.keys(projects).length>=crews||!needZone[k]||locked(t,k)||k===1&&net.value[j]<40)continue
+projects[j]=[10,4].includes(k)?2:1;needZone[k]=Math.max(0,needZone[k]-Math.max(1,types[k][3],types[k][2]))}}
+
 function zoneReason(t,i,s){
 let a=stats(t,s),h=network(t),k=t.zones[i]
-return !h.access[i]?'Нужна дорога':!h.wet[i]?'Подведи трубы по улице':a.power<0?'Не хватает энергии':a.water<0||a.sewer<0?'Проверь воду и стоки':k===1&&h.value[i]<40?'Низкая цена земли':!demand(t,a)[k]?'Пока нет спроса':'В очереди застройщика'}
+return graph(t).fit[i]<.35?'Зелёная полоса · слишком узко':!h.access[i]?'Нужна дорога':!h.wet[i]?'Подведи трубы по улице':a.power<0?'Не хватает энергии':a.water<0||a.sewer<0?'Проверь воду и стоки':t.sites?.[i]?'Идёт стройка · осталось дней '+t.sites[i]:k===1&&h.value[i]<40?'Низкая цена земли':!demand(t,a)[k]?'Пока нет спроса':'В очереди застройщика'}
 function cofferSnapshot(s,u,cityId){
 let mk=initMarket(s),ch=C.initChain(s),t=s.towns[cityId]
 if(!t)return null
@@ -673,6 +810,7 @@ p.ids.push(id);s.towns[id]=town(id);found(s.towns[id]);return ''}
 if(op==='tick'&&p){advance(s);return ''}
 if(!p||!p.ids.includes(id))return 'Нет доступа'
 let t=init(s.towns[id]),a=stats(t,s)
+if(op==='avenue')return avenue(t,n,k)
 if(op==='coffer')return cofferOp(s,p,t,a,n,k)
 if(op==='chain')return chainOp(s,u,p,t,a,n,k)
 if(op==='expedition')return expedition(t,a,n,k,s.chain?.activePolicy==='space'&&s.chain?.validators?.[C.addressOf(u)]?.active?.8:1)
@@ -682,19 +820,20 @@ if(list.some(v=>v.owner===u))return 'У тебя уже есть спутник'
 if(list.length>=3)return 'Свободных орбит нет'
 if((t.science||0)<500||t.cash<2500)return 'Нужно 500 очков и 2 500 монет'
 t.science-=500;t.cash-=2500;logTx(t,'space',-2500,'Запуск спутника');list.push({owner:u,id,left:60});return ''}
-if(['road','paint','fund','scale','freight'].includes(op))return command(s,t,op,n,k)
+if(['ward','signal','road','paint','fund','scale','freight'].includes(op))return command(s,t,op,n,k)
 if(op==='build'){
 if(!Number.isInteger(n)||!t.lots[n]||!Number.isInteger(k)||!types[k]||!k)return 'Выбери участок'
 let [old,l]=t.lots[n],cost=price(t,k,l);if(k===29&&!old&&t.lots.some(b=>b[0]===29))return 'Центр уже построен'
 if(!old&&k===28&&!generator(t.id).c.near.some(c=>c.r<0))return "Порт нужен в прибрежном городе";if(!old&&locked(t,k))return 'Откроется при населении '+locks[k]
+if(!old&&graph(t).fit[n]<.35)return 'Слишком узко для здания. Здесь останется зелёная полоса'
 if(!old&&!network(t).access[n])return 'Проведи дорогу вдоль участка'
 if(old&&k!==old||l>=4)return 'Недоступно'
 if(t.cash<cost)return 'Недостаточно монет'
-t.cash-=cost;logTx(t,'build',-cost,(l?'Улучш.: ':'Стройка: ')+types[k][0]);points(t,l?9:5);delete t.zones[n];t.lots[n]=[k,l+1]
+t.cash-=cost;logTx(t,'build',-cost,(l?'Улучш.: ':'Стройка: ')+types[k][0]);points(t,l?9:5);delete t.zones[n];if(t.sites)delete t.sites[n];t.lots[n]=[k,l+1]
 }else if(op==='remove'){if(!Number.isInteger(n)||!t.lots[n]?.[0])return 'Нет здания';let [k,l]=t.lots[n];if(k===29&&t.mission&&!['done','lost'].includes(t.mission.phase))return 'Сначала заверши экспедицию';if(types[k][3]&&a.beds-l*types[k][3]<t.pop)return 'Сначала построй другое жильё';if([5,6].includes(k)&&a.levels[5]+a.levels[6]===l)return 'Оставь хотя бы одно место отдыха';let ref=Math.floor(types[k][1]*l*.35);t.cash+=ref;logTx(t,'build',ref,'Снос: '+types[k][0]);t.lots[n]=[0,0];delete t.inv[n] }else if(op==='route'){
 if(!Number.isInteger(n)||!s.towns[n]||n===id||t.cash<laneCost(t)||t.routes?.includes(n))return 'Линия недоступна'
 for(let [a,b] of [[t,s.towns[n]],[s.towns[n],t]]){
-let tile=generator(a.id),j=tile.c.near.findIndex(c=>c.id===b.id),path=tile.optional[j]
+let tile=groundMap(a),j=tile.c.near.findIndex(c=>c.id===b.id),path=tile.optional[j]
 if(path)pave(a,path.slice(0,-1).map(p=>p.num),2)}
 let lc=laneCost(t);t.cash-=lc;logTx(t,'trade',-lc,'Трасса с городом #'+n);points(t,12);(t.routes??=[]).push(n);(s.towns[n].routes??=[]).push(id)
 }else if(op==='grid'){
@@ -715,6 +854,6 @@ if(t.cash>24||a.income>0||t.relief===t.day)return 'Резерв доступен
 t.relief=t.day;t.cash+=60;logTx(t,'tax',60,'Резерв бюджета')
 }else return advanced(s,p,t,op,n,k)
 return ''}
-return {navigatorFor,commute,streetGraph,starter,proposal,impact,layout,design,previewFlight,runFlights,flightLive,lunarBody,earthBody,rocketParts:S.PARTS,sfsParts:S.SFS_PARTS,partById:S.PART_BY_ID,compileBlueprint:S.compileBlueprint,rocketPresets:S.PRESETS,orbitInfo:S.orbitInfo,predictEncounter:S.predictEncounter,conicPoints:S.conicPoints,normalizeConfig:S.normalizeConfig,G0:S.G0,MOON:S.MOON,EARTH:S.EARTH,CELL_M:S.CELL_M,computeInertia:S.computeInertia,CofferChain:C,cofferSnapshot,initMarket,extent,zoneReason,configure,advance,network,link,plan,population,locks,locked,demand,resources,recipe,peopleOf,scales,hiring,tier,capacity,kindOf,districts,medals,price,laneCost,goods,quote,rate,bonus,town,resident,rawPower,act,fresh,cities,stats,tasks,ready,types,owner,governor,count}
+return {survey,groundMap,navigatorFor,commute,streetGraph,starter,proposal,impact,layout,design,previewFlight,runFlights,flightLive,lunarBody,earthBody,rocketParts:S.PARTS,sfsParts:S.SFS_PARTS,partById:S.PART_BY_ID,compileBlueprint:S.compileBlueprint,rocketPresets:S.PRESETS,orbitInfo:S.orbitInfo,predictEncounter:S.predictEncounter,conicPoints:S.conicPoints,normalizeConfig:S.normalizeConfig,G0:S.G0,MOON:S.MOON,EARTH:S.EARTH,CELL_M:S.CELL_M,computeInertia:S.computeInertia,CofferChain:C,cofferSnapshot,initMarket,extent,zoneReason,configure,advance,network,link,plan,population,locks,locked,demand,resources,recipe,peopleOf,scales,hiring,tier,capacity,kindOf,districts,medals,price,laneCost,goods,quote,rate,bonus,town,resident,rawPower,act,fresh,cities,stats,tasks,ready,types,owner,governor,count}
 })()
 if(typeof module!=='undefined')module.exports=Engine

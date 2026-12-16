@@ -10,7 +10,7 @@ function clear(g){g.traverse(o=>{if(o.isInstancedMesh)o.dispose()});g.clear()}
 const grass='#7ac58a',cream='#ffe7bb',roof='#eb664d',blue='#427ba0',glass='#315472',lamp='#ffefaf',walk='#d4c8b9',road='#53637a',treegreen='#358166'
 function tree(g,x,z,r=1){let p=group(g,x,0,z);p.scale.setScalar(r);shape(p,'#a06946',0,.27,0,.09,.54,.09)
 if(rand()<.48){shape(p,treegreen,0,.6,0,.34,.72,.34,cone);shape(p,'#60ab61',0,.91,0,.27,.6,.27,cone)}
-else shape(p,['#ffab6d','#70b455','#ffa2ad','#50a95e'][Math.floor(rand()*4)],0,.67,0,.35,.44,.35,sphere)}
+else shape(p,['#86aa52','#539957','#97bf66','#42865c'][Math.floor(rand()*4)],0,.67,0,.35,.44,.35,sphere)}
 
 function building(p,k,l,i,rotors){if(k>=17)return civicModel(p,k,l,i);if(k>=9)return urban(p,k,l,i);let h=.1,b=(...a)=>shape(p,...a)
 if(k===2){b('#b3844c',0,.02,.34,1.84,.06,1.11)
@@ -56,6 +56,7 @@ if(!own()){dlg.insertAdjacentHTML('beforeend','<p>Строить может то
 let buy=j=>async()=>{if(await act('build',n,j)){dlg.close();highlight(n)}}
 let h=E.network(cur()),inv=cur().inv?.[n]||{},rec=E.recipe[k]
 dlg.insertAdjacentHTML('beforeend','<p>'+(h.access[n]?h.wet[n]?'Подключён к сетям':'Нет труб':'Нет доступа к дороге')+' · Земля '+h.value[n]+'/100</p><p>'+(rec?(E.resources[rec[0]]||'Сырьё')+' → '+E.resources[rec[1]]+'<br>':'')+Object.entries(inv).map(([i,q])=>E.resources[i]+' × '+q).join(' · ')+'</p>')
+if(cur().wards?.[n])dlg.insertAdjacentHTML('beforeend','<p>'+wardNames[cur().wards[n]]+' район</p>')
 if(cur().zones[n])dlg.insertAdjacentHTML('beforeend','<p>'+E.types[cur().zones[n]][0]+' · '+E.zoneReason(cur(),n,s)+'</p>')
 if(k===29)btn(dlg,'Лунная программа →',spaceProgram,'action');if(k){dlg.insertAdjacentHTML('beforeend','<p>Уровень '+l+' из 4. На каждом уровне добавляется</p><p>'+desc(k)+'</p>')
 if(l<4)btn(dlg,'Улучшить до '+(l+1)+' уровня · '+E.price(cur(),k,l)+' ◈',buy(k),'action')
