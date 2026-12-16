@@ -17,8 +17,10 @@ aside{border-radius:25px;background:linear-gradient(165deg,#1b3347f5,#0e1a2ef7);
 @media(max-width:980px){nav{max-width:94%;overflow:auto;justify-content:flex-start}nav button{flex:1;padding:10px 7px}aside{width:94%;max-height:28dvh;left:3%}aside h1{font-size:18px}.tagline{margin:4px 0}.tagline span{padding:2px 6px;font-size:11px}.cell b{font-size:13px}.bar{display:none}aside .slim{width:auto;display:inline-flex;margin-right:5px;font-size:11px;padding:6px!important}aside .grid{margin:4px 0}.cell{padding:3px}#mode{padding:6px}header{font-size:15px}}
 @media(max-width:580px){nav{display:grid;grid-template-columns:repeat(4,1fr);gap:0;padding:3px}nav button{padding:6px 3px}footer{bottom:79px}aside{bottom:125px;max-height:31dvh}#clock{top:53px}#badge{top:100px}header button{padding:7px}}
 #editor{position:fixed;z-index:18;top:78px;left:50%;transform:translateX(-50%);display:flex;gap:12px;align-items:center;padding:12px 16px;border:1px solid #95e7cf55;background:#102139f7;border-radius:19px;color:white;width:max-content;max-width:94vw;box-shadow:0 8px 28px #05132645}#hint{font-size:12px;color:#95e7cf}#editor button{margin:0;width:auto}#roads,#zones,#maps{grid-template-columns:repeat(2,minmax(0,1fr))}dialog .grid button{margin:0;font-size:13px}aside[hidden]{display:none!important}button:disabled{opacity:.52}aside .slim{padding:9px 13px}#editor~nav{opacity:.4}@media(max-width:650px){#editor{top:108px;padding:8px;gap:5px;font-size:12px}#editor button{font-size:12px;padding:9px}#hint{font-size:10px}} body:has(#editor) aside{display:none!important}#orbit{color:#ffd995;border:1px solid #f0c78d52;background:#182339eb}.shared{color:#83ebcf;font-size:11px}#clock{right:388px}aside{max-height:73dvh} @media(max-width:980px){#clock{right:3%;top:58px}#orbit{font-size:11px;padding:8px}header{gap:3px}header>span{display:none}header>div:first-of-type{font-size:14px}aside{max-height:30dvh}}@media(max-width:440px){#orbit{position:fixed;right:12px;top:102px}}#choices{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin:14px 0}#choices button{padding:10px 3px;text-align:center;justify-content:center;font-size:13px;margin:0}#choices .active{background:#88e0be;color:#0f2834}.guide{color:#ffdc9c!important;background:#ffcc6e12!important;margin-top:12px!important}#civic button{margin:0}#editor:has(#place){flex-wrap:wrap;justify-content:center}#editor:has(#place) #hint{color:#ffeaa3}#editor:has(#place) button{padding:9px 13px}#editor:has(#place)>div{min-width:170px}body:has(#editor) #badge{display:none}aside .slim{padding:8px 10px} @media(max-width:600px){#editor:has(#place)>div{width:100%;text-align:center}#orbit{top:104px}body:has(#editor) #orbit{display:none}#choices button{font-size:12px}}#mcView{position:static;display:block;width:100%;height:auto;border-radius:14px;border:1px solid #426083}
-dialog:has(#spaceDeck){width:min(1260px,97vw);max-width:97vw;height:min(850px,94dvh);max-height:94dvh;padding:16px 18px;display:flex;flex-direction:column;overflow:hidden}
-dialog:has(#spaceDeck)>.row{flex:0 0 auto;margin-bottom:10px}
+dialog[open]:has(#spaceDeck){width:min(1260px,97vw);max-width:97vw;height:min(850px,94dvh);max-height:94dvh;padding:16px 18px;display:flex;flex-direction:column;overflow:hidden}
+dialog[open]:has(#spaceDeck)>.row{flex:0 0 auto;margin-bottom:10px}
+#spaceDeck button{margin-top:0}
+#spaceDeck button.action b{color:#0c2b2a!important}
 #spaceDeck{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;gap:10px;overflow:hidden}
 #vabGrid{flex:1 1 auto;min-height:0;display:grid;grid-template-columns:300px minmax(260px,1fr) 310px;gap:12px}
 .spCol{background:#0b1628b8;border:1px solid #96d8ff22;border-radius:14px;padding:12px;overflow:auto;display:flex;flex-direction:column;gap:8px;scrollbar-width:thin}
@@ -28,7 +30,7 @@ dialog:has(#spaceDeck)>.row{flex:0 0 auto;margin-bottom:10px}
 #vabPresets{display:grid;grid-template-columns:1fr;gap:5px}
 #vabPresets button,#spaceDeck .pill{margin:0;padding:7px 10px;font-size:12px;border-radius:10px;text-align:left;justify-content:space-between}
 #vabBlueprint{position:relative;background:radial-gradient(circle at 50% 45%,#15314d,#081224);border:1px solid #6ec2f036;border-radius:14px;overflow:hidden;display:flex;align-items:stretch;justify-content:stretch}
-#vabCanvas,#flightCanvas{width:100%;height:100%;display:block}
+#vabCanvas,#flightCanvas{position:static;inset:auto;width:100%;height:100%;display:block}
 .stageCard{background:#15253c;border:1px solid #6ec8ff24;border-radius:10px;padding:8px 10px;font-size:12px;line-height:1.45}
 .stageCard strong{display:flex;justify-content:space-between;color:#ffe183;font-size:13px}
 .dvBar{position:relative;height:10px;background:#ffffff14;border-radius:99px;overflow:hidden;margin:4px 0 2px}
@@ -57,7 +59,7 @@ dialog:has(#spaceDeck)>.row{flex:0 0 auto;margin-bottom:10px}
 .fuelTrack div{height:100%;background:#8ae0bd;transition:width .1s}
 #throttle{width:100%;margin:4px 0;padding:0;accent-color:#8ae0bd;height:18px;border:none;background:transparent;box-shadow:none}
 .warnBox{background:#ffaa441c;border:1px solid #ffbe5c55;color:#ffd98e;padding:7px 9px;border-radius:9px;font-size:12px}
-@media(max-width:980px){dialog:has(#spaceDeck){width:98vw;height:96dvh;padding:10px}#vabGrid{grid-template-columns:1fr;overflow:auto}#vabBlueprint{min-height:240px}#flightMain{grid-template-columns:1fr;grid-template-rows:minmax(230px,1fr) auto;overflow:auto}#hudBar{grid-template-columns:repeat(4,1fr)}}
+@media(max-width:980px){dialog[open]:has(#spaceDeck){width:98vw;height:96dvh;padding:10px}#vabGrid{grid-template-columns:1fr;overflow:auto}#vabBlueprint{min-height:240px}#flightMain{grid-template-columns:1fr;grid-template-rows:minmax(230px,1fr) auto;overflow:auto}#hudBar{grid-template-columns:repeat(4,1fr)}}
 #home{gap:5px;padding-inline:10px}#placesCount{font-size:12px;color:#b6cde0;padding:11px 0}#find{width:100%;margin-top:14px;padding:14px;border-radius:14px;border:1px solid #80d8c1;background:#0a192e;color:white;font:inherit}#list{max-height:49dvh;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}#list button{margin:0 0 5px;text-align:left;justify-content:space-between;padding:11px 14px;border:1px solid transparent}#list small{display:block;color:#9fc6d9;margin-top:3px;font-size:12px}#list .placeDetail{font-weight:400;text-align:right;color:#bad3e0;font-size:12px;max-width:48%}#list button.selectedPlace{border-color:#70dfb9;background:#1f4950}#list button:hover{background:#2e546a}@media(max-width:600px){#home{padding-inline:6px}#list{max-height:42dvh}#find{font-size:16px}}</style><div id=bg></div><canvas id=sky></canvas><canvas id=view></canvas><div id=labels></div><header><span style="color:#c8b5ff;font-size:28px">◉</span><div>Coffer <span style="color:#c8b5ff">Worlds</span></div><div id=mode></div><button id=home>Страны</button><button id=help>?</button></header><div id=clock hidden></div><aside></aside><button id=mobile>Скрыть</button><nav></nav><footer></footer><div id=badge></div><div id=note hidden></div><dialog></dialog>
 <script>/*The MIT License
 
@@ -2567,7 +2569,7 @@ for(let st of d.stages)right.insertAdjacentHTML('beforeend','<div class=stageCar
 let launchBtn=btn(right,'Запустить ракету · '+d.cost+' ◈',async()=>{if(await act('expedition','assemble',vabCfg))await cmd('start',{auto:launchAuto})},'action')
 launchBtn.disabled=d.liftoffTwr<1.01||t.cash<d.cost
 btn(right,'Показать космоцентр ↗',()=>{dlg.close();if(!current())district(currentCell);let pt=globalPoint(currentCell,current().lots[site].v);fly(pt,610)})
-paintVabBlueprint(vabCfg)}
+paintVabBlueprint(vabCfg);requestAnimationFrame(()=>paintVabBlueprint(vabCfg))}
 renderVab();return}
 
 deck.innerHTML='<div id=hudBar><div class=hudCell><span class=hudPill id=hudBody>ЗЕМЛЯ</span><b id=hudSub style="font-size:12px;margin-top:3px"></b></div><div class=hudCell>Высота<b id=hudAlt></b></div><div class=hudCell>Скорость<b id=hudVel></b></div><div class=hudCell>Апогей (Ap)<b id=hudAp></b></div><div class=hudCell>Перигей (Pe)<b id=hudPe></b></div><div class=hudCell>Ступень<b id=hudFuel></b></div><div class=hudCell>Запас Δv<b id=hudDv></b></div><div class=hudCell>Полёт<b id=hudMet></b></div></div><div id=flightMain><div id=flightStage><div id=viewBar></div><div id=zoomBar></div><div id=warpBar></div><canvas id=flightCanvas></canvas></div><div id=flightPanel></div></div>'
@@ -2781,6 +2783,7 @@ if(e.code==='Comma'&&wi>0){e.preventDefault();pilotCmd({warp:ws[wi-1]})}})
 window.addEventListener('keyup',e=>{
 if(!holdTurn)return
 if(['KeyA','ArrowLeft','KeyD','ArrowRight'].includes(e.code)){holdTurn=0;pilotCmd({turn:0})}})
+dlg.addEventListener('close',()=>{flightPage=null;if(holdTurn){holdTurn=0;pilotCmd({turn:0})}})
 
 function missionFrame(ms,dt){
 let moving=Object.values(s.towns).some(t=>E.flightLive(t.mission))

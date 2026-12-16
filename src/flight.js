@@ -133,7 +133,7 @@ for(let st of d.stages)right.insertAdjacentHTML('beforeend','<div class=stageCar
 let launchBtn=btn(right,'Запустить ракету · '+d.cost+' ◈',async()=>{if(await act('expedition','assemble',vabCfg))await cmd('start',{auto:launchAuto})},'action')
 launchBtn.disabled=d.liftoffTwr<1.01||t.cash<d.cost
 btn(right,'Показать космоцентр ↗',()=>{dlg.close();if(!current())district(currentCell);let pt=globalPoint(currentCell,current().lots[site].v);fly(pt,610)})
-paintVabBlueprint(vabCfg)}
+paintVabBlueprint(vabCfg);requestAnimationFrame(()=>paintVabBlueprint(vabCfg))}
 renderVab();return}
 
 deck.innerHTML='<div id=hudBar><div class=hudCell><span class=hudPill id=hudBody>ЗЕМЛЯ</span><b id=hudSub style="font-size:12px;margin-top:3px"></b></div><div class=hudCell>Высота<b id=hudAlt></b></div><div class=hudCell>Скорость<b id=hudVel></b></div><div class=hudCell>Апогей (Ap)<b id=hudAp></b></div><div class=hudCell>Перигей (Pe)<b id=hudPe></b></div><div class=hudCell>Ступень<b id=hudFuel></b></div><div class=hudCell>Запас Δv<b id=hudDv></b></div><div class=hudCell>Полёт<b id=hudMet></b></div></div><div id=flightMain><div id=flightStage><div id=viewBar></div><div id=zoomBar></div><div id=warpBar></div><canvas id=flightCanvas></canvas></div><div id=flightPanel></div></div>'
@@ -347,6 +347,7 @@ if(e.code==='Comma'&&wi>0){e.preventDefault();pilotCmd({warp:ws[wi-1]})}})
 window.addEventListener('keyup',e=>{
 if(!holdTurn)return
 if(['KeyA','ArrowLeft','KeyD','ArrowRight'].includes(e.code)){holdTurn=0;pilotCmd({turn:0})}})
+dlg.addEventListener('close',()=>{flightPage=null;if(holdTurn){holdTurn=0;pilotCmd({turn:0})}})
 
 function missionFrame(ms,dt){
 let moving=Object.values(s.towns).some(t=>E.flightLive(t.mission))
