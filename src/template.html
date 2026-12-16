@@ -201,7 +201,55 @@ dialog[open]:has(#cofferApp){width:98vw;max-width:98vw;height:92dvh;max-height:9
 #sfsHudTL button,#sfsHudTR button,#sfsHudBL button,#sfsTopOverlay button,#sfsVabBL button{padding:6px 8px;font-size:11.5px}
 .sfsFuelBox{min-width:105px;max-width:138px}
 #sfsVabBR{font-size:11px;padding:6px 9px}
-}</style><div id=bg></div><canvas id=sky></canvas><canvas id=view></canvas><div id=labels></div><header><span style="color:#c8b5ff;font-size:28px">◉</span><div>Coffer <span style="color:#c8b5ff">Worlds</span></div><div id=mode></div><button id=home>Страны</button><button id=help>?</button></header><div id=clock hidden></div><aside></aside><button id=mobile>Скрыть</button><nav></nav><footer></footer><div id=badge></div><div id=note hidden></div><dialog></dialog>
+}
+/* Selene · city controls */
+:root{--gold:#f6d99d;--rim:1px solid #bfdbff2b;--ink:linear-gradient(122deg,#1a253bf5,#0d1525f5 76%);--lift:inset 0 1px #ffffff0d,0 12px 38px #02071850}
+body>nav,body>footer,body>aside,body>#clock,body>#editor,body>dialog:not([class]):not(:has(#spaceDeck,#cofferApp,#sfsWrap)){background:var(--ink);border:var(--rim);box-shadow:var(--lift);backdrop-filter:blur(23px) saturate(140%)}
+body>nav{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));width:min(875px,calc(94vw - 404px));max-width:none;gap:4px;padding:9px;left:3%;bottom:21px;border-radius:26px;overflow:visible}
+body>nav button{position:relative;flex-direction:column;gap:8px;min-width:0;margin:0;border:1px solid transparent;padding:10px 0 9px;color:#e1e9fa;font:600 clamp(11px,.92vw,14px)/1.25 "Segoe UI",sans-serif;letter-spacing:.01em;border-radius:18px;background:transparent;transition:background .18s,border-color .18s,transform .18s}
+nav button svg{width:23px;height:23px;color:#a7e7d8;transition:transform .18s}
+body>nav .spaceNav{color:#afe1ff;background:#5ebaf610}
+body>nav .walletNav{color:#d1c3ff;background:#a286ff12}
+body>nav .club{color:var(--gold);background:linear-gradient(130deg,#fbd69124,#e6ac4f0f);border-color:#f8ce802c}
+nav :is(.spaceNav,.walletNav,.club) svg{color:inherit}
+nav .club path{fill:currentColor}
+body>nav button:is(:hover,.chosen,:focus-visible){background:#c1dcff1a;border-color:#d1e7ff32;color:white}
+body>nav button:hover svg{transform:translateY(-2px)}
+body>nav button:active{transform:scale(.96)}
+body>footer{border-radius:21px;bottom:36px}
+#depth{accent-color:#91dfcb}
+#clock .active{color:#aff6e3;background:#70dac125}
+header button,#mode,#mobile{background:#101a2bee;border:var(--rim);box-shadow:var(--lift)}
+aside .cell,dialog .cell{background:#a1c6f50a;border:1px solid #c9e1ff12;border-radius:14px}
+aside .grid,dialog .grid{gap:8px}
+aside button:not(.action,.active,.asideClose),dialog:not([class]):not(:has(#spaceDeck,#cofferApp,#sfsWrap)) button:not(.action,.active){background:#adcbfe10;border-color:#b1d3ff1c}
+aside button:not(.action,.active):hover,dialog:not([class]):not(:has(#spaceDeck,#cofferApp,#sfsWrap)) button:not(.action,.active):hover{background:#adcbfe22}
+@media(min-width:981px) and (min-height:591px){#badge{bottom:121px}body>aside{top:50%}}
+@media(min-width:981px) and (min-height:591px){
+body>aside{max-height:calc(100dvh - 250px);width:clamp(275px,22vw,336px);left:3%;padding:20px}
+body>aside .cell{padding:10px}
+body>dialog:not([class]):not(:has(#spaceDeck,#cofferApp,#sfsWrap)){width:min(520px,94vw);border-radius:26px;padding:26px}
+}
+@media(max-width:1220px) and (min-width:981px) and (min-height:591px){
+body>nav{width:calc(94vw - 293px);gap:2px;padding:6px}
+body>footer{gap:2px;padding:5px}#depth{width:64px}#distance{display:none}
+}
+@media(max-width:980px),(max-height:590px){
+body>nav{width:94%;left:3%;bottom:8px;padding:5px;gap:2px;border-radius:20px}
+body>nav button{gap:4px;font-size:11px;padding:6px 0;border-radius:13px}
+nav button svg{width:19px;height:19px}
+body>footer{bottom:74px;height:36px}body>aside{bottom:117px}
+}
+@media(max-width:700px){
+body>nav{grid-template-columns:repeat(4,minmax(0,1fr));left:10px;width:calc(100% - 20px);bottom:calc(6px + env(safe-area-inset-bottom));padding:5px}
+body>nav button{min-height:44px;gap:3px;padding:4px 0;font-size:11px}
+body>footer{bottom:calc(119px + env(safe-area-inset-bottom))}
+body>aside{bottom:calc(163px + env(safe-area-inset-bottom));max-height:min(36dvh,calc(100dvh - 265px))}
+}
+@media(max-height:500px){body>nav button{flex-direction:row;font-size:10px;min-height:32px}nav button svg{display:none}body>footer{bottom:54px}body>aside{bottom:96px}}
+@media(max-height:500px) and (max-width:700px){body>footer{bottom:88px}body>aside{bottom:128px}}
+@media(prefers-reduced-motion:reduce){body>nav button,nav button svg{transition:none}}
+</style><div id=bg></div><canvas id=sky></canvas><canvas id=view></canvas><div id=labels></div><header><span style="color:#c8b5ff;font-size:28px">◉</span><div>Coffer <span style="color:#c8b5ff">Worlds</span></div><div id=mode></div><button id=home>Страны</button><button id=help>?</button></header><div id=clock hidden></div><aside></aside><button id=mobile>Скрыть</button><nav></nav><footer></footer><div id=badge></div><div id=note hidden></div><dialog></dialog>
 <script>/*THREE*/</script><script>/*SPACE*/</script><script>/*CHAIN*/</script><script>/*ECONOMY*/
 /*GEO*/</script><script>
 const $=s=>document.querySelector(s),E=Engine,T=THREE,V=(...a)=>new T.Vector3(...a),pi=Math.PI,tau=pi*2,dlg=$('dialog'),side=$('aside'),cv=$('#view')

@@ -355,6 +355,14 @@ btn(bar,'Рост',skills)
 btn(bar,'🚀 Луна',()=>typeof spaceProgram==='function'&&spaceProgram(true),'spaceNav')
 btn(bar,'💎 Кошелёк',()=>typeof openWallet==='function'?openWallet():openCoffer('chain'),'walletNav')
 btn(bar,'✦ Coffer',()=>typeof openCoffer==='function'?openCoffer('overview'):club(),'club')
+
+bar.setAttribute('aria-label','Управление городом')
+const glyphs=["M3 21V8l6-3v16M9 21V3l8 3v15M17 11h4v10M2 21h20M12 8h1m-1 4h1m-1 4h1","M4 21V4h3v17M2 21h7M2 7h20l-4-3H4M15 7v6m-2 0h4v4h-4zM4 9l3 3-3 3 3 3","M15 20v-1a6 6 0 0 0-12 0v1M9 4a3.5 3.5 0 1 0 .01 7A3.5 3.5 0 0 0 9 4M16 5a3 3 0 0 1 0 6m1 3q5 1 5 6","M3 7h17l-4-4M21 17H4l4 4","M3 18l6-7 4 4 8-10m-6 0h6v6","M20.5 14A9 9 0 0 1 10 3.5 9 9 0 1 0 20.5 14ZM17 3v5m-2.5-2.5h5","M20 8V6H5a2 2 0 0 1 0-4h12v4M3 4v14q0 2 2 2h15V8M21 10h-5a3 3 0 0 0 0 6h5zM16 13h.2","M12 2C13 9 15 11 22 12 15 13 13 15 12 22 11 15 9 13 2 12 9 11 11 9 12 2Z"]
+Array.from(bar.children).forEach((button,i)=>{
+let label=button.textContent.replace(/^[^А-ЯA-Z]+/u,'')
+button.innerHTML='<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65"><path d="'+glyphs[i]+'"/></svg><span>'+label+'</span>'
+button.addEventListener('click',()=>{bar.querySelector('.chosen')?.classList.remove('chosen');button.classList.add('chosen')})})
+dlg.addEventListener('close',()=>{if(!dlg.open)bar.querySelector('.chosen')?.classList.remove('chosen')})
 $('#mode').onclick=players
 let c=$('header div');if(c)c.innerHTML='Coffer <span style="color:#95e7cf">Selene</span>'}
 
@@ -523,6 +531,7 @@ function paint(tile,town){
 let {root,ps,edges,step,c}=tile,P=[],C=[],ln=[],strip=[],acc=[],hedge=[],signs=[]
 let green=['#85bd7a','#9eca79','#94c674','#91bf69','#aad083','#74b37b'].map(x=>new T.Color(x))
 let h=town.roads?E.network(town):null
+let starterRoads=h?null:E.starter(town,E.streetGraph(tile))
 if(h){tile.lots.forEach((p,i)=>{if(h.access[i])p.gate=tile.nodes[h.gates[i]]})
 if(lens)Object.assign(h,E.stats(town,s))}
 let biome=E.kindOf(c.id)
@@ -542,7 +551,7 @@ for(let h=0;h<p.cell.length;h++){let a=p.cell[h],b=p.cell[(h+1)%p.cell.length]
 tri(center,surface(a),surface(b),color,P,C)
 if(i<tile.lots.length&&a!==b&&!k)seg(ln,surface(a,.015),surface(b,.015))}
 if(h&&tool?.id===c.id&&tool.op==='road'&&i<tile.lots.length)for(let v of p.cell){let r=step*.042;band(v.clone().add(V(-r,0,0)),v.clone().add(V(r,0,0)),2*r,.09,new T.Color('#ffeb95'))}
-if(k)for(let a of p.cell)a.built=true
+
 if(!k&&i<tile.lots.length){let d=step*.086
 for(let a of [V(d,0,0),V(0,0,d)])seg(signs,surface(p.v.clone().sub(a),.025),surface(p.v.clone().add(a),.025))}
 })
@@ -550,10 +559,11 @@ for(let [a,b,main] of edges){if(main&&b.num==null){band(a,b,step*.16,.06,asphalt
 if(h&&b.num!=null){
 if(main)continue
 let key=E.link(a.num,b.num),lv=town.roads[key],load=(town.traffic[key]||0)/((lv===3?90:48)*town.fund[2]/100)
+if(town.walk?.[key])band(a,b,step*.065,.049,new T.Color(lens==='traffic'?'#69ecff':'#fbe3b2'))
 if(lv)band(a,b,step*[0,.105,.15,.226][lv],.043,lens==='traffic'?new T.Color(load>1?'#ff3726':load>.55?'#ffb737':'#1fb993'):lv===1?dirt:asphalt)
 if(lv===3||lv===2&&lens==='wet')seg(strip,surface(a,.06),surface(b,.06))
 }else if(main){band(a,b,step*.19,.042,asphalt);seg(strip,surface(a,.053),surface(b,.053))}
-else if(a.built||b.built){band(a,b,step*.118,.023,asphalt)}
+else if(starterRoads[E.link(a.num,b.num)]){band(a,b,step*.118,.023,asphalt)}
 }
 for(let j=0;j<tile.poly.length;j++){
 let a=tile.poly[j],b=tile.poly[(j+1)%tile.poly.length],n=c.near[j]
@@ -573,7 +583,7 @@ tri(a,b,d,color,blocks,tints);tri(d,f,a,color,blocks,tints)}
 tile.hint=mesh(tile.dot,blocks,tints);tile.hint.material.transparent=true;tile.born=performance.now()
 tile.signature=signature(town)}
 function isTownValidator(town){let ow=E.owner(s,town.id);return !!(ow&&E.CofferChain&&s.chain?.validators?.[E.CofferChain.addressOf(ow)]?.active)}
-function signature(t){return JSON.stringify([t.lots,t.zones,t.roads,t.routes,lens?t.day:0,isTownValidator(t)])}
+function signature(t){return JSON.stringify([t.lots,t.zones,t.roads,t.walk,t.routes,lens?t.day:0,isTownValidator(t)])}
 function dispose(o){o.removeFromParent();o.traverse(m=>{if(m.isInstancedMesh)m.dispose();else if(m.geometry&&![cube,cone,cyl,sphere].includes(m.geometry)){m.geometry.dispose();m.material.dispose()}})}
 function buildModels(tile){
 let town=townOf(tile.c.id),m=group(tile.root),{step,rotors}=tile;tile.buildings=m;seed=tile.c.i+113
@@ -610,8 +620,15 @@ let d=current();if(!d)return
 crowd=group(d.root)
 let beds=[],work=[],fun=[],net=E.network(cur())
 cur().lots.forEach(([k,l],i)=>{if(!net.access[i])return;let a=E.types[k];for(let j=0;j<a[3]*l;j++)beds.push(i);for(let j=0;j<a[2]*l;j++)work.push(i);if(k===5||k===6)fun.push(i)})
-work=E.hiring(cur());let pathCache=new Map()
-function trip(a,b){let k=a*1000+b;if(!pathCache.has(k))pathCache.set(k,cur().roads&&net.access[a]&&net.access[b]?E.plan(cur(),net.gates[a],net.gates[b],true).map(v=>d.nodes[v]):cur().roads?[d.lots[a].gate]:route(d.lots[a].gate,d.lots[b].gate));return pathCache.get(k)}
+work=E.hiring(cur());let pathCache=new Map(),nav=cur().roads?E.navigatorFor(cur()):null
+function trip(a,b){
+let k=a+'/'+b
+if(!pathCache.has(k)){
+let trip=nav&&net.access[a]&&net.access[b]?E.commute(nav,net.gates[a],net.gates[b]):null
+let path=trip?trip.path.map(v=>d.nodes[v]):nav?[d.lots[a].gate]:route(d.lots[a].gate,d.lots[b].gate)
+if(trip){path.minutes=Math.max(1,Math.ceil(trip.time));path.walk=trip.walk}
+pathCache.set(k,path)}
+return pathCache.get(k)}
 for(let i=0;i<cur().pop;i++){
 let person=cur().families?.[i],serial=person?.identity??i,home=beds[i]??0,job=work[i],park=person?.meal&&net.access[person.shop]?person.shop:fun[i%fun.length]??home,j=job??park
 let p={home,job,park,name:first[(serial+(person?.origin??id))%16]+' '+last[Math.floor(serial/16)%last.length]+(i>=288?' '+(1+Math.floor(i/288)):''),shopping:!!person?.meal,role:person?.age>=68?'На пенсии':job==null?'Ищет работу':jobs[cur().lots[job][0]],paths:[trip(home,j),trip(j,park),trip(park,home)],v:V()}
@@ -637,7 +654,7 @@ let count=0
 for(let [i,p] of people.entries()){
 let t=(hour+24-i%12*.13)%24,path=null,f=0,home=p.home,k=home
 if(t<6||t>=21)p.status='Дома'
-else if(t<9){path=p.paths[0];f=(t-6)/3;p.status=p.job==null?'На прогулке':'Идёт на работу'}
+else if(t<9){path=p.paths[0];f=(t-6)/3;p.status=p.job==null?'На прогулке':path.walk===false?'Едет на работу':'Идёт на работу'}
 else if(t<15){p.status=p.job==null?'На прогулке':'На работе';k=p.job??p.park}
 else if(t<17){path=p.paths[1];f=(t-15)/2;p.status=p.shopping?'Идёт за покупками':'Идёт отдыхать'}
 else if(t<19){k=p.park;p.status=p.shopping?'В магазине':'Отдыхает'}
@@ -916,7 +933,7 @@ function selectTab(i){tabs.forEach((name,j)=>{$('#'+name).style.display=i===j?'g
 ;['Улицы','Зоны','Службы','Карта'].forEach((label,i)=>btn($('#choices'),label,()=>selectTab(i)))
 for(let k of [6,8,7]){let locked=E.locked(t,k);btn($('#civic'),E.types[k][0]+(locked?' · от '+E.locks[k]+' жителей':' · '+E.price(t,k,0)+' ◈'),()=>services(k)).disabled=locked}
 selectTab(0)
-;['Бульдозер','Улица · 1','С сетями · 2','Проспект · 4'].forEach((label,i)=>btn($('#roads'),label,()=>edit('road',i,label)))
+;['Бульдозер','Улица · 1','С сетями · 2','Проспект · 4','Тропа · 1'].forEach((label,i)=>btn($('#roads'),label,()=>edit('road',i,label)))
 for(let k of [1,11,4,2,10,0]){
 let label=['Стереть зону','Жильё','Агро',null,'Офисы',,,,,,'Заводы','Торговля'][k]
 let b=btn($('#zones'),label+(k?' · '+need[k]:''),()=>edit('paint',k,label))
@@ -944,13 +961,18 @@ if(idx<0)return
 if(road){anchor??=idx;gesture.end=idx}
 else if(!cur().lots[idx][0]&&gesture.lots.size<96)gesture.lots.add(idx)
 let arr=[]
-if(road){let path=E.plan(cur(),anchor,idx)
+if(road){let proposal=E.proposal(cur(),anchor,idx,tool.k),{path}=proposal
 for(let i=1;i<path.length;i++)seg(arr,surface(d.nodes[path[i-1]],.18),surface(d.nodes[path[i]],.18))
 let p=d.nodes[anchor]
 for(let axis of [V(.45,0,0),V(0,0,.45)])seg(arr,surface(p.clone().sub(axis),.2),surface(p.clone().add(axis),.2))
-$('#hint').textContent=path.length<2?'Выбери конец улицы':(path.length-1)+' сегм. · '+(path.length-1)*[0,1,2,4][tool.k]+' ◈'}
+let impact=path.length>1?E.impact(cur(),proposal):{gain:[],lost:[]}
+for(let [lots,color] of [[impact.gain,0x53ffd1],[impact.lost,0xff594d]]){
+let outline=[]
+for(let n of lots){let cell=d.lots[n].cell;cell.forEach((u,i)=>seg(outline,surface(u,.21),surface(cell[(i+1)%cell.length],.21)))}
+if(outline.length)arr.overlays=(arr.overlays||[]).concat([{outline,color}])}
+$('#hint').textContent=path.length<2?'Выбери конец улицы':proposal.cost+' ◈ · '+(tool.k===4?'Только пешком':('Новых участков +'+impact.gain.length))+(impact.lost.length?' · Потеряют доступ или воду '+impact.lost.length:'')}
 else for(let n of gesture.lots){let cell=d.lots[n].cell;cell.forEach((u,i)=>seg(arr,surface(u,.15),surface(cell[(i+1)%cell.length],.15)))}
-if(trace)dispose(trace);trace=lines(d.root,arr,0xfff57d)}
+if(trace)dispose(trace);trace=lines(d.root,arr,0xfff57d);for(let {outline,color} of arr.overlays||[])lines(trace,outline,color)}
 cv.addEventListener('pointerdown',e=>{
 if(!tool||tool.op==='map'||zoom<100||e.button!==0||e.shiftKey)return
 e.stopImmediatePropagation();cv.setPointerCapture(e.pointerId);gesture={lots:new Set()};preview(e)},true)
@@ -982,7 +1004,7 @@ for(let e of t.events)dlg.insertAdjacentHTML('beforeend','<p>День '+e.day+' 
 function logistics(){
 let t=cur()
 box('Грузовые рейсы','<p>Ферма → пекарня → терминал → рынок или кафе<br>Лес → лесопилка → мебель → терминал → рынок<br>Руда → сталь → машины или детали → терминал</p><p>Доставка за прошлый день. Нажми на рейс, чтобы открыть получателя.</p>')
-for(let x of t.runs.filter(x=>x.r>=0))btn(dlg,E.resources[x.r]+' × '+x.num+'<b>№ '+(x.i+1)+' → '+(x.j+1)+'</b>',()=>lot(x.j))
+for(let x of t.runs.filter(x=>x.r>=0))btn(dlg,E.resources[x.r]+' × '+x.num+(x.minutes?' · '+x.minutes+' мин ':' ')+'<b>№ '+(x.i+1)+' → '+(x.j+1)+'</b>',()=>lot(x.j))
 dlg.insertAdjacentHTML('beforeend','<p>Междугородние линии · 100 ◈. Постройте однотипные терминалы в обоих городах. Для поезда нужен общий фонд 150 ◈, для корабля — два берега.</p>')
 for(let b of Object.values(s.towns))if(t!==b){let el=document.createElement('div');dlg.append(el);el.innerHTML='<p>'+nameOf(b.id)+'</p><div class=grid></div>'
 ;['Поезд','Рейс','Судно'].forEach((label,i)=>btn(el.lastChild,label,async()=>{if(await act('freight',b.id,i)){dlg.close();syncRoutes();fly(center,1)}}))}}
