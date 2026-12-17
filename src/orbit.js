@@ -121,14 +121,14 @@ tile._meadow=meadow
 streets=streets||tile._streets||{}
 tile._streets=streets
 let town=townOf(tile.c.id),{c,poly,city}=tile,nP=poly.length
-let clearGrid=new Float32Array(256*256).fill(1)
+let clearGrid=new Float32Array(128*128).fill(1)
 function clearAt(v,inR,outR){
-let cx=v.x+128,cz=v.z+128,r=Math.ceil(outR)
-let x0=Math.max(0,Math.floor(cx-r)),x1=Math.min(255,Math.ceil(cx+r))
-let z0=Math.max(0,Math.floor(cz-r)),z1=Math.min(255,Math.ceil(cz+r))
-for(let iz=z0;iz<=z1;iz++){let dz=iz-cz,row=iz*256
-for(let ix=x0;ix<=x1;ix++){let d=Math.hypot(ix-cx,dz);if(d>outR)continue
-let val=d<=inR?0:smooth(inR,outR,d);if(val<clearGrid[row+ix])clearGrid[row+ix]=val}}}
+let cx=v.x*.5+64,cz=v.z*.5+64,r=Math.ceil(outR*.5),inR2=inR*inR,outR2=outR*outR
+let x0=Math.max(0,Math.floor(cx-r)),x1=Math.min(127,Math.ceil(cx+r))
+let z0=Math.max(0,Math.floor(cz-r)),z1=Math.min(127,Math.ceil(cz+r))
+for(let iz=z0;iz<=z1;iz++){let dz=(iz-cz)*2,dz2=dz*dz,row=iz*128
+for(let ix=x0;ix<=x1;ix++){let dx=(ix-cx)*2,d2=dx*dx+dz2;if(d2>=outR2)continue
+let val=d2<=inR2?0:smooth(inR,outR,Math.sqrt(d2));if(val<clearGrid[row+ix])clearGrid[row+ix]=val}}}
 let edgeLim=poly.map((p,j)=>{let b=poly[(j+1)%nP],dx=b.x-p.x,dz=b.z-p.z,len=Math.hypot(dx,dz)||1;return [dz/len,-dx/len,(dz*p.x-dx*p.z)/len]})
 function distToPolyBorder(vx,vz){
 let md=Infinity;for(let [nx,nz,d] of edgeLim){let dist=d-(nx*vx+nz*vz);if(dist<md)md=dist}return Math.max(0,md)}
@@ -149,7 +149,11 @@ ownBorderClears=[[c.origin.x,c.origin.y,c.origin.z,polyMaxR+1,polyMaxR+14]]
 }else{
 let clearInner=tile.step*.92,clearOuter=tile.step*1.45+9
 tile.lots.forEach((p,i)=>{if(town.lots[i][0]||town.zones[i]||town.sites?.[i])addClear(p.v,clearInner,clearOuter)})
-for(let [a,b,main] of tile.edges)if(main||streets[E.link(a.num,b.num)]){for(let u of [0,.33,.67,1])addClear(mix(a,b,u),2,9)}}
+let seenNodes=new Set()
+for(let [a,b,main] of tile.edges)if(main||streets[E.link(a.num,b.num)]){
+if(!seenNodes.has(a)){seenNodes.add(a);addClear(a,2,9)}
+if(!seenNodes.has(b)){seenNodes.add(b);addClear(b,2,9)}
+addClear(mix(a,b,.5),2,9)}}
 c._borderClears=ownBorderClears
 c._clearSig=(editor?'E':'N')+':'+ownBorderClears.length+':'+ownBorderClears.reduce((acc,s)=>acc+Math.round(s[0]+s[1]+s[2]+s[4]*10),0)
 let allEdgeSpheres=[...ownBorderClears]
@@ -162,9 +166,9 @@ let lx=sp[0]*east.x+sp[1]*east.y+sp[2]*east.z,lz=sp[0]*south.x+sp[1]*south.y+sp[
 clearAt({x:lx,z:lz},sp[3],sp[4])}}
 function sampleClear(x,z){
 if(editor)return 0
-let gx=Math.max(0,Math.min(254.999,x+128)),gz=Math.max(0,Math.min(254.999,z+128))
-let ix=Math.floor(gx),iz=Math.floor(gz),fx=gx-ix,fz=gz-iz,row=iz*256+ix
-let a=blend(clearGrid[row],clearGrid[row+1],fx),b=blend(clearGrid[row+256],clearGrid[row+257],fx)
+let gx=Math.max(0,Math.min(126.999,x*.5+64)),gz=Math.max(0,Math.min(126.999,z*.5+64))
+let ix=gx|0,iz=gz|0,fx=gx-ix,fz=gz-iz,row=iz*128+ix
+let a=blend(clearGrid[row],clearGrid[row+1],fx),b=blend(clearGrid[row+128],clearGrid[row+129],fx)
 return blend(a,b,fz)}
 function sampleClearExact(X,Y,Z){
 let g=1
@@ -178,14 +182,14 @@ return g}
 let extent=E.extent(c.id),strength=c.pts.map(summit),alpine=Math.max(...strength,c.massif)>.44
 let seed=(c.i+43)*311,random=()=>((seed=seed*16807%2147483647)/2147483647)
 let coldF=c._cold||0,aridF=c._arid||0
-let stone=new T.Color('#80858e'),chalk=new T.Color('#b3b4b6'),ice=new T.Color('#f3fbff')
-let county=[],state=[],pos=[],rgb=[],idx=[],pines=tile.pines=[],rocks=tile.rocks=[],cols=40
-let rows=Math.max(6,Math.ceil(poly[0].length()*(1-extent)*(alpine?1.15:.78)))
+let [ownL,ownD]=biomeColors(c)
+let county=[],state=[],pos=[],rgb=[],idx=[],pines=tile.pines=[],rocks=tile.rocks=[],cols=24
+let rows=Math.min(18,Math.max(6,Math.ceil(poly[0].length()*(1-extent)*(alpine?.78:.52))))
 for(let j=0;j<nP;j++){
 let k=(j+1)%nP,a=poly[j],b=poly[k],u=city[j],v=city[k]
-let coast=c.near[j].r<0
+let coast=c.near[j].r<0,[jL,jD]=cornerBiome(c.pts[j]),[kL,kD]=cornerBiome(c.pts[k])
 for(let l=0;l<=rows;l++){
-let r=l/rows
+let r=l/rows,eW=1-smooth(0,.62,1-r)
 for(let i=0;i<=cols;i++){
 let t=i/cols,x=blend(blend(u.x,a.x,r),blend(v.x,b.x,r),t),z=blend(blend(u.z,a.z,r),blend(v.z,b.z,r),t)
 let X,Y,Z
@@ -213,16 +217,25 @@ let rad=blend(1,unit*(1+(effH+.075)/R),smooth(.1,.9,r))
 y=effH+.075+R*(unit-1)*(1+(effH+.075)/R);x*=rad;z*=rad}
 pos.push(x,y,z);if(l===rows&&!coast&&c.i<c.near[j].i&&i%2===1){let border=c.r===c.near[j].r?county:state;border.push(pos[n*3-3],pos[n*3-2]+.065,pos[n*3-1],x,y+.065,z)}
 let pine=smooth(.29,.71,grain*.6+broad*.4)
-let mCol=meadow({x,z})
-let darkFoothill=mCol.clone().multiplyScalar(coldF>.5?.96:.76).lerp(new T.Color('#2c614d'),(1-coldF)*(1-aridF*.7)*(.28+.42*pine))
-let green=mCol.clone().lerp(darkFoothill,smooth(.18,1.65,height)*(.45+.55*smooth(.05,.6,r)))
+let fCol=Math.max(.12,Math.min(.88,.5+.52*(grain-.5)+.28*(detail-.5)))
+let k1=1-t,k2=t
+let cLr=blend(ownL.r,jL.r*k1+kL.r*k2,eW),cLg=blend(ownL.g,jL.g*k1+kL.g*k2,eW),cLb=blend(ownL.b,jL.b*k1+kL.b*k2,eW)
+let cDr=blend(ownD.r,jD.r*k1+kD.r*k2,eW),cDg=blend(ownD.g,jD.g*k1+kD.g*k2,eW),cDb=blend(ownD.b,jD.b*k1+kD.b*k2,eW)
+let mr=blend(cLr,cDr,fCol),mg=blend(cLg,cDg,fCol),mb=blend(cLb,cDb,fCol)
+let dfMult=coldF>.5?.96:.76,fw=(1-coldF)*(1-aridF*.7)*(.28+.42*pine)
+let dfr=blend(mr*dfMult,.1725,fw),dfg=blend(mg*dfMult,.3804,fw),dfb=blend(mb*dfMult,.3020,fw)
+let fh=smooth(.18,1.65,height)*(.45+.55*smooth(.05,.6,r))
+let gr=blend(mr,dfr,fh),gg=blend(mg,dfg,fh),gb=blend(mb,dfb,fh)
 let line=5.45+.83*grain+1.1*detail-Math.abs(axis.y)*3.1-smooth(.70,.86,Math.abs(axis.y))*3.5
-green.lerp(stone,smooth(1.5,3.2,height+.85*detail)*(1-coldF*.45)).lerp(chalk,smooth(2.8,4.6,height))
-green.lerp(ice,smooth(line-.45,line+.35,height))
-if(coast)green.lerp(new T.Color('#e6d499'),smooth(.83,.99,r)*(1-coldF*.7))
-green.multiplyScalar(blend(1,.91+.15*detail+.08*(broad-.5),smooth(.15,1.3,height)))
-green.lerp(mCol,1-smooth(.15,1.15,height))
-rgb.push(green.r,green.g,green.b)
+let stW=smooth(1.5,3.2,height+.85*detail)*(1-coldF*.45)
+gr=blend(gr,.502,stW);gg=blend(gg,.522,stW);gb=blend(gb,.557,stW)
+let chW=smooth(2.8,4.6,height)
+gr=blend(gr,.702,chW);gg=blend(gg,.706,chW);gb=blend(gb,.714,chW)
+let icW=smooth(line-.45,line+.35,height)
+gr=blend(gr,.953,icW);gg=blend(gg,.984,icW);gb=blend(gb,1,icW)
+if(coast){let csW=smooth(.83,.99,r)*(1-coldF*.7);gr=blend(gr,.902,csW);gg=blend(gg,.831,csW);gb=blend(gb,.600,csW)}
+let gMul=blend(1,.91+.15*detail+.08*(broad-.5),smooth(.15,1.3,height)),mbW=1-smooth(.15,1.15,height)
+rgb.push(blend(gr*gMul,mr,mbW),blend(gg*gMul,mg,mbW),blend(gb*gMul,mb,mbW))
 if(l&&i){
 let m=n-cols-1
 if((l+i)%2)idx.push(m-1,m,n,m-1,n,n-1)
@@ -230,7 +243,7 @@ else idx.push(m-1,m,n-1,n-1,m,n)
 if(i<cols&&l<rows){
 let grove=smooth(.34,.68,granite(X*.055+7,Y*.055-3,Z*.055+11)*.62+granite(X*.16,Y*.16,Z*.16)*.38)
 let edgeFade=smooth(.18,.52,gate)
-let prob=(.035+.46*grove)*edgeFade*(1-smooth(1.55,2.85,height))*(1-aridF*.65)
+let prob=(.055+.62*grove)*edgeFade*(1-smooth(1.55,2.85,height))*(1-aridF*.65)
 if(gate>.18&&height<2.75&&random()<prob&&pines.length<1200){
 let fu=.08+random()*.84,fv=.08+random()*.84,i00=(m-1)*3,i01=m*3,i10=(n-1)*3,i11=n*3
 let tx=blend(blend(pos[i00],pos[i01],fu),blend(pos[i10],pos[i11],fu),fv)
@@ -238,7 +251,7 @@ let ty=blend(blend(pos[i00+1],pos[i01+1],fu),blend(pos[i10+1],pos[i11+1],fu),fv)
 let tz=blend(blend(pos[i00+2],pos[i01+2],fu),blend(pos[i10+2],pos[i11+2],fu),fv)
 let species=coldF>.55||height>line-1.5?6+Math.floor(random()*2):aridF>.45?8:height<1.35&&random()<.52?3+Math.floor(random()*3):Math.floor(random()*3)
 pines.push([tx,ty,tz,.56+random()*.78,species])
-}else if(gate>.35&&height>1.55&&height<line+.35&&random()<.028){
+}else if(gate>.35&&height>1.55&&height<line+.35&&random()<.042){
 let fu=.12+random()*.76,fv=.12+random()*.76,i00=(m-1)*3,i01=m*3,i10=(n-1)*3,i11=n*3
 let rx=blend(blend(pos[i00],pos[i01],fu),blend(pos[i10],pos[i11],fu),fv)
 let ry=blend(blend(pos[i00+1],pos[i01+1],fu),blend(pos[i10+1],pos[i11+1],fu),fv)
@@ -283,8 +296,8 @@ if(n.r<0)continue
 let nt=cache.get(n.id);if(!nt||!nt._meadow)continue
 let ni=n.near.indexOf(c)
 if(nt._seenSigs?.[ni]!==c._clearSig){
-countryRing(nt,null,null,null,nt._meadow,nt._streets,false)
-if(nt.buildings){dispose(nt.buildings);nt.buildings=null;buildModels(nt)}}}}}
+nt._needsSync=true
+if(nt.root?.visible&&!jobsQueue.some(([jc,jk])=>jc===n&&jk===2))jobsQueue.push([n,2])}}}}
 function woods(tile,m){
 let needles=['#22594b','#30715b','#417c5b'],tips=['#37765e','#50906e','#659769'],oaks=['#4b8a53','#659f56','#3a7652']
 for(let [x,y,z,h,j] of tile.pines){
@@ -717,7 +730,7 @@ let town=townOf(c.id),tile=E.groundMap(town,streetMap(T,E,c))
 for(let [j,n] of c.near.entries())if(town.routes?.includes(n.id)&&tile.optional[j]){let path=tile.highways[j]=tile.optional[j];tile.edges.push([path.at(-2),path.at(-1),true])}
 let root=group(scene,...c.origin.toArray());root.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(c.east,c.v,c.south))
 tile.root=root
-cache.set(c.id,tile);paint(tile,town);syncRoutes();return tile}
+cache.set(c.id,tile);paint(tile,town);syncTileRoutes(tile);return tile}
 function route(a,b){
 if(a===b)return [a]
 let q=[a],from=new Map([[a,null]])
@@ -989,7 +1002,13 @@ currentCell=c;following=selected=-1;hideMark()
 if(c.r>=0){region=c.r;id=c.id}
 panel();if(current()&&c.r>=0)spawnPeople()
 else{if(crowd)crowd.visible=false;people=[]}}
-function labels(){
+let lastLabelsMs=0,wasZoomingFast=false
+function labels(force=true){
+$('#distance').textContent=zoom<3?'Планета':zoom<12?'Страны':zoom<50?'Области':zoom<150?'Города':zoom<480?'Районы':'Улицы'
+$('#depth').value=Math.log(zoom);$('#factor').textContent=(zoom<10?zoom.toFixed(1):Math.round(zoom))+'×'
+let now=performance.now()
+if(!force&&now-lastLabelsMs<90)return
+lastLabelsMs=now
 let el=$('#labels');el.innerHTML='';let used=[]
 function text(v,n,cls=''){
 if(v.dot(center)<.42)return
@@ -998,9 +1017,7 @@ if(used.some(p=>Math.abs(x-p[0])<(zoom>6&&zoom<48?158:116)&&Math.abs(y-p[1])<(zo
 used.push([x,y]);let b=document.createElement('span');b.style.left=x+'px';b.style.top=y+'px';b.textContent=n;b.className=cls;if(cls==='pin'){b.style.pointerEvents='none';b.style.cursor='pointer';b.onclick=()=>travel(id,260);b.onwheel=e=>wheel(Math.exp(Math.max(-.5,Math.min(.5,-e.deltaY*.0035))),dx,dy)}el.append(b)}
 if(zoom<140&&currentCell.r>=0&&!E.owner(s,id))text(currentCell.v,nameOf(id),'pin')
 if(zoom<5.5)groups.forEach((r,i)=>text(r[0].v,nation(i)))
-else if(zoom<260)for(let g of groups){if(g[0].v.dot(center)<.64)continue;for(let c of g)if(c!==currentCell&&c.v.dot(center)>1-6/zoom**2)text(c.v,(ownId(c.id)?'★ ':'• ')+nameOf(c.id),ownId(c.id)?'mine':'')}
-$('#distance').textContent=zoom<3?'Планета':zoom<12?'Страны':zoom<50?'Области':zoom<150?'Города':zoom<480?'Районы':'Улицы'
-$('#depth').value=Math.log(zoom);$('#factor').textContent=(zoom<10?zoom.toFixed(1):Math.round(zoom))+'×'}
+else if(zoom<260)for(let g of groups){if(g[0].v.dot(center)<.64)continue;for(let c of g)if(c!==currentCell&&c.v.dot(center)>1-6/zoom**2)text(c.v,(ownId(c.id)?'★ ':'• ')+nameOf(c.id),ownId(c.id)?'mine':'')}}
 const ownId=i=>me()?.ids.includes(i)
 let meshKey='',localIndex=new T.BufferAttribute(new Uint32Array(120000),1).setUsage(T.DynamicDrawUsage)
 function cull(){
@@ -1025,7 +1042,7 @@ local.material.opacity=.27*smooth(3,16,zoom)*(1-smooth(64,108,zoom))
 roads.material.opacity=.16*smooth(9,21,zoom)*(1-smooth(30,66,zoom))
 pins.material.opacity=smooth(3,13,zoom)*(1-smooth(34,70,zoom))
 for(let o of [national,shore,local,roads,pins])o.visible=o.material.opacity>.005
-if(zoom<14&&following<0&&!dlg.open){for(let d of cache.values())drop(d);crowd=null;people=[]}
+if(zoom<4&&following<0&&!dlg.open){for(let d of cache.values())drop(d);crowd=null;people=[]}
 drawBlocks(zoom);showLand(zoom);jobsQueue=[]
 if(!close){for(let d of cache.values())d.root.visible=false;return}
 let wanted=[],seen=new Set([currentCell]),front=[currentCell],depth=zoom>140?2:zoom>68?3:4
@@ -1037,23 +1054,34 @@ if(c.r>=0&&x>-b&&y>-b&&x<innerWidth+b&&y<innerHeight+b)wanted.push(c)
 for(let p of c.near)if(!seen.has(p)){seen.add(p);next.push(p)}}
 front=next}
 wanted.sort((a,b)=>b.v.dot(center)-a.v.dot(center))
-let max=zoom<40?14:zoom<60?28:24
+let max=zoom<42?14:zoom<62?22:20
 wanted=wanted.slice(0,max)
 if(currentCell.r>=0&&!wanted.includes(currentCell))wanted.unshift(currentCell)
+let wantSet=new Set(wanted)
 for(let d of cache.values()){
-d.root.visible=wanted.includes(d.c)
-if(!d.root.visible&&cache.size>31)drop(d)
-else if(d.root.visible){
+d.root.visible=wantSet.has(d.c)
+if(d.root.visible){
 let show=zoom>66&&!!d.buildings;d.dot.visible=!show;if(d.buildings)d.buildings.visible=show;d.signs.visible=zoom>290&&ownId(d.c.id)}}
+if(cache.size>64){
+let hidden=[...cache.values()].filter(d=>!d.root.visible).sort((a,b)=>a.c.v.dot(center)-b.c.v.dot(center))
+for(let d of hidden){if(cache.size<=64)break;drop(d)}}
 for(let [i,c] of wanted.entries()){
 let d=cache.get(c.id)
 if(!d)jobsQueue.push([c,0])
-if(zoom>66&&i<12&&!d?.buildings)jobsQueue.push([c,1])}jobsQueue.sort(([a,u],[b,v])=>(a===currentCell?-2:0)+u-((b===currentCell?-2:0)+v))}
-function processJob(){
+else{
+if(zoom>66&&i<12&&!d.buildings)jobsQueue.push([c,1])
+if(d._needsSync)jobsQueue.push([c,2])}
+if(zoom>66&&i<12&&!d)jobsQueue.push([c,1])}
+jobsQueue.sort(([a,u],[b,v])=>(u-v)*10+(a===currentCell?-3:0)-(b===currentCell?-3:0))}
+function processJob(dt=0,zoomingFast=false){
 if(!jobsQueue.length)return
+if(zoomingFast&&(jobsQueue[0][1]!==0||dt>.032))return
 let [c,k]=jobsQueue.shift(),d=cache.get(c.id)
 if(!k&&!d){d=district(c);d.signs.visible=zoom>290&&ownId(c.id);if(c===currentCell)spawnPeople()}
-if(k&&d&&!d.buildings)buildModels(d)}
+else if(k===1&&d&&!d.buildings)buildModels(d)
+else if(k===2&&d&&d._needsSync){
+d._needsSync=false;countryRing(d,null,null,null,d._meadow,d._streets,false)
+if(d.buildings){dispose(d.buildings);d.buildings=null;if(zoom>66)jobsQueue.push([c,1])}}}
 function fly(v,z){
 following=-1;zoomAt=null;flight={from:center.clone(),to:v.clone(),z0:zoom,z1:z,t:performance.now(),duration:Math.min(2100,620+center.angleTo(v)*850+Math.abs(Math.log(z/zoom))*122)};goal=z;dirty=true}
 function travel(i,z=148){dlg.close();fly(byId.get(i).v,z)}
@@ -1062,6 +1090,7 @@ following=-1;flight=null;goal=Math.max(.77,Math.min(3600,goal*f))
 if(zoom<140&&Math.hypot(x-dx,y-dy)<44){x=dx;y=dy}let hit=ground(x,y);zoomAt=hit?{v:hit,x,y}:null;dirty=true}
 let zoomAt=null
 function animateCamera(ms,dt){
+let zoomingFast=!!flight||Math.abs(Math.log(zoom/goal))>.06
 if(flight){
 let {from,to,z0,z1,t,duration}=flight,l=Math.min(1,(ms-t)/duration),f=smooth(0,1,l)
 let a=from.angleTo(to),axis=V().crossVectors(from,to).normalize();center.copy(from).applyAxisAngle(axis,a*f)
@@ -1076,8 +1105,10 @@ dirty=true}
 if(following>=0&&people[following]&&current()){
 center.lerp(globalPoint(currentCell,people[following].v),1-Math.exp(-dt*9)).normalize();dirty=true}
 if(dirty){
-camera();activate(hitCell(center));lod();labels();dirty=false}
-processJob()}
+camera();activate(hitCell(center));lod();labels(!zoomingFast);dirty=false}
+else if(!zoomingFast&&wasZoomingFast)labels(true)
+wasZoomingFast=zoomingFast
+processJob(dt,zoomingFast)}
 
 function inspectLot(n){
 let [k,l]=cur().lots[n]
@@ -1127,18 +1158,16 @@ else btn(side,'Мои города',mine,'slim')
 btn(side,'Соседи · '+currentCell.near.filter(n=>n.r>=0).length,neighborsMenu,'slim')}
 function neighborsMenu(){box('За границей города','<p>Пунктир обозначает границу муниципалитетов. Переезжай в соседний город простым движением карты.</p>')
 for(let n of currentCell.near)if(n.r>=0)btn(dlg,'<div>'+title(n.id)+'<br><span class=muted>'+E.districts[E.kindOf(n.id)]+' · еда '+E.stats(townOf(n.id),s).fed+'</span></div> ↗',()=>travel(n.id,110))}
-function syncRoutes(){
-for(let d of cache.values()){
-if(d.signature!==signature(townOf(d.c.id))){drop(d);dirty=true;continue}
+function syncTileRoutes(d){
+if(d.signature!==signature(townOf(d.c.id))){drop(d);dirty=true;return}
 let key=JSON.stringify(townOf(d.c.id).routes||[])+':'+(s.pool>=150)
-if(d.routeKey===key)continue
+if(d.routeKey===key)return
 d.routeKey=key;d.routes?.forEach(m=>dispose(m));d.routes=[]
 for(let [j,n] of d.c.near.entries())if(townOf(d.c.id).routes?.includes(n.id)){
 let arr=[],path=d.highways[j]
 for(let i=1;i<path.length;i++)seg(arr,surface(path[i-1],.106),surface(path[i],.106))
-d.routes.push(lines(d.root,arr,s.pool>=150?0x81ffff:0xffad36))
-}}
-}
+d.routes.push(lines(d.root,arr,s.pool>=150?0x81ffff:0xffad36))}}
+function syncRoutes(){for(let d of cache.values())syncTileRoutes(d)}
 function routesMenu(){
 if(!own())return
 dlg.insertAdjacentHTML('beforeend','<p>Междугородние линии. Свяжи два управляемых города через общую границу за '+E.laneCost(cur())+' ◈. Оба города получают по 9 ◈ в сутки. Излишки еды уходят туда, где дефицит. Лимит поставок 12 единиц в день, с железной дорогой 24. Получатель отдаёт одну монету за две единицы.</p>')
