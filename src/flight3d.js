@@ -1396,13 +1396,19 @@ if(apWorld&&mapApDot.visible)addLbl(mapApDot.position,'Ap '+fmtAltFn(apWorld[3])
 if(mapEncDot?.visible&&enc?.hit)addLbl(mapEncDot.position,'Встреча · Pe '+fmtAltFn(enc.lunarOrbit.pe),'#ffe184',8,-5)
 if(mapTliRing?.visible)addLbl(mapTliRing.position,'Окно '+E.MOON.name,'#ffde7a',9,4)
 
+// A parked vessel is a surface landmark. Project the launch normal through
+// the actual rendered planet transform even when the camera changes focus.
+let onPad=m.sub==='pad'&&m.body==='earth'&&mapEarth
+if(onPad){
+_mP1.copy(_vHome).applyQuaternion(mapEarth.quaternion).multiplyScalar(mapEarth.scale.x*(1+.5/E.EARTH.r)).add(mapEarth.position)
+if(_mP2.copy(mapCam.position).sub(_mP1).dot(_mProj.copy(_mP1).sub(mapEarth.position))<0)return {labels,shipScr:null}}
 let shipScr=null,sScr=projScr(_mP1.x,_mP1.y,_mP1.z)
 if(sScr){
 let dir=(typeof Space!=='undefined'&&Space.qRot&&m.q)?Space.qRot(m.q,0,1,0):[Math.cos(m.angle||Math.PI*.5),Math.sin(m.angle||Math.PI*.5),0]
 toMapVec(shipHx+dir[0]*25000,shipHy+dir[1]*25000,shipHz+dir[2]*25000,_mP2)
 let tScr=projScr(_mP2.x,_mP2.y,_mP2.z)
 let ang=tScr?Math.atan2(tScr[0]-sScr[0],-(tScr[1]-sScr[1])):(-(m.angle||0)+Math.PI*.5)
-shipScr={x:sScr[0],y:sScr[1],angle:ang}}
+shipScr={x:sScr[0],y:sScr[1],angle:onPad?0:ang,onPad:!!onPad}}
 
 return {labels,shipScr}}
 
@@ -1419,7 +1425,7 @@ mapBodies.clear();mapSunGlow=null
 mapTrajLine=null;mapTrajGeo=null;mapTrajPos=null
 mapEncSoi=null;mapEncDot=null;mapApDot=null;mapPeDot=null;mapTliRing=null;mapFocusLast='';mapSnap=true;homeCellId=null
 if(renderer){try{renderer.dispose()}catch{};renderer=null}
-if(terrainGroup)disposeGroupGeos(terrainGroup);terrainGroup=terrainMesh=padGroup=null;scene=null;cam=null;fog=null;shipFrame=null;shipSig='';shipMeta=null;planetBodyKind='';terrainBodyKind='';cloudGroup=null;puffs=[];lastW=lastH=lastDpr=0}
+terrainMesh=padGroup=null;scene=null;cam=null;fog=null;shipFrame=null;shipSig='';shipMeta=null;planetBodyKind='';terrainBodyKind='';cloudGroup=null;puffs=[];lastW=lastH=lastDpr=0}
 
 return {init,render,renderMap,orbit,zoomBy,mapOrbit,mapZoomBy,setMapFocus,buildRocketGroup,dispose}
 })()

@@ -67,7 +67,7 @@ if(people.some(p=>p.job===n||p.home===n))btn(dlg,'Кто здесь живёт �
 else {btn(dlg,'Дороги и зонирование ↗',planMenu,'action');E.types.forEach(([name,price],j)=>{if(j&&E.locked(cur(),j))btn(dlg,name+' · от '+E.locks[j],()=>{}).disabled=true;else if(j)btn(dlg,'<div>'+name+'<br><span class=muted>'+desc(j)+'</span></div><b>'+E.price(cur(),j,0)+' ◈</b>',buy(j))})}}
 function residents(n){box('Жители','<p>Выбери человека, чтобы камера следовала за ним. Нажми на имя внизу экрана, чтобы открыть личный бюджет.</p>')
 if(typeof n!=='number')btn(dlg,'Рынок труда →',workplaces);people.forEach((p,i)=>{if(typeof n==='number'&&n!==p.home&&n!==p.job)return
-btn(dlg,p.name+'<span class=muted>'+p.role+' · дом '+(p.home+1)+(p.job===undefined?'':' → № '+(p.job+1))+'</span>',()=>follow(i))})}
+btn(dlg,p.name+'<span class=muted>'+p.status+' · '+p.role+' · дом '+(p.home+1)+(p.job===undefined?'':' → № '+(p.job+1))+'</span>',()=>follow(i))})}
 function profile(i){
 let p=people[i],v=E.resident(cur(),i),a=E.stats(cur(),s)
 let distance=p.job===undefined?0:Math.round(current().lots[p.home].v.distanceTo(current().lots[p.job].v)/3)

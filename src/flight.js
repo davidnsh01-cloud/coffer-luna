@@ -962,7 +962,11 @@ g.fillText(lb.text,lb.x+1,lb.y+1)
 g.fillStyle=lb.color||'#dce9f8'
 g.fillText(lb.text,lb.x,lb.y)}
 if(mapHud.shipScr){
-g.save();g.translate(mapHud.shipScr.x,mapHud.shipScr.y);g.rotate(mapHud.shipScr.angle)
+g.save();g.translate(mapHud.shipScr.x,mapHud.shipScr.y)
+if(mapHud.shipScr.onPad){
+g.strokeStyle='#84ffda';g.lineWidth=1.6;g.beginPath();g.arc(0,0,10,0,Math.PI*2);g.stroke()
+g.fillStyle='#081523e6';g.fillRect(14,-11,99,22);g.fillStyle='#acffe4';g.textAlign='left';g.fillText('Космодром',23,0)}
+g.rotate(mapHud.shipScr.angle)
 g.fillStyle='#ffffff';g.strokeStyle='rgba(4,9,18,.75)';g.lineWidth=1.5
 g.beginPath();g.moveTo(0,-6.5);g.lineTo(4.5,5);g.lineTo(-4.5,5);g.closePath();g.stroke();g.fill()
 g.restore()}

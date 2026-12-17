@@ -912,6 +912,13 @@ out.push(S)
 for(let s=1;s<=segs;s++){let t=s/segs,mt=1-t
 out.push(V(mt*mt*S.x+2*mt*t*p.x+t*t*E.x,0,mt*mt*S.z+2*mt*t*p.z+t*t*E.z))}}
 out.push(pts.at(-1).clone());return out}
+// Reconstruct the shared gate in one frame even for an independently
+// generated or cached neighbour. Keep a straight approach on both sides.
+function sharedGate(c,j){
+let n=c.near[j],owner=c.i<n.i?c:n,k=owner===c?j:n.near.indexOf(c)
+let seed=Math.sin(Math.min(c.i+11,n.i+11)*217.13+Math.max(c.i+11,n.i+11)*91.7)*43182.328
+let point=mix(owner.pts[k],owner.pts[(k+1)%owner.pts.length],.19+.62*(seed-Math.floor(seed))).normalize()
+return localPoint(c,point)}
 function* paint(tile,town){
 let {root,ps,edges,step,c}=tile,P=[],C=[],ln=[],strip=[],acc=[],hedge=[],signs=[]
 let green=biomeColors(c).map(x=>x.clone())
@@ -942,11 +949,18 @@ if(!hw||hw.length<2){smoothHighways.push([]);continue}
 let splitIdx=0
 for(let k=0;k<hw.length-1;k++)if(builtNodes.has(hw[k])||(hwUse.get(hw[k])||0)>=2)splitIdx=k
 splitNodes.add(hw[splitIdx])
-let ruralRaw=hw.slice(splitIdx),simp=ruralRaw.length>=3?simplifySafe(ruralRaw,step*1.45,obstacles,step*.65):ruralRaw.map(p=>p.clone())
+let ruralRaw=hw.slice(splitIdx)
+let gate=sharedGate(c,j)
+ruralRaw[ruralRaw.length-1]=gate
+let simp=ruralRaw.length>=3?simplifySafe(ruralRaw,step*1.45,obstacles,step*.65):ruralRaw.map(p=>p.clone())
 let tail=simp.length>=3?filletPolyline(simp,step*1.65,4):simp
 let rawKeys=[]
 for(let k=splitIdx;k<hw.length-2;k++){let key=E.link(hw[k].num,hw[k+1].num);ruralHwEdges.add(key);rawKeys.push(key)}
 tail[0]=hw[splitIdx]
+let prev=tail.at(-2),inward=localPoint(c,c.near[j].v).normalize().negate()
+if(prev.distanceTo(gate)>step*.85&&prev.clone().sub(gate).dot(inward)>step*.6){
+let lead=gate.clone().addScaledVector(inward,step*.36)
+if(!obstacles.some(p=>segPointDist(prev.x,prev.z,lead.x,lead.z,p.x,p.z)<step*.6))tail.splice(-1,0,lead)}
 if(rawKeys.every(key=>streets[key]))tile.exits[j]=tail
 smoothHighways.push([...hw.slice(0,splitIdx),...tail])
 smoothTails.push({tail,rawKeys})}
@@ -1076,7 +1090,7 @@ for(let k=1;k<tail.length;k++){
 let a=tail[k-1],b=tail[k];if(a.distanceTo(b)<1e-4)continue
 band(a,b,kW,.026,kerb);band(a,b,width,.047,col)
 round(a,kW*.5,.026,kerb);round(a,width*.5,.047,col)
-if(k===tail.length-1){round(b,kW*.5,.026,kerb);round(b,width*.5,.047,col)}}
+if(k===tail.length-1){round(b,Math.max(.32,kW*.5),.026,kerb);round(b,Math.max(.26,width*.5),.047,col)}}
 if(!lens)dashedCenter(tail,step*.009,.054,ivory)}
 for(let [node,count] of crossings)if(count>=3&&(town.signals?.[node.num]||tool?.op==='signal')){
 let tone=new T.Color(['#ffecaa','#72f4c5','#ffaf57'][town.signals?.[node.num]||0])
@@ -1621,8 +1635,8 @@ mt.makeBasis(vLeft,vUp,vFwd);vScl.set(v.w*.76,.032,.036);mt.scale(vScl)
 mt.setPosition(vPos.x+vUp.x*.06-vFwd.x*v.l*.51,vPos.y+vUp.y*.06-vFwd.y*v.l*.51,vPos.z+vUp.z*.06-vFwd.z*v.l*.51)
 worldCarLight.setMatrixAt(lCount,mt);worldCarLight.setColorAt(lCount++,color.set('#ff3d47'))}}
 }
-worldCarBody.count=bCount;worldCarBody.instanceMatrix.needsUpdate=true;if(worldCarBody.instanceColor)worldCarBody.instanceColor.needsUpdate=true
-worldCarLight.count=lCount;worldCarLight.instanceMatrix.needsUpdate=true;if(worldCarLight.instanceColor)worldCarLight.instanceColor.needsUpdate=true}
+worldCarBody.visible=bCount>0;worldCarBody.count=bCount;worldCarBody.instanceMatrix.needsUpdate=true;if(worldCarBody.instanceColor)worldCarBody.instanceColor.needsUpdate=true
+worldCarLight.visible=lCount>0;worldCarLight.count=lCount;worldCarLight.instanceMatrix.needsUpdate=true;if(worldCarLight.instanceColor)worldCarLight.instanceColor.needsUpdate=true}
 function driveFleet(d,simDt,nightLights){
 let {vehicles,body:carBodyMesh,lights:carLightMesh}=d.fleet
 let t=townOf(d.c.id),signals=t.signals||{},crossings=d._crossings
@@ -1683,8 +1697,8 @@ carLightMesh.setMatrixAt(lightCount,mt);carLightMesh.setColorAt(lightCount++,col
 if(v.braking||(nightLights&&v.speed<.25)){
 vPos.set(gp.x-sp.tx*v.l*.51,gp.y+.06,gp.z-sp.tz*v.l*.51);vScl.set(v.w*.76,.032,.036);mt.compose(vPos,qtn,vScl)
 carLightMesh.setMatrixAt(lightCount,mt);carLightMesh.setColorAt(lightCount++,color.set('#ff3d47'))}}
-carBodyMesh.count=bodyCount;carBodyMesh.instanceMatrix.needsUpdate=true;if(carBodyMesh.instanceColor)carBodyMesh.instanceColor.needsUpdate=true
-carLightMesh.count=lightCount;carLightMesh.instanceMatrix.needsUpdate=true;if(carLightMesh.instanceColor)carLightMesh.instanceColor.needsUpdate=true
+carBodyMesh.visible=bodyCount>0;carBodyMesh.count=bodyCount;carBodyMesh.instanceMatrix.needsUpdate=true;if(carBodyMesh.instanceColor)carBodyMesh.instanceColor.needsUpdate=true
+carLightMesh.visible=lightCount>0;carLightMesh.count=lightCount;carLightMesh.instanceMatrix.needsUpdate=true;if(carLightMesh.instanceColor)carLightMesh.instanceColor.needsUpdate=true
 }
 function animatePeople(dt=.033){
 let simDt=dt*(rate===0?0:rate===1?1.0:2.0)
@@ -1695,7 +1709,7 @@ else if(worldCrowd)worldCrowd.visible=false
 for(let tile of cache.values())if(tile.fleet){
 let f=tile.fleet
 f.crowd.visible=zoom>115&&tile.root.visible
-f.avatar.visible=true
+f.avatar.visible=f.avatar.count>0
 if(f.crowd.visible){driveFleet(tile,simDt,nightLights);if(tile.c!==currentCell)walkCity(tile,f.people,f.avatar,f.vehicles,-1)}}
 let d=current();if(!d||currentCell.r<0)return
 if(d.pendingCrowd){d.pendingCrowd=false;return}
@@ -1750,7 +1764,7 @@ avatar.setMatrixAt(count,mt);avatar.setColorAt(count++,color.set(c))}
 part(0,.136,0,.09,.122,.082,i===following?'#ffff28':['#ea5d42','#7c4cee','#16836e','#ffca45','#287abb'][i%5])
 part(0,.238,0,.098,.102,.098,['#fbd69a','#ba825f','#f2b383'][i%3]);part(0,.283,0,.105,.042,.103,i%2?glass:'#59331d')
 for(let m of [-1,1])part(.024*m,.046,leg*m,.035,.091,.04,glass)}
-avatar.count=count;avatar.instanceMatrix.needsUpdate=true;if(avatar.instanceColor)avatar.instanceColor.needsUpdate=true}
+avatar.visible=count>0;avatar.count=count;avatar.instanceMatrix.needsUpdate=true;if(avatar.instanceColor)avatar.instanceColor.needsUpdate=true}
 const drawBlocks=blockWorld()
 function resize(){
 let w=innerWidth,h=innerHeight;mobile=w<=980||h<=590
@@ -1794,6 +1808,7 @@ if(f&&f.day===cur().day)bindFleet(current())
 else{crowd=null;people=[];vehicles=[];crowdTileId=-1}}
 let lastLabelsMs=0,wasZoomingFast=false,lastLabelSig=''
 function labels(force=true){
+$('#all').textContent=zoom>=.65&&zoom<2?'Система':'Селена'
 $('#distance').textContent=zoom<.65?'Система':zoom<3?'Планета':zoom<12?'Страны':zoom<50?'Области':zoom<150?'Города':zoom<480?'Районы':'Улицы'
 $('#depth').value=Math.log(zoom);$('#factor').textContent=zoom<.65?'1/'+Math.round(1/zoom):(zoom<10?zoom.toFixed(1):Math.round(zoom))+'×'
 let now=performance.now()
@@ -2278,7 +2293,25 @@ let x=((u*w+l*(center.x*8+chartAngle*14+z*3))%w+w)%w,y=((v*h+l*center.y*8)%h+h)%
 g.fillStyle=l===4?'#ffe3b9':'#bee1ff';g.globalAlpha=(.25+.14*Math.sin(ticker*.7+u*333))*l*.54
 g.fillRect(x,y,l*.4,l*.4)}
 g.globalAlpha=1
-if(!far)return
+if(!far){
+// Perspective sky from Selene. Project only the hemisphere ahead of the
+// observer, rejecting objects occluded by the solid globe.
+let earth=Space.planetPos('earth',t)
+for(let body of Space.PLANETS){
+if(body.id==='earth')continue
+let p=Space.planetPos(body.id,t),dir=V(p.x-earth.x,0,-(p.y-earth.y)),dist=dir.length()
+dir.normalize()
+let depth=-dir.dot(center)
+if(depth<.12)continue
+let focal=h*.73*zoom,x=dx+dir.dot(right)*focal/depth,y=dy-dir.dot(north)*focal/depth
+if(x<0||y<0||x>w||y>h||Math.hypot(x-dx,y-dy)<scale*R*1.06)continue
+let r=Math.min(4,Math.max(.85,focal*body.r/dist)),halo=g.createRadialGradient(x,y,0,x,y,r*5)
+halo.addColorStop(0,body.color);halo.addColorStop(.28,body.color+'55');halo.addColorStop(1,body.color+'00')
+g.fillStyle=halo;g.fillRect(x-5*r,y-5*r,r*10,r*10);g.fillStyle=body.color
+g.beginPath();g.arc(x,y,r,0,tau);g.fill()
+chartHits.push({x,y,b:body,r})
+if(skyMouse&&Math.hypot(x-skyMouse[0],y-skyMouse[1])<18){g.font='13px system-ui';g.fillStyle='#fff';g.fillText(body.name,x+9,y-7)}}
+return}
 let fit=Math.min(w*.424,h*.54),squash=.59,power=1-.59*pan
 let raw=scale*R*Space.AU_M/Space.EARTH.r
 let unit=Math.exp((1-pan)*Math.log(raw)+pan*Math.log(fit/Math.pow(30.05,power)))
@@ -2515,7 +2548,7 @@ planMenu()})
 btn(nav,'Жители',()=>{if(currentCell.r<0)return note('Здесь океан')
 if(!current())district(currentCell);if(!people.length)spawnPeople();residents()})
 addUI()
-ft.innerHTML='<span id=distance></span><button id=less>−</button><input id=depth type=range step=.001 min="-8.3" max="8.188" value=0 aria-label="Масштаб"><button id=more>+</button><b id=factor></b><button id=rotate title="Поворот">↻</button><button id=all title="Планета / система">◎</button>'
+ft.innerHTML='<span id=distance></span><button id=less>−</button><input id=depth type=range step=.001 min="-8.3" max="8.188" value=0 aria-label="Масштаб"><button id=more>+</button><b id=factor></b><button id=rotate title="Поворот">↻</button><button id=all title="Планета / система">Система</button>'
 $('#more').onclick=()=>wheel(1.85,dx,dy);$('#less').onclick=()=>wheel(.54,dx,dy)
 $('#all').onclick=()=>fly(center,zoom>=.65&&zoom<2?Math.exp(-8.3):1);$('#rotate').onclick=()=>{bearing+=pi/6;dirty=true}
 $('#depth').oninput=e=>{flight=zoomAt=null;following=-1;goal=zoom=Math.exp(+e.target.value);dirty=true}
@@ -2536,7 +2569,7 @@ center.addScaledVector(right,(x-a)/scale/R).addScaledVector(north,(b-y)/scale/R/
 cv.onpointercancel=e=>touches.delete(e.pointerId)
 cv.onpointerup=e=>{
 if(!touches.has(e.pointerId))return;touches.delete(e.pointerId)
-if(zoom<.65){if(drag<6)chartTap(e.clientX,e.clientY);return}
+if(zoom<.65||chartHits.some(p=>Math.hypot(e.clientX-p.x,e.clientY-p.y)<17)){if(drag<6)chartTap(e.clientX,e.clientY);return}
 let hit=satPress;satPress=null
 if(touches.size||dlg.open)return
 if(hit&&drag<=(e.pointerType==='mouse'?5:12)){tap=0;satelliteInfo(hit.owner);return}
@@ -2618,7 +2651,7 @@ setInterval(async()=>{if(!lock&&await send()){
 for(let d of cache.values())if(d.signature!==signature(townOf(d.c.id)))drop(d)
 if(current()&&currentCell.r>=0&&current().lastDay!==cur().day){current().lastDay=cur().day;crowdTileId=-1;if(zoom>105)spawnPeople()}syncRoutes();dirty=true;panel()}},4000)}
 if(me()){id=me().ids[0];currentCell=byId.get(id);region=currentCell.r;center.copy(currentCell.v);zoom=goal=132}
-else{currentCell=byId.get(0);region=currentCell.r;center.copy(currentCell.v);zoom=goal=2.6;dirty=true}
+else{currentCell=byId.get(0);region=currentCell.r;center.copy(currentCell.v);zoom=goal=1;dirty=true}
 resize();primeStreets(currentCell);primeCityShaders();setup();if(typeof cfCheckDeepLink==='function')cfCheckDeepLink();requestAnimationFrame(frame)}
 
 
