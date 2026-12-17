@@ -897,7 +897,7 @@ let rect=c.getBoundingClientRect(),dpr=Math.min(devicePixelRatio||1,2)
 let w=Math.max(260,Math.round(rect.width)),h=Math.max(220,Math.round(rect.height))
 if(c.width!==w*dpr||c.height!==h*dpr){c.width=w*dpr;c.height=h*dpr}
 let g=c.getContext('2d');g.setTransform(dpr,0,0,dpr,0,0)
-let b=E.bodyOf?E.bodyOf(m.body):(m.body==='moon'?E.MOON:E.EARTH),orb=E.orbitInfo(m.x,m.y,m.vx,m.vy,b.mu,b.r)
+let b=E.bodyOf?E.bodyOf(m.body):(m.body==='moon'?E.MOON:E.EARTH),orb=E.orbitInfo(m.x,m.y,m.vx,m.vy,b.mu,b.r,m.z||0,m.vz||0)
 let alt=Math.max(0,m.height||0),velTxt=(m.speed<100?m.speed.toFixed(1):Math.round(m.speed))+' м/с'
 let bIcon=b.star?'☀':b.id==='moon'?'🌙':b.id==='earth'?'🌍':b.id==='mars'?'🔴':b.ring?'🪐':b.gas?'🟠':'🪨'
 let bodyLbl=bIcon+' '+(b.name||'Селена')
@@ -1073,7 +1073,7 @@ let [rx2,ry2]=toScr(mars.x,mars.y)
 g.strokeStyle='rgba(232,124,84,.32)';g.setLineDash([4,4]);g.beginPath();g.arc(rx2,ry2,E.MARS.soi*sc,0,tau);g.stroke();g.setLineDash([])
 g.fillStyle='#c4623c';g.beginPath();g.arc(rx2,ry2,Math.max(4.5,E.MARS.r*sc),0,tau);g.fill()
 g.fillStyle='#ffc6ae';g.fillText('Охрия',rx2+8,ry2-8)}
-let bodyOrb=E.orbitInfo(m.x,m.y,m.vx,m.vy,b.mu,b.r)
+let bodyOrb=E.orbitInfo(m.x,m.y,m.vx,m.vy,b.mu,b.r,m.z||0,m.vz||0)
 let maxConic=m.body!=='earth'?b.soi*1.1:(m.target==='mars'&&E.MARS?E.MARS.orbitR*1.25:6500000)
 let pts=E.conicPoints(bodyOrb,b.r,maxConic,180)
 if(pts.length>1){

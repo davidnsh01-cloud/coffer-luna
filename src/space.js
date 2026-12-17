@@ -258,17 +258,21 @@ return {cfg,cost,capacity,hasChute,hasLegs,payloadDry,payloadParts,stages,totalD
 
 function design(raw){return compileBlueprint(raw)}
 
-function orbitInfo(x,y,vx,vy,mu,bodyR){
-let r=Math.hypot(x,y),v2=vx*vx+vy*vy,v=Math.sqrt(v2)
-let h=x*vy-y*vx,vr=(x*vx+y*vy)/Math.max(1,r),vt=h/Math.max(1,r)
-let dot=x*vx+y*vy,k=v2-mu/r
-let ex=(k*x-dot*vx)/mu,ey=(k*y-dot*vy)/mu,e=Math.hypot(ex,ey)
-let energy=v2/2-mu/r,a=Math.abs(energy)>1e-6?-mu/(2*energy):1e12
-let p=h*h/mu,rp=p/(1+e),ra=e<1?p/(1-e):Infinity
-let pe=rp-bodyR,ap=e<1?ra-bodyR:Infinity
+function orbitInfo(x,y,vx,vy,mu,bodyR,z=0,vz=0){
+let r=Math.hypot(x,y,z),v2=vx*vx+vy*vy+vz*vz,v=Math.sqrt(v2),rSafe=Math.max(1,r)
+let hx=y*vz-z*vy,hy=z*vx-x*vz,hz=x*vy-y*vx,hMag=Math.hypot(hx,hy,hz),h=hz
+let dot=x*vx+y*vy+z*vz,vr=dot/rSafe,vt=h/rSafe
+let k=v2-mu/rSafe
+let ex=(k*x-dot*vx)/mu,ey=(k*y-dot*vy)/mu,ez=(k*z-dot*vz)/mu,e=Math.hypot(ex,ey,ez)
+let energy=v2*.5-mu/rSafe,a=Math.abs(energy)>1e-6?-mu/(2*energy):1e12
+let p=(hMag*hMag)/mu,bound=energy<-1e-6
+let eOrb=bound?Math.min(1,e):e
+let rp=hMag>1e-3?p/(1+eOrb):0
+let ra=bound?Math.max(r,a*(1+eOrb)):Infinity
+let pe=rp-bodyR,ap=bound?ra-bodyR:Infinity
 let argP=Math.atan2(ey,ex),posAngle=Math.atan2(y,x),nu=wrapPi(posAngle-argP)
-let period=e<1&&a>0?tau*Math.sqrt(Math.pow(a,3)/mu):Infinity
-return {r,v,vr,vt,h,ex,ey,e,energy,a,p,rp,ra,pe,ap,argP,posAngle,nu,period}}
+let period=bound&&a>0?tau*Math.sqrt(Math.pow(a,3)/mu):Infinity
+return {r,v,vr,vt,h,hMag,ex,ey,ez,e,energy,a,p,rp,ra,pe,ap,argP,posAngle,nu,period}}
 
 function conicPoints(orb,bodyR,maxR,steps=160){
 if(!orb||orb.p<1)return []
@@ -766,7 +770,7 @@ b=bodyOf(m.body);r=Math.hypot(m.x,m.y,m.z||0);h=r-b.r;v=Math.hypot(m.vx,m.vy,m.v
 m.speed=v;m.height=Math.max(0,h)
 m.fuel=m.stages.reduce((n,s)=>n+s.fuel,0);m.dvLeft=dvRemaining(m)
 if(!m.auto&&m.body==='earth'&&m.phase==='out'&&!m.milestones.leo){
-let orb=orbitInfo(m.x,m.y,m.vx,m.vy,EARTH.mu,EARTH.r)
+let orb=orbitInfo(m.x,m.y,m.vx,m.vy,EARTH.mu,EARTH.r,m.z||0,m.vz||0)
 if(orb.pe>=35000){m.milestones.leo=true;setSub(m,'leo')}}
 let prev=m.path.at(-1)
 if(!prev||Math.hypot(m.x-prev[0],m.y-prev[1])>Math.max(4000,r*.022)){

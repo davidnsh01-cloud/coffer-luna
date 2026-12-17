@@ -1189,43 +1189,71 @@ if(mapSunGlow){
 let sunDist=Math.max(40,mapCam.position.length()),sr=E.SUN.r*MAP_SCALE
 mapSunGlow.scale.setScalar(sr*cl(4.5+sunDist*.003,4.5,18))}
 
-// True 3D conic orbital curve around active SOI body
+// True 3D conic orbital curve around active SOI body (handles vertical, suborbital, elliptical, inclined, and hyperbolic escape)
 let ox=originHelio.x,oy=originHelio.y
-let bodyOrb=E.orbitInfo(m.x,m.y,m.vx,m.vy,b.mu,b.r)
+let bodyOrb=E.orbitInfo(m.x,m.y,m.vx,m.vy,b.mu,b.r,mz,mvz)
 let maxConic=m.body==='sun'?(E.PLANETS?E.PLANETS[E.PLANETS.length-1].orbitR*1.2:1e9):((b.soi||4400000)*1.12)
 _mR.set(m.x,m.y,mz);_mV.set(m.vx,m.vy,mvz)
 _mH.crossVectors(_mR,_mV)
-let rMag=_mR.length(),v2=_mV.lengthSq(),hMag=_mH.length(),p=(hMag*hMag)/b.mu
-let ptCount=0,has3dPlane=hMag>10&&p>100&&rMag>10
-let apWorld=null,peWorld=null
+let rMag=_mR.length(),v2=_mV.lengthSq(),hMag=_mH.length(),rSafe=Math.max(1,rMag)
+let energy=v2*.5-b.mu/rSafe,bound=energy<-1e-6,p=(hMag*hMag)/b.mu
+let ptCount=0,apWorld=null,peWorld=null
 
-if(has3dPlane){
-let dot=_mR.dot(_mV),k=v2-b.mu/rMag
+if(mapTrajLine?.material)mapTrajLine.material.color.setHex(bound?0x7ce8ff:0xffd67a)
+
+if(bound&&rMag>10){
+let a=Math.max(rMag*.5,-b.mu/(2*energy))
+let dot=_mR.dot(_mV),k=v2-b.mu/rSafe
+_mE.set((k*m.x-dot*m.vx)/b.mu,(k*m.y-dot*m.vy)/b.mu,(k*mz-dot*mvz)/b.mu)
+let e=_mE.length(),rp=hMag>1e-3?p/(1+e):0,ra=Math.max(rMag,a*(1+e))
+let peAlt=rp-b.r,apAlt=ra-b.r
+if(hMag>10&&e<.999999){
+_mH.divideScalar(hMag)
+if(e>1e-4)_mPH.copy(_mE).divideScalar(e);else _mPH.copy(_mR).divideScalar(rMag)
+_mQH.crossVectors(_mH,_mPH)
+let subOrb=peAlt<-200,bSqrt=Math.sqrt(Math.max(0,1-e*e)),steps=MAX_TRAJ_PTS-2
+for(let i=0;i<=steps;i++){
+let EAnom=(i/steps)*tau,bx=a*(Math.cos(EAnom)-e),by=a*bSqrt*Math.sin(EAnom)
+let rx=bx*_mPH.x+by*_mQH.x,ry=bx*_mPH.y+by*_mQH.y,rz=bx*_mPH.z+by*_mQH.z
+let rad=Math.hypot(rx,ry,rz)
+if(subOrb&&rad<b.r*.96)continue
+toMapVec(ox+rx,oy+ry,rz,_mP1)
+mapTrajPos[ptCount*3]=_mP1.x;mapTrajPos[ptCount*3+1]=_mP1.y;mapTrajPos[ptCount*3+2]=_mP1.z;ptCount++}
+if(apAlt>50&&apAlt<maxConic*2)apWorld=[ox-ra*_mPH.x,oy-ra*_mPH.y,-ra*_mPH.z,apAlt]
+if(peAlt>0||(peAlt>-b.r*.4&&apAlt>20000))peWorld=[ox+rp*_mPH.x,oy+rp*_mPH.y,rp*_mPH.z,peAlt]
+}else if(ra>b.r+50){
+_mPH.copy(_mR).divideScalar(rMag)
+let r0=Math.max(b.r,rMag*.98),segs=28
+for(let i=0;i<=segs;i++){
+let rad=r0+(ra-r0)*(i/segs)
+toMapVec(ox+rad*_mPH.x,oy+rad*_mPH.y,rad*_mPH.z,_mP1)
+mapTrajPos[ptCount*3]=_mP1.x;mapTrajPos[ptCount*3+1]=_mP1.y;mapTrajPos[ptCount*3+2]=_mP1.z;ptCount++}
+if(apAlt<maxConic*2)apWorld=[ox+ra*_mPH.x,oy+ra*_mPH.y,ra*_mPH.z,apAlt]}
+}else if(rMag>10){
+if(hMag>10){
+let dot=_mR.dot(_mV),k=v2-b.mu/rSafe
 _mE.set((k*m.x-dot*m.vx)/b.mu,(k*m.y-dot*m.vy)/b.mu,(k*mz-dot*mvz)/b.mu)
 let e=_mE.length()
 _mH.divideScalar(hMag)
 if(e>1e-4)_mPH.copy(_mE).divideScalar(e);else _mPH.copy(_mR).divideScalar(rMag)
 _mQH.crossVectors(_mH,_mPH)
-let limit=e<.995?Math.PI:Math.acos(cl((p/maxConic-1)/Math.max(1e-5,e),-.999,1))*.985
+let limit=Math.acos(cl((p/maxConic-1)/Math.max(1e-5,e),-.999,1))*.985
 let steps=MAX_TRAJ_PTS-2
 for(let i=0;i<=steps;i++){
 let nu=-limit+2*limit*i/steps,denom=1+e*Math.cos(nu);if(denom<=1e-4)continue
-let rad=p/denom;if(rad>maxConic*1.05)continue
+let rad=p/denom;if(rad<b.r*.96||rad>maxConic*1.05)continue
 let cNu=Math.cos(nu),sNu=Math.sin(nu)
 toMapVec(ox+rad*(cNu*_mPH.x+sNu*_mQH.x),oy+rad*(cNu*_mPH.y+sNu*_mQH.y),rad*(cNu*_mPH.z+sNu*_mQH.z),_mP1)
 mapTrajPos[ptCount*3]=_mP1.x;mapTrajPos[ptCount*3+1]=_mP1.y;mapTrajPos[ptCount*3+2]=_mP1.z;ptCount++}
-let rp=p/(1+e),peAlt=rp-b.r
-if(peAlt>-b.r*.9)peWorld=[ox+rp*_mPH.x,oy+rp*_mPH.y,rp*_mPH.z,peAlt]
-if(e<.999){
-let ra=p/(1-e),apAlt=ra-b.r
-if(apAlt<maxConic*1.5)apWorld=[ox-ra*_mPH.x,oy-ra*_mPH.y,-ra*_mPH.z,apAlt]}
+let rp=p/Math.max(1e-5,1+e),peAlt=rp-b.r
+if(peAlt>0)peWorld=[ox+rp*_mPH.x,oy+rp*_mPH.y,rp*_mPH.z,peAlt]
 }else{
-let pts=E.conicPoints(bodyOrb,b.r,maxConic,160)
-for(let i=0;i<pts.length&&ptCount<MAX_TRAJ_PTS;i++){
-toMapVec(ox+pts[i][0],oy+pts[i][1],0,_mP1)
-mapTrajPos[ptCount*3]=_mP1.x;mapTrajPos[ptCount*3+1]=_mP1.y;mapTrajPos[ptCount*3+2]=_mP1.z;ptCount++}
-if(bodyOrb.pe>-b.r*.9)peWorld=[ox+bodyOrb.rp*Math.cos(bodyOrb.argP),oy+bodyOrb.rp*Math.sin(bodyOrb.argP),0,bodyOrb.pe]
-if(bodyOrb.e<1&&bodyOrb.ap<maxConic*1.5)apWorld=[ox+bodyOrb.ra*Math.cos(bodyOrb.argP+Math.PI),oy+bodyOrb.ra*Math.sin(bodyOrb.argP+Math.PI),0,bodyOrb.ap]}
+_mPH.copy(_mR).divideScalar(rMag)
+let rEnd=Math.min(maxConic,rMag+(b.soi||4400000)),segs=24
+for(let i=0;i<=segs;i++){
+let rad=rMag+(rEnd-rMag)*(i/segs)
+toMapVec(ox+rad*_mPH.x,oy+rad*_mPH.y,rad*_mPH.z,_mP1)
+mapTrajPos[ptCount*3]=_mP1.x;mapTrajPos[ptCount*3+1]=_mP1.y;mapTrajPos[ptCount*3+2]=_mP1.z;ptCount++}}}
 
 mapTrajGeo.setDrawRange(0,ptCount)
 mapTrajGeo.attributes.position.needsUpdate=true
