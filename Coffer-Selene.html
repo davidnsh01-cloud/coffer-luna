@@ -400,7 +400,9 @@ const PRESETS=[
 const PARTS=SFS_PARTS
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v))
 const wrapPi=a=>{while(a>Math.PI)a-=tau;while(a<-Math.PI)a+=tau;return a}
-const cloneBp=bp=>bp.map(p=>[p[0],p[1],p[2]])
+const defaultGz=def=>-((def?.w||2)*.5)
+const snapHalf=v=>Math.round(v*2)*.5
+const cloneBp=bp=>bp.map(p=>[p[0],p[1],p[2],p.length>=4&&p[3]!=null?p[3]:defaultGz(PART_BY_ID[p[0]])])
 function qNorm(q){let h=Math.hypot(q[0],q[1],q[2],q[3])||1;return [q[0]/h,q[1]/h,q[2]/h,q[3]/h]}
 const qConj=q=>[-q[0],-q[1],-q[2],q[3]]
 function qMul(a,b){return [a[3]*b[0]+a[0]*b[3]+a[1]*b[2]-a[2]*b[1],a[3]*b[1]-a[0]*b[2]+a[1]*b[3]+a[2]*b[0],a[3]*b[2]+a[0]*b[1]-a[1]*b[0]+a[2]*b[3],a[3]*b[3]-a[0]*b[0]-a[1]*b[1]-a[2]*b[2]]}
@@ -421,23 +423,29 @@ let out=[],seen=new Set()
 for(let item of list){
 if(!Array.isArray(item)||item.length<3)continue
 let id=String(item[0]),def=PART_BY_ID[id];if(!def)continue
-let gx=clamp(Math.round(Number(item[1])||0),-10,10-def.w),gy=clamp(Math.round(Number(item[2])||0),-12,30-def.h)
-let key=id+':'+gx+':'+gy
-if(!seen.has(key)){seen.add(key);out.push([id,gx,gy])}}
-if(out.length)return {bp:out.slice(0,48)}}
+let gx=clamp(snapHalf(Number(item[1])||0),-10,10-def.w),gy=clamp(Math.round(Number(item[2])||0),-12,30-def.h)
+let gz=item.length>=4&&item[3]!=null?clamp(snapHalf(Number(item[3])||0),-10,10-def.w):defaultGz(def)
+let key=id+':'+gx+':'+gy+':'+gz
+if(!seen.has(key)){seen.add(key);out.push([id,gx,gy,gz])}}
+if(out.length)return {bp:out.slice(0,80)}}
 return {bp:cloneBp(PRESETS[1].cfg.bp)}}
 
 function partsOverlap(a,b){
-return a.gx<b.gx+b.def.w&&a.gx+a.def.w>b.gx&&a.gy<b.gy+b.def.h&&a.gy+a.def.h>b.gy}
+return a.gx<b.gx+b.def.w-1e-4&&a.gx+a.def.w>b.gx+1e-4&&a.gy<b.gy+b.def.h-1e-4&&a.gy+a.def.h>b.gy+1e-4&&a.gz<b.gz+b.def.w-1e-4&&a.gz+a.def.w>b.gz+1e-4}
 
 function partsTouch(a,b){
-let ax1=a.gx,ax2=ax1+a.def.w,ay1=a.gy,ay2=ay1+a.def.h
-let bx1=b.gx,bx2=bx1+b.def.w,by1=b.gy,by2=by1+b.def.h
-return ((ax2===bx1||bx2===ax1)&&Math.min(ay2,by2)>Math.max(ay1,by1))||((ay2===by1||by2===ay1)&&Math.min(ax2,bx2)>Math.max(ax1,bx1))}
+let ax1=a.gx,ax2=ax1+a.def.w,ay1=a.gy,ay2=ay1+a.def.h,az1=a.gz,az2=az1+a.def.w
+let bx1=b.gx,bx2=bx1+b.def.w,by1=b.gy,by2=by1+b.def.h,bz1=b.gz,bz2=bz1+b.def.w
+let ovX=Math.min(ax2,bx2)-Math.max(ax1,bx1)>1e-4
+let ovY=Math.min(ay2,by2)-Math.max(ay1,by1)>1e-4
+let ovZ=Math.min(az2,bz2)-Math.max(az1,bz1)>1e-4
+return ((Math.abs(ax2-bx1)<1e-4||Math.abs(bx2-ax1)<1e-4)&&ovY&&ovZ)||
+((Math.abs(ay2-by1)<1e-4||Math.abs(by2-ay1)<1e-4)&&ovX&&ovZ)||
+((Math.abs(az2-bz1)<1e-4||Math.abs(bz2-az1)<1e-4)&&ovX&&ovY)}
 
 function compileBlueprint(raw){
 let cfg=normalizeConfig(raw),bp=cfg.bp
-let items=bp.map((p,i)=>({i,id:p[0],gx:p[1],gy:p[2],def:PART_BY_ID[p[0]],raw:[p[0],p[1],p[2]]}))
+let items=bp.map((p,i)=>{let d=PART_BY_ID[p[0]],gz=p[3]!=null?p[3]:defaultGz(d);return {i,id:p[0],gx:p[1],gy:p[2],gz,def:d,raw:[p[0],p[1],p[2],gz]}})
 let errors=[],warnings=[],overlapIdx=[],disconnectedIdx=[]
 let n=items.length,adj=Array.from({length:n},()=>[])
 for(let i=0;i<n;i++){
@@ -620,27 +628,31 @@ let items=(m.payloadParts||[]).map(p=>[p,0,false])
 for(let i=m.stageIdx;i<m.stages.length;i++){
 let st=m.stages[i],frac=st.maxFuel>1e-4?clamp(st.fuel/st.maxFuel,0,1):0
 for(let p of (st.parts||[]))items.push([p,frac,i===m.stageIdx])}
-let massSum=0,mx=0,my=0,engYSum=0,engCnt=0,minY=1e9,maxY=-1e9,minX=1e9,maxX=-1e9,hasNose=false
+let massSum=0,mx=0,my=0,mz=0,engYSum=0,engCnt=0,minY=1e9,maxY=-1e9,minX=1e9,maxX=-1e9,minZ=1e9,maxZ=-1e9,hasNose=false
 for(let [p,frac,isAct] of items){
 let def=PART_BY_ID[p[0]];if(!def)continue
+let gz=p[3]!=null?p[3]:defaultGz(def)
 let pm=(def.dry||.2)+(def.fuel||0)*frac
-let px=(p[1]+def.w*.5)*CELL_M,py=(p[2]+def.h*.5)*CELL_M
-massSum+=pm;mx+=pm*px;my+=pm*py
+let px=(p[1]+def.w*.5)*CELL_M,py=(p[2]+def.h*.5)*CELL_M,pz=(gz+def.w*.5)*CELL_M
+massSum+=pm;mx+=pm*px;my+=pm*py;mz+=pm*pz
 minX=Math.min(minX,p[1]);maxX=Math.max(maxX,p[1]+def.w)
 minY=Math.min(minY,p[2]);maxY=Math.max(maxY,p[2]+def.h)
+minZ=Math.min(minZ,gz);maxZ=Math.max(maxZ,gz+def.w)
 if(p[0]==='cone'||p[0]==='pod'||p[0]==='chute')hasNose=true
 if((def.thrust||0)>0&&isAct){engYSum+=(p[2]+def.h)*CELL_M;engCnt++}}
 if((m.cargo||0)>0){let cm=m.cargo*.06;massSum+=cm}
-let comX=massSum>0?mx/massSum:0,comY=massSum>0?my/massSum:0,I=0
+let comX=massSum>0?mx/massSum:0,comY=massSum>0?my/massSum:0,comZ=massSum>0?mz/massSum:0,I=0
 for(let [p,frac] of items){
 let def=PART_BY_ID[p[0]];if(!def)continue
+let gz=p[3]!=null?p[3]:defaultGz(def)
 let pm=(def.dry||.2)+(def.fuel||0)*frac,pw=def.w*CELL_M,ph=def.h*CELL_M
-let dx=(p[1]+def.w*.5)*CELL_M-comX,dy=(p[2]+def.h*.5)*CELL_M-comY
-I+=pm*(dx*dx+dy*dy+(pw*pw+ph*ph)/12)}
+let dx=(p[1]+def.w*.5)*CELL_M-comX,dy=(p[2]+def.h*.5)*CELL_M-comY,dz=(gz+def.w*.5)*CELL_M-comZ
+I+=pm*(dx*dx+dy*dy+dz*dz+(pw*pw+ph*ph)/12)}
 let avgEngY=engCnt>0?engYSum/engCnt:(isFinite(maxY)?maxY*CELL_M:comY+3)
 let leverArm=Math.max(1.5,Math.abs(avgEngY-comY))
 let halfLen=isFinite(minY)?Math.max(1.2,(maxY-minY)*CELL_M*.5):3
-let spanM=isFinite(minX)?Math.max(1.4,(maxX-minX)*CELL_M):2
+let spanX=isFinite(minX)?(maxX-minX)*CELL_M:2,spanZ=isFinite(minZ)?(maxZ-minZ)*CELL_M:2
+let spanM=Math.max(1.4,(spanX+spanZ)*.5)
 I=Math.max(2.5,I)
 m.moi=I;m.comY=comY/CELL_M;m.leverArm=leverArm;m.halfLen=halfLen
 m.dragRef=clamp(2.8+spanM*.7+(hasNose?0:3.6),3.6,13.5)
@@ -651,18 +663,23 @@ if(m.sub==='pad'||m.stageIdx>=m.stages.length-1)return false
 let dropped=m.stages[m.stageIdx]
 if(dropped?.parts?.length){
 m.debris??=[]
-let cosA=Math.cos(m.angle),sinA=Math.sin(m.angle),nx=-sinA,ny=cosA
-let addDebris=(parts,vxOff,vyOff,om)=>{
+let q=m.q||qFromAngleZ(m.angle)
+let addDebris=(parts,lx,ly,lz,om)=>{
 if(!parts.length)return
-m.debris.push({parts:cloneBp(parts),x:m.x,y:m.y,z:m.z||0,vx:m.vx+vxOff,vy:m.vy+vyOff,vz:m.vz||0,angle:m.angle,omega:om,age:0,puff:1})}
+let [ox,oy,oz]=qRot(q,lx,ly,lz)
+m.debris.push({parts:cloneBp(parts),x:m.x,y:m.y,z:m.z||0,vx:m.vx+ox,vy:m.vy+oy,vz:(m.vz||0)+oz,angle:m.angle,omega:om,age:0,puff:1})}
 if(dropped.boosters>0){
-let left=[],right=[]
-for(let p of dropped.parts){let w=PART_BY_ID[p[0]]?.w||1;(p[1]+w*.5<0?left:right).push(p)}
-addDebris(left,nx*-4-cosA*1.6,ny*-4-sinA*1.6,.26)
-addDebris(right,nx*4-cosA*1.6,ny*4-sinA*1.6,-.26)
+let qPx=[],qNx=[],qPz=[],qNz=[]
+for(let p of dropped.parts){
+let d=PART_BY_ID[p[0]],w=d?.w||1,gz=p[3]!=null?p[3]:defaultGz(d)
+let pcx=p[1]+w*.5,pcz=gz+w*.5
+if(Math.abs(pcz)>Math.abs(pcx))(pcz>=0?qPz:qNz).push(p)
+else (pcx<0?qNx:qPx).push(p)}
+addDebris(qNx,-4,-1.6,0,.26);addDebris(qPx,4,-1.6,0,-.26)
+addDebris(qPz,0,-1.6,4,.22);addDebris(qNz,0,-1.6,-4,-.22)
 }else{
-addDebris(dropped.parts,-cosA*3.2,-sinA*3.2,(m.omega||0)+.16)}
-while(m.debris.length>6)m.debris.shift()}
+addDebris(dropped.parts,0,-3.2,0,(m.omega||0)+.16)}
+while(m.debris.length>8)m.debris.shift()}
 m.stageIdx++
 if(!m.auto&&!(dropped?.boosters>0)){m.throttle=0;m.engineOn=false}
 computeInertia(m)
@@ -4145,51 +4162,56 @@ g.traverse(obj=>{if(obj.geometry)try{obj.geometry.dispose()}catch{}})}
 
 function buildRocketGroup(parts,opts={}){
 let P=E.partById||{},CELL=E.CELL_M||.85,M=getMats(),gTex=getGlowTex()
-let minX=1e9,maxX=-1e9,minY=1e9,maxY=-1e9,chutePt=null
-for(let it of parts){let d=P[it[0]];if(!d)continue;minX=Math.min(minX,it[1]);maxX=Math.max(maxX,it[1]+d.w);minY=Math.min(minY,it[2]);maxY=Math.max(maxY,it[2]+d.h);if(it[0]==='chute')chutePt=it}
+let getGz=(it,d)=>it.length>=4&&it[3]!=null?it[3]:-(d.w*.5)
+let minX=1e9,maxX=-1e9,minY=1e9,maxY=-1e9,minZ=1e9,maxZ=-1e9,chutePt=null
+for(let it of parts){let d=P[it[0]];if(!d)continue;let gz=getGz(it,d);minX=Math.min(minX,it[1]);maxX=Math.max(maxX,it[1]+d.w);minY=Math.min(minY,it[2]);maxY=Math.max(maxY,it[2]+d.h);minZ=Math.min(minZ,gz);maxZ=Math.max(maxZ,gz+d.w);if(it[0]==='chute')chutePt=it}
 if(!isFinite(minX))return null
-let cx=opts.pivotX!=null?opts.pivotX:(minX+maxX)*.5,cy=opts.pivotY!=null?opts.pivotY:(minY+maxY)*.5
+let cx=opts.pivotX!=null?opts.pivotX:(minX+maxX)*.5,cy=opts.pivotY!=null?opts.pivotY:(minY+maxY)*.5,cz=opts.pivotZ!=null?opts.pivotZ:(minZ+maxZ)*.5
 let grp=new T.Group(),engines=[],legs=[]
-let to3d=(gx,gy,w,h)=>[(gx+w*.5-cx)*CELL,-(gy+h*.5-cy)*CELL]
+let to3d=(gx,gy,gz,w,h)=>[(gx+w*.5-cx)*CELL,-(gy+h*.5-cy)*CELL,(gz+w*.5-cz)*CELL]
+let addPartNode=(idx,px,py,pz)=>{let pn=new T.Group();pn.position.set(px,py,pz);pn.userData.partIdx=idx;grp.add(pn);return pn}
 
-for(let item of parts){
-let [id,gx,gy]=item,def=P[id];if(!def)continue
-let w=def.w*CELL,h=def.h*CELL,r=w*.5,[px,py]=to3d(gx,gy,def.w,def.h)
+for(let idx=0;idx<parts.length;idx++){
+let item=parts[idx],id=item[0],gx=item[1],gy=item[2],def=P[id];if(!def)continue
+let gz=getGz(item,def),w=def.w*CELL,h=def.h*CELL,r=w*.5,[px,py,pz]=to3d(gx,gy,gz,def.w,def.h)
+let pn=addPartNode(idx,px,py,pz)
 if(id==='pod'){
-let body=new T.Mesh(new T.CylinderGeometry(r*.38,r*.98,h*.84,20),M.pod);body.position.set(px,py+h*.08,0);grp.add(body)
-let cap=new T.Mesh(new T.CylinderGeometry(r*.24,r*.38,h*.1,16),M.metal);cap.position.set(px,py+h*.48,0);grp.add(cap)
-let hs=new T.Mesh(new T.CylinderGeometry(r,r*.96,h*.16,20),M.nozzle);hs.position.set(px,py-h*.42,0);grp.add(hs)
-let win=new T.Mesh(new T.BoxGeometry(w*.28,h*.22,r*.2),M.glass);win.position.set(px,py+h*.1,r*.66);grp.add(win)
+let body=new T.Mesh(new T.CylinderGeometry(r*.38,r*.98,h*.84,20),M.pod);body.position.set(0,h*.08,0);pn.add(body)
+let cap=new T.Mesh(new T.CylinderGeometry(r*.24,r*.38,h*.1,16),M.metal);cap.position.set(0,h*.48,0);pn.add(cap)
+let hs=new T.Mesh(new T.CylinderGeometry(r,r*.96,h*.16,20),M.nozzle);hs.position.set(0,-h*.42,0);pn.add(hs)
+let win=new T.Mesh(new T.BoxGeometry(w*.28,h*.22,r*.2),M.glass);win.position.set(0,h*.1,r*.66);pn.add(win)
 }else if(id==='chute'){
-let body=new T.Mesh(new T.CylinderGeometry(r*.36,r*.84,h*.8,16),M.metal);body.position.set(px,py+h*.1,0);grp.add(body)
-let rim=new T.Mesh(new T.CylinderGeometry(r*.86,r*.86,h*.2,16),M.nozzle);rim.position.set(px,py-h*.4,0);grp.add(rim)
+let body=new T.Mesh(new T.CylinderGeometry(r*.36,r*.84,h*.8,16),M.metal);body.position.set(0,h*.1,0);pn.add(body)
+let rim=new T.Mesh(new T.CylinderGeometry(r*.86,r*.86,h*.2,16),M.nozzle);rim.position.set(0,-h*.4,0);pn.add(rim)
 }else if(id==='cone'){
-let cone=new T.Mesh(new T.ConeGeometry(r*.98,h,20),M.metal);cone.position.set(px,py,0);grp.add(cone)
-let rim=new T.Mesh(new T.CylinderGeometry(r*1.01,r*1.01,h*.14,20),M.metalDark);rim.position.set(px,py-h*.43,0);grp.add(rim)
+let cone=new T.Mesh(new T.ConeGeometry(r*.98,h,20),M.metal);pn.add(cone)
+let rim=new T.Mesh(new T.CylinderGeometry(r*1.01,r*1.01,h*.14,20),M.metalDark);rim.position.set(0,-h*.43,0);pn.add(rim)
 }else if(def.cat==='tanks'){
-let tank=new T.Mesh(new T.CylinderGeometry(r*.98,r*.98,h,22),M.metal);tank.position.set(px,py,0);grp.add(tank)
-for(let off of [-h*.48,h*.48]){let ring=new T.Mesh(new T.CylinderGeometry(r*1.01,r*1.01,Math.max(.08,CELL*.12),22),M.metalDark);ring.position.set(px,py+off,0);grp.add(ring)}
-if(id==='t_hd'||id==='t_xl'){let band=new T.Mesh(new T.CylinderGeometry(r*1.01,r*1.01,h*.1,22),M.nozzle);band.position.set(px,py+h*.36,0);grp.add(band)}
+let tank=new T.Mesh(new T.CylinderGeometry(r*.98,r*.98,h,22),M.metal);pn.add(tank)
+for(let off of [-h*.48,h*.48]){let ring=new T.Mesh(new T.CylinderGeometry(r*1.01,r*1.01,Math.max(.08,CELL*.12),22),M.metalDark);ring.position.set(0,off,0);pn.add(ring)}
+if(id==='t_hd'||id==='t_xl'){let band=new T.Mesh(new T.CylinderGeometry(r*1.01,r*1.01,h*.1,22),M.nozzle);band.position.set(0,h*.36,0);pn.add(band)}
 }else if(id==='sep_2'||id==='sep_4'){
-let ring=new T.Mesh(new T.CylinderGeometry(r*1.02,r*1.02,h,22),M.shroud);ring.position.set(px,py,0);grp.add(ring)
-let band=new T.Mesh(new T.CylinderGeometry(r*1.04,r*1.04,h*.22,22),M.nozzle);band.position.set(px,py,0);grp.add(band)
+let ring=new T.Mesh(new T.CylinderGeometry(r*1.02,r*1.02,h,22),M.shroud);pn.add(ring)
+let band=new T.Mesh(new T.CylinderGeometry(r*1.04,r*1.04,h*.22,22),M.nozzle);pn.add(band)
 }else if(id==='sep_r'){
-let clampM=new T.Mesh(new T.BoxGeometry(w*1.12,h*.2,CELL*.42),M.nozzle);clampM.position.set(px,py+h*.28,0);grp.add(clampM)
-let clampB=clampM.clone();clampB.position.set(px,py-h*.28,0);grp.add(clampB)
-let bar=new T.Mesh(new T.BoxGeometry(w*.72,h*.28,CELL*.36),M.amber);bar.position.set(px,py,0);grp.add(bar)
+if(Math.abs(pz)>Math.abs(px))pn.rotation.y=pz>=0?-Math.PI*.5:Math.PI*.5
+let clampM=new T.Mesh(new T.BoxGeometry(w*1.12,h*.2,CELL*.42),M.nozzle);clampM.position.set(0,h*.28,0);pn.add(clampM)
+let clampB=clampM.clone();clampB.position.set(0,-h*.28,0);pn.add(clampB)
+let bar=new T.Mesh(new T.BoxGeometry(w*.72,h*.28,CELL*.36),M.amber);pn.add(bar)
 }else if(id==='legs'){
-let left=(gx+def.w*.5-cx)<0,hinge=new T.Group(),hx=px+(left?w*.22:-w*.22),hy=py-h*.42
-hinge.position.set(hx,hy,0)
-let legBox=new T.Mesh(new T.BoxGeometry(w*.34,h*.88,w*.34),M.metalDark);legBox.position.set(px,py,0);grp.add(legBox)
+let outYaw=Math.hypot(px,pz)>.01?Math.atan2(-pz,px):((gx+def.w*.5-cx)<0?Math.PI:0)
+pn.rotation.y=outYaw
+let hinge=new T.Group();hinge.position.set(-w*.22,-h*.42,0)
+let legBox=new T.Mesh(new T.BoxGeometry(w*.34,h*.88,w*.34),M.metalDark);pn.add(legBox)
 let strut=new T.Mesh(new T.CylinderGeometry(CELL*.08,CELL*.06,h*1.12,8),M.metal);strut.position.set(0,h*.48,0);hinge.add(strut)
 let foot=new T.Mesh(new T.BoxGeometry(CELL*.42,CELL*.1,CELL*.42),M.nozzle);foot.position.set(0,h*1.05,0);hinge.add(foot)
-grp.add(hinge);legs.push({pivot:hinge,left,h})
+pn.add(hinge);legs.push({pivot:hinge,left:false,h})
 }else if(id==='drill_s'||id==='drill_l'){
-let boxM=new T.Mesh(new T.CylinderGeometry(r*.92,r*.92,h*.74,16),M.metalDark);boxM.position.set(px,py+h*.12,0);grp.add(boxM)
-let stripe=new T.Mesh(new T.CylinderGeometry(r*.95,r*.95,h*.2,16),id==='drill_l'?M.drillOff:M.drillOn);stripe.position.set(px,py+h*.22,0);grp.add(stripe)
-let aug=new T.Mesh(new T.ConeGeometry(CELL*.28,h*.45,10),M.metal);aug.rotation.x=Math.PI;aug.position.set(px,py-h*.45,0);grp.add(aug)
+let boxM=new T.Mesh(new T.CylinderGeometry(r*.92,r*.92,h*.74,16),M.metalDark);boxM.position.set(0,h*.12,0);pn.add(boxM)
+let stripe=new T.Mesh(new T.CylinderGeometry(r*.95,r*.95,h*.2,16),id==='drill_l'?M.drillOff:M.drillOn);stripe.position.set(0,h*.22,0);pn.add(stripe)
+let aug=new T.Mesh(new T.ConeGeometry(CELL*.28,h*.45,10),M.metal);aug.rotation.x=Math.PI;aug.position.set(0,-h*.45,0);pn.add(aug)
 }else if(def.cat==='engines'){
-let topY=py+h*.35,pivot=new T.Group();pivot.position.set(px,topY,0)
+let topY=h*.35,pivot=new T.Group();pivot.position.set(0,topY,0)
 let collar=new T.Mesh(new T.CylinderGeometry(r*.72,r*.78,h*.22,16),M.metalDark);collar.position.set(0,-h*.1,0);pivot.add(collar)
 let makeBell=(bx,bw)=>{
 let bGeo=new T.CylinderGeometry(bw*.26,bw*.48,h*.78,16,1,false)
@@ -4208,19 +4230,21 @@ dm.position.set(0,-h*(.68+di*.72),0);let s=bw*(1.15-di*.22);dm.scale.set(s,s*1.2
 fg.position.set(bx,-h*.92,0);fg.visible=false;pivot.add(fg)
 return {fg,sheath,mid,core,vacCone,diamonds}}
 let flames=id==='e_heavy'?[makeBell(-w*.22,w*.44),makeBell(w*.22,w*.44)]:[makeBell(0,w*(id==='e_tiny'?.56:.76))]
-grp.add(pivot);engines.push({pivot,flames,key:id+':'+gx+':'+gy})}}
+pn.add(pivot);engines.push({pivot,flames,key:id+':'+gx+':'+gy+':'+gz})}
+pn.traverse(o=>{o.userData.partIdx=idx})}
 
 for(let sep of parts){
 if(sep[0]!=='sep_2'&&sep[0]!=='sep_4')continue
-let sDef=P[sep[0]],sx1=sep[1],sx2=sx1+sDef.w,sy1=sep[2],eng=null
-for(let p of parts){let ed=P[p[0]];if(ed?.cat==='engines'&&p[2]+ed.h===sy1&&Math.min(p[1]+ed.w,sx2)>Math.max(p[1],sx1)){eng=p;break}}
+let sDef=P[sep[0]],sx1=sep[1],sx2=sx1+sDef.w,sy1=sep[2],sz1=getGz(sep,sDef),sz2=sz1+sDef.w,eng=null
+for(let p of parts){let ed=P[p[0]];if(!ed||ed.cat!=='engines')continue;let pz1=getGz(p,ed);if(p[2]+ed.h===sy1&&Math.min(p[1]+ed.w,sx2)>Math.max(p[1],sx1)&&Math.min(pz1+ed.w,sz2)>Math.max(pz1,sz1)){eng=p;break}}
 if(!eng)continue
-let shH=(sy1-eng[2])*CELL,[px,py]=to3d(sx1,eng[2],sDef.w,sy1-eng[2])
+let shH=(sy1-eng[2])*CELL,[px,py,pz]=to3d(sx1,eng[2],sz1,sDef.w,sy1-eng[2])
 let sleeve=new T.Mesh(new T.CylinderGeometry(sDef.w*CELL*.5*1.015,sDef.w*CELL*.5*1.015,shH,22),M.shroud)
-sleeve.position.set(px,py,0);grp.add(sleeve)}
+sleeve.position.set(px,py,pz);grp.add(sleeve)}
 
-let chuteGrp=new T.Group(),chY=-(chutePt?chutePt[2]:minY-cy)*CELL+CELL*.2
-chuteGrp.position.set(0,chY,0);chuteGrp.visible=false
+let chuteGrp=new T.Group(),chZ=chutePt?(getGz(chutePt,P[chutePt[0]]||{w:2})+1-cz)*CELL:0
+let chY=-(chutePt?chutePt[2]:minY-cy)*CELL+CELL*.2
+chuteGrp.position.set(0,chY,chZ);chuteGrp.visible=false
 let dome=new T.Mesh(new T.SphereGeometry(3.2,16,10,0,tau,0,Math.PI*.52),M.chuteRed)
 dome.position.y=7;chuteGrp.add(dome)
 let band=new T.Mesh(new T.SphereGeometry(3.22,16,8,0,tau,0,Math.PI*.24),M.chuteWhite);band.position.y=7;chuteGrp.add(band)
@@ -4229,7 +4253,7 @@ let lg=new T.BufferGeometry().setFromPoints([new T.Vector3(0,0,0),new T.Vector3(
 chuteGrp.add(new T.Line(lg,M.cord))}
 grp.add(chuteGrp)
 
-let plasmaCone=new T.Mesh(new T.ConeGeometry((maxX-minX)*CELL*.95,(maxY-minY)*CELL*.7,18,1,true),M.plasma)
+let plasmaCone=new T.Mesh(new T.ConeGeometry(Math.max(maxX-minX,maxZ-minZ)*CELL*.95,(maxY-minY)*CELL*.7,18,1,true),M.plasma)
 plasmaCone.rotation.x=Math.PI;plasmaCone.position.set(0,-(maxY-cy)*CELL+.8,0);grp.add(plasmaCone)
 return {grp,engines,legs,chuteGrp,plasmaCone,cx,cy,baseCy:cy,minY,maxY}}
 
@@ -4361,8 +4385,9 @@ let comOff=((m.comY??shipMeta.baseCy)-shipMeta.baseCy)*CELL
 shipGroup.position.y=comOff}
 
 let burnKeys=new Set(),curSt=m.stages[m.stageIdx],nextSt=m.stages[m.stageIdx+1]
-for(let it of (curSt?.parts||[]))burnKeys.add(it[0]+':'+it[1]+':'+it[2])
-if(curSt?.boosters>0&&nextSt)for(let it of (nextSt.parts||[]))burnKeys.add(it[0]+':'+it[1]+':'+it[2])
+let pKey=it=>{let d=E.partById?.[it[0]];return it[0]+':'+it[1]+':'+it[2]+':'+(it.length>=4&&it[3]!=null?it[3]:-((d?.w||2)*.5))}
+for(let it of (curSt?.parts||[]))burnKeys.add(pKey(it))
+if(curSt?.boosters>0&&nextSt)for(let it of (nextSt.parts||[]))burnKeys.add(pKey(it))
 let vac=m.body==='moon'||alt>(m.body==='mars'?9000:16000),burn=m.burn||0,nowMs=performance.now()
 if(shipMeta){
 for(let eg of shipMeta.engines){
@@ -4380,7 +4405,7 @@ for(let di=0;di<fl.diamonds.length;di++){
 let d=fl.diamonds[di];d.visible=!vac
 if(!vac){let pulse=1+.14*Math.sin(nowMs*.06-di*1.4);d.material.opacity=cl((.85-di*.2)*thr,0,1);d.scale.setScalar(.8*pulse*(.65+.45*thr))}}}}}
 for(let lg of shipMeta.legs){
-let targ=m.legsOpen?(lg.left?1.08:-1.08):0
+let targ=m.legsOpen?-1.08:0
 lg.pivot.rotation.z+=(targ-lg.pivot.rotation.z)*Math.min(1,dt*8)}
 shipMeta.chuteGrp.visible=(m.chute||0)>=2
 if(shipMeta.chuteGrp.visible){let cs=m.chute>=3?1.25:.6;shipMeta.chuteGrp.scale.setScalar(cs)}
@@ -4480,12 +4505,12 @@ return {init,render,orbit,zoomBy,buildRocketGroup,dispose}
 })()
 
 const Vab3D=(()=>{
-const T=THREE,tau=Math.PI*2,cl=(v,a,b)=>Math.max(a,Math.min(b,v))
-let renderer=null,scene=null,cam=null,hangar=null,gridV=null,centerLine=null,pedestal=null
-let rocketGroup=null,rocketSig='',ghostGroup=null,ghostSig='',boxGroup=null,comMarker=null,cotMarker=null
+const T=THREE,tau=Math.PI*2,cl=(v,a,b)=>Math.max(a,Math.min(b,v)),snapHalf=v=>Math.round(v*2)*.5
+let renderer=null,scene=null,cam=null,hangar=null,gridV=null,gridV2=null,centerLine=null,pedestal=null
+let rocketGroup=null,rocketSig='',ghostGroup=null,ghostSig='',boxGroup=null,boxSig='',comMarker=null,cotMarker=null
 let camYaw=.36,camPitch=.14,camDist=24,camDistCur=24,targetY=-5,targetYCur=-5
 let lastW=0,lastH=0,lastDpr=0,floorTex=null
-const raycaster=new T.Raycaster(),ndc=new T.Vector2(),planeZ=new T.Plane(new T.Vector3(0,0,1),0),hitPt=new T.Vector3()
+const raycaster=new T.Raycaster(),ndc=new T.Vector2(),planeZ=new T.Plane(new T.Vector3(0,0,1),0),planeX=new T.Plane(new T.Vector3(1,0,0),0),hitPt=new T.Vector3(),nrmMat=new T.Matrix3(),wNrm=new T.Vector3()
 
 function makeHangarFloorTex(){
 if(floorTex)return floorTex
@@ -4532,8 +4557,12 @@ let bm=new T.Mesh(new T.BoxGeometry(50,1.1,1.1),beamMat);bm.position.set(0,38,sz
 let CELL=E.CELL_M||.85
 gridV=new T.GridHelper(24*CELL,24,0x64b5f6,0x4c82b8)
 gridV.rotation.x=Math.PI*.5
-gridV.material.transparent=true;gridV.material.opacity=.18
+gridV.material.transparent=true;gridV.material.opacity=.14
 scene.add(gridV)
+gridV2=new T.GridHelper(24*CELL,24,0x64b5f6,0x4c82b8)
+gridV2.rotation.z=Math.PI*.5
+gridV2.material.transparent=true;gridV2.material.opacity=.1
+scene.add(gridV2)
 let clGeo=new T.BufferGeometry().setFromPoints([new T.Vector3(0,-40,0),new T.Vector3(0,40,0)])
 centerLine=new T.Line(clGeo,new T.LineBasicMaterial({color:0x62e5b4,transparent:true,opacity:.48}))
 scene.add(centerLine)
@@ -4570,32 +4599,69 @@ cam.updateProjectionMatrix()
 cam.position.set(Math.sin(camYaw)*Math.cos(camPitch)*camDistCur,targetYCur+Math.sin(camPitch)*camDistCur,Math.cos(camYaw)*Math.cos(camPitch)*camDistCur)
 cam.lookAt(0,targetYCur,0)}
 
-function hitPlane(clientX,clientY,canvas){
+function findPartIdx(obj){
+let cur=obj
+while(cur){if(cur.userData&&cur.userData.partIdx!=null)return cur.userData.partIdx;cur=cur.parent}
+return -1}
+
+function raycastFrom(clientX,clientY,canvas){
 if(!cam||!canvas)return null
 let r=canvas.getBoundingClientRect()
 if(r.width<20||r.height<20)return null
+let inside=clientX>=r.left&&clientX<=r.right&&clientY>=r.top&&clientY<=r.bottom
 ndc.set(((clientX-r.left)/r.width)*2-1,-((clientY-r.top)/r.height)*2+1)
 raycaster.setFromCamera(ndc,cam)
-if(Math.abs(raycaster.ray.direction.z)<.05)return null
-let res=raycaster.ray.intersectPlane(planeZ,hitPt)
-if(!res)return null
-return {x:hitPt.x,y:hitPt.y,inside:clientX>=r.left&&clientX<=r.right&&clientY>=r.top&&clientY<=r.bottom}}
+return {inside}}
 
-function screenToGrid(clientX,clientY,canvas,partId){
+function screenToGrid(clientX,clientY,canvas,partId,bp){
 let P=E.partById||{},CELL=E.CELL_M||.85,def=P[partId]||{w:2,h:2}
-let p=hitPlane(clientX,clientY,canvas)
-if(!p)return {gx:0,gy:0,inside:false}
-let gx=Math.round(p.x/CELL-def.w*.5),gy=Math.round(-p.y/CELL-def.h*.5)
-return {gx:cl(gx,-10,10-def.w),gy:cl(gy,-10,28-def.h),inside:p.inside}}
+let rc=raycastFrom(clientX,clientY,canvas)
+if(!rc)return {gx:0,gy:0,gz:-def.w*.5,inside:false}
+// 1. Try true 3D surface raycast onto placed rocket meshes (attach to ANY side ±X, ±Y, ±Z)
+if(rocketGroup&&bp?.length){
+let hits=raycaster.intersectObjects(rocketGroup.children,true)
+for(let h of hits){
+let idx=findPartIdx(h.object)
+if(idx<0||idx>=bp.length)continue
+let p=bp[idx],pd=P[p[0]];if(!pd)continue
+let px=p[1],py=p[2],pz=p.length>=4&&p[3]!=null?p[3]:-pd.w*.5
+wNrm.set(0,0,1)
+if(h.face){nrmMat.getNormalMatrix(h.object.matrixWorld);wNrm.copy(h.face.normal).applyMatrix3(nrmMat).normalize()}
+let ax=Math.abs(wNrm.x),ay=Math.abs(wNrm.y),az=Math.abs(wNrm.z)
+let gx,gy,gz
+if(ay>=ax&&ay>=az&&ay>.58){
+// Top (+Y) or bottom (-Y) face -> align flush axially and center on X/Z
+gx=px+(pd.w-def.w)*.5
+gz=pz+(pd.w-def.w)*.5
+gy=wNrm.y>0?py-def.h:py+pd.h
+}else if(ax>=az){
+// Left/Right side face (±X) -> flush on X, snap Y to hit height, center on parent Z
+gx=wNrm.x>=0?px+pd.w:px-def.w
+gy=Math.round(-h.point.y/CELL-def.h*.5)
+gz=pz+(pd.w-def.w)*.5
+}else{
+// Front/Back side face (±Z) -> flush on Z, snap Y to hit height, center on parent X
+gz=wNrm.z>=0?pz+pd.w:pz-def.w
+gy=Math.round(-h.point.y/CELL-def.h*.5)
+gx=px+(pd.w-def.w)*.5}
+return {gx:cl(snapHalf(gx),-10,10-def.w),gy:cl(Math.round(gy),-10,28-def.h),gz:cl(snapHalf(gz),-10,10-def.w),inside:rc.inside}}}
+// 2. Fallback to principal vertical build plane facing the camera (Z=0 or X=0)
+let useZ=Math.abs(Math.cos(camYaw))>=Math.abs(Math.sin(camYaw))
+let pl=useZ?planeZ:planeX
+if(Math.abs(useZ?raycaster.ray.direction.z:raycaster.ray.direction.x)<.05)return {gx:0,gy:0,gz:-def.w*.5,inside:false}
+let res=raycaster.ray.intersectPlane(pl,hitPt)
+if(!res)return {gx:0,gy:0,gz:-def.w*.5,inside:false}
+let gy=Math.round(-hitPt.y/CELL-def.h*.5)
+let gx=useZ?Math.round(hitPt.x/CELL-def.w*.5):-def.w*.5
+let gz=useZ?-def.w*.5:Math.round(hitPt.z/CELL-def.w*.5)
+return {gx:cl(snapHalf(gx),-10,10-def.w),gy:cl(gy,-10,28-def.h),gz:cl(snapHalf(gz),-10,10-def.w),inside:rc.inside}}
 
 function hitPart(clientX,clientY,canvas,bp){
-let P=E.partById||{},CELL=E.CELL_M||.85
-let p=hitPlane(clientX,clientY,canvas)
-if(!p)return -1
-let gx=p.x/CELL,gy=-p.y/CELL
-for(let i=bp.length-1;i>=0;i--){
-let [id,px,py]=bp[i],def=P[id];if(!def)continue
-if(gx>=px-.12&&gx<=px+def.w+.12&&gy>=py-.12&&gy<=py+def.h+.12)return i}
+if(!rocketGroup||!bp?.length)return -1
+let rc=raycastFrom(clientX,clientY,canvas)
+if(!rc)return -1
+let hits=raycaster.intersectObjects(rocketGroup.children,true)
+for(let h of hits){let idx=findPartIdx(h.object);if(idx>=0&&idx<bp.length)return idx}
 return -1}
 
 function render(canvas,st,dt=.033){
@@ -4610,46 +4676,53 @@ let P=E.partById||{},CELL=E.CELL_M||.85,bp=st.bp||[]
 let maxPartY=12
 for(let it of bp){let d=P[it[0]];if(d)maxPartY=Math.max(maxPartY,it[2]+d.h)}
 if(hangar)hangar.position.y=-(maxPartY+.8)*CELL
-if(gridV)gridV.position.set(0,Math.round(-targetYCur/(CELL*2))*(CELL*2)-((maxPartY+12)*.01),0)
+let gyGrid=Math.round(-targetYCur/(CELL*2))*(CELL*2)-((maxPartY+12)*.01)
+if(gridV)gridV.position.set(0,gyGrid,0)
+if(gridV2)gridV2.position.set(0,gyGrid,0)
 
 let sig=bp.map(p=>p.join(',')).join('|')
 if(sig!==rocketSig){
 if(rocketGroup){disposeObj(rocketGroup);scene.remove(rocketGroup)}
-let built=Flight3D.buildRocketGroup(bp,{pivotX:0,pivotY:0})
-rocketGroup=built?.grp||new T.Group();scene.add(rocketGroup);rocketSig=sig}
+let built=Flight3D.buildRocketGroup(bp,{pivotX:0,pivotY:0,pivotZ:0})
+rocketGroup=built?.grp||new T.Group();scene.add(rocketGroup);rocketSig=sig;boxSig=''}
 
-// Selection & invalid boxes
+// Selection & invalid wireframe boxes (cached)
+let badList=[],sel=st.selectedIdx
+for(let i=0;i<bp.length;i++)if(st.discSet?.has(i)||st.ovSet?.has(i))badList.push(i)
+let bSig=sel+'|'+badList.join(',')
+if(bSig!==boxSig){
 disposeObj(boxGroup);while(boxGroup.children.length)boxGroup.remove(boxGroup.children[0])
 for(let i=0;i<bp.length;i++){
-let isBad=st.discSet?.has(i)||st.ovSet?.has(i),isSel=i===st.selectedIdx
+let isBad=st.discSet?.has(i)||st.ovSet?.has(i),isSel=i===sel
 if(!isBad&&!isSel)continue
-let [id,gx,gy]=bp[i],d=P[id];if(!d)continue
+let item=bp[i],d=P[item[0]];if(!d)continue
+let gz=item.length>=4&&item[3]!=null?item[3]:-d.w*.5
 let bx=new T.BoxGeometry(d.w*CELL+.1,d.h*CELL+.1,d.w*CELL+.1)
 let edges=new T.EdgesGeometry(bx);bx.dispose()
 let line=new T.LineSegments(edges,new T.LineBasicMaterial({color:isBad?0xff5c5c:0x62e5b4}))
-line.position.set((gx+d.w*.5)*CELL,-(gy+d.h*.5)*CELL,0)
+line.position.set((item[1]+d.w*.5)*CELL,-(item[2]+d.h*.5)*CELL,(gz+d.w*.5)*CELL)
 boxGroup.add(line)}
+boxSig=bSig}
 
-// Translucent 3D placement ghost (with mirror support)
-let hv=st.hover
-let hSig=hv?`${hv.id}:${hv.bad?1:0}:${hv.mir?1:0}`:''
+// Translucent 3D placement ghost supporting 1x / 2x / 4x radial placements
+let hv=st.hover,hvList=hv?.list||[]
+let hSig=hv?`${hv.id}:${hv.bad?1:0}:${hvList.length}`:''
 if(hSig!==ghostSig){
 if(ghostGroup){disposeObj(ghostGroup);scene.remove(ghostGroup);ghostGroup=null}
-if(hv&&P[hv.id]){
+if(hv&&P[hv.id]&&hvList.length){
 ghostGroup=new T.Group()
-let gMat=new T.MeshBasicMaterial({color:hv.bad?0xff6565:0x62e5b4,transparent:true,opacity:.45,depthWrite:false})
-let makeG=gx=>{
-let b=Flight3D.buildRocketGroup([[hv.id,0,0]],{pivotX:0,pivotY:0})
-if(!b?.grp)return
+let d=P[hv.id],gMat=new T.MeshBasicMaterial({color:hv.bad?0xff6565:0x62e5b4,transparent:true,opacity:.45,depthWrite:false})
+for(let item of hvList){
+let b=Flight3D.buildRocketGroup([[hv.id,0,0,-d.w*.5]],{pivotX:0,pivotY:0,pivotZ:0})
+if(!b?.grp)continue
 b.grp.traverse(o=>{if(o.isMesh)o.material=gMat})
-b.grp.position.set(gx*CELL,-hv.gy*CELL,0);ghostGroup.add(b.grp)}
-makeG(hv.gx);if(hv.mir)makeG(hv.mx)
+b.grp.position.set(item[1]*CELL,-item[2]*CELL,(item[3]+d.w*.5)*CELL);ghostGroup.add(b.grp)}
 scene.add(ghostGroup)}
 ghostSig=hSig
-}else if(ghostGroup&&hv){
+}else if(ghostGroup&&hv&&hvList.length){
 let d=P[hv.id]
-if(ghostGroup.children[0])ghostGroup.children[0].position.set(hv.gx*CELL,-hv.gy*CELL,0)
-if(hv.mir&&ghostGroup.children[1])ghostGroup.children[1].position.set(hv.mx*CELL,-hv.gy*CELL,0)}
+for(let k=0;k<hvList.length&&k<ghostGroup.children.length;k++){
+let item=hvList[k];ghostGroup.children[k].position.set(item[1]*CELL,-item[2]*CELL,(item[3]+d.w*.5)*CELL)}}
 
 if(comMarker){comMarker.visible=!!st.showCoM&&st.comY!=null;if(comMarker.visible)comMarker.position.set(0,-st.comY*CELL,1.2)}
 if(cotMarker){cotMarker.visible=!!st.showCoM&&st.thrustY!=null;if(cotMarker.visible)cotMarker.position.set(0,-st.thrustY*CELL,1.2)}
@@ -4662,7 +4735,7 @@ if(ghostGroup){disposeObj(ghostGroup);ghostGroup=null}
 if(boxGroup){disposeObj(boxGroup);boxGroup=null}
 if(hangar){disposeObj(hangar);hangar=null}
 if(renderer){try{renderer.dispose()}catch{};renderer=null}
-scene=null;cam=null;gridV=null;centerLine=null;pedestal=null;comMarker=null;cotMarker=null;rocketSig='';ghostSig='';lastW=lastH=lastDpr=0}
+scene=null;cam=null;gridV=null;gridV2=null;centerLine=null;pedestal=null;comMarker=null;cotMarker=null;rocketSig='';ghostSig='';boxSig='';lastW=lastH=lastDpr=0}
 
 return {init,render,orbit,zoomBy,panBy,resetView,screenToGrid,hitPart,dispose}
 })()
@@ -4842,15 +4915,16 @@ for(let sx of [-cw*.92,-cw*.35,cw*.35,cw*.92]){g.beginPath();g.moveTo(0,ay+cellP
 g.fillStyle='#eb5e3d';g.beginPath();g.arc(0,ay-dist,cw,Math.PI,0);g.fill()
 g.fillStyle='#f6f8fa';g.beginPath();g.arc(0,ay-dist,cw*(full?.55:.45),Math.PI,0);g.fill()}
 let burnSet=opts.burnKeys||null
-for(let item of parts){
-let [id,gx,gy]=item,def=P[id];if(!def)continue
-let k=id+':'+gx+':'+gy
+let sorted=parts.map(it=>[it,P[it[0]]]).filter(x=>x[1]).sort((a,b)=>(a[0][3]??-(a[1].w*.5))-(b[0][3]??-(b[1].w*.5)))
+for(let [item,def] of sorted){
+let [id,gx,gy]=item,gz=item.length>=4&&item[3]!=null?item[3]:-(def.w*.5)
+let k=id+':'+gx+':'+gy+':'+gz
 let b=(opts.burn||0)>.01&&(burnSet?burnSet.has(k):def.cat==='engines')?opts.burn:0
 drawSfsPart(g,id,(gx-cx)*cellPx,(gy-cy)*cellPx,cellPx,{gx,burn:b,drill:opts.drill,gimbal:opts.gimbal||0,legsOpen:!!opts.legsOpen,vac:!!opts.vac,thumb:!!opts.thumb})}
 drawInterstageShrouds(g,parts,cellPx,-cx*cellPx,-cy*cellPx)
 return {cx,cy,minX,maxX,minY,maxY}}
 
-let sfsCat='all',sfsSel='sep_2',sfsSym=true,sfsZoom=1,sfsPan={x:0,y:0},sfsDrag=null,sfsHover=null,sfsDrawerOpen=typeof innerWidth!=='undefined'?innerWidth>=860:true,sfsPresetOpen=false,vabMode='3d',vabCoM=true
+let sfsCat='all',sfsSel='sep_2',sfsSymMode=2,sfsZoom=1,sfsPan={x:0,y:0},sfsDrag=null,sfsHover=null,sfsDrawerOpen=typeof innerWidth!=='undefined'?innerWidth>=860:true,sfsPresetOpen=false,vabMode='3d',vabCoM=true
 
 function spaceProgram(sandbox=false){
 sandbox=sandbox===true
@@ -4889,7 +4963,7 @@ deck.innerHTML=`<div id=sfsStage>
     <button id=sfsDrawerBtn class=pillBtn>☰ Детали</button>
     <button id=sfsPresetBtn class=pillBtn>📋 Пресеты ▾</button>
     <button id=sfsTargetBtn class=pillBtn title="Цель полёта (Луна / Марс)"></button>
-    <button id=sfsSymBtn class=pillBtn title="Симметричная установка деталей">⇄</button>
+    <button id=sfsSymBtn class=pillBtn title="Симметрия сборки 1× / 2× / 4× (X)">⇄ 2×</button>
     <button id=sfsVab3dBtn class=pillBtn title="Вид ангара 3D / Чертёж 2D"></button>
     <button id=sfsComBtn class=pillBtn title="Показать Центр Масс и Тяги">⚖ ЦМ</button>
   </div>
@@ -4914,9 +4988,21 @@ deck.innerHTML=`<div id=sfsStage>
 const CATS=[['all','Все'],['tanks','Баки'],['engines','Двиг.'],['stages','Раздел.'],['base','Основа']]
 let stageEl=$('#sfsStage'),drawerEl=$('#sfsDrawer'),catsEl=$('#sfsCats'),listEl=$('#sfsPartList'),vCanvas=$('#vabCanvas'),v3dCanvas=$('#vab3dCanvas')
 let presetPop=$('#sfsPresetPop'),drawerBtn=$('#sfsDrawerBtn'),presetBtn=$('#sfsPresetBtn'),targetBtn=$('#sfsTargetBtn'),symBtn=$('#sfsSymBtn'),vab3dBtn=$('#sfsVab3dBtn'),comBtn=$('#sfsComBtn'),launchBtn=$('#sfsLaunchBtn'),trashEl=$('#sfsTrash')
-let bp=vabCfg.bp.map(p=>[p[0],p[1],p[2]]),P=E.partById,selectedIdx=-1,vabPointers=new Map(),lastLaunchCost=0,lastValid=true
+let bp=vabCfg.bp.map(p=>{let d=P[p[0]];return [p[0],p[1],p[2],p.length>=4&&p[3]!=null?p[3]:-((d?.w||2)*.5)]}),selectedIdx=-1,vabPointers=new Map(),lastLaunchCost=0,lastValid=true
 if(typeof Vab3D!=='undefined'&&vabMode==='3d')Vab3D.resetView(bp)
-let mirrorX=(id,gx)=>-(gx+P[id].w)
+let snapHalf=v=>Math.round(v*2)*.5
+let symPlacements=(id,gx,gy,gz)=>{
+let def=P[id]||{w:2,h:2},w=def.w,cz0=gz!=null?gz:-w*.5
+if(id==='pod'||sfsSymMode<=1)return [[id,gx,gy,cz0]]
+let cx=gx+w*.5,cz=cz0+w*.5
+if(Math.abs(cx)<1e-3&&Math.abs(cz)<1e-3)return [[id,gx,gy,cz0]]
+let cands=sfsSymMode===4?[[cx,cz],[-cx,-cz],[-cz,cx],[cz,-cx]]:[[cx,cz],[-cx,-cz]]
+let out=[],seen=new Set()
+for(let [txc,tzc] of cands){
+let tx=clamp(snapHalf(txc-w*.5),-10,10-w),tz=clamp(snapHalf(tzc-w*.5),-10,10-w)
+let k=tx+':'+gy+':'+tz
+if(!seen.has(k)){seen.add(k);out.push([id,tx,gy,tz])}}
+return out}
 let gridOrigin=(w,h)=>{
 let minX=1e9,maxX=-1e9,minY=1e9,maxY=-1e9
 for(let it of bp){let d=P[it[0]];if(!d)continue;minX=Math.min(minX,it[1]);maxX=Math.max(maxX,it[1]+d.w);minY=Math.min(minY,it[2]);maxY=Math.max(maxY,it[2]+d.h)}
@@ -4926,16 +5012,21 @@ let spanX=Math.max(8,maxX-minX+6),spanY=Math.max(14,maxY-minY+8)
 let cell=Math.round(clamp(Math.min(availW/spanX,h/spanY),10,26)*sfsZoom)
 return {cell,ox:leftOff+availW*.5+sfsPan.x,oy:h*.5-((minY+maxY)*.5)*cell+sfsPan.y}}
 let pxToGrid=(clientX,clientY,id)=>{
-if(vabMode==='3d'&&typeof Vab3D!=='undefined'&&v3dCanvas)return Vab3D.screenToGrid(clientX,clientY,v3dCanvas,id)
+if(vabMode==='3d'&&typeof Vab3D!=='undefined'&&v3dCanvas)return Vab3D.screenToGrid(clientX,clientY,v3dCanvas,id,bp)
 let r=vCanvas.getBoundingClientRect(),def=P[id]||{w:2,h:2}
 let {cell,ox,oy}=gridOrigin(r.width,r.height)
 let gx=Math.round((clientX-r.left-ox)/cell-def.w*.5)
 let gy=Math.round((clientY-r.top-oy)/cell-def.h*.5)
-return {gx:clamp(gx,-10,10-def.w),gy:clamp(gy,-10,28-def.h),inside:clientX>=r.left&&clientX<=r.right&&clientY>=r.top&&clientY<=r.bottom}}
-let overlaps=(arr,id,gx,gy)=>{
-let d=P[id];if(!d)return true
-for(let item of arr){let o=P[item[0]];if(!o)continue;if(gx<item[1]+o.w&&gx+d.w>item[1]&&gy<item[2]+o.h&&gy+d.h>item[2])return true}
-return false}
+return {gx:clamp(gx,-10,10-def.w),gy:clamp(gy,-10,28-def.h),gz:-def.w*.5,inside:clientX>=r.left&&clientX<=r.right&&clientY>=r.top&&clientY<=r.bottom}}
+let overlaps3d=(a,b)=>{
+let ad=P[a[0]],bd=P[b[0]];if(!ad||!bd)return true
+let az=a[3]??-ad.w*.5,bz=b[3]??-bd.w*.5
+return a[1]<b[1]+bd.w-1e-4&&a[1]+ad.w>b[1]+1e-4&&a[2]<b[2]+bd.h-1e-4&&a[2]+ad.h>b[2]+1e-4&&az<bz+bd.w-1e-4&&az+ad.w>bz+1e-4}
+let canPlaceList=(arr,list)=>{
+for(let i=0;i<list.length;i++){
+for(let item of arr)if(overlaps3d(list[i],item))return false
+for(let j=i+1;j<list.length;j++)if(overlaps3d(list[i],list[j]))return false}
+return true}
 
 function paintVabGrid(dt=.033){
 let r=vCanvas.getBoundingClientRect(),dpr=Math.min(devicePixelRatio||1,2)
@@ -4946,11 +5037,11 @@ let d=E.compileBlueprint({bp})
 let discSet=new Set(d.disconnectedIdx||[]),ovSet=new Set(d.overlapIdx||[])
 let hvState=null
 if(sfsHover){
-let {id,gx,gy}=sfsHover,def=P[id]
+let {id,gx,gy,gz}=sfsHover,def=P[id]
 if(def){
-let mx=mirrorX(id,gx),doMir=sfsSym&&mx!==gx&&id!=='pod'
-let bad=overlaps(bp,id,gx,gy)||(doMir&&overlaps(bp,id,mx,gy))
-hvState={id,gx,gy,mx,mir:doMir,bad}}}
+let list=symPlacements(id,gx,gy,gz)
+let bad=!canPlaceList(bp,list)
+hvState={id,gx,gy,gz,list,bad}}}
 
 if(vabMode==='3d'&&typeof Vab3D!=='undefined'&&v3dCanvas){
 v3dCanvas.hidden=false
@@ -4983,29 +5074,30 @@ let padY=oy+(Math.max(14,maxPartY))*cell
 g.fillStyle='#243d58';g.fillRect(ox-7*cell,padY,14*cell,cell*.55)
 g.fillStyle='#3c638a';g.fillRect(ox-6.5*cell,padY,13*cell,3)
 
-bp.forEach((item,idx)=>{
-let [id,gx,gy]=item,def=P[id];if(!def)return
+let bpOrder=bp.map((item,idx)=>({item,idx,def:P[item[0]]})).filter(o=>o.def).sort((a,b)=>(a.item[3]??-a.def.w*.5)-(b.item[3]??-b.def.w*.5))
+for(let {item,idx,def} of bpOrder){
+let [id,gx,gy]=item
 let x=ox+gx*cell,y=oy+gy*cell
 drawSfsPart(g,id,x,y,cell,{gx})
 if(discSet.has(idx)||ovSet.has(idx)){
 g.strokeStyle='#ff6b6b';g.lineWidth=2;g.strokeRect(x+1,y+1,def.w*cell-2,def.h*cell-2)}
 else if(idx===selectedIdx){
-g.strokeStyle='#62e5b4';g.lineWidth=2;g.strokeRect(x+1,y+1,def.w*cell-2,def.h*cell-2)}})
+g.strokeStyle='#62e5b4';g.lineWidth=2;g.strokeRect(x+1,y+1,def.w*cell-2,def.h*cell-2)}}
 drawInterstageShrouds(g,bp,cell,ox,oy)
 
 if(hvState){
-let {id,gx,gy,mx,mir,bad}=hvState,def=P[id]
-let drawGhost=(tx)=>{
-g.save();g.globalAlpha=.72;drawSfsPart(g,id,ox+tx*cell,oy+gy*cell,cell,{gx:tx});g.restore()
-g.strokeStyle=bad?'#ff6565':'#62e5b4';g.lineWidth=2;g.setLineDash([4,3])
-g.strokeRect(ox+tx*cell,oy+gy*cell,def.w*cell,def.h*cell);g.setLineDash([])}
-drawGhost(gx);if(mir)drawGhost(mx)}}
+for(let it of hvState.list){
+let [id,tx,ty]=it,def=P[id]
+g.save();g.globalAlpha=.72;drawSfsPart(g,id,ox+tx*cell,oy+ty*cell,cell,{gx:tx});g.restore()
+g.strokeStyle=hvState.bad?'#ff6565':'#62e5b4';g.lineWidth=2;g.setLineDash([4,3])
+g.strokeRect(ox+tx*cell,oy+ty*cell,def.w*cell,def.h*cell);g.setLineDash([])}}}
 
 function syncChrome(){
 drawerEl.classList.toggle('open',sfsDrawerOpen)
 drawerBtn.textContent=sfsDrawerOpen?'✕ Детали':'☰ Детали'
 drawerBtn.classList.toggle('action',sfsDrawerOpen)
-symBtn.classList.toggle('action',sfsSym)
+symBtn.textContent=sfsSymMode===4?'❖ 4×':sfsSymMode===2?'⇄ 2×':'1×'
+symBtn.classList.toggle('action',sfsSymMode>1)
 if(vab3dBtn){vab3dBtn.hidden=typeof Vab3D==='undefined';vab3dBtn.textContent=vabMode==='3d'?'3D Ангар':'2D Сетка';vab3dBtn.classList.toggle('action',vabMode==='3d')}
 if(comBtn){comBtn.hidden=vabMode!=='3d';comBtn.classList.toggle('action',vabCoM)}
 presetPop.hidden=!sfsPresetOpen
@@ -5039,16 +5131,16 @@ function renderPresetPop(){
 presetPop.innerHTML='<small>ПРЕСЕТЫ И ИНСТРУМЕНТЫ</small>'
 for(let pr of E.rocketPresets){
 let pd=E.design(pr.cfg)
-btn(presetPop,pr.name+'<b>'+Math.round(pd.totalDv)+' м/с</b>',()=>{bp=E.normalizeConfig(pr.cfg).bp.map(p=>[p[0],p[1],p[2]]);selectedIdx=-1;sfsPan={x:0,y:0};sfsZoom=1;sfsPresetOpen=false;if(vabMode==='3d'&&typeof Vab3D!=='undefined')Vab3D.resetView(bp);syncAll()})}
+btn(presetPop,pr.name+'<b>'+Math.round(pd.totalDv)+' м/с</b>',()=>{bp=E.normalizeConfig(pr.cfg).bp.map(p=>[...p]);selectedIdx=-1;sfsPan={x:0,y:0};sfsZoom=1;sfsPresetOpen=false;if(vabMode==='3d'&&typeof Vab3D!=='undefined')Vab3D.resetView(bp);syncAll()})}
 btn(presetPop,'Цель экспедиции<b>'+(launchTarget==='mars'?'Марс':'Луна')+'</b>',()=>{launchTarget=launchTarget==='moon'?'mars':'moon';syncTargetBtn();renderPresetPop()})
 btn(presetPop,'Автопилот при старте<b>'+(launchAuto?'ВКЛ':'РУЧН.')+'</b>',()=>{launchAuto=!launchAuto;renderPresetPop()})
-btn(presetPop,'Очистить чертёж<b>Сброс</b>',()=>{bp=[['pod',-1,0]];selectedIdx=-1;sfsPan={x:0,y:0};sfsZoom=1;sfsPresetOpen=false;if(vabMode==='3d'&&typeof Vab3D!=='undefined')Vab3D.resetView(bp);syncAll()})
+btn(presetPop,'Очистить чертёж<b>Сброс</b>',()=>{bp=[['pod',-1,0,-1]];selectedIdx=-1;sfsPan={x:0,y:0};sfsZoom=1;sfsPresetOpen=false;if(vabMode==='3d'&&typeof Vab3D!=='undefined')Vab3D.resetView(bp);syncAll()})
 if(!sandbox){
 btn(presetPop,'Космоцентр на карте ↗',()=>{dlg.close();if(!current())district(currentCell);let pt=globalPoint(currentCell,current().lots[site].v);fly(pt,610)})
 for(let k of [0,1])if(t.minerals?.[k])btn(presetPop,(k?'Продать кристаллы':'Продать руду')+' ×'+t.minerals[k]+'<b>+'+(t.minerals[k]*(k?14:55))+(k?' очк':' ◈')+'</b>',()=>cmd('use',k))}}
 
 function syncAll(){
-vabCfg={bp:bp.map(p=>[p[0],p[1],p[2]])}
+vabCfg={bp:bp.map(p=>[...p])}
 let d=E.compileBlueprint(vabCfg)
 lastValid=d.valid&&d.liftoffTwr>=1.01
 lastLaunchCost=d.cost
@@ -5071,7 +5163,7 @@ syncTargetBtn()
 drawerBtn.onclick=()=>{sfsDrawerOpen=!sfsDrawerOpen;sfsPresetOpen=false;syncChrome();paintVabGrid()}
 presetBtn.onclick=()=>{sfsPresetOpen=!sfsPresetOpen;if(sfsPresetOpen)renderPresetPop();syncChrome()}
 targetBtn.onclick=()=>{launchTarget=launchTarget==='moon'?'mars':'moon';syncTargetBtn();if(sfsPresetOpen)renderPresetPop()}
-symBtn.onclick=()=>{sfsSym=!sfsSym;syncChrome();paintVabGrid()}
+symBtn.onclick=()=>{sfsSymMode=sfsSymMode===1?2:sfsSymMode===2?4:1;syncChrome();paintVabGrid()}
 if(vab3dBtn)vab3dBtn.onclick=()=>{vabMode=vabMode==='3d'?'2d':'3d';if(vabMode==='3d'&&typeof Vab3D!=='undefined')Vab3D.resetView(bp);syncChrome();paintVabGrid()}
 if(comBtn)comBtn.onclick=()=>{vabCoM=!vabCoM;syncChrome();paintVabGrid()}
 $('#sfsZoomOut').onclick=()=>{if(vabMode==='3d'&&typeof Vab3D!=='undefined')Vab3D.zoomBy(1/1.25);else sfsZoom=Math.max(.55,+(sfsZoom-.18).toFixed(2));paintVabGrid()}
@@ -5097,10 +5189,17 @@ let [id,px,py]=bp[i],def=P[id];if(!def)continue
 if(gx>=px&&gx<=px+def.w&&gy>=py&&gy<=py+def.h)return i}
 return -1}
 
+function symIndicesOf(idx){
+let item=bp[idx];if(!item)return new Set()
+if(sfsSymMode<=1)return new Set([idx])
+let keys=new Set(symPlacements(item[0],item[1],item[2],item[3]).map(s=>s.join(':')))
+let out=new Set([idx])
+bp.forEach((p,i)=>{if(keys.has(p.join(':')))out.add(i)})
+return out}
+
 function removeWithSym(idx){
-let item=bp[idx];if(!item)return
-let [id,gx,gy]=item,mx=mirrorX(id,gx)
-bp=bp.filter((p,i)=>i!==idx&&!(sfsSym&&mx!==gx&&p[0]===id&&p[1]===mx&&p[2]===gy))}
+let rm=symIndicesOf(idx)
+bp=bp.filter((_,i)=>!rm.has(i))}
 
 vCanvas.onpointerdown=ev=>{
 sfsPresetOpen=false;syncChrome()
@@ -5113,12 +5212,14 @@ return}
 if(ev.button!==0)return
 let hit=hitPartAt(ev.clientX,ev.clientY)
 if(hit>=0){
-selectedIdx=hit;let orig=[...bp[hit]],mx=mirrorX(orig[0],orig[1])
-let pairIdx=sfsSym&&mx!==orig[1]?bp.findIndex((p,i)=>i!==hit&&p[0]===orig[0]&&p[1]===mx&&p[2]===orig[2]):-1
-let backup=bp.map(p=>[...p])
-bp=bp.filter((_,i)=>i!==hit&&i!==pairIdx)
+if(vabMode==='3d'){
+let pos=pxToGrid(ev.clientX,ev.clientY,sfsSel)
+sfsDrag={mode:'pendingPick',hit,id:sfsSel,pos,sx:ev.clientX,sy:ev.clientY,moved:false}
+return}
+selectedIdx=hit;let orig=[...bp[hit]],rm=symIndicesOf(hit),backup=bp.map(p=>[...p])
+bp=bp.filter((_,i)=>!rm.has(i))
 sfsDrag={mode:'move',id:orig[0],backup,sx:ev.clientX,sy:ev.clientY,moved:false,orig}
-sfsHover={id:orig[0],gx:orig[1],gy:orig[2]}
+sfsHover={id:orig[0],gx:orig[1],gy:orig[2],gz:orig[3]}
 trashEl.hidden=false
 paintVabGrid()
 }else{
@@ -5149,7 +5250,7 @@ if(ev.pointerType==='mouse'){
 let pos=pxToGrid(ev.clientX,ev.clientY,sfsSel)
 let dRect=sfsDrawerOpen?drawerEl.getBoundingClientRect():null
 let inDrawer=dRect&&ev.clientX>=dRect.left&&ev.clientX<=dRect.right&&ev.clientY>=dRect.top&&ev.clientY<=dRect.bottom
-if(pos.inside&&!inDrawer&&hitPartAt(ev.clientX,ev.clientY)<0){sfsHover={id:sfsSel,gx:pos.gx,gy:pos.gy};paintVabGrid()}
+if(pos.inside&&!inDrawer&&(vabMode==='3d'||hitPartAt(ev.clientX,ev.clientY)<0)){sfsHover={id:sfsSel,gx:pos.gx,gy:pos.gy,gz:pos.gz};paintVabGrid()}
 else if(sfsHover){sfsHover=null;paintVabGrid()}}
 return}
 let dx=ev.clientX-sfsDrag.sx,dy=ev.clientY-sfsDrag.sy,dist=Math.hypot(dx,dy)
@@ -5160,6 +5261,14 @@ if(dx>10&&Math.abs(dx)>=Math.abs(dy)*.8){sfsDrag.mode='new';sfsDrag.moved=true;d
 }else if(dist>5){sfsDrag.mode='new';sfsDrag.moved=true}
 if(sfsDrag.mode!=='new')return}
 if(dist>5)sfsDrag.moved=true
+if(sfsDrag.mode==='pendingPick'){
+if(!sfsDrag.moved)return
+let hit=sfsDrag.hit,orig=bp[hit]?[...bp[hit]]:null
+if(!orig){sfsDrag=null;return}
+selectedIdx=hit;let rm=symIndicesOf(hit),backup=bp.map(p=>[...p])
+bp=bp.filter((_,i)=>!rm.has(i))
+sfsDrag={mode:'move',id:orig[0],backup,sx:sfsDrag.sx,sy:sfsDrag.sy,moved:true,orig}
+trashEl.hidden=false}
 if(sfsDrag.mode==='panOrPlace'){
 if(sfsDrag.moved){
 if(vabMode==='3d'&&typeof Vab3D!=='undefined'){
@@ -5170,7 +5279,7 @@ Vab3D.orbit(-stepDx,stepDy)
 sfsHover=null;paintVabGrid()}
 }else{
 let pos=pxToGrid(ev.clientX,ev.clientY,sfsDrag.id)
-sfsHover=pos.inside&&!overTrash(ev.clientX,ev.clientY)?{id:sfsDrag.id,gx:pos.gx,gy:pos.gy}:null
+sfsHover=pos.inside&&!overTrash(ev.clientX,ev.clientY)?{id:sfsDrag.id,gx:pos.gx,gy:pos.gy,gz:pos.gz}:null
 paintVabGrid()}}
 
 let onUp=ev=>{
@@ -5179,6 +5288,12 @@ drawerEl.classList.remove('dragging')
 trashEl.hidden=true
 if(!sfsDrag)return
 let dr=sfsDrag;sfsDrag=null
+if(dr.mode==='pendingPick'){
+let pos=dr.pos||pxToGrid(ev.clientX,ev.clientY,sfsSel)
+if(pos.inside){
+let list=symPlacements(sfsSel,pos.gx,pos.gy,pos.gz)
+if(canPlaceList(bp,list)){bp.push(...list);selectedIdx=bp.length-1;sfsHover=null;syncAll();return}}
+selectedIdx=dr.hit;sfsHover=null;paintVabGrid();return}
 if(dr.mode==='pendingNew'){
 if(innerWidth<860){sfsDrawerOpen=false;syncChrome();paintVabGrid()}
 return}
@@ -5190,20 +5305,15 @@ if(!pos.inside||onDrawer||overTrash(ev.clientX,ev.clientY)){
 if(dr.mode==='move'&&dr.orig[0]==='pod'&&bp.every(x=>x[0]!=='pod'))bp=dr.backup
 sfsHover=null;syncAll();return}
 if(dr.mode==='new'&&!dr.moved){sfsHover=null;paintVabGrid();return}
-let mx=mirrorX(dr.id,pos.gx),doMir=sfsSym&&mx!==pos.gx&&dr.id!=='pod'
-if(!overlaps(bp,dr.id,pos.gx,pos.gy)&&(!doMir||!overlaps(bp,dr.id,mx,pos.gy))){
-bp.push([dr.id,pos.gx,pos.gy])
-if(doMir)bp.push([dr.id,mx,pos.gy])
-}else if(dr.mode==='move'){bp=dr.backup}
+let list=symPlacements(dr.id,pos.gx,pos.gy,pos.gz)
+if(canPlaceList(bp,list)){bp.push(...list)}
+else if(dr.mode==='move'){bp=dr.backup}
 sfsHover=null;selectedIdx=bp.length-1;syncAll()
 }else if(!dr.moved){
 let pos=pxToGrid(ev.clientX,ev.clientY,sfsSel)
 if(pos.inside){
-let mx=mirrorX(sfsSel,pos.gx),doMir=sfsSym&&mx!==pos.gx&&sfsSel!=='pod'
-if(!overlaps(bp,sfsSel,pos.gx,pos.gy)&&(!doMir||!overlaps(bp,sfsSel,mx,pos.gy))){
-bp.push([sfsSel,pos.gx,pos.gy])
-if(doMir)bp.push([sfsSel,mx,pos.gy])
-selectedIdx=bp.length-1;syncAll()}}}}
+let list=symPlacements(sfsSel,pos.gx,pos.gy,pos.gz)
+if(canPlaceList(bp,list)){bp.push(...list);selectedIdx=bp.length-1;syncAll()}}}}
 
 window.addEventListener('pointermove',onMove)
 window.addEventListener('pointerup',onUp)
@@ -5617,8 +5727,9 @@ drawBlueprintRocket(g,db.parts,cellPx,{vac:b.atm===0||alt>b.atm*.75})
 g.restore()}}}
 
 let burnKeys=new Set(),curSt=m.stages[m.stageIdx],nextSt=m.stages[m.stageIdx+1]
-for(let it of (curSt?.parts||[]))burnKeys.add(it[0]+':'+it[1]+':'+it[2])
-if(curSt?.boosters>0&&nextSt)for(let it of (nextSt.parts||[]))burnKeys.add(it[0]+':'+it[1]+':'+it[2])
+let pKey=it=>{let d=P[it[0]];return it[0]+':'+it[1]+':'+it[2]+':'+(it.length>=4&&it[3]!=null?it[3]:-((d?.w||2)*.5))}
+for(let it of (curSt?.parts||[]))burnKeys.add(pKey(it))
+if(curSt?.boosters>0&&nextSt)for(let it of (nextSt.parts||[]))burnKeys.add(pKey(it))
 let relAngle=radAng-m.angle
 
 g.save();g.translate(shipX,shipY)
@@ -5699,6 +5810,7 @@ g.fillStyle='#ffffff';g.beginPath();g.moveTo(0,-5.5);g.lineTo(4,4.5);g.lineTo(-4
 
 window.addEventListener('keydown',e=>{
 if(!dlg.open||!$('#spaceDeck')||!flightPage)return
+if(flightPage.renderVab&&e.code==='KeyX'){e.preventDefault();$('#sfsSymBtn')?.click();return}
 let m=activeMission();if(!m||!['out','back'].includes(m.phase))return
 if(e.code==='KeyM'){e.preventDefault();spaceView=spaceView==='map'?lastShipView:'map';drawHudButtons();return}
 if(e.code==='KeyT'){e.preventDefault();pilotCmd({sas:m.sas==='off'?'hold':'off'});return}

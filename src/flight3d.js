@@ -270,51 +270,56 @@ g.traverse(obj=>{if(obj.geometry)try{obj.geometry.dispose()}catch{}})}
 
 function buildRocketGroup(parts,opts={}){
 let P=E.partById||{},CELL=E.CELL_M||.85,M=getMats(),gTex=getGlowTex()
-let minX=1e9,maxX=-1e9,minY=1e9,maxY=-1e9,chutePt=null
-for(let it of parts){let d=P[it[0]];if(!d)continue;minX=Math.min(minX,it[1]);maxX=Math.max(maxX,it[1]+d.w);minY=Math.min(minY,it[2]);maxY=Math.max(maxY,it[2]+d.h);if(it[0]==='chute')chutePt=it}
+let getGz=(it,d)=>it.length>=4&&it[3]!=null?it[3]:-(d.w*.5)
+let minX=1e9,maxX=-1e9,minY=1e9,maxY=-1e9,minZ=1e9,maxZ=-1e9,chutePt=null
+for(let it of parts){let d=P[it[0]];if(!d)continue;let gz=getGz(it,d);minX=Math.min(minX,it[1]);maxX=Math.max(maxX,it[1]+d.w);minY=Math.min(minY,it[2]);maxY=Math.max(maxY,it[2]+d.h);minZ=Math.min(minZ,gz);maxZ=Math.max(maxZ,gz+d.w);if(it[0]==='chute')chutePt=it}
 if(!isFinite(minX))return null
-let cx=opts.pivotX!=null?opts.pivotX:(minX+maxX)*.5,cy=opts.pivotY!=null?opts.pivotY:(minY+maxY)*.5
+let cx=opts.pivotX!=null?opts.pivotX:(minX+maxX)*.5,cy=opts.pivotY!=null?opts.pivotY:(minY+maxY)*.5,cz=opts.pivotZ!=null?opts.pivotZ:(minZ+maxZ)*.5
 let grp=new T.Group(),engines=[],legs=[]
-let to3d=(gx,gy,w,h)=>[(gx+w*.5-cx)*CELL,-(gy+h*.5-cy)*CELL]
+let to3d=(gx,gy,gz,w,h)=>[(gx+w*.5-cx)*CELL,-(gy+h*.5-cy)*CELL,(gz+w*.5-cz)*CELL]
+let addPartNode=(idx,px,py,pz)=>{let pn=new T.Group();pn.position.set(px,py,pz);pn.userData.partIdx=idx;grp.add(pn);return pn}
 
-for(let item of parts){
-let [id,gx,gy]=item,def=P[id];if(!def)continue
-let w=def.w*CELL,h=def.h*CELL,r=w*.5,[px,py]=to3d(gx,gy,def.w,def.h)
+for(let idx=0;idx<parts.length;idx++){
+let item=parts[idx],id=item[0],gx=item[1],gy=item[2],def=P[id];if(!def)continue
+let gz=getGz(item,def),w=def.w*CELL,h=def.h*CELL,r=w*.5,[px,py,pz]=to3d(gx,gy,gz,def.w,def.h)
+let pn=addPartNode(idx,px,py,pz)
 if(id==='pod'){
-let body=new T.Mesh(new T.CylinderGeometry(r*.38,r*.98,h*.84,20),M.pod);body.position.set(px,py+h*.08,0);grp.add(body)
-let cap=new T.Mesh(new T.CylinderGeometry(r*.24,r*.38,h*.1,16),M.metal);cap.position.set(px,py+h*.48,0);grp.add(cap)
-let hs=new T.Mesh(new T.CylinderGeometry(r,r*.96,h*.16,20),M.nozzle);hs.position.set(px,py-h*.42,0);grp.add(hs)
-let win=new T.Mesh(new T.BoxGeometry(w*.28,h*.22,r*.2),M.glass);win.position.set(px,py+h*.1,r*.66);grp.add(win)
+let body=new T.Mesh(new T.CylinderGeometry(r*.38,r*.98,h*.84,20),M.pod);body.position.set(0,h*.08,0);pn.add(body)
+let cap=new T.Mesh(new T.CylinderGeometry(r*.24,r*.38,h*.1,16),M.metal);cap.position.set(0,h*.48,0);pn.add(cap)
+let hs=new T.Mesh(new T.CylinderGeometry(r,r*.96,h*.16,20),M.nozzle);hs.position.set(0,-h*.42,0);pn.add(hs)
+let win=new T.Mesh(new T.BoxGeometry(w*.28,h*.22,r*.2),M.glass);win.position.set(0,h*.1,r*.66);pn.add(win)
 }else if(id==='chute'){
-let body=new T.Mesh(new T.CylinderGeometry(r*.36,r*.84,h*.8,16),M.metal);body.position.set(px,py+h*.1,0);grp.add(body)
-let rim=new T.Mesh(new T.CylinderGeometry(r*.86,r*.86,h*.2,16),M.nozzle);rim.position.set(px,py-h*.4,0);grp.add(rim)
+let body=new T.Mesh(new T.CylinderGeometry(r*.36,r*.84,h*.8,16),M.metal);body.position.set(0,h*.1,0);pn.add(body)
+let rim=new T.Mesh(new T.CylinderGeometry(r*.86,r*.86,h*.2,16),M.nozzle);rim.position.set(0,-h*.4,0);pn.add(rim)
 }else if(id==='cone'){
-let cone=new T.Mesh(new T.ConeGeometry(r*.98,h,20),M.metal);cone.position.set(px,py,0);grp.add(cone)
-let rim=new T.Mesh(new T.CylinderGeometry(r*1.01,r*1.01,h*.14,20),M.metalDark);rim.position.set(px,py-h*.43,0);grp.add(rim)
+let cone=new T.Mesh(new T.ConeGeometry(r*.98,h,20),M.metal);pn.add(cone)
+let rim=new T.Mesh(new T.CylinderGeometry(r*1.01,r*1.01,h*.14,20),M.metalDark);rim.position.set(0,-h*.43,0);pn.add(rim)
 }else if(def.cat==='tanks'){
-let tank=new T.Mesh(new T.CylinderGeometry(r*.98,r*.98,h,22),M.metal);tank.position.set(px,py,0);grp.add(tank)
-for(let off of [-h*.48,h*.48]){let ring=new T.Mesh(new T.CylinderGeometry(r*1.01,r*1.01,Math.max(.08,CELL*.12),22),M.metalDark);ring.position.set(px,py+off,0);grp.add(ring)}
-if(id==='t_hd'||id==='t_xl'){let band=new T.Mesh(new T.CylinderGeometry(r*1.01,r*1.01,h*.1,22),M.nozzle);band.position.set(px,py+h*.36,0);grp.add(band)}
+let tank=new T.Mesh(new T.CylinderGeometry(r*.98,r*.98,h,22),M.metal);pn.add(tank)
+for(let off of [-h*.48,h*.48]){let ring=new T.Mesh(new T.CylinderGeometry(r*1.01,r*1.01,Math.max(.08,CELL*.12),22),M.metalDark);ring.position.set(0,off,0);pn.add(ring)}
+if(id==='t_hd'||id==='t_xl'){let band=new T.Mesh(new T.CylinderGeometry(r*1.01,r*1.01,h*.1,22),M.nozzle);band.position.set(0,h*.36,0);pn.add(band)}
 }else if(id==='sep_2'||id==='sep_4'){
-let ring=new T.Mesh(new T.CylinderGeometry(r*1.02,r*1.02,h,22),M.shroud);ring.position.set(px,py,0);grp.add(ring)
-let band=new T.Mesh(new T.CylinderGeometry(r*1.04,r*1.04,h*.22,22),M.nozzle);band.position.set(px,py,0);grp.add(band)
+let ring=new T.Mesh(new T.CylinderGeometry(r*1.02,r*1.02,h,22),M.shroud);pn.add(ring)
+let band=new T.Mesh(new T.CylinderGeometry(r*1.04,r*1.04,h*.22,22),M.nozzle);pn.add(band)
 }else if(id==='sep_r'){
-let clampM=new T.Mesh(new T.BoxGeometry(w*1.12,h*.2,CELL*.42),M.nozzle);clampM.position.set(px,py+h*.28,0);grp.add(clampM)
-let clampB=clampM.clone();clampB.position.set(px,py-h*.28,0);grp.add(clampB)
-let bar=new T.Mesh(new T.BoxGeometry(w*.72,h*.28,CELL*.36),M.amber);bar.position.set(px,py,0);grp.add(bar)
+if(Math.abs(pz)>Math.abs(px))pn.rotation.y=pz>=0?-Math.PI*.5:Math.PI*.5
+let clampM=new T.Mesh(new T.BoxGeometry(w*1.12,h*.2,CELL*.42),M.nozzle);clampM.position.set(0,h*.28,0);pn.add(clampM)
+let clampB=clampM.clone();clampB.position.set(0,-h*.28,0);pn.add(clampB)
+let bar=new T.Mesh(new T.BoxGeometry(w*.72,h*.28,CELL*.36),M.amber);pn.add(bar)
 }else if(id==='legs'){
-let left=(gx+def.w*.5-cx)<0,hinge=new T.Group(),hx=px+(left?w*.22:-w*.22),hy=py-h*.42
-hinge.position.set(hx,hy,0)
-let legBox=new T.Mesh(new T.BoxGeometry(w*.34,h*.88,w*.34),M.metalDark);legBox.position.set(px,py,0);grp.add(legBox)
+let outYaw=Math.hypot(px,pz)>.01?Math.atan2(-pz,px):((gx+def.w*.5-cx)<0?Math.PI:0)
+pn.rotation.y=outYaw
+let hinge=new T.Group();hinge.position.set(-w*.22,-h*.42,0)
+let legBox=new T.Mesh(new T.BoxGeometry(w*.34,h*.88,w*.34),M.metalDark);pn.add(legBox)
 let strut=new T.Mesh(new T.CylinderGeometry(CELL*.08,CELL*.06,h*1.12,8),M.metal);strut.position.set(0,h*.48,0);hinge.add(strut)
 let foot=new T.Mesh(new T.BoxGeometry(CELL*.42,CELL*.1,CELL*.42),M.nozzle);foot.position.set(0,h*1.05,0);hinge.add(foot)
-grp.add(hinge);legs.push({pivot:hinge,left,h})
+pn.add(hinge);legs.push({pivot:hinge,left:false,h})
 }else if(id==='drill_s'||id==='drill_l'){
-let boxM=new T.Mesh(new T.CylinderGeometry(r*.92,r*.92,h*.74,16),M.metalDark);boxM.position.set(px,py+h*.12,0);grp.add(boxM)
-let stripe=new T.Mesh(new T.CylinderGeometry(r*.95,r*.95,h*.2,16),id==='drill_l'?M.drillOff:M.drillOn);stripe.position.set(px,py+h*.22,0);grp.add(stripe)
-let aug=new T.Mesh(new T.ConeGeometry(CELL*.28,h*.45,10),M.metal);aug.rotation.x=Math.PI;aug.position.set(px,py-h*.45,0);grp.add(aug)
+let boxM=new T.Mesh(new T.CylinderGeometry(r*.92,r*.92,h*.74,16),M.metalDark);boxM.position.set(0,h*.12,0);pn.add(boxM)
+let stripe=new T.Mesh(new T.CylinderGeometry(r*.95,r*.95,h*.2,16),id==='drill_l'?M.drillOff:M.drillOn);stripe.position.set(0,h*.22,0);pn.add(stripe)
+let aug=new T.Mesh(new T.ConeGeometry(CELL*.28,h*.45,10),M.metal);aug.rotation.x=Math.PI;aug.position.set(0,-h*.45,0);pn.add(aug)
 }else if(def.cat==='engines'){
-let topY=py+h*.35,pivot=new T.Group();pivot.position.set(px,topY,0)
+let topY=h*.35,pivot=new T.Group();pivot.position.set(0,topY,0)
 let collar=new T.Mesh(new T.CylinderGeometry(r*.72,r*.78,h*.22,16),M.metalDark);collar.position.set(0,-h*.1,0);pivot.add(collar)
 let makeBell=(bx,bw)=>{
 let bGeo=new T.CylinderGeometry(bw*.26,bw*.48,h*.78,16,1,false)
@@ -333,19 +338,21 @@ dm.position.set(0,-h*(.68+di*.72),0);let s=bw*(1.15-di*.22);dm.scale.set(s,s*1.2
 fg.position.set(bx,-h*.92,0);fg.visible=false;pivot.add(fg)
 return {fg,sheath,mid,core,vacCone,diamonds}}
 let flames=id==='e_heavy'?[makeBell(-w*.22,w*.44),makeBell(w*.22,w*.44)]:[makeBell(0,w*(id==='e_tiny'?.56:.76))]
-grp.add(pivot);engines.push({pivot,flames,key:id+':'+gx+':'+gy})}}
+pn.add(pivot);engines.push({pivot,flames,key:id+':'+gx+':'+gy+':'+gz})}
+pn.traverse(o=>{o.userData.partIdx=idx})}
 
 for(let sep of parts){
 if(sep[0]!=='sep_2'&&sep[0]!=='sep_4')continue
-let sDef=P[sep[0]],sx1=sep[1],sx2=sx1+sDef.w,sy1=sep[2],eng=null
-for(let p of parts){let ed=P[p[0]];if(ed?.cat==='engines'&&p[2]+ed.h===sy1&&Math.min(p[1]+ed.w,sx2)>Math.max(p[1],sx1)){eng=p;break}}
+let sDef=P[sep[0]],sx1=sep[1],sx2=sx1+sDef.w,sy1=sep[2],sz1=getGz(sep,sDef),sz2=sz1+sDef.w,eng=null
+for(let p of parts){let ed=P[p[0]];if(!ed||ed.cat!=='engines')continue;let pz1=getGz(p,ed);if(p[2]+ed.h===sy1&&Math.min(p[1]+ed.w,sx2)>Math.max(p[1],sx1)&&Math.min(pz1+ed.w,sz2)>Math.max(pz1,sz1)){eng=p;break}}
 if(!eng)continue
-let shH=(sy1-eng[2])*CELL,[px,py]=to3d(sx1,eng[2],sDef.w,sy1-eng[2])
+let shH=(sy1-eng[2])*CELL,[px,py,pz]=to3d(sx1,eng[2],sz1,sDef.w,sy1-eng[2])
 let sleeve=new T.Mesh(new T.CylinderGeometry(sDef.w*CELL*.5*1.015,sDef.w*CELL*.5*1.015,shH,22),M.shroud)
-sleeve.position.set(px,py,0);grp.add(sleeve)}
+sleeve.position.set(px,py,pz);grp.add(sleeve)}
 
-let chuteGrp=new T.Group(),chY=-(chutePt?chutePt[2]:minY-cy)*CELL+CELL*.2
-chuteGrp.position.set(0,chY,0);chuteGrp.visible=false
+let chuteGrp=new T.Group(),chZ=chutePt?(getGz(chutePt,P[chutePt[0]]||{w:2})+1-cz)*CELL:0
+let chY=-(chutePt?chutePt[2]:minY-cy)*CELL+CELL*.2
+chuteGrp.position.set(0,chY,chZ);chuteGrp.visible=false
 let dome=new T.Mesh(new T.SphereGeometry(3.2,16,10,0,tau,0,Math.PI*.52),M.chuteRed)
 dome.position.y=7;chuteGrp.add(dome)
 let band=new T.Mesh(new T.SphereGeometry(3.22,16,8,0,tau,0,Math.PI*.24),M.chuteWhite);band.position.y=7;chuteGrp.add(band)
@@ -354,7 +361,7 @@ let lg=new T.BufferGeometry().setFromPoints([new T.Vector3(0,0,0),new T.Vector3(
 chuteGrp.add(new T.Line(lg,M.cord))}
 grp.add(chuteGrp)
 
-let plasmaCone=new T.Mesh(new T.ConeGeometry((maxX-minX)*CELL*.95,(maxY-minY)*CELL*.7,18,1,true),M.plasma)
+let plasmaCone=new T.Mesh(new T.ConeGeometry(Math.max(maxX-minX,maxZ-minZ)*CELL*.95,(maxY-minY)*CELL*.7,18,1,true),M.plasma)
 plasmaCone.rotation.x=Math.PI;plasmaCone.position.set(0,-(maxY-cy)*CELL+.8,0);grp.add(plasmaCone)
 return {grp,engines,legs,chuteGrp,plasmaCone,cx,cy,baseCy:cy,minY,maxY}}
 
@@ -486,8 +493,9 @@ let comOff=((m.comY??shipMeta.baseCy)-shipMeta.baseCy)*CELL
 shipGroup.position.y=comOff}
 
 let burnKeys=new Set(),curSt=m.stages[m.stageIdx],nextSt=m.stages[m.stageIdx+1]
-for(let it of (curSt?.parts||[]))burnKeys.add(it[0]+':'+it[1]+':'+it[2])
-if(curSt?.boosters>0&&nextSt)for(let it of (nextSt.parts||[]))burnKeys.add(it[0]+':'+it[1]+':'+it[2])
+let pKey=it=>{let d=E.partById?.[it[0]];return it[0]+':'+it[1]+':'+it[2]+':'+(it.length>=4&&it[3]!=null?it[3]:-((d?.w||2)*.5))}
+for(let it of (curSt?.parts||[]))burnKeys.add(pKey(it))
+if(curSt?.boosters>0&&nextSt)for(let it of (nextSt.parts||[]))burnKeys.add(pKey(it))
 let vac=m.body==='moon'||alt>(m.body==='mars'?9000:16000),burn=m.burn||0,nowMs=performance.now()
 if(shipMeta){
 for(let eg of shipMeta.engines){
@@ -505,7 +513,7 @@ for(let di=0;di<fl.diamonds.length;di++){
 let d=fl.diamonds[di];d.visible=!vac
 if(!vac){let pulse=1+.14*Math.sin(nowMs*.06-di*1.4);d.material.opacity=cl((.85-di*.2)*thr,0,1);d.scale.setScalar(.8*pulse*(.65+.45*thr))}}}}}
 for(let lg of shipMeta.legs){
-let targ=m.legsOpen?(lg.left?1.08:-1.08):0
+let targ=m.legsOpen?-1.08:0
 lg.pivot.rotation.z+=(targ-lg.pivot.rotation.z)*Math.min(1,dt*8)}
 shipMeta.chuteGrp.visible=(m.chute||0)>=2
 if(shipMeta.chuteGrp.visible){let cs=m.chute>=3?1.25:.6;shipMeta.chuteGrp.scale.setScalar(cs)}
@@ -605,12 +613,12 @@ return {init,render,orbit,zoomBy,buildRocketGroup,dispose}
 })()
 
 const Vab3D=(()=>{
-const T=THREE,tau=Math.PI*2,cl=(v,a,b)=>Math.max(a,Math.min(b,v))
-let renderer=null,scene=null,cam=null,hangar=null,gridV=null,centerLine=null,pedestal=null
-let rocketGroup=null,rocketSig='',ghostGroup=null,ghostSig='',boxGroup=null,comMarker=null,cotMarker=null
+const T=THREE,tau=Math.PI*2,cl=(v,a,b)=>Math.max(a,Math.min(b,v)),snapHalf=v=>Math.round(v*2)*.5
+let renderer=null,scene=null,cam=null,hangar=null,gridV=null,gridV2=null,centerLine=null,pedestal=null
+let rocketGroup=null,rocketSig='',ghostGroup=null,ghostSig='',boxGroup=null,boxSig='',comMarker=null,cotMarker=null
 let camYaw=.36,camPitch=.14,camDist=24,camDistCur=24,targetY=-5,targetYCur=-5
 let lastW=0,lastH=0,lastDpr=0,floorTex=null
-const raycaster=new T.Raycaster(),ndc=new T.Vector2(),planeZ=new T.Plane(new T.Vector3(0,0,1),0),hitPt=new T.Vector3()
+const raycaster=new T.Raycaster(),ndc=new T.Vector2(),planeZ=new T.Plane(new T.Vector3(0,0,1),0),planeX=new T.Plane(new T.Vector3(1,0,0),0),hitPt=new T.Vector3(),nrmMat=new T.Matrix3(),wNrm=new T.Vector3()
 
 function makeHangarFloorTex(){
 if(floorTex)return floorTex
@@ -657,8 +665,12 @@ let bm=new T.Mesh(new T.BoxGeometry(50,1.1,1.1),beamMat);bm.position.set(0,38,sz
 let CELL=E.CELL_M||.85
 gridV=new T.GridHelper(24*CELL,24,0x64b5f6,0x4c82b8)
 gridV.rotation.x=Math.PI*.5
-gridV.material.transparent=true;gridV.material.opacity=.18
+gridV.material.transparent=true;gridV.material.opacity=.14
 scene.add(gridV)
+gridV2=new T.GridHelper(24*CELL,24,0x64b5f6,0x4c82b8)
+gridV2.rotation.z=Math.PI*.5
+gridV2.material.transparent=true;gridV2.material.opacity=.1
+scene.add(gridV2)
 let clGeo=new T.BufferGeometry().setFromPoints([new T.Vector3(0,-40,0),new T.Vector3(0,40,0)])
 centerLine=new T.Line(clGeo,new T.LineBasicMaterial({color:0x62e5b4,transparent:true,opacity:.48}))
 scene.add(centerLine)
@@ -695,32 +707,69 @@ cam.updateProjectionMatrix()
 cam.position.set(Math.sin(camYaw)*Math.cos(camPitch)*camDistCur,targetYCur+Math.sin(camPitch)*camDistCur,Math.cos(camYaw)*Math.cos(camPitch)*camDistCur)
 cam.lookAt(0,targetYCur,0)}
 
-function hitPlane(clientX,clientY,canvas){
+function findPartIdx(obj){
+let cur=obj
+while(cur){if(cur.userData&&cur.userData.partIdx!=null)return cur.userData.partIdx;cur=cur.parent}
+return -1}
+
+function raycastFrom(clientX,clientY,canvas){
 if(!cam||!canvas)return null
 let r=canvas.getBoundingClientRect()
 if(r.width<20||r.height<20)return null
+let inside=clientX>=r.left&&clientX<=r.right&&clientY>=r.top&&clientY<=r.bottom
 ndc.set(((clientX-r.left)/r.width)*2-1,-((clientY-r.top)/r.height)*2+1)
 raycaster.setFromCamera(ndc,cam)
-if(Math.abs(raycaster.ray.direction.z)<.05)return null
-let res=raycaster.ray.intersectPlane(planeZ,hitPt)
-if(!res)return null
-return {x:hitPt.x,y:hitPt.y,inside:clientX>=r.left&&clientX<=r.right&&clientY>=r.top&&clientY<=r.bottom}}
+return {inside}}
 
-function screenToGrid(clientX,clientY,canvas,partId){
+function screenToGrid(clientX,clientY,canvas,partId,bp){
 let P=E.partById||{},CELL=E.CELL_M||.85,def=P[partId]||{w:2,h:2}
-let p=hitPlane(clientX,clientY,canvas)
-if(!p)return {gx:0,gy:0,inside:false}
-let gx=Math.round(p.x/CELL-def.w*.5),gy=Math.round(-p.y/CELL-def.h*.5)
-return {gx:cl(gx,-10,10-def.w),gy:cl(gy,-10,28-def.h),inside:p.inside}}
+let rc=raycastFrom(clientX,clientY,canvas)
+if(!rc)return {gx:0,gy:0,gz:-def.w*.5,inside:false}
+// 1. Try true 3D surface raycast onto placed rocket meshes (attach to ANY side ±X, ±Y, ±Z)
+if(rocketGroup&&bp?.length){
+let hits=raycaster.intersectObjects(rocketGroup.children,true)
+for(let h of hits){
+let idx=findPartIdx(h.object)
+if(idx<0||idx>=bp.length)continue
+let p=bp[idx],pd=P[p[0]];if(!pd)continue
+let px=p[1],py=p[2],pz=p.length>=4&&p[3]!=null?p[3]:-pd.w*.5
+wNrm.set(0,0,1)
+if(h.face){nrmMat.getNormalMatrix(h.object.matrixWorld);wNrm.copy(h.face.normal).applyMatrix3(nrmMat).normalize()}
+let ax=Math.abs(wNrm.x),ay=Math.abs(wNrm.y),az=Math.abs(wNrm.z)
+let gx,gy,gz
+if(ay>=ax&&ay>=az&&ay>.58){
+// Top (+Y) or bottom (-Y) face -> align flush axially and center on X/Z
+gx=px+(pd.w-def.w)*.5
+gz=pz+(pd.w-def.w)*.5
+gy=wNrm.y>0?py-def.h:py+pd.h
+}else if(ax>=az){
+// Left/Right side face (±X) -> flush on X, snap Y to hit height, center on parent Z
+gx=wNrm.x>=0?px+pd.w:px-def.w
+gy=Math.round(-h.point.y/CELL-def.h*.5)
+gz=pz+(pd.w-def.w)*.5
+}else{
+// Front/Back side face (±Z) -> flush on Z, snap Y to hit height, center on parent X
+gz=wNrm.z>=0?pz+pd.w:pz-def.w
+gy=Math.round(-h.point.y/CELL-def.h*.5)
+gx=px+(pd.w-def.w)*.5}
+return {gx:cl(snapHalf(gx),-10,10-def.w),gy:cl(Math.round(gy),-10,28-def.h),gz:cl(snapHalf(gz),-10,10-def.w),inside:rc.inside}}}
+// 2. Fallback to principal vertical build plane facing the camera (Z=0 or X=0)
+let useZ=Math.abs(Math.cos(camYaw))>=Math.abs(Math.sin(camYaw))
+let pl=useZ?planeZ:planeX
+if(Math.abs(useZ?raycaster.ray.direction.z:raycaster.ray.direction.x)<.05)return {gx:0,gy:0,gz:-def.w*.5,inside:false}
+let res=raycaster.ray.intersectPlane(pl,hitPt)
+if(!res)return {gx:0,gy:0,gz:-def.w*.5,inside:false}
+let gy=Math.round(-hitPt.y/CELL-def.h*.5)
+let gx=useZ?Math.round(hitPt.x/CELL-def.w*.5):-def.w*.5
+let gz=useZ?-def.w*.5:Math.round(hitPt.z/CELL-def.w*.5)
+return {gx:cl(snapHalf(gx),-10,10-def.w),gy:cl(gy,-10,28-def.h),gz:cl(snapHalf(gz),-10,10-def.w),inside:rc.inside}}
 
 function hitPart(clientX,clientY,canvas,bp){
-let P=E.partById||{},CELL=E.CELL_M||.85
-let p=hitPlane(clientX,clientY,canvas)
-if(!p)return -1
-let gx=p.x/CELL,gy=-p.y/CELL
-for(let i=bp.length-1;i>=0;i--){
-let [id,px,py]=bp[i],def=P[id];if(!def)continue
-if(gx>=px-.12&&gx<=px+def.w+.12&&gy>=py-.12&&gy<=py+def.h+.12)return i}
+if(!rocketGroup||!bp?.length)return -1
+let rc=raycastFrom(clientX,clientY,canvas)
+if(!rc)return -1
+let hits=raycaster.intersectObjects(rocketGroup.children,true)
+for(let h of hits){let idx=findPartIdx(h.object);if(idx>=0&&idx<bp.length)return idx}
 return -1}
 
 function render(canvas,st,dt=.033){
@@ -735,46 +784,53 @@ let P=E.partById||{},CELL=E.CELL_M||.85,bp=st.bp||[]
 let maxPartY=12
 for(let it of bp){let d=P[it[0]];if(d)maxPartY=Math.max(maxPartY,it[2]+d.h)}
 if(hangar)hangar.position.y=-(maxPartY+.8)*CELL
-if(gridV)gridV.position.set(0,Math.round(-targetYCur/(CELL*2))*(CELL*2)-((maxPartY+12)*.01),0)
+let gyGrid=Math.round(-targetYCur/(CELL*2))*(CELL*2)-((maxPartY+12)*.01)
+if(gridV)gridV.position.set(0,gyGrid,0)
+if(gridV2)gridV2.position.set(0,gyGrid,0)
 
 let sig=bp.map(p=>p.join(',')).join('|')
 if(sig!==rocketSig){
 if(rocketGroup){disposeObj(rocketGroup);scene.remove(rocketGroup)}
-let built=Flight3D.buildRocketGroup(bp,{pivotX:0,pivotY:0})
-rocketGroup=built?.grp||new T.Group();scene.add(rocketGroup);rocketSig=sig}
+let built=Flight3D.buildRocketGroup(bp,{pivotX:0,pivotY:0,pivotZ:0})
+rocketGroup=built?.grp||new T.Group();scene.add(rocketGroup);rocketSig=sig;boxSig=''}
 
-// Selection & invalid boxes
+// Selection & invalid wireframe boxes (cached)
+let badList=[],sel=st.selectedIdx
+for(let i=0;i<bp.length;i++)if(st.discSet?.has(i)||st.ovSet?.has(i))badList.push(i)
+let bSig=sel+'|'+badList.join(',')
+if(bSig!==boxSig){
 disposeObj(boxGroup);while(boxGroup.children.length)boxGroup.remove(boxGroup.children[0])
 for(let i=0;i<bp.length;i++){
-let isBad=st.discSet?.has(i)||st.ovSet?.has(i),isSel=i===st.selectedIdx
+let isBad=st.discSet?.has(i)||st.ovSet?.has(i),isSel=i===sel
 if(!isBad&&!isSel)continue
-let [id,gx,gy]=bp[i],d=P[id];if(!d)continue
+let item=bp[i],d=P[item[0]];if(!d)continue
+let gz=item.length>=4&&item[3]!=null?item[3]:-d.w*.5
 let bx=new T.BoxGeometry(d.w*CELL+.1,d.h*CELL+.1,d.w*CELL+.1)
 let edges=new T.EdgesGeometry(bx);bx.dispose()
 let line=new T.LineSegments(edges,new T.LineBasicMaterial({color:isBad?0xff5c5c:0x62e5b4}))
-line.position.set((gx+d.w*.5)*CELL,-(gy+d.h*.5)*CELL,0)
+line.position.set((item[1]+d.w*.5)*CELL,-(item[2]+d.h*.5)*CELL,(gz+d.w*.5)*CELL)
 boxGroup.add(line)}
+boxSig=bSig}
 
-// Translucent 3D placement ghost (with mirror support)
-let hv=st.hover
-let hSig=hv?`${hv.id}:${hv.bad?1:0}:${hv.mir?1:0}`:''
+// Translucent 3D placement ghost supporting 1x / 2x / 4x radial placements
+let hv=st.hover,hvList=hv?.list||[]
+let hSig=hv?`${hv.id}:${hv.bad?1:0}:${hvList.length}`:''
 if(hSig!==ghostSig){
 if(ghostGroup){disposeObj(ghostGroup);scene.remove(ghostGroup);ghostGroup=null}
-if(hv&&P[hv.id]){
+if(hv&&P[hv.id]&&hvList.length){
 ghostGroup=new T.Group()
-let gMat=new T.MeshBasicMaterial({color:hv.bad?0xff6565:0x62e5b4,transparent:true,opacity:.45,depthWrite:false})
-let makeG=gx=>{
-let b=Flight3D.buildRocketGroup([[hv.id,0,0]],{pivotX:0,pivotY:0})
-if(!b?.grp)return
+let d=P[hv.id],gMat=new T.MeshBasicMaterial({color:hv.bad?0xff6565:0x62e5b4,transparent:true,opacity:.45,depthWrite:false})
+for(let item of hvList){
+let b=Flight3D.buildRocketGroup([[hv.id,0,0,-d.w*.5]],{pivotX:0,pivotY:0,pivotZ:0})
+if(!b?.grp)continue
 b.grp.traverse(o=>{if(o.isMesh)o.material=gMat})
-b.grp.position.set(gx*CELL,-hv.gy*CELL,0);ghostGroup.add(b.grp)}
-makeG(hv.gx);if(hv.mir)makeG(hv.mx)
+b.grp.position.set(item[1]*CELL,-item[2]*CELL,(item[3]+d.w*.5)*CELL);ghostGroup.add(b.grp)}
 scene.add(ghostGroup)}
 ghostSig=hSig
-}else if(ghostGroup&&hv){
+}else if(ghostGroup&&hv&&hvList.length){
 let d=P[hv.id]
-if(ghostGroup.children[0])ghostGroup.children[0].position.set(hv.gx*CELL,-hv.gy*CELL,0)
-if(hv.mir&&ghostGroup.children[1])ghostGroup.children[1].position.set(hv.mx*CELL,-hv.gy*CELL,0)}
+for(let k=0;k<hvList.length&&k<ghostGroup.children.length;k++){
+let item=hvList[k];ghostGroup.children[k].position.set(item[1]*CELL,-item[2]*CELL,(item[3]+d.w*.5)*CELL)}}
 
 if(comMarker){comMarker.visible=!!st.showCoM&&st.comY!=null;if(comMarker.visible)comMarker.position.set(0,-st.comY*CELL,1.2)}
 if(cotMarker){cotMarker.visible=!!st.showCoM&&st.thrustY!=null;if(cotMarker.visible)cotMarker.position.set(0,-st.thrustY*CELL,1.2)}
@@ -787,7 +843,7 @@ if(ghostGroup){disposeObj(ghostGroup);ghostGroup=null}
 if(boxGroup){disposeObj(boxGroup);boxGroup=null}
 if(hangar){disposeObj(hangar);hangar=null}
 if(renderer){try{renderer.dispose()}catch{};renderer=null}
-scene=null;cam=null;gridV=null;centerLine=null;pedestal=null;comMarker=null;cotMarker=null;rocketSig='';ghostSig='';lastW=lastH=lastDpr=0}
+scene=null;cam=null;gridV=null;gridV2=null;centerLine=null;pedestal=null;comMarker=null;cotMarker=null;rocketSig='';ghostSig='';boxSig='';lastW=lastH=lastDpr=0}
 
 return {init,render,orbit,zoomBy,panBy,resetView,screenToGrid,hitPart,dispose}
 })()

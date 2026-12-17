@@ -69,7 +69,9 @@ const PRESETS=[
 const PARTS=SFS_PARTS
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v))
 const wrapPi=a=>{while(a>Math.PI)a-=tau;while(a<-Math.PI)a+=tau;return a}
-const cloneBp=bp=>bp.map(p=>[p[0],p[1],p[2]])
+const defaultGz=def=>-((def?.w||2)*.5)
+const snapHalf=v=>Math.round(v*2)*.5
+const cloneBp=bp=>bp.map(p=>[p[0],p[1],p[2],p.length>=4&&p[3]!=null?p[3]:defaultGz(PART_BY_ID[p[0]])])
 function qNorm(q){let h=Math.hypot(q[0],q[1],q[2],q[3])||1;return [q[0]/h,q[1]/h,q[2]/h,q[3]/h]}
 const qConj=q=>[-q[0],-q[1],-q[2],q[3]]
 function qMul(a,b){return [a[3]*b[0]+a[0]*b[3]+a[1]*b[2]-a[2]*b[1],a[3]*b[1]-a[0]*b[2]+a[1]*b[3]+a[2]*b[0],a[3]*b[2]+a[0]*b[1]-a[1]*b[0]+a[2]*b[3],a[3]*b[3]-a[0]*b[0]-a[1]*b[1]-a[2]*b[2]]}
@@ -90,23 +92,29 @@ let out=[],seen=new Set()
 for(let item of list){
 if(!Array.isArray(item)||item.length<3)continue
 let id=String(item[0]),def=PART_BY_ID[id];if(!def)continue
-let gx=clamp(Math.round(Number(item[1])||0),-10,10-def.w),gy=clamp(Math.round(Number(item[2])||0),-12,30-def.h)
-let key=id+':'+gx+':'+gy
-if(!seen.has(key)){seen.add(key);out.push([id,gx,gy])}}
-if(out.length)return {bp:out.slice(0,48)}}
+let gx=clamp(snapHalf(Number(item[1])||0),-10,10-def.w),gy=clamp(Math.round(Number(item[2])||0),-12,30-def.h)
+let gz=item.length>=4&&item[3]!=null?clamp(snapHalf(Number(item[3])||0),-10,10-def.w):defaultGz(def)
+let key=id+':'+gx+':'+gy+':'+gz
+if(!seen.has(key)){seen.add(key);out.push([id,gx,gy,gz])}}
+if(out.length)return {bp:out.slice(0,80)}}
 return {bp:cloneBp(PRESETS[1].cfg.bp)}}
 
 function partsOverlap(a,b){
-return a.gx<b.gx+b.def.w&&a.gx+a.def.w>b.gx&&a.gy<b.gy+b.def.h&&a.gy+a.def.h>b.gy}
+return a.gx<b.gx+b.def.w-1e-4&&a.gx+a.def.w>b.gx+1e-4&&a.gy<b.gy+b.def.h-1e-4&&a.gy+a.def.h>b.gy+1e-4&&a.gz<b.gz+b.def.w-1e-4&&a.gz+a.def.w>b.gz+1e-4}
 
 function partsTouch(a,b){
-let ax1=a.gx,ax2=ax1+a.def.w,ay1=a.gy,ay2=ay1+a.def.h
-let bx1=b.gx,bx2=bx1+b.def.w,by1=b.gy,by2=by1+b.def.h
-return ((ax2===bx1||bx2===ax1)&&Math.min(ay2,by2)>Math.max(ay1,by1))||((ay2===by1||by2===ay1)&&Math.min(ax2,bx2)>Math.max(ax1,bx1))}
+let ax1=a.gx,ax2=ax1+a.def.w,ay1=a.gy,ay2=ay1+a.def.h,az1=a.gz,az2=az1+a.def.w
+let bx1=b.gx,bx2=bx1+b.def.w,by1=b.gy,by2=by1+b.def.h,bz1=b.gz,bz2=bz1+b.def.w
+let ovX=Math.min(ax2,bx2)-Math.max(ax1,bx1)>1e-4
+let ovY=Math.min(ay2,by2)-Math.max(ay1,by1)>1e-4
+let ovZ=Math.min(az2,bz2)-Math.max(az1,bz1)>1e-4
+return ((Math.abs(ax2-bx1)<1e-4||Math.abs(bx2-ax1)<1e-4)&&ovY&&ovZ)||
+((Math.abs(ay2-by1)<1e-4||Math.abs(by2-ay1)<1e-4)&&ovX&&ovZ)||
+((Math.abs(az2-bz1)<1e-4||Math.abs(bz2-az1)<1e-4)&&ovX&&ovY)}
 
 function compileBlueprint(raw){
 let cfg=normalizeConfig(raw),bp=cfg.bp
-let items=bp.map((p,i)=>({i,id:p[0],gx:p[1],gy:p[2],def:PART_BY_ID[p[0]],raw:[p[0],p[1],p[2]]}))
+let items=bp.map((p,i)=>{let d=PART_BY_ID[p[0]],gz=p[3]!=null?p[3]:defaultGz(d);return {i,id:p[0],gx:p[1],gy:p[2],gz,def:d,raw:[p[0],p[1],p[2],gz]}})
 let errors=[],warnings=[],overlapIdx=[],disconnectedIdx=[]
 let n=items.length,adj=Array.from({length:n},()=>[])
 for(let i=0;i<n;i++){
@@ -289,27 +297,31 @@ let items=(m.payloadParts||[]).map(p=>[p,0,false])
 for(let i=m.stageIdx;i<m.stages.length;i++){
 let st=m.stages[i],frac=st.maxFuel>1e-4?clamp(st.fuel/st.maxFuel,0,1):0
 for(let p of (st.parts||[]))items.push([p,frac,i===m.stageIdx])}
-let massSum=0,mx=0,my=0,engYSum=0,engCnt=0,minY=1e9,maxY=-1e9,minX=1e9,maxX=-1e9,hasNose=false
+let massSum=0,mx=0,my=0,mz=0,engYSum=0,engCnt=0,minY=1e9,maxY=-1e9,minX=1e9,maxX=-1e9,minZ=1e9,maxZ=-1e9,hasNose=false
 for(let [p,frac,isAct] of items){
 let def=PART_BY_ID[p[0]];if(!def)continue
+let gz=p[3]!=null?p[3]:defaultGz(def)
 let pm=(def.dry||.2)+(def.fuel||0)*frac
-let px=(p[1]+def.w*.5)*CELL_M,py=(p[2]+def.h*.5)*CELL_M
-massSum+=pm;mx+=pm*px;my+=pm*py
+let px=(p[1]+def.w*.5)*CELL_M,py=(p[2]+def.h*.5)*CELL_M,pz=(gz+def.w*.5)*CELL_M
+massSum+=pm;mx+=pm*px;my+=pm*py;mz+=pm*pz
 minX=Math.min(minX,p[1]);maxX=Math.max(maxX,p[1]+def.w)
 minY=Math.min(minY,p[2]);maxY=Math.max(maxY,p[2]+def.h)
+minZ=Math.min(minZ,gz);maxZ=Math.max(maxZ,gz+def.w)
 if(p[0]==='cone'||p[0]==='pod'||p[0]==='chute')hasNose=true
 if((def.thrust||0)>0&&isAct){engYSum+=(p[2]+def.h)*CELL_M;engCnt++}}
 if((m.cargo||0)>0){let cm=m.cargo*.06;massSum+=cm}
-let comX=massSum>0?mx/massSum:0,comY=massSum>0?my/massSum:0,I=0
+let comX=massSum>0?mx/massSum:0,comY=massSum>0?my/massSum:0,comZ=massSum>0?mz/massSum:0,I=0
 for(let [p,frac] of items){
 let def=PART_BY_ID[p[0]];if(!def)continue
+let gz=p[3]!=null?p[3]:defaultGz(def)
 let pm=(def.dry||.2)+(def.fuel||0)*frac,pw=def.w*CELL_M,ph=def.h*CELL_M
-let dx=(p[1]+def.w*.5)*CELL_M-comX,dy=(p[2]+def.h*.5)*CELL_M-comY
-I+=pm*(dx*dx+dy*dy+(pw*pw+ph*ph)/12)}
+let dx=(p[1]+def.w*.5)*CELL_M-comX,dy=(p[2]+def.h*.5)*CELL_M-comY,dz=(gz+def.w*.5)*CELL_M-comZ
+I+=pm*(dx*dx+dy*dy+dz*dz+(pw*pw+ph*ph)/12)}
 let avgEngY=engCnt>0?engYSum/engCnt:(isFinite(maxY)?maxY*CELL_M:comY+3)
 let leverArm=Math.max(1.5,Math.abs(avgEngY-comY))
 let halfLen=isFinite(minY)?Math.max(1.2,(maxY-minY)*CELL_M*.5):3
-let spanM=isFinite(minX)?Math.max(1.4,(maxX-minX)*CELL_M):2
+let spanX=isFinite(minX)?(maxX-minX)*CELL_M:2,spanZ=isFinite(minZ)?(maxZ-minZ)*CELL_M:2
+let spanM=Math.max(1.4,(spanX+spanZ)*.5)
 I=Math.max(2.5,I)
 m.moi=I;m.comY=comY/CELL_M;m.leverArm=leverArm;m.halfLen=halfLen
 m.dragRef=clamp(2.8+spanM*.7+(hasNose?0:3.6),3.6,13.5)
@@ -320,18 +332,23 @@ if(m.sub==='pad'||m.stageIdx>=m.stages.length-1)return false
 let dropped=m.stages[m.stageIdx]
 if(dropped?.parts?.length){
 m.debris??=[]
-let cosA=Math.cos(m.angle),sinA=Math.sin(m.angle),nx=-sinA,ny=cosA
-let addDebris=(parts,vxOff,vyOff,om)=>{
+let q=m.q||qFromAngleZ(m.angle)
+let addDebris=(parts,lx,ly,lz,om)=>{
 if(!parts.length)return
-m.debris.push({parts:cloneBp(parts),x:m.x,y:m.y,z:m.z||0,vx:m.vx+vxOff,vy:m.vy+vyOff,vz:m.vz||0,angle:m.angle,omega:om,age:0,puff:1})}
+let [ox,oy,oz]=qRot(q,lx,ly,lz)
+m.debris.push({parts:cloneBp(parts),x:m.x,y:m.y,z:m.z||0,vx:m.vx+ox,vy:m.vy+oy,vz:(m.vz||0)+oz,angle:m.angle,omega:om,age:0,puff:1})}
 if(dropped.boosters>0){
-let left=[],right=[]
-for(let p of dropped.parts){let w=PART_BY_ID[p[0]]?.w||1;(p[1]+w*.5<0?left:right).push(p)}
-addDebris(left,nx*-4-cosA*1.6,ny*-4-sinA*1.6,.26)
-addDebris(right,nx*4-cosA*1.6,ny*4-sinA*1.6,-.26)
+let qPx=[],qNx=[],qPz=[],qNz=[]
+for(let p of dropped.parts){
+let d=PART_BY_ID[p[0]],w=d?.w||1,gz=p[3]!=null?p[3]:defaultGz(d)
+let pcx=p[1]+w*.5,pcz=gz+w*.5
+if(Math.abs(pcz)>Math.abs(pcx))(pcz>=0?qPz:qNz).push(p)
+else (pcx<0?qNx:qPx).push(p)}
+addDebris(qNx,-4,-1.6,0,.26);addDebris(qPx,4,-1.6,0,-.26)
+addDebris(qPz,0,-1.6,4,.22);addDebris(qNz,0,-1.6,-4,-.22)
 }else{
-addDebris(dropped.parts,-cosA*3.2,-sinA*3.2,(m.omega||0)+.16)}
-while(m.debris.length>6)m.debris.shift()}
+addDebris(dropped.parts,0,-3.2,0,(m.omega||0)+.16)}
+while(m.debris.length>8)m.debris.shift()}
 m.stageIdx++
 if(!m.auto&&!(dropped?.boosters>0)){m.throttle=0;m.engineOn=false}
 computeInertia(m)

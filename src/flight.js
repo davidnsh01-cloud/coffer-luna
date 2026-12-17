@@ -174,15 +174,16 @@ for(let sx of [-cw*.92,-cw*.35,cw*.35,cw*.92]){g.beginPath();g.moveTo(0,ay+cellP
 g.fillStyle='#eb5e3d';g.beginPath();g.arc(0,ay-dist,cw,Math.PI,0);g.fill()
 g.fillStyle='#f6f8fa';g.beginPath();g.arc(0,ay-dist,cw*(full?.55:.45),Math.PI,0);g.fill()}
 let burnSet=opts.burnKeys||null
-for(let item of parts){
-let [id,gx,gy]=item,def=P[id];if(!def)continue
-let k=id+':'+gx+':'+gy
+let sorted=parts.map(it=>[it,P[it[0]]]).filter(x=>x[1]).sort((a,b)=>(a[0][3]??-(a[1].w*.5))-(b[0][3]??-(b[1].w*.5)))
+for(let [item,def] of sorted){
+let [id,gx,gy]=item,gz=item.length>=4&&item[3]!=null?item[3]:-(def.w*.5)
+let k=id+':'+gx+':'+gy+':'+gz
 let b=(opts.burn||0)>.01&&(burnSet?burnSet.has(k):def.cat==='engines')?opts.burn:0
 drawSfsPart(g,id,(gx-cx)*cellPx,(gy-cy)*cellPx,cellPx,{gx,burn:b,drill:opts.drill,gimbal:opts.gimbal||0,legsOpen:!!opts.legsOpen,vac:!!opts.vac,thumb:!!opts.thumb})}
 drawInterstageShrouds(g,parts,cellPx,-cx*cellPx,-cy*cellPx)
 return {cx,cy,minX,maxX,minY,maxY}}
 
-let sfsCat='all',sfsSel='sep_2',sfsSym=true,sfsZoom=1,sfsPan={x:0,y:0},sfsDrag=null,sfsHover=null,sfsDrawerOpen=typeof innerWidth!=='undefined'?innerWidth>=860:true,sfsPresetOpen=false,vabMode='3d',vabCoM=true
+let sfsCat='all',sfsSel='sep_2',sfsSymMode=2,sfsZoom=1,sfsPan={x:0,y:0},sfsDrag=null,sfsHover=null,sfsDrawerOpen=typeof innerWidth!=='undefined'?innerWidth>=860:true,sfsPresetOpen=false,vabMode='3d',vabCoM=true
 
 function spaceProgram(sandbox=false){
 sandbox=sandbox===true
@@ -221,7 +222,7 @@ deck.innerHTML=`<div id=sfsStage>
     <button id=sfsDrawerBtn class=pillBtn>☰ Детали</button>
     <button id=sfsPresetBtn class=pillBtn>📋 Пресеты ▾</button>
     <button id=sfsTargetBtn class=pillBtn title="Цель полёта (Луна / Марс)"></button>
-    <button id=sfsSymBtn class=pillBtn title="Симметричная установка деталей">⇄</button>
+    <button id=sfsSymBtn class=pillBtn title="Симметрия сборки 1× / 2× / 4× (X)">⇄ 2×</button>
     <button id=sfsVab3dBtn class=pillBtn title="Вид ангара 3D / Чертёж 2D"></button>
     <button id=sfsComBtn class=pillBtn title="Показать Центр Масс и Тяги">⚖ ЦМ</button>
   </div>
@@ -246,9 +247,21 @@ deck.innerHTML=`<div id=sfsStage>
 const CATS=[['all','Все'],['tanks','Баки'],['engines','Двиг.'],['stages','Раздел.'],['base','Основа']]
 let stageEl=$('#sfsStage'),drawerEl=$('#sfsDrawer'),catsEl=$('#sfsCats'),listEl=$('#sfsPartList'),vCanvas=$('#vabCanvas'),v3dCanvas=$('#vab3dCanvas')
 let presetPop=$('#sfsPresetPop'),drawerBtn=$('#sfsDrawerBtn'),presetBtn=$('#sfsPresetBtn'),targetBtn=$('#sfsTargetBtn'),symBtn=$('#sfsSymBtn'),vab3dBtn=$('#sfsVab3dBtn'),comBtn=$('#sfsComBtn'),launchBtn=$('#sfsLaunchBtn'),trashEl=$('#sfsTrash')
-let bp=vabCfg.bp.map(p=>[p[0],p[1],p[2]]),P=E.partById,selectedIdx=-1,vabPointers=new Map(),lastLaunchCost=0,lastValid=true
+let bp=vabCfg.bp.map(p=>{let d=P[p[0]];return [p[0],p[1],p[2],p.length>=4&&p[3]!=null?p[3]:-((d?.w||2)*.5)]}),selectedIdx=-1,vabPointers=new Map(),lastLaunchCost=0,lastValid=true
 if(typeof Vab3D!=='undefined'&&vabMode==='3d')Vab3D.resetView(bp)
-let mirrorX=(id,gx)=>-(gx+P[id].w)
+let snapHalf=v=>Math.round(v*2)*.5
+let symPlacements=(id,gx,gy,gz)=>{
+let def=P[id]||{w:2,h:2},w=def.w,cz0=gz!=null?gz:-w*.5
+if(id==='pod'||sfsSymMode<=1)return [[id,gx,gy,cz0]]
+let cx=gx+w*.5,cz=cz0+w*.5
+if(Math.abs(cx)<1e-3&&Math.abs(cz)<1e-3)return [[id,gx,gy,cz0]]
+let cands=sfsSymMode===4?[[cx,cz],[-cx,-cz],[-cz,cx],[cz,-cx]]:[[cx,cz],[-cx,-cz]]
+let out=[],seen=new Set()
+for(let [txc,tzc] of cands){
+let tx=clamp(snapHalf(txc-w*.5),-10,10-w),tz=clamp(snapHalf(tzc-w*.5),-10,10-w)
+let k=tx+':'+gy+':'+tz
+if(!seen.has(k)){seen.add(k);out.push([id,tx,gy,tz])}}
+return out}
 let gridOrigin=(w,h)=>{
 let minX=1e9,maxX=-1e9,minY=1e9,maxY=-1e9
 for(let it of bp){let d=P[it[0]];if(!d)continue;minX=Math.min(minX,it[1]);maxX=Math.max(maxX,it[1]+d.w);minY=Math.min(minY,it[2]);maxY=Math.max(maxY,it[2]+d.h)}
@@ -258,16 +271,21 @@ let spanX=Math.max(8,maxX-minX+6),spanY=Math.max(14,maxY-minY+8)
 let cell=Math.round(clamp(Math.min(availW/spanX,h/spanY),10,26)*sfsZoom)
 return {cell,ox:leftOff+availW*.5+sfsPan.x,oy:h*.5-((minY+maxY)*.5)*cell+sfsPan.y}}
 let pxToGrid=(clientX,clientY,id)=>{
-if(vabMode==='3d'&&typeof Vab3D!=='undefined'&&v3dCanvas)return Vab3D.screenToGrid(clientX,clientY,v3dCanvas,id)
+if(vabMode==='3d'&&typeof Vab3D!=='undefined'&&v3dCanvas)return Vab3D.screenToGrid(clientX,clientY,v3dCanvas,id,bp)
 let r=vCanvas.getBoundingClientRect(),def=P[id]||{w:2,h:2}
 let {cell,ox,oy}=gridOrigin(r.width,r.height)
 let gx=Math.round((clientX-r.left-ox)/cell-def.w*.5)
 let gy=Math.round((clientY-r.top-oy)/cell-def.h*.5)
-return {gx:clamp(gx,-10,10-def.w),gy:clamp(gy,-10,28-def.h),inside:clientX>=r.left&&clientX<=r.right&&clientY>=r.top&&clientY<=r.bottom}}
-let overlaps=(arr,id,gx,gy)=>{
-let d=P[id];if(!d)return true
-for(let item of arr){let o=P[item[0]];if(!o)continue;if(gx<item[1]+o.w&&gx+d.w>item[1]&&gy<item[2]+o.h&&gy+d.h>item[2])return true}
-return false}
+return {gx:clamp(gx,-10,10-def.w),gy:clamp(gy,-10,28-def.h),gz:-def.w*.5,inside:clientX>=r.left&&clientX<=r.right&&clientY>=r.top&&clientY<=r.bottom}}
+let overlaps3d=(a,b)=>{
+let ad=P[a[0]],bd=P[b[0]];if(!ad||!bd)return true
+let az=a[3]??-ad.w*.5,bz=b[3]??-bd.w*.5
+return a[1]<b[1]+bd.w-1e-4&&a[1]+ad.w>b[1]+1e-4&&a[2]<b[2]+bd.h-1e-4&&a[2]+ad.h>b[2]+1e-4&&az<bz+bd.w-1e-4&&az+ad.w>bz+1e-4}
+let canPlaceList=(arr,list)=>{
+for(let i=0;i<list.length;i++){
+for(let item of arr)if(overlaps3d(list[i],item))return false
+for(let j=i+1;j<list.length;j++)if(overlaps3d(list[i],list[j]))return false}
+return true}
 
 function paintVabGrid(dt=.033){
 let r=vCanvas.getBoundingClientRect(),dpr=Math.min(devicePixelRatio||1,2)
@@ -278,11 +296,11 @@ let d=E.compileBlueprint({bp})
 let discSet=new Set(d.disconnectedIdx||[]),ovSet=new Set(d.overlapIdx||[])
 let hvState=null
 if(sfsHover){
-let {id,gx,gy}=sfsHover,def=P[id]
+let {id,gx,gy,gz}=sfsHover,def=P[id]
 if(def){
-let mx=mirrorX(id,gx),doMir=sfsSym&&mx!==gx&&id!=='pod'
-let bad=overlaps(bp,id,gx,gy)||(doMir&&overlaps(bp,id,mx,gy))
-hvState={id,gx,gy,mx,mir:doMir,bad}}}
+let list=symPlacements(id,gx,gy,gz)
+let bad=!canPlaceList(bp,list)
+hvState={id,gx,gy,gz,list,bad}}}
 
 if(vabMode==='3d'&&typeof Vab3D!=='undefined'&&v3dCanvas){
 v3dCanvas.hidden=false
@@ -315,29 +333,30 @@ let padY=oy+(Math.max(14,maxPartY))*cell
 g.fillStyle='#243d58';g.fillRect(ox-7*cell,padY,14*cell,cell*.55)
 g.fillStyle='#3c638a';g.fillRect(ox-6.5*cell,padY,13*cell,3)
 
-bp.forEach((item,idx)=>{
-let [id,gx,gy]=item,def=P[id];if(!def)return
+let bpOrder=bp.map((item,idx)=>({item,idx,def:P[item[0]]})).filter(o=>o.def).sort((a,b)=>(a.item[3]??-a.def.w*.5)-(b.item[3]??-b.def.w*.5))
+for(let {item,idx,def} of bpOrder){
+let [id,gx,gy]=item
 let x=ox+gx*cell,y=oy+gy*cell
 drawSfsPart(g,id,x,y,cell,{gx})
 if(discSet.has(idx)||ovSet.has(idx)){
 g.strokeStyle='#ff6b6b';g.lineWidth=2;g.strokeRect(x+1,y+1,def.w*cell-2,def.h*cell-2)}
 else if(idx===selectedIdx){
-g.strokeStyle='#62e5b4';g.lineWidth=2;g.strokeRect(x+1,y+1,def.w*cell-2,def.h*cell-2)}})
+g.strokeStyle='#62e5b4';g.lineWidth=2;g.strokeRect(x+1,y+1,def.w*cell-2,def.h*cell-2)}}
 drawInterstageShrouds(g,bp,cell,ox,oy)
 
 if(hvState){
-let {id,gx,gy,mx,mir,bad}=hvState,def=P[id]
-let drawGhost=(tx)=>{
-g.save();g.globalAlpha=.72;drawSfsPart(g,id,ox+tx*cell,oy+gy*cell,cell,{gx:tx});g.restore()
-g.strokeStyle=bad?'#ff6565':'#62e5b4';g.lineWidth=2;g.setLineDash([4,3])
-g.strokeRect(ox+tx*cell,oy+gy*cell,def.w*cell,def.h*cell);g.setLineDash([])}
-drawGhost(gx);if(mir)drawGhost(mx)}}
+for(let it of hvState.list){
+let [id,tx,ty]=it,def=P[id]
+g.save();g.globalAlpha=.72;drawSfsPart(g,id,ox+tx*cell,oy+ty*cell,cell,{gx:tx});g.restore()
+g.strokeStyle=hvState.bad?'#ff6565':'#62e5b4';g.lineWidth=2;g.setLineDash([4,3])
+g.strokeRect(ox+tx*cell,oy+ty*cell,def.w*cell,def.h*cell);g.setLineDash([])}}}
 
 function syncChrome(){
 drawerEl.classList.toggle('open',sfsDrawerOpen)
 drawerBtn.textContent=sfsDrawerOpen?'✕ Детали':'☰ Детали'
 drawerBtn.classList.toggle('action',sfsDrawerOpen)
-symBtn.classList.toggle('action',sfsSym)
+symBtn.textContent=sfsSymMode===4?'❖ 4×':sfsSymMode===2?'⇄ 2×':'1×'
+symBtn.classList.toggle('action',sfsSymMode>1)
 if(vab3dBtn){vab3dBtn.hidden=typeof Vab3D==='undefined';vab3dBtn.textContent=vabMode==='3d'?'3D Ангар':'2D Сетка';vab3dBtn.classList.toggle('action',vabMode==='3d')}
 if(comBtn){comBtn.hidden=vabMode!=='3d';comBtn.classList.toggle('action',vabCoM)}
 presetPop.hidden=!sfsPresetOpen
@@ -371,16 +390,16 @@ function renderPresetPop(){
 presetPop.innerHTML='<small>ПРЕСЕТЫ И ИНСТРУМЕНТЫ</small>'
 for(let pr of E.rocketPresets){
 let pd=E.design(pr.cfg)
-btn(presetPop,pr.name+'<b>'+Math.round(pd.totalDv)+' м/с</b>',()=>{bp=E.normalizeConfig(pr.cfg).bp.map(p=>[p[0],p[1],p[2]]);selectedIdx=-1;sfsPan={x:0,y:0};sfsZoom=1;sfsPresetOpen=false;if(vabMode==='3d'&&typeof Vab3D!=='undefined')Vab3D.resetView(bp);syncAll()})}
+btn(presetPop,pr.name+'<b>'+Math.round(pd.totalDv)+' м/с</b>',()=>{bp=E.normalizeConfig(pr.cfg).bp.map(p=>[...p]);selectedIdx=-1;sfsPan={x:0,y:0};sfsZoom=1;sfsPresetOpen=false;if(vabMode==='3d'&&typeof Vab3D!=='undefined')Vab3D.resetView(bp);syncAll()})}
 btn(presetPop,'Цель экспедиции<b>'+(launchTarget==='mars'?'Марс':'Луна')+'</b>',()=>{launchTarget=launchTarget==='moon'?'mars':'moon';syncTargetBtn();renderPresetPop()})
 btn(presetPop,'Автопилот при старте<b>'+(launchAuto?'ВКЛ':'РУЧН.')+'</b>',()=>{launchAuto=!launchAuto;renderPresetPop()})
-btn(presetPop,'Очистить чертёж<b>Сброс</b>',()=>{bp=[['pod',-1,0]];selectedIdx=-1;sfsPan={x:0,y:0};sfsZoom=1;sfsPresetOpen=false;if(vabMode==='3d'&&typeof Vab3D!=='undefined')Vab3D.resetView(bp);syncAll()})
+btn(presetPop,'Очистить чертёж<b>Сброс</b>',()=>{bp=[['pod',-1,0,-1]];selectedIdx=-1;sfsPan={x:0,y:0};sfsZoom=1;sfsPresetOpen=false;if(vabMode==='3d'&&typeof Vab3D!=='undefined')Vab3D.resetView(bp);syncAll()})
 if(!sandbox){
 btn(presetPop,'Космоцентр на карте ↗',()=>{dlg.close();if(!current())district(currentCell);let pt=globalPoint(currentCell,current().lots[site].v);fly(pt,610)})
 for(let k of [0,1])if(t.minerals?.[k])btn(presetPop,(k?'Продать кристаллы':'Продать руду')+' ×'+t.minerals[k]+'<b>+'+(t.minerals[k]*(k?14:55))+(k?' очк':' ◈')+'</b>',()=>cmd('use',k))}}
 
 function syncAll(){
-vabCfg={bp:bp.map(p=>[p[0],p[1],p[2]])}
+vabCfg={bp:bp.map(p=>[...p])}
 let d=E.compileBlueprint(vabCfg)
 lastValid=d.valid&&d.liftoffTwr>=1.01
 lastLaunchCost=d.cost
@@ -403,7 +422,7 @@ syncTargetBtn()
 drawerBtn.onclick=()=>{sfsDrawerOpen=!sfsDrawerOpen;sfsPresetOpen=false;syncChrome();paintVabGrid()}
 presetBtn.onclick=()=>{sfsPresetOpen=!sfsPresetOpen;if(sfsPresetOpen)renderPresetPop();syncChrome()}
 targetBtn.onclick=()=>{launchTarget=launchTarget==='moon'?'mars':'moon';syncTargetBtn();if(sfsPresetOpen)renderPresetPop()}
-symBtn.onclick=()=>{sfsSym=!sfsSym;syncChrome();paintVabGrid()}
+symBtn.onclick=()=>{sfsSymMode=sfsSymMode===1?2:sfsSymMode===2?4:1;syncChrome();paintVabGrid()}
 if(vab3dBtn)vab3dBtn.onclick=()=>{vabMode=vabMode==='3d'?'2d':'3d';if(vabMode==='3d'&&typeof Vab3D!=='undefined')Vab3D.resetView(bp);syncChrome();paintVabGrid()}
 if(comBtn)comBtn.onclick=()=>{vabCoM=!vabCoM;syncChrome();paintVabGrid()}
 $('#sfsZoomOut').onclick=()=>{if(vabMode==='3d'&&typeof Vab3D!=='undefined')Vab3D.zoomBy(1/1.25);else sfsZoom=Math.max(.55,+(sfsZoom-.18).toFixed(2));paintVabGrid()}
@@ -429,10 +448,17 @@ let [id,px,py]=bp[i],def=P[id];if(!def)continue
 if(gx>=px&&gx<=px+def.w&&gy>=py&&gy<=py+def.h)return i}
 return -1}
 
+function symIndicesOf(idx){
+let item=bp[idx];if(!item)return new Set()
+if(sfsSymMode<=1)return new Set([idx])
+let keys=new Set(symPlacements(item[0],item[1],item[2],item[3]).map(s=>s.join(':')))
+let out=new Set([idx])
+bp.forEach((p,i)=>{if(keys.has(p.join(':')))out.add(i)})
+return out}
+
 function removeWithSym(idx){
-let item=bp[idx];if(!item)return
-let [id,gx,gy]=item,mx=mirrorX(id,gx)
-bp=bp.filter((p,i)=>i!==idx&&!(sfsSym&&mx!==gx&&p[0]===id&&p[1]===mx&&p[2]===gy))}
+let rm=symIndicesOf(idx)
+bp=bp.filter((_,i)=>!rm.has(i))}
 
 vCanvas.onpointerdown=ev=>{
 sfsPresetOpen=false;syncChrome()
@@ -445,12 +471,14 @@ return}
 if(ev.button!==0)return
 let hit=hitPartAt(ev.clientX,ev.clientY)
 if(hit>=0){
-selectedIdx=hit;let orig=[...bp[hit]],mx=mirrorX(orig[0],orig[1])
-let pairIdx=sfsSym&&mx!==orig[1]?bp.findIndex((p,i)=>i!==hit&&p[0]===orig[0]&&p[1]===mx&&p[2]===orig[2]):-1
-let backup=bp.map(p=>[...p])
-bp=bp.filter((_,i)=>i!==hit&&i!==pairIdx)
+if(vabMode==='3d'){
+let pos=pxToGrid(ev.clientX,ev.clientY,sfsSel)
+sfsDrag={mode:'pendingPick',hit,id:sfsSel,pos,sx:ev.clientX,sy:ev.clientY,moved:false}
+return}
+selectedIdx=hit;let orig=[...bp[hit]],rm=symIndicesOf(hit),backup=bp.map(p=>[...p])
+bp=bp.filter((_,i)=>!rm.has(i))
 sfsDrag={mode:'move',id:orig[0],backup,sx:ev.clientX,sy:ev.clientY,moved:false,orig}
-sfsHover={id:orig[0],gx:orig[1],gy:orig[2]}
+sfsHover={id:orig[0],gx:orig[1],gy:orig[2],gz:orig[3]}
 trashEl.hidden=false
 paintVabGrid()
 }else{
@@ -481,7 +509,7 @@ if(ev.pointerType==='mouse'){
 let pos=pxToGrid(ev.clientX,ev.clientY,sfsSel)
 let dRect=sfsDrawerOpen?drawerEl.getBoundingClientRect():null
 let inDrawer=dRect&&ev.clientX>=dRect.left&&ev.clientX<=dRect.right&&ev.clientY>=dRect.top&&ev.clientY<=dRect.bottom
-if(pos.inside&&!inDrawer&&hitPartAt(ev.clientX,ev.clientY)<0){sfsHover={id:sfsSel,gx:pos.gx,gy:pos.gy};paintVabGrid()}
+if(pos.inside&&!inDrawer&&(vabMode==='3d'||hitPartAt(ev.clientX,ev.clientY)<0)){sfsHover={id:sfsSel,gx:pos.gx,gy:pos.gy,gz:pos.gz};paintVabGrid()}
 else if(sfsHover){sfsHover=null;paintVabGrid()}}
 return}
 let dx=ev.clientX-sfsDrag.sx,dy=ev.clientY-sfsDrag.sy,dist=Math.hypot(dx,dy)
@@ -492,6 +520,14 @@ if(dx>10&&Math.abs(dx)>=Math.abs(dy)*.8){sfsDrag.mode='new';sfsDrag.moved=true;d
 }else if(dist>5){sfsDrag.mode='new';sfsDrag.moved=true}
 if(sfsDrag.mode!=='new')return}
 if(dist>5)sfsDrag.moved=true
+if(sfsDrag.mode==='pendingPick'){
+if(!sfsDrag.moved)return
+let hit=sfsDrag.hit,orig=bp[hit]?[...bp[hit]]:null
+if(!orig){sfsDrag=null;return}
+selectedIdx=hit;let rm=symIndicesOf(hit),backup=bp.map(p=>[...p])
+bp=bp.filter((_,i)=>!rm.has(i))
+sfsDrag={mode:'move',id:orig[0],backup,sx:sfsDrag.sx,sy:sfsDrag.sy,moved:true,orig}
+trashEl.hidden=false}
 if(sfsDrag.mode==='panOrPlace'){
 if(sfsDrag.moved){
 if(vabMode==='3d'&&typeof Vab3D!=='undefined'){
@@ -502,7 +538,7 @@ Vab3D.orbit(-stepDx,stepDy)
 sfsHover=null;paintVabGrid()}
 }else{
 let pos=pxToGrid(ev.clientX,ev.clientY,sfsDrag.id)
-sfsHover=pos.inside&&!overTrash(ev.clientX,ev.clientY)?{id:sfsDrag.id,gx:pos.gx,gy:pos.gy}:null
+sfsHover=pos.inside&&!overTrash(ev.clientX,ev.clientY)?{id:sfsDrag.id,gx:pos.gx,gy:pos.gy,gz:pos.gz}:null
 paintVabGrid()}}
 
 let onUp=ev=>{
@@ -511,6 +547,12 @@ drawerEl.classList.remove('dragging')
 trashEl.hidden=true
 if(!sfsDrag)return
 let dr=sfsDrag;sfsDrag=null
+if(dr.mode==='pendingPick'){
+let pos=dr.pos||pxToGrid(ev.clientX,ev.clientY,sfsSel)
+if(pos.inside){
+let list=symPlacements(sfsSel,pos.gx,pos.gy,pos.gz)
+if(canPlaceList(bp,list)){bp.push(...list);selectedIdx=bp.length-1;sfsHover=null;syncAll();return}}
+selectedIdx=dr.hit;sfsHover=null;paintVabGrid();return}
 if(dr.mode==='pendingNew'){
 if(innerWidth<860){sfsDrawerOpen=false;syncChrome();paintVabGrid()}
 return}
@@ -522,20 +564,15 @@ if(!pos.inside||onDrawer||overTrash(ev.clientX,ev.clientY)){
 if(dr.mode==='move'&&dr.orig[0]==='pod'&&bp.every(x=>x[0]!=='pod'))bp=dr.backup
 sfsHover=null;syncAll();return}
 if(dr.mode==='new'&&!dr.moved){sfsHover=null;paintVabGrid();return}
-let mx=mirrorX(dr.id,pos.gx),doMir=sfsSym&&mx!==pos.gx&&dr.id!=='pod'
-if(!overlaps(bp,dr.id,pos.gx,pos.gy)&&(!doMir||!overlaps(bp,dr.id,mx,pos.gy))){
-bp.push([dr.id,pos.gx,pos.gy])
-if(doMir)bp.push([dr.id,mx,pos.gy])
-}else if(dr.mode==='move'){bp=dr.backup}
+let list=symPlacements(dr.id,pos.gx,pos.gy,pos.gz)
+if(canPlaceList(bp,list)){bp.push(...list)}
+else if(dr.mode==='move'){bp=dr.backup}
 sfsHover=null;selectedIdx=bp.length-1;syncAll()
 }else if(!dr.moved){
 let pos=pxToGrid(ev.clientX,ev.clientY,sfsSel)
 if(pos.inside){
-let mx=mirrorX(sfsSel,pos.gx),doMir=sfsSym&&mx!==pos.gx&&sfsSel!=='pod'
-if(!overlaps(bp,sfsSel,pos.gx,pos.gy)&&(!doMir||!overlaps(bp,sfsSel,mx,pos.gy))){
-bp.push([sfsSel,pos.gx,pos.gy])
-if(doMir)bp.push([sfsSel,mx,pos.gy])
-selectedIdx=bp.length-1;syncAll()}}}}
+let list=symPlacements(sfsSel,pos.gx,pos.gy,pos.gz)
+if(canPlaceList(bp,list)){bp.push(...list);selectedIdx=bp.length-1;syncAll()}}}}
 
 window.addEventListener('pointermove',onMove)
 window.addEventListener('pointerup',onUp)
@@ -949,8 +986,9 @@ drawBlueprintRocket(g,db.parts,cellPx,{vac:b.atm===0||alt>b.atm*.75})
 g.restore()}}}
 
 let burnKeys=new Set(),curSt=m.stages[m.stageIdx],nextSt=m.stages[m.stageIdx+1]
-for(let it of (curSt?.parts||[]))burnKeys.add(it[0]+':'+it[1]+':'+it[2])
-if(curSt?.boosters>0&&nextSt)for(let it of (nextSt.parts||[]))burnKeys.add(it[0]+':'+it[1]+':'+it[2])
+let pKey=it=>{let d=P[it[0]];return it[0]+':'+it[1]+':'+it[2]+':'+(it.length>=4&&it[3]!=null?it[3]:-((d?.w||2)*.5))}
+for(let it of (curSt?.parts||[]))burnKeys.add(pKey(it))
+if(curSt?.boosters>0&&nextSt)for(let it of (nextSt.parts||[]))burnKeys.add(pKey(it))
 let relAngle=radAng-m.angle
 
 g.save();g.translate(shipX,shipY)
@@ -1031,6 +1069,7 @@ g.fillStyle='#ffffff';g.beginPath();g.moveTo(0,-5.5);g.lineTo(4,4.5);g.lineTo(-4
 
 window.addEventListener('keydown',e=>{
 if(!dlg.open||!$('#spaceDeck')||!flightPage)return
+if(flightPage.renderVab&&e.code==='KeyX'){e.preventDefault();$('#sfsSymBtn')?.click();return}
 let m=activeMission();if(!m||!['out','back'].includes(m.phase))return
 if(e.code==='KeyM'){e.preventDefault();spaceView=spaceView==='map'?lastShipView:'map';drawHudButtons();return}
 if(e.code==='KeyT'){e.preventDefault();pilotCmd({sas:m.sas==='off'?'hold':'off'});return}
