@@ -157,7 +157,7 @@ addClear(mix(a,b,.5),2.4,12)}
 for(let path of (tile.smoothHighways||tile.highways||[])){
 for(let hi=0;hi<path.length;hi++){
 addClear(path[hi],2.4,12)
-if(hi>0&&path[hi-1].distanceTo(path[hi])>4)addClear(mix(path[hi-1],path[hi],.5),2.4,12)}}}
+if(hi>0){let d=path[hi-1].distanceTo(path[hi]),segs=Math.ceil(d/3.5);for(let s=1;s<segs;s++)addClear(mix(path[hi-1],path[hi],s/segs),2.4,12)}}}}
 c._borderClears=ownBorderClears
 c._clearSig=(editor?'E':'N')+':'+ownBorderClears.length+':'+ownBorderClears.reduce((acc,s)=>acc+Math.round(s[0]+s[1]+s[2]+s[4]*10),0)
 let allEdgeSpheres=[...ownBorderClears]
@@ -747,17 +747,38 @@ for(let i=0;i<q.length;i++){let u=q[i];if(u===b)break
 for(let v of u.neighbors)if(!from.has(v)){from.set(v,u);q.push(v)}}
 if(!from.has(b))return [a,b]
 let path=[];for(let v=b;v;v=from.get(v))path.unshift(v);return path}
-function smoothCurve(pts,passes=3){
-let cur=pts.map(p=>p.clone())
-for(let pass=0;pass<passes;pass++){
-if(cur.length<3)break
-let next=[cur[0]]
-for(let i=0;i<cur.length-1;i++){
-let a=cur[i],b=cur[i+1]
-if(i>0)next.push(mix(a,b,.25))
-if(i<cur.length-2)next.push(mix(a,b,.75))}
-next.push(cur.at(-1));cur=next}
-return cur}
+function segPointDist(ax,az,bx,bz,px,pz){
+let dx=bx-ax,dz=bz-az,l2=dx*dx+dz*dz
+let t=l2>1e-8?Math.max(0,Math.min(1,((px-ax)*dx+(pz-az)*dz)/l2)):0
+return Math.hypot(px-(ax+dx*t),pz-(az+dz*t))}
+function simplifySafe(pts,tol,obstacles,clearR){
+if(pts.length<3)return pts.map(p=>p.clone())
+function dp(i0,i1){
+if(i1-i0<=1)return [i0,i1]
+let ax=pts[i0].x,az=pts[i0].z,bx=pts[i1].x,bz=pts[i1].z
+let maxD=-1,maxIdx=-1
+for(let k=i0+1;k<i1;k++){let d=segPointDist(ax,az,bx,bz,pts[k].x,pts[k].z);if(d>maxD){maxD=d;maxIdx=k}}
+let blocked=false
+if(clearR>0)for(let o of obstacles){if(segPointDist(ax,az,bx,bz,o.x,o.z)<clearR){blocked=true;break}}
+if(!blocked&&maxD<=tol)return [i0,i1]
+let sp=(maxIdx>i0&&maxIdx<i1)?maxIdx:Math.floor((i0+i1)/2)
+let left=dp(i0,sp),right=dp(sp,i1)
+return [...left.slice(0,-1),...right]}
+return dp(0,pts.length-1).map(i=>pts[i].clone())}
+function filletPolyline(pts,maxR,segs=4){
+if(pts.length<3)return pts.map(p=>p.clone())
+let out=[pts[0].clone()]
+for(let k=1;k<pts.length-1;k++){
+let a=pts[k-1],p=pts[k],b=pts[k+1],d1=a.distanceTo(p),d2=p.distanceTo(b)
+if(d1<1e-4||d2<1e-4)continue
+let dot=((p.x-a.x)*(b.x-p.x)+(p.z-a.z)*(b.z-p.z))/(d1*d2)
+if(dot>.992){out.push(p.clone());continue}
+let r=Math.min(maxR,d1*.36,d2*.36)
+let S=p.clone().lerp(a,r/d1),E=p.clone().lerp(b,r/d2)
+out.push(S)
+for(let s=1;s<=segs;s++){let t=s/segs,mt=1-t
+out.push(V(mt*mt*S.x+2*mt*t*p.x+t*t*E.x,0,mt*mt*S.z+2*mt*t*p.z+t*t*E.z))}}
+out.push(pts.at(-1).clone());return out}
 function paint(tile,town){
 let {root,ps,edges,step,c}=tile,P=[],C=[],ln=[],strip=[],acc=[],hedge=[],signs=[]
 let green=biomeColors(c).map(x=>x.clone())
@@ -773,45 +794,74 @@ let x=surface(a.clone().add(n),y),w=surface(a.clone().sub(n),y),v=surface(b.clon
 tri(x,w,v,col,P,C);tri(x,v,u,col,P,C)}
 function meadow(v){return blendedMeadow(c,tile.poly,v)}
 let streets=town.roads||starterRoads,kerb=new T.Color('#d8d1be'),paveColor=new T.Color('#444e5c'),ivory=new T.Color('#fff9df'),verge=new T.Color('#79a571')
-let builtNodes=new Set([tile.lots[0]?.gate]),degMap=new Map(),hwUse=new Map(),ruralHwEdges=new Set(),smoothTails=[],smoothHighways=[]
+let builtNodes=new Set([tile.lots[0]?.gate]),splitNodes=new Set(),obstacles=[],degMap=new Map(),hwUse=new Map(),ruralHwEdges=new Set(),smoothTails=[],smoothHighways=[]
 for(let [a,b,main] of edges)if(!main&&streets[E.link(a.num,b.num)]){degMap.set(a,(degMap.get(a)||0)+1);degMap.set(b,(degMap.get(b)||0)+1)}
 for(let [n,cnt] of degMap)if(cnt>=3)builtNodes.add(n)
-for(let i=0;i<tile.lots.length;i++)if(town.lots[i]?.[0]||town.zones[i]||town.sites?.[i])for(let nv of tile.lots[i].cell)builtNodes.add(nv)
+for(let i=0;i<tile.lots.length;i++)if(town.lots[i]?.[0]||town.zones[i]||town.sites?.[i]){obstacles.push(tile.lots[i].v);for(let nv of tile.lots[i].cell)builtNodes.add(nv)}
 for(let hw of tile.highways||[])for(let nv of hw)hwUse.set(nv,(hwUse.get(nv)||0)+1)
 for(let j=0;j<(tile.highways||[]).length;j++){
 let hw=tile.highways[j]
 if(!hw||hw.length<2){smoothHighways.push([]);continue}
 let splitIdx=0
 for(let k=0;k<hw.length-1;k++)if(builtNodes.has(hw[k])||(hwUse.get(hw[k])||0)>=2)splitIdx=k
-let ruralRaw=hw.slice(splitIdx),tail=ruralRaw.length>=3?smoothCurve(ruralRaw,3):ruralRaw.map(p=>p.clone())
+splitNodes.add(hw[splitIdx])
+let ruralRaw=hw.slice(splitIdx),simp=ruralRaw.length>=3?simplifySafe(ruralRaw,step*1.45,obstacles,step*.65):ruralRaw.map(p=>p.clone())
+let tail=simp.length>=3?filletPolyline(simp,step*1.65,4):simp
 let rawKeys=[]
 for(let k=splitIdx;k<hw.length-2;k++){let key=E.link(hw[k].num,hw[k+1].num);ruralHwEdges.add(key);rawKeys.push(key)}
 smoothHighways.push([...hw.slice(0,splitIdx),...tail])
 smoothTails.push({tail,rawKeys})}
 tile.smoothHighways=smoothHighways;tile._ruralHwEdges=ruralHwEdges
 countryRing(tile,band,P,C,meadow,streets)
-let crossings=new Map()
+let crossings=new Map(),urbanAdj=new Map(),edgeTrim=new Map(),cornerArcs=[]
 for(let [a,b,main] of edges)if(!main&&streets[E.link(a.num,b.num)])for(let n of [a,b])crossings.set(n,(crossings.get(n)||0)+1)
 tile._crossings=crossings
+for(let [a,b,main] of edges){
+if(main)continue
+let key=E.link(a.num,b.num),lv=streets[key]
+if(!lv||ruralHwEdges.has(key))continue
+if(!urbanAdj.has(a))urbanAdj.set(a,[]);if(!urbanAdj.has(b))urbanAdj.set(b,[])
+urbanAdj.get(a).push([b,lv,key]);urbanAdj.get(b).push([a,lv,key])}
+for(let [v,list] of urbanAdj){
+if(list.length!==2||splitNodes.has(v))continue
+let [[u,lv1,k1],[w,lv2,k2]]=list
+if(lv1!==lv2||lv1<2)continue
+let d1=u.distanceTo(v),d2=v.distanceTo(w);if(d1<1e-4||d2<1e-4)continue
+let dot=((v.x-u.x)*(w.x-v.x)+(v.z-u.z)*(w.z-v.z))/(d1*d2)
+if(dot>.992)continue
+let trim=Math.min(step*.28,d1*.22,d2*.22)
+let S=v.clone().lerp(u,trim/d1),E=v.clone().lerp(w,trim/d2)
+edgeTrim.set(k1+':'+v.num,S);edgeTrim.set(k2+':'+v.num,E)
+cornerArcs.push({pts:filletPolyline([S,v,E],trim,3),lv:lv1,key:k1})}
 function round(v,r,y,col){
 let c=surface(v,y),a=surface(V(v.x+r,0,v.z),y)
 for(let i=1;i<=10;i++){let b=surface(V(v.x+r*Math.cos(i*tau/10),0,v.z+r*Math.sin(i*tau/10)),y);tri(c,b,a,col,P,C);a=b}}
+function dashedCenter(pts,w,y,col){
+let period=step*.24,dash=period*.46,acc=0
+for(let k=1;k<pts.length;k++){
+let a=pts[k-1],b=pts[k],len=a.distanceTo(b);if(len<1e-4)continue
+let s=0
+while(s<len){
+let phase=acc%period,rem=period-phase
+if(phase<dash){let e=Math.min(len,s+(dash-phase));if(e-s>.02)band(mix(a,b,s/len),mix(a,b,e/len),w,y,col)}
+let stepS=Math.max(1e-4,Math.min(len-s,phase<dash?dash-phase:rem));s+=stepS;acc+=stepS}}}
 function boulevard(a,b,lv,key){
-let len=a.distanceTo(b),width=step*[0,.102,.146,.215][lv]
+let aa=edgeTrim.get(key+':'+a.num)||a,bb=edgeTrim.get(key+':'+b.num)||b
+let len=aa.distanceTo(bb),width=step*[0,.102,.146,.215][lv]
 let load=(town.traffic?.[key]||0)/((lv===3?90:48)*(town.fund?.[2]||100)/100)
 let color=lens==='traffic'?new T.Color(load>1?'#e85746':load>.55?'#fdb839':'#1fb993'):lv===1?dirt:paveColor
-if(lv>1){band(a,b,width+step*.058,.026,kerb)
-for(let p of [a,b])round(p,width*.5+step*.029,.026,kerb)}
-band(a,b,width,.047,color)
-for(let p of [a,b])round(p,width*.5,.047,color)
-if(lv===1||len<step*.32||lens)return
-let n=Math.max(1,Math.round(len/step*5)),dir=b.clone().sub(a).normalize(),perp=V(dir.z,0,-dir.x)
-for(let j=1;j<n;j++)band(mix(a,b,(j-.21)/n),mix(a,b,(j+.21)/n),step*.009,.054,ivory)
+if(lv>1){band(aa,bb,width+step*.058,.026,kerb)
+for(let p of [aa,bb])round(p,width*.5+step*.029,.026,kerb)}
+band(aa,bb,width,.047,color)
+for(let p of [aa,bb])round(p,width*.5,.047,color)
+if(lv===1||len<step*.22||lens)return
+let n=Math.max(1,Math.round(len/step*5)),dir=bb.clone().sub(aa).normalize(),perp=V(dir.z,0,-dir.x)
+for(let j=1;j<n;j++)band(mix(aa,bb,(j-.21)/n),mix(aa,bb,(j+.21)/n),step*.009,.054,ivory)
 for(let v of [a,b])if(crossings.get(v)>=3&&len>step*.54){
 let center=v.clone().addScaledVector(dir,(v===a?1:-1)*step*.165)
 for(let i=-2;i<=2;i++){let mid=center.clone().addScaledVector(perp,i*width*.158)
 band(mid.clone().addScaledVector(dir,-step*.027),mid.clone().addScaledVector(dir,step*.027),width*.085,.057,ivory)}}
-if(lv===3)band(mix(a,b,.21),mix(a,b,.79),step*.027,.058,verge)}
+if(lv===3)band(mix(aa,bb,.21),mix(aa,bb,.79),step*.027,.058,verge)}
 
 ps.forEach((p,i)=>{
 let k=town.lots[i]?.[0],farmCol=field.clone().lerp(meadow(p.v),(c._cold||0)*.58+.18),color=k===2?farmCol:k&&k!==6?sidewalk:green[Math.floor(rand()*2)]
@@ -856,17 +906,25 @@ if(town.walk?.[key])band(a,b,step*.063,.041,new T.Color(lens==='traffic'?'#69ecf
 if(lv&&!ruralHwEdges.has(key))boulevard(a,b,lv,key)
 if(lens==='wet'&&lv>=2)seg(strip,surface(a,.06),surface(b,.06))
 }
+for(let {pts,lv,key} of cornerArcs){
+let width=step*[0,.102,.146,.215][lv],kW=width+step*.058
+let load=(town.traffic?.[key]||0)/((lv===3?90:48)*(town.fund?.[2]||100)/100)
+let col=lens==='traffic'?new T.Color(load>1?'#e85746':load>.55?'#fdb839':'#1fb993'):paveColor
+for(let k=1;k<pts.length;k++){
+let a=pts[k-1],b=pts[k];if(a.distanceTo(b)<1e-4)continue
+band(a,b,kW,.026,kerb);band(a,b,width,.047,col)
+if(k<pts.length-1){round(b,kW*.5,.026,kerb);round(b,width*.5,.047,col)}}
+if(!lens)dashedCenter(pts,step*.009,.054,ivory)}
 for(let {tail,rawKeys} of smoothTails){
 if(tail.length<2)continue
 let maxLoad=0;for(let rk of rawKeys)maxLoad=Math.max(maxLoad,(town.traffic?.[rk]||0)/(90*(town.fund?.[2]||100)/100))
-let width=step*.205,kW=width+step*.058,col=lens==='traffic'?new T.Color(maxLoad>1?'#e85746':maxLoad>.55?'#fdb839':'#1fb993'):paveColor
+let width=step*.19,kW=width+step*.058,col=lens==='traffic'?new T.Color(maxLoad>1?'#e85746':maxLoad>.55?'#fdb839':'#1fb993'):paveColor
 for(let k=1;k<tail.length;k++){
-let a=tail[k-1],b=tail[k],len=a.distanceTo(b)
-if(len<1e-4)continue
+let a=tail[k-1],b=tail[k];if(a.distanceTo(b)<1e-4)continue
 band(a,b,kW,.026,kerb);band(a,b,width,.047,col)
 round(a,kW*.5,.026,kerb);round(a,width*.5,.047,col)
-if(k===tail.length-1){round(b,kW*.5,.026,kerb);round(b,width*.5,.047,col)}
-if(len>step*.28&&!lens){let n=Math.max(1,Math.round(len/step*5));for(let j=1;j<n;j++)band(mix(a,b,(j-.21)/n),mix(a,b,(j+.21)/n),step*.009,.054,ivory)}}}
+if(k===tail.length-1){round(b,kW*.5,.026,kerb);round(b,width*.5,.047,col)}}
+if(!lens)dashedCenter(tail,step*.009,.054,ivory)}
 for(let [node,count] of crossings)if(count>=3&&(town.signals?.[node.num]||tool?.op==='signal')){
 let tone=new T.Color(['#ffecaa','#72f4c5','#ffaf57'][town.signals?.[node.num]||0])
 round(node,step*.069,.065,paveColor);round(node,step*.043,.069,tone)}
