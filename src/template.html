@@ -127,7 +127,9 @@ dialog[open]:has(#cofferApp)>.row{flex:0 0 auto;margin-bottom:8px}
 .hudOverlay{position:absolute;z-index:3;pointer-events:none;display:flex;gap:8px;align-items:center}
 .sfsHud{position:absolute;z-index:3;pointer-events:none;display:flex;flex-direction:column;gap:5px}
 .sfsHud button,.sfsHud #thrTrack{pointer-events:auto}
-#sfsHudTL{top:calc(10px + env(safe-area-inset-top));left:10px;align-items:flex-start;max-width:52%}
+#sfsHudTL{top:calc(10px + env(safe-area-inset-top));left:10px;align-items:flex-start;max-width:56%}
+#sfsMapFocus{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;max-width:76vw;pointer-events:auto;touch-action:pan-x}
+#sfsMapFocus button{white-space:nowrap;flex:0 0 auto}
 #sfsHudTR{top:calc(10px + env(safe-area-inset-top));right:10px;align-items:flex-end;text-align:right;max-width:46%}
 #sfsHudBL{left:10px;bottom:calc(10px + env(safe-area-inset-bottom));align-items:flex-start;max-width:44%}
 #sfsHudRight{right:10px;bottom:calc(12px + env(safe-area-inset-bottom));align-items:center;gap:6px}

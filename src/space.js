@@ -1,17 +1,33 @@
 const Space=(()=>{
-const G0=9.81,tau=Math.PI*2,CELL_M=.85
-const EARTH={name:'Земля',r:315000,mu:9.724e11,atm:30000,scaleH:5500,rho0:1.225}
-const MOON={name:'Луна',orbitR:2400000,r:75000,mu:9.1125e9,soi:370000,atm:0,scaleH:1,rho0:0,omega:-Math.sqrt(9.724e11/Math.pow(2400000,3)),phase0:-.72}
-const MARS={name:'Марс',orbitR:5200000,r:170000,mu:1.08e11,soi:680000,atm:18000,scaleH:4200,rho0:.18,omega:-Math.sqrt(9.724e11/Math.pow(5200000,3)),phase0:1.15}
+const G0=9.81,tau=Math.PI*2,CELL_M=.85,AU_M=32000000
+const SUN={id:'sun',name:'Солярис',r:2600000,mu:2.6e15,atm:0,scaleH:1,rho0:0,color:'#ffe28a',star:true}
+const kepW=a=>-Math.sqrt(SUN.mu/Math.pow(a,3))
+const EARTH={id:'earth',name:'Селена',parent:'sun',au:1.00,orbitR:AU_M,r:315000,mu:9.724e11,soi:4400000,atm:30000,scaleH:5500,rho0:1.225,omega:kepW(AU_M),phase0:.35,color:'#5ea2e8',kind:'earth'}
+const MOON={id:'moon',name:'Лунара',parent:'earth',orbitR:2400000,r:75000,mu:9.1125e9,soi:370000,atm:0,scaleH:1,rho0:0,omega:-Math.sqrt(9.724e11/Math.pow(2400000,3)),phase0:-.72,color:'#9aa0aa',kind:'moon'}
+const MARS={id:'mars',name:'Охрия',parent:'sun',au:1.52,orbitR:Math.round(1.52*AU_M),r:170000,mu:1.08e11,soi:2600000,atm:18000,scaleH:4200,rho0:.18,omega:kepW(1.52*AU_M),phase0:.88,color:'#d16842',halo:'.96,.48,.26',kind:'mars'}
+const PLANETS=[
+{id:'p1',name:'Пирон',parent:'sun',au:.39,orbitR:Math.round(.39*AU_M),r:120000,mu:5.5e10,soi:850000,atm:0,scaleH:1,rho0:0,omega:kepW(.39*AU_M),phase0:2.15,color:'#a89f96',kind:'rock'},
+{id:'p2',name:'Веспера',parent:'sun',au:.72,orbitR:Math.round(.72*AU_M),r:295000,mu:8.6e11,soi:1850000,atm:45000,scaleH:6800,rho0:2.4,omega:kepW(.72*AU_M),phase0:-1.15,color:'#e8bf72',halo:'.96,.76,.34',kind:'venus'},
+EARTH,
+MARS,
+{id:'p5',name:'Барион',parent:'sun',au:5.20,orbitR:Math.round(5.20*AU_M),r:1450000,mu:1.8e13,soi:14500000,atm:120000,scaleH:18000,rho0:1.6,gas:true,omega:kepW(5.20*AU_M),phase0:-.45,color:'#d9a477',halo:'.92,.72,.52',kind:'jupiter'},
+{id:'p6',name:'Орбея',parent:'sun',au:9.58,orbitR:Math.round(9.58*AU_M),r:1200000,mu:9.5e12,soi:16500000,atm:110000,scaleH:18000,rho0:1.2,gas:true,ring:[1.35,2.38],ringTilt:.42,omega:kepW(9.58*AU_M),phase0:2.35,color:'#e6c98c',halo:'.94,.82,.56',kind:'saturn'},
+{id:'p7',name:'Криос',parent:'sun',au:19.20,orbitR:Math.round(19.20*AU_M),r:620000,mu:2.8e12,soi:16000000,atm:85000,scaleH:14000,rho0:1.1,gas:true,ring:[1.45,1.85],ringTilt:1.25,omega:kepW(19.20*AU_M),phase0:-2.15,color:'#7cdbe6',halo:'.45,.88,.96',kind:'uranus'},
+{id:'p8',name:'Борея',parent:'sun',au:30.05,orbitR:Math.round(30.05*AU_M),r:600000,mu:3.1e12,soi:19000000,atm:85000,scaleH:14000,rho0:1.1,gas:true,omega:kepW(30.05*AU_M),phase0:1.25,color:'#4674e8',halo:'.32,.52,1.',kind:'neptune'}
+]
+const BODY_BY_ID=Object.fromEntries([SUN,MOON,...PLANETS].map(b=>[b.id,b]))
 const earthBody={x:0,y:0,vx:0,vy:0,r:EARTH.r,mu:EARTH.mu,atm:EARTH.atm}
 function lunarBody(t=0){
 let a=MOON.phase0+t*MOON.omega,v=MOON.omega*MOON.orbitR
 return {x:MOON.orbitR*Math.cos(a),y:MOON.orbitR*Math.sin(a),vx:-v*Math.sin(a),vy:v*Math.cos(a),r:MOON.r,mu:MOON.mu,soi:MOON.soi,atm:0,angle:a}}
-function marsBody(t=0){
-let a=MARS.phase0+t*MARS.omega,v=MARS.omega*MARS.orbitR
-return {x:MARS.orbitR*Math.cos(a),y:MARS.orbitR*Math.sin(a),vx:-v*Math.sin(a),vy:v*Math.cos(a),r:MARS.r,mu:MARS.mu,soi:MARS.soi,atm:MARS.atm,angle:a}}
-const bodyOf=name=>name==='mars'?MARS:name==='moon'?MOON:EARTH
-const targetBody=(name,t)=>name==='mars'?marsBody(t):lunarBody(t)
+function planetPos(id,t=0){
+if(id==='sun')return {x:0,y:0,vx:0,vy:0,r:SUN.r,mu:SUN.mu,atm:0,angle:0}
+if(id==='moon'){let ep=planetPos('earth',t),lb=lunarBody(t);return {x:ep.x+lb.x,y:ep.y+lb.y,vx:ep.vx+lb.vx,vy:ep.vy+lb.vy,r:MOON.r,mu:MOON.mu,soi:MOON.soi,atm:0,angle:lb.angle}}
+let b=BODY_BY_ID[id]||EARTH,a=b.phase0+t*b.omega,v=b.omega*b.orbitR
+return {x:b.orbitR*Math.cos(a),y:b.orbitR*Math.sin(a),vx:-v*Math.sin(a),vy:v*Math.cos(a),r:b.r,mu:b.mu,soi:b.soi,atm:b.atm,angle:a}}
+function marsBody(t=0){return planetPos('mars',t)}
+const bodyOf=name=>BODY_BY_ID[name]||EARTH
+const targetBody=(name,t)=>name==='moon'?lunarBody(t):planetPos(name,t)
 
 const SFS_PARTS=[
 {id:'pod',cat:'base',name:'Капсула «Селена»',w:2,h:2,dry:1.5,fuel:0,cost:10,desc:'Командный модуль с экипажем'},
@@ -42,7 +58,7 @@ const PRESETS=[
 {name:'Орбитальный тест 3D',cfg:{bp:[
 ['chute',-1,-1,-1],['pod',-1,0,-1],['t_sm',-1,2,-1],['e_orb',-1,4,-1],
 ['sep_2',-1,6,-1],['t_lg',-1,7,-1],['e_main',-1,11,-1]]}},
-{name:'Лунный стандарт 3D',cfg:{bp:[
+{name:'Стандарт «Лунара» 3D',cfg:{bp:[
 ['chute',-1,-1,-1],['pod',-1,0,-1],['drill_s',-1,2,-1],['t_md',-1,3,-1],
 ['legs',-2,4,-.5],['legs',1,4,-.5],['legs',-.5,4,1],['legs',-.5,4,-2],['e_tiny',-1,6,-1],
 ['sep_2',-1,7,-1],['t_lg',-1,8,-1],['e_orb',-1,12,-1],
@@ -64,7 +80,7 @@ const PRESETS=[
 ['sep_r',1,13,-.5],['cone',2,8,-1],['t_lg',2,9,-1],['t_lg',2,13,-1],['e_main',2,17,-1],
 ['sep_r',-.5,13,1],['cone',-1,8,2],['t_lg',-1,9,2],['t_lg',-1,13,2],['e_main',-1,17,2],
 ['sep_r',-.5,13,-2],['cone',-1,8,-4],['t_lg',-1,9,-4],['t_lg',-1,13,-4],['e_main',-1,17,-4]]}},
-{name:'Марсианский «Арес-3D»',cfg:{bp:[
+{name:'Межпланетный «Охрия-3D»',cfg:{bp:[
 ['chute',-1,-1,-1],['pod',-1,0,-1],['drill_s',-1,2,-1],['t_lg',-1,3,-1],
 ['legs',-2,5,-.5],['legs',1,5,-.5],['legs',-.5,5,1],['legs',-.5,5,-2],['e_orb',-1,7,-1],
 ['sep_4',-2,9,-2],['t_hd',-2,10,-2],['e_orb',-1,14,-1],
@@ -265,11 +281,11 @@ let ang=argP+nu;pts.push([r*Math.cos(ang),r*Math.sin(ang),r<=bodyR])}
 return pts}
 
 function predictEncounter(m,targetName){
-if(m.body!=='earth')return null
-let tgt=targetName||m.target||'moon',tb=bodyOf(tgt)
+let tgt=targetName||m.target||'moon',tb=BODY_BY_ID[tgt]||MOON
+if(m.body==='earth'&&tgt==='moon'){
 let orb=orbitInfo(m.x,m.y,m.vx,m.vy,EARTH.mu,EARTH.r)
 if(orb.ap<1100000&&orb.e<1)return {hit:false,dist:Infinity}
-let limT=tgt==='mars'?26000:12000,dt=tgt==='mars'?60:30
+let limT=12000,dt=30
 let x=m.x,y=m.y,vx=m.vx,vy=m.vy,t=m.time,maxT=Math.min(isFinite(orb.period)?orb.period*.85:limT,limT)
 let best={hit:false,dist:Infinity,t,x,y,moonX:0,moonY:0,target:tgt}
 function grav(px,py){let r2=px*px+py*py,f=-EARTH.mu/(r2*Math.sqrt(r2));return [px*f,py*f]}
@@ -280,13 +296,34 @@ let [ax3,ay3]=grav(x+vx2*dt/2,y+vy2*dt/2),vx4=vx+ax3*dt,vy4=vy+ay3*dt
 let [ax4,ay4]=grav(x+vx3*dt,y+vy3*dt)
 x+=dt/6*(vx+2*vx2+2*vx3+vx4);y+=dt/6*(vy+2*vy2+2*vy3+vy4)
 vx+=dt/6*(ax1+2*ax2+2*ax3+ax4);vy+=dt/6*(ay1+2*ay2+2*ay3+ay4);t+=dt
-let moon=targetBody(tgt,t),d=Math.hypot(x-moon.x,y-moon.y)
-if(d<best.dist){best={hit:d<=tb.soi,dist:d,t,x,y,moonX:moon.x,moonY:moon.y,target:tgt}}
-if(d<=tb.soi){
-let lo=orbitInfo(x-moon.x,y-moon.y,vx-moon.vx,vy-moon.vy,tb.mu,tb.r)
+let moon=lunarBody(t),d=Math.hypot(x-moon.x,y-moon.y)
+if(d<best.dist){best={hit:d<=MOON.soi,dist:d,t,x,y,moonX:moon.x,moonY:moon.y,target:tgt}}
+if(d<=MOON.soi){
+let lo=orbitInfo(x-moon.x,y-moon.y,vx-moon.vx,vy-moon.vy,MOON.mu,MOON.r)
 return {hit:true,dist:d,t,x,y,moonX:moon.x,moonY:moon.y,lunarOrbit:lo,target:tgt}}
 if(Math.hypot(x,y)<EARTH.r)break}
 return best}
+if(m.body==='sun'&&tb.parent==='sun'){
+let orb=orbitInfo(m.x,m.y,m.vx,m.vy,SUN.mu,SUN.r)
+let limT=120000,dt=300
+let x=m.x,y=m.y,vx=m.vx,vy=m.vy,t=m.time,maxT=Math.min(isFinite(orb.period)?orb.period*.85:limT,limT)
+let best={hit:false,dist:Infinity,t,x,y,moonX:0,moonY:0,target:tgt}
+function gravS(px,py){let r2=px*px+py*py,f=-SUN.mu/(r2*Math.sqrt(r2));return [px*f,py*f]}
+for(let el=0;el<maxT;el+=dt){
+let [ax1,ay1]=gravS(x,y),vx2=vx+ax1*dt/2,vy2=vy+ay1*dt/2
+let [ax2,ay2]=gravS(x+vx*dt/2,y+vy*dt/2),vx3=vx+ax2*dt/2,vy3=vy+ay2*dt/2
+let [ax3,ay3]=gravS(x+vx2*dt/2,y+vy2*dt/2),vx4=vx+ax3*dt,vy4=vy+ay3*dt
+let [ax4,ay4]=gravS(x+vx3*dt,y+vy3*dt)
+x+=dt/6*(vx+2*vx2+2*vx3+vx4);y+=dt/6*(vy+2*vy2+2*vy3+vy4)
+vx+=dt/6*(ax1+2*ax2+2*ax3+ax4);vy+=dt/6*(ay1+2*ay2+2*ay3+ay4);t+=dt
+let pl=planetPos(tgt,t),d=Math.hypot(x-pl.x,y-pl.y)
+if(d<best.dist){best={hit:d<=tb.soi,dist:d,t,x,y,moonX:pl.x,moonY:pl.y,target:tgt}}
+if(d<=tb.soi){
+let lo=orbitInfo(x-pl.x,y-pl.y,vx-pl.vx,vy-pl.vy,tb.mu,tb.r)
+return {hit:true,dist:d,t,x,y,moonX:pl.x,moonY:pl.y,lunarOrbit:lo,target:tgt}}
+if(Math.hypot(x,y)<SUN.r)break}
+return best}
+return null}
 
 function massOf(m){
 let mass=m.payloadDry+(m.cargo||0)*.06
@@ -391,7 +428,11 @@ let r=Math.hypot(m.x,m.y),v=Math.hypot(m.vx,m.vy)
 if(m.sas==='prograde'&&v>.5)return Math.atan2(m.vy,m.vx)
 if(m.sas==='retrograde'&&v>.5)return Math.atan2(-m.vy,-m.vx)
 if(m.sas==='radial'&&r>1)return Math.atan2(m.y,m.x)
-if((m.sas==='moon'||m.sas==='mars')&&m.body==='earth'){let tb=targetBody(m.sas,m.time);return Math.atan2(tb.y-m.y,tb.x-m.x)}
+if(BODY_BY_ID[m.sas]){
+let mPos=m.body==='sun'?{x:0,y:0}:planetPos(m.body,m.time),tb=planetPos(m.sas,m.time)
+if(m.sas===m.body){return [-m.x/Math.max(1,r),-m.y/Math.max(1,r),-mz/Math.max(1,r)]}
+let dx=(tb.x-mPos.x)-m.x,dy=(tb.y-mPos.y)-m.y,dz=-mz,dl=Math.hypot(dx,dy,dz)||1
+return [dx/dl,dy/dl,dz/dl]}
 return null}
 
 function stepAutopilot(m,dt){
@@ -429,18 +470,23 @@ else{m.warp=(lead>hi&&lead<2.5)?25:100}
 return}
 if(m.sub==='tli'){
 m.warp=1;aimAngle(m,proAngle,dt,5)
-let minAp=tgt==='mars'?3900000:1850000,maxAp=tgt==='mars'?5220000:2480000,slowAp=tgt==='mars'?4350000:2150000
+if(tgt==='mars'){
+if(orb.energy>410000){m.throttle=0;m.milestones.tli=true;setSub(m,'coast_moon');return}
+m.throttle=orb.energy>280000?.35:1;return}
+let minAp=1850000,maxAp=2480000,slowAp=2150000
 if(orb.ap>minAp||orb.e>=.98){
-if(m.time-m.encT>(tgt==='mars'?.1:.4)){m.enc=predictEncounter(m,tgt);m.encT=m.time}
-if(m.enc?.hit&&m.enc.lunarOrbit.pe<(tgt==='mars'?260000:140000)){m.throttle=0;m.milestones.tli=true;setSub(m,'coast_moon');return}
+if(m.time-m.encT>.4){m.enc=predictEncounter(m,tgt);m.encT=m.time}
+if(m.enc?.hit&&m.enc.lunarOrbit.pe<140000){m.throttle=0;m.milestones.tli=true;setSub(m,'coast_moon');return}
 if(orb.ap>=maxAp){m.throttle=0;m.milestones.tli=true;setSub(m,'coast_moon');return}}
-m.throttle=orb.ap>slowAp?(tgt==='mars'?.22:.45):1
+m.throttle=orb.ap>slowAp?.45:1
 return}
 if(m.sub==='coast_moon'){
 m.throttle=0;aimAngle(m,proAngle,dt,3)
-let d=Math.hypot(m.x-tb.x,m.y-tb.y)
-m.warp=d<520000?10:d<950000?50:tgt==='mars'?500:250
+let moonPos=lunarBody(m.time),d=Math.hypot(m.x-moonPos.x,m.y-moonPos.y)
+m.warp=tgt==='mars'?2500:(d<520000?10:d<950000?50:250)
 return}
+}else if(m.body==='sun'){
+m.throttle=0;aimAngle(m,proAngle,dt,3);m.warp=2500;return
 }else{
 if(!['loi','descent'].includes(m.sub)){m.warp=1;setSub(m,'loi')}
 let retroAngle=Math.atan2(-m.vy,-m.vx)
@@ -504,8 +550,10 @@ let nx=m.y*mvz-mz*m.vy,ny=mz*m.vx-m.x*mvz,nz=m.x*m.vy-m.y*m.vx,nl=Math.hypot(nx,
 let s=m.sas==='antinormal'?-1:1
 if(nl<.1)return [0,0,s]
 return [s*nx/nl,s*ny/nl,s*nz/nl]}
-if((m.sas==='moon'||m.sas==='mars')&&m.body==='earth'){
-let tb=targetBody(m.sas,m.time),dx=tb.x-m.x,dy=tb.y-m.y,dz=-mz,dl=Math.hypot(dx,dy,dz)||1
+if(BODY_BY_ID[m.sas]){
+let mPos=m.body==='sun'?{x:0,y:0}:planetPos(m.body,m.time),tb=planetPos(m.sas,m.time)
+if(m.sas===m.body){return [-m.x/Math.max(1,r),-m.y/Math.max(1,r),-mz/Math.max(1,r)]}
+let dx=(tb.x-mPos.x)-m.x,dy=(tb.y-mPos.y)-m.y,dz=-mz,dl=Math.hypot(dx,dy,dz)||1
 return [dx/dl,dy/dl,dz/dl]}
 return null}
 
@@ -691,18 +739,29 @@ if(m.warp>1&&m.phase==='back'&&h<32000)m.warp=1}
 }else m.heat=0
 if(m.body==='earth'){
 let moon=lunarBody(m.time),dm=Math.hypot(m.x-moon.x,m.y-moon.y)
-let mars=marsBody(m.time),dma=Math.hypot(m.x-mars.x,m.y-mars.y)
 if((!m.auto||(m.target||'moon')==='moon')&&dm<=MOON.soi){
 m.x-=moon.x;m.y-=moon.y;m.vx-=moon.vx;m.vy-=moon.vy
 m.body='moon';m.milestones.moonSoi=true;m.warp=1;m.path=[[m.x,m.y]];m.enc=null;if(!m.auto)setSub(m,'loi')
-}else if((!m.auto||m.target==='mars')&&dma<=MARS.soi){
-m.x-=mars.x;m.y-=mars.y;m.vx-=mars.vx;m.vy-=mars.vy
-m.body='mars';m.milestones.marsSoi=true;m.warp=1;m.path=[[m.x,m.y]];m.enc=null;if(!m.auto)setSub(m,'loi')}
+}else if(r>EARTH.soi*1.03){
+let ep=planetPos('earth',m.time)
+m.x+=ep.x;m.y+=ep.y;m.vx+=ep.vx;m.vy+=ep.vy
+m.body='sun';m.warp=1;m.path=[[m.x,m.y]];m.enc=null;if(!m.auto)setSub(m,'helio')}
+}else if(m.body==='moon'){
+if(r>MOON.soi*1.03){
+let lb=lunarBody(m.time)
+m.x+=lb.x;m.y+=lb.y;m.vx+=lb.vx;m.vy+=lb.vy
+m.body='earth';m.warp=1;m.path=[[m.x,m.y]];m.enc=null;if(!m.auto)setSub(m,'coast_earth')}
+}else if(m.body==='sun'){
+for(let p of PLANETS){
+let pp=planetPos(p.id,m.time)
+if(Math.hypot(m.x-pp.x,m.y-pp.y)<=p.soi){
+m.x-=pp.x;m.y-=pp.y;m.vx-=pp.vx;m.vy-=pp.vy
+m.body=p.id;m.warp=1;m.path=[[m.x,m.y]];m.enc=null;if(p.id==='mars')m.milestones.marsSoi=true;if(!m.auto)setSub(m,'loi');break}}
 }else{
 if(r>b.soi*1.03){
-let tb=targetBody(m.body,m.time)
-m.x+=tb.x;m.y+=tb.y;m.vx+=tb.vx;m.vy+=tb.vy
-m.body='earth';m.warp=1;m.path=[[m.x,m.y]];m.enc=null;if(!m.auto)setSub(m,'coast_earth')}}
+let pp=planetPos(m.body,m.time)
+m.x+=pp.x;m.y+=pp.y;m.vx+=pp.vx;m.vy+=pp.vy
+m.body='sun';m.warp=1;m.path=[[m.x,m.y]];m.enc=null;if(!m.auto)setSub(m,'helio')}}
 b=bodyOf(m.body);r=Math.hypot(m.x,m.y,m.z||0);h=r-b.r;v=Math.hypot(m.vx,m.vy,m.vz||0)
 m.speed=v;m.height=Math.max(0,h)
 m.fuel=m.stages.reduce((n,s)=>n+s.fuel,0);m.dvLeft=dvRemaining(m)
@@ -714,15 +773,19 @@ if(!prev||Math.hypot(m.x-prev[0],m.y-prev[1])>Math.max(4000,r*.022)){
 m.path.push([m.x,m.y]);if(m.path.length>160)m.path.shift()}
 let maxLandV=(m.hasLegs&&(m.legsOpen||m.auto))?15:8
 if(r<=b.r){
-if(m.body==='moon'||m.body==='mars'){
+if(m.body==='sun'){
+m.phase='lost';m.sub='lost';m.burn=0;m.reason='Корабль сгорел в фотосфере '+(b.name||'Соляриса')
+}else if(b.gas){
+m.phase='lost';m.sub='lost';m.burn=0;m.reason='Корабль раздавлен атмосферой газового гиганта '+b.name
+}else if(m.body!=='earth'){
 if(v<=maxLandV){m.phase='landed';m.sub='landed';m.milestones.landed=true;m.vx=m.vy=m.vz=0;m.throttle=0;m.burn=0;m.speed=0;m.height=0;m.warp=1;let k=b.r/r;m.x*=k;m.y*=k;m.z=(m.z||0)*k}
-else{m.phase='lost';m.sub='lost';m.burn=0;m.reason='Жёсткая посадка на '+(m.body==='mars'?'Марс':'Луну')+' ('+Math.round(v)+' м/с, предел '+maxLandV+' м/с)'}
+else{m.phase='lost';m.sub='lost';m.burn=0;m.reason='Жёсткая посадка на '+b.name+' ('+Math.round(v)+' м/с, предел '+maxLandV+' м/с)'}
 }else if(m.milestones.liftoff&&m.age>6){
 if(m.phase==='back'&&v<=maxLandV){m.phase='done';m.sub='done';m.vx=m.vy=m.vz=0;m.throttle=0;m.burn=0;m.speed=0;m.height=0;m.warp=1}
-else if(v<=maxLandV){m.phase='lost';m.sub='lost';m.burn=0;m.reason='Аварийное прекращение полёта на Земле'}
-else{m.phase='lost';m.sub='lost';m.burn=0;m.reason='Жёсткая посадка на Землю ('+Math.round(v)+' м/с, предел '+maxLandV+' м/с)'}
+else if(v<=maxLandV){m.phase='lost';m.sub='lost';m.burn=0;m.reason='Аварийное прекращение полёта на '+EARTH.name}
+else{m.phase='lost';m.sub='lost';m.burn=0;m.reason='Жёсткая посадка на '+EARTH.name+' ('+Math.round(v)+' м/с, предел '+maxLandV+' м/с)'}
 }else{let k=(EARTH.r+.5)/r;m.x*=k;m.y*=k;m.z=(m.z||0)*k;if(m.vx*m.x+m.vy*m.y+(m.vz||0)*(m.z||0)<0){m.vx=0;m.vy=0;m.vz=0}}
-}else if(m.body==='earth'&&r>12000000){m.phase='lost';m.sub='lost';m.burn=0;m.reason='Корабль ушёл в дальний космос'}}
+}else if(m.body==='sun'&&r>1.35e9){m.phase='lost';m.sub='lost';m.burn=0;m.reason='Корабль покинул систему Гелион'}}
 
 const flightLive=m=>m&&['out','back','drill'].includes(m.phase)
 
@@ -756,6 +819,6 @@ if(m.phase==='landed'){m.phase='drill';m.ore=ore;m.age=0;for(let i=0;i<40&&m.pha
 if(m.phase==='loaded'){launchReturn(m);for(let i=0;i<2400&&m.phase==='back';i++)runFlights(s,1.5)}
 return m}
 
-return {G0,EARTH,MOON,MARS,CELL_M,PARTS,SFS_PARTS,PART_BY_ID,PRESETS,earthBody,lunarBody,marsBody,bodyOf,qRot,qConj,normalizeConfig,compileBlueprint,design,orbitInfo,conicPoints,predictEncounter,massOf,dvRemaining,computeInertia,stageRocket,createMission,launchReturn,motion,runFlights,flightLive,previewFlight}
+return {G0,AU_M,SUN,PLANETS,BODY_BY_ID,EARTH,MOON,MARS,CELL_M,PARTS,SFS_PARTS,PART_BY_ID,PRESETS,earthBody,lunarBody,marsBody,planetPos,bodyOf,targetBody,qRot,qConj,normalizeConfig,compileBlueprint,design,orbitInfo,conicPoints,predictEncounter,massOf,dvRemaining,computeInertia,stageRocket,createMission,launchReturn,motion,runFlights,flightLive,previewFlight}
 })()
 if(typeof module!=='undefined')module.exports=Space

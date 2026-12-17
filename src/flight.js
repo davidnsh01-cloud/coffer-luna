@@ -2,11 +2,16 @@ const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),wrapPi=a=>{while(a>Math.PI)a-=tau
 let lastSave=0,lastContact=0,lastPilotSync=0,flightPage=null,spaceView='3d',lastShipView='3d',launchTarget='moon',mapFocus='ship',mapScale=1,shipZoom=1,mapPan={x:0,y:0},fcPointers=new Map(),lastShipXform=null,holdTurn=0,holdPitch=0,holdRoll=0,holdThr=0,launchAuto=false,vabCfg=null
 let testFlightTown={id:-1,lots:[[29,1]],craft:null,mission:null,minerals:[0,0],xp:0,cash:999999}
 function activeMission(){return flightPage?.sandbox?testFlightTown.mission:cur()?.mission}
-const flightTitles={out:'Полёт к Луне',landed:'Луна · посадка',drill:'Луна · добыча',loaded:'Луна · груз готов',back:'Возврат на Землю'}
-const shortSub={pad:'На столе',ascent:'Взлёт',circ:'Выход в НОО',leo:'НОО (ожидание)',tli:'Разгон TLI',coast_moon:'К Луне',loi:'Торможение LOI',descent:'Посадка',landed:'На Луне',drill:'Бурение',loaded:'Готов к старту',moon_ascent:'Взлёт с Луны',coast_earth:'К Земле',reentry:'Атмосфера',chute:'Парашют',done:'На Земле',lost:'Завершён'}
-const flightTitleFor=m=>m?.target==='mars'?({out:'Полёт к Марсу',landed:'Марс · посадка',drill:'Марс · добыча',loaded:'Марс · груз готов',back:'Возврат на Землю'}[m.phase]||'Полёт к Марсу'):(flightTitles[m?.phase]||'Полёт к Луне')
-const subLabelFor=m=>{let bM=m?.target==='mars';return ({pad:'На столе',ascent:'Взлёт',circ:'Выход в НОО',leo:'НОО (ожидание)',tli:bM?'Разгон к Марсу':'Разгон TLI',coast_moon:bM?'К Марсу':'К Луне',loi:bM?'Торможение у Марса':'Торможение LOI',descent:'Посадка',landed:bM?'На Марсе':'На Луне',drill:'Бурение',loaded:'Готов к старту',moon_ascent:bM?'Взлёт с Марса':'Взлёт с Луны',coast_earth:'К Земле',reentry:'Атмосфера',chute:'Парашют',done:'На Земле',lost:'Завершён'}[m?.sub]||m?.sub||'')}
-const WARP_STEPS=[1,5,25,100,500,2500]
+const flightTitles={out:'Полёт к Лунаре',landed:'Лунара · посадка',drill:'Лунара · добыча',loaded:'Лунара · груз готов',back:'Возврат на Селену'}
+const shortSub={pad:'На столе',ascent:'Взлёт',circ:'Выход в НОО',leo:'НОО (ожидание)',tli:'Разгон к цели',coast_moon:'Перелёт',helio:'Орбита Соляриса',loi:'Торможение LOI',descent:'Посадка',landed:'Посадка',drill:'Бурение',loaded:'Готов к старту',moon_ascent:'Взлёт',coast_earth:'К Селене',reentry:'Атмосфера',chute:'Парашют',done:'На Селене',lost:'Завершён'}
+const flightTitleFor=m=>{
+let tgtName=E.bodyOf?(E.bodyOf(m?.target||'moon').name):'Лунары'
+if(m?.target==='mars')return ({out:'Полёт к Охрии',landed:'Охрия · посадка',drill:'Охрия · добыча',loaded:'Охрия · груз готов',back:'Возврат на Селену'}[m.phase]||'Полёт к Охрии')
+return flightTitles[m?.phase]||('Полёт к '+tgtName)}
+const subLabelFor=m=>{
+let tgtN=E.bodyOf?E.bodyOf(m?.target||'moon').name:'Лунаре',bName=E.bodyOf?E.bodyOf(m?.body||'earth').name:'Селене'
+return ({pad:'На столе',ascent:'Взлёт',circ:'Выход в НОО',leo:'НОО (ожидание)',tli:m?.target==='mars'?'Отлёт к Охрии':'Разгон к '+tgtN,coast_moon:'К '+tgtN,helio:'Межпланетный перелёт',loi:'Торможение у '+bName,descent:'Посадка',landed:'На '+bName,drill:'Бурение',loaded:'Готов к старту',moon_ascent:'Взлёт с '+bName,coast_earth:'К Селене',reentry:'Атмосфера',chute:'Парашют',done:'На Селене',lost:'Завершён'}[m?.sub]||m?.sub||'')}
+const WARP_STEPS=[1,5,25,100,500,2500,10000,50000]
 const fmtAlt=m=>!isFinite(m)?'∞':Math.abs(m)>=10000?(m/1000).toFixed(1)+' км':Math.round(m)+' м'
 const fmtTime=sec=>{let s=Math.max(0,Math.floor(sec)),h=Math.floor(s/3600),m=Math.floor((s%3600)/60),r=s%60;return 'T+ '+(h?h+':'+String(m).padStart(2,'0')+':':'')+String(m).padStart(2,'0')+':'+String(r).padStart(2,'0')}
 
@@ -27,7 +32,7 @@ if(typeof cmd.throttle==='number'){m.auto=false;m.throttle=clamp(cmd.throttle,0,
 if(typeof cmd.turn==='number'){m.auto=false;m.turn=Math.max(-1,Math.min(1,Math.round(cmd.turn)))}
 if(typeof cmd.pitchIn==='number'){m.auto=false;m.pitchIn=Math.max(-1,Math.min(1,Math.round(cmd.pitchIn)))}
 if(typeof cmd.rollIn==='number'){m.auto=false;m.rollIn=Math.max(-1,Math.min(1,Math.round(cmd.rollIn)))}
-if(['off','hold','prograde','retrograde','radial','radial_in','normal','antinormal','moon','mars'].includes(cmd.sas)){m.auto=false;m.sas=cmd.sas;if(cmd.sas==='hold'&&m.q)m.sasQ=[...m.q]}
+if(['off','hold','prograde','retrograde','radial','radial_in','normal','antinormal','moon','mars'].includes(cmd.sas)||Space.BODY_BY_ID?.[cmd.sas]){m.auto=false;m.sas=cmd.sas;if(cmd.sas==='hold'&&m.q)m.sasQ=[...m.q]}
 if(WARP_STEPS.includes(cmd.warp))m.warp=cmd.warp
 if(cmd.stage)Space.stageRocket(m)
 if(cmd.legs!=null)m.legsOpen=!!cmd.legs
@@ -221,7 +226,7 @@ deck.innerHTML=`<div id=sfsStage>
   <div class=sfsRow>
     <button id=sfsDrawerBtn class=pillBtn>☰ Детали</button>
     <button id=sfsPresetBtn class=pillBtn>📋 Пресеты ▾</button>
-    <button id=sfsTargetBtn class=pillBtn title="Цель полёта (Луна / Марс)"></button>
+    <button id=sfsTargetBtn class=pillBtn title="Цель полёта (Лунара / Охрия)"></button>
     <button id=sfsSymBtn class=pillBtn title="Симметрия сборки 1× / 2× / 4× (X)">⇄ 2×</button>
     <button id=sfsVab3dBtn class=pillBtn title="Вид ангара 3D / Чертёж 2D"></button>
     <button id=sfsComBtn class=pillBtn title="Показать Центр Масс и Тяги">⚖ ЦМ</button>
@@ -391,7 +396,7 @@ presetPop.innerHTML='<small>ПРЕСЕТЫ И ИНСТРУМЕНТЫ</small>'
 for(let pr of E.rocketPresets){
 let pd=E.design(pr.cfg)
 btn(presetPop,pr.name+'<b>'+Math.round(pd.totalDv)+' м/с</b>',()=>{bp=E.normalizeConfig(pr.cfg).bp.map(p=>[...p]);selectedIdx=-1;sfsPan={x:0,y:0};sfsZoom=1;sfsPresetOpen=false;if(vabMode==='3d'&&typeof Vab3D!=='undefined')Vab3D.resetView(bp);syncAll()})}
-btn(presetPop,'Цель экспедиции<b>'+(launchTarget==='mars'?'Марс':'Луна')+'</b>',()=>{launchTarget=launchTarget==='moon'?'mars':'moon';syncTargetBtn();renderPresetPop()})
+btn(presetPop,'Цель экспедиции<b>'+(launchTarget==='mars'?'Охрия':'Лунара')+'</b>',()=>{launchTarget=launchTarget==='moon'?'mars':'moon';syncTargetBtn();renderPresetPop()})
 btn(presetPop,'Автопилот при старте<b>'+(launchAuto?'ВКЛ':'РУЧН.')+'</b>',()=>{launchAuto=!launchAuto;renderPresetPop()})
 btn(presetPop,'Очистить чертёж<b>Сброс</b>',()=>{bp=[['pod',-1,0,-1]];selectedIdx=-1;sfsPan={x:0,y:0};sfsZoom=1;sfsPresetOpen=false;if(vabMode==='3d'&&typeof Vab3D!=='undefined')Vab3D.resetView(bp);syncAll()})
 if(!sandbox){
@@ -415,7 +420,7 @@ paintVabGrid()}
 
 function syncTargetBtn(){
 if(!targetBtn)return
-targetBtn.textContent=launchTarget==='mars'?'🎯 Марс':'🎯 Луна'
+targetBtn.textContent=launchTarget==='mars'?'🎯 Охрия':'🎯 Лунара'
 targetBtn.classList.toggle('action',launchTarget==='mars')}
 syncTargetBtn()
 
@@ -643,7 +648,8 @@ let muB=btn(tlBtns,FlightAudio.isMuted()?'🔇':'🔊',()=>{FlightAudio.unlock()
 
 mapFoc.innerHTML='';mapFoc.hidden=spaceView!=='map'
 if(spaceView==='map'){
-for(let [k,lbl] of [['earth','Земля'],['ship','Корабль'],['moon','Луна'],['mars','Марс']]){
+let focList=[['ship','Корабль'],['sun','☀ Солярис'],['p1','Пирон'],['p2','Веспера'],['earth','🌍 Селена'],['moon','🌙 Лунара'],['mars','Охрия'],['p5','Барион'],['p6','Орбея'],['p7','Криос'],['p8','Борея']]
+for(let [k,lbl] of focList){
 btn(mapFoc,lbl,()=>{mapFocus=k;mapPan={x:0,y:0};if(typeof Flight3D!=='undefined'&&Flight3D.setMapFocus)Flight3D.setMapFocus(k);drawHudButtons()},'pillBtn'+(mapFocus===k?' action':''))}}
 
 warpCtrl.innerHTML=''
@@ -726,7 +732,7 @@ hudRight.hidden=hudBC.hidden=true;surfDock.hidden=false
 surfDock.innerHTML='<div style="min-width:220px"><div id=drillStat style="font-size:12px;margin-bottom:4px;text-align:center">Бурение…</div><div class=fuelTrack><div id=drillBar></div></div></div>'
 }else if(phase==='loaded'){
 hudRight.hidden=hudBC.hidden=true;surfDock.hidden=false
-btn(surfDock,(m.body==='mars'?'🚀 Старт с Марса к Земле · ':'🚀 Старт с Луны к Земле · ')+m.cargo+' ед.',()=>cmd('return'),'pillBtn action')
+btn(surfDock,'🚀 Старт с '+(E.bodyOf?E.bodyOf(m.body).name:'Лунары')+' к Селене · '+m.cargo+' ед.',()=>cmd('return'),'pillBtn action')
 }else{
 surfDock.hidden=true;hudRight.hidden=hudBC.hidden=false
 let trk=$('#thrTrack'),dragThr=false
@@ -863,9 +869,12 @@ let vx=m.vx/spd,vy=m.vy/spd,vz=mvz/spd
 drawMk(vx,vy,vz,'#7dff7a','pro');drawMk(-vx,-vy,-vz,'#ffd066','ret')
 let nmx=m.y*mvz-mz*m.vy,nmy=mz*m.vx-m.x*mvz,nmz=m.x*m.vy-m.y*m.vx,nml=Math.hypot(nmx,nmy,nmz)||1
 if(nml>.1){nmx/=nml;nmy/=nml;nmz/=nml;drawMk(nmx,nmy,nmz,'#ff74f2','nrm');drawMk(-nmx,-nmy,-nmz,'#ff74f2','anm')}}
-if(m.body==='earth'){
-let tb=E.targetBody?E.targetBody(m.target||'moon',m.time):E.lunarBody(m.time)
-let tdx=tb.x-m.x,tdy=tb.y-m.y,tdz=-mz,tdl=Math.hypot(tdx,tdy,tdz)||1
+if(m.body==='earth'||m.body==='sun'){
+let tgtId=m.target||'moon'
+let mPos=m.body==='sun'?{x:0,y:0}:(E.planetPos?E.planetPos('earth',m.time):{x:0,y:0})
+let tb=(m.body==='earth'&&tgtId==='moon')?E.lunarBody(m.time):(E.planetPos?E.planetPos(tgtId,m.time):E.lunarBody(m.time))
+let tx=m.body==='earth'&&tgtId!=='moon'?tb.x-mPos.x:tb.x,ty=m.body==='earth'&&tgtId!=='moon'?tb.y-mPos.y:tb.y
+let tdx=tx-m.x,tdy=ty-m.y,tdz=-mz,tdl=Math.hypot(tdx,tdy,tdz)||1
 drawMk(tdx/tdl,tdy/tdl,tdz/tdl,'#ff63d8','tgt')}
 
 // 4. Fixed center KSP aircraft nose reticle
@@ -890,7 +899,8 @@ if(c.width!==w*dpr||c.height!==h*dpr){c.width=w*dpr;c.height=h*dpr}
 let g=c.getContext('2d');g.setTransform(dpr,0,0,dpr,0,0)
 let b=E.bodyOf?E.bodyOf(m.body):(m.body==='moon'?E.MOON:E.EARTH),orb=E.orbitInfo(m.x,m.y,m.vx,m.vy,b.mu,b.r)
 let alt=Math.max(0,m.height||0),velTxt=(m.speed<100?m.speed.toFixed(1):Math.round(m.speed))+' м/с'
-let bodyLbl=m.body==='mars'?'🔴 Марс':m.body==='moon'?'🌕 Луна':'🌍 Земля'
+let bIcon=b.star?'☀':b.id==='moon'?'🌙':b.id==='earth'?'🌍':b.id==='mars'?'🔴':b.ring?'🪐':b.gas?'🟠':'🪨'
+let bodyLbl=bIcon+' '+(b.name||'Селена')
 let fuelPct=Math.round(((m.fuel||0)/Math.max(.001,m.maxFuel||1))*100)
 let vEscTxt=m.vEsc?(' · Vосв '+(m.vEsc/1000).toFixed(2)+' км/с'):'',twrTxt=(m.twrNow>0?' · TWR '+m.twrNow.toFixed(2):'')
 if($('#sfsMetaTL'))$('#sfsMetaTL').innerHTML=`<b>${bodyLbl}</b> · ${(m.auto?'🤖 ':'')+subLabelFor(m)}<br>Высота: <b>${fmtAlt(alt)}</b> · Масса <b>${(m.massNow||0).toFixed(1)} т</b><br>Скорость: <b>${velTxt}</b>${vEscTxt}`
@@ -916,16 +926,18 @@ if(Math.abs(vTan)>.2)g.fillText((vTan<0?'→ ':'← ')+Math.abs(vTan).toFixed(1)
 return}}
 let useMap3d=spaceView==='map'&&['out','back'].includes(m.phase)&&typeof Flight3D!=='undefined'&&Flight3D.renderMap&&c3d
 if(useMap3d){
-if(m.body==='earth'&&orb.ap>1100000&&(Math.abs(m.time-encCache.t)>.25||m.burn>.01))encCache={t:m.time,val:E.predictEncounter(m,m.target||'moon')}
+let needEnc=(m.body==='earth'&&orb.ap>1100000)||(m.body==='sun')
+if(needEnc&&(Math.abs(m.time-encCache.t)>.25||m.burn>.01))encCache={t:m.time,val:E.predictEncounter(m,m.target||'moon')}
 c3d.hidden=false
-let mapHud=Flight3D.renderMap(m,c3d,{focus:mapFocus,enc:m.body==='earth'&&orb.ap>1100000?encCache.val:null,fmtAlt},dt)
+let mapHud=Flight3D.renderMap(m,c3d,{focus:mapFocus,enc:needEnc?encCache.val:null,fmtAlt},dt)
 if(mapHud){
 lastShipXform=null
 g.clearRect(0,0,w,h)
 g.font='bold 11px ui-monospace,monospace';g.textBaseline='middle'
 for(let lb of (mapHud.labels||[])){
+if(lb.dot){g.fillStyle=lb.dot.col||'#fff';g.beginPath();g.arc(lb.dot.x,lb.dot.y,3.2,0,tau);g.fill()}
 g.textAlign=lb.center?'center':'left'
-g.fillStyle='rgba(4,9,18,.78)'
+g.fillStyle='rgba(4,9,18,.82)'
 g.fillText(lb.text,lb.x+1,lb.y+1)
 g.fillStyle=lb.color||'#dce9f8'
 g.fillText(lb.text,lb.x,lb.y)}
@@ -1055,12 +1067,12 @@ let [mx,my]=toScr(moon.x,moon.y)
 g.strokeStyle='rgba(170,190,215,.3)';g.setLineDash([4,4]);g.beginPath();g.arc(mx,my,E.MOON.soi*sc,0,tau);g.stroke();g.setLineDash([])
 g.fillStyle='#8c929c';g.beginPath();g.arc(mx,my,Math.max(4,E.MOON.r*sc),0,tau);g.fill()
 g.fillStyle='#dce9f8';g.font='bold 11px ui-monospace,monospace'
-g.fillText('Земля',ex-16,ey+Math.max(12,E.EARTH.r*sc*.5)+4);g.fillText('Луна',mx+8,my-8)
+g.fillText('Селена',ex-16,ey+Math.max(12,E.EARTH.r*sc*.5)+4);g.fillText('Лунара',mx+8,my-8)
 if(E.MARS){
 let [rx2,ry2]=toScr(mars.x,mars.y)
 g.strokeStyle='rgba(232,124,84,.32)';g.setLineDash([4,4]);g.beginPath();g.arc(rx2,ry2,E.MARS.soi*sc,0,tau);g.stroke();g.setLineDash([])
 g.fillStyle='#c4623c';g.beginPath();g.arc(rx2,ry2,Math.max(4.5,E.MARS.r*sc),0,tau);g.fill()
-g.fillStyle='#ffc6ae';g.fillText('Марс',rx2+8,ry2-8)}
+g.fillStyle='#ffc6ae';g.fillText('Охрия',rx2+8,ry2-8)}
 let bodyOrb=E.orbitInfo(m.x,m.y,m.vx,m.vy,b.mu,b.r)
 let maxConic=m.body!=='earth'?b.soi*1.1:(m.target==='mars'&&E.MARS?E.MARS.orbitR*1.25:6500000)
 let pts=E.conicPoints(bodyOrb,b.r,maxConic,180)
