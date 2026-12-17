@@ -152,7 +152,7 @@ let mapScene=null,mapCam=null,mapStars=null,mapEarth=null,mapMoon=null,mapMoonSo
 let mapBodies=new Map(),mapSunGlow=null
 let mapTrajLine=null,mapTrajGeo=null,mapTrajPos=null
 let mapEncSoi=null,mapEncDot=null,mapApDot=null,mapPeDot=null,mapTliRing=null
-let mapYaw=.58,mapPitch=.54,mapDist=12.5,mapDistCur=12.5,mapTarget=new T.Vector3(),mapTargetCur=new T.Vector3(),mapFocusLast='',mapSnap=true
+let mapYaw=Math.PI-.32,mapPitch=.28,mapDist=12.5,mapDistCur=12.5,mapTarget=new T.Vector3(),mapTargetCur=new T.Vector3(),mapFocusLast='',mapSnap=true
 const _mP1=new T.Vector3(),_mP2=new T.Vector3(),_mProj=new T.Vector3(),_qInvEarth=new T.Quaternion()
 const _mR=new T.Vector3(),_mV=new T.Vector3(),_mH=new T.Vector3(),_mE=new T.Vector3(),_mPH=new T.Vector3(),_mQH=new T.Vector3()
 let ringTextures={}
@@ -563,7 +563,18 @@ let rim=new T.Mesh(new T.CylinderGeometry(r*.86,r*.86,h*.2,16),M.nozzle);rim.pos
 let cone=new T.Mesh(new T.ConeGeometry(r*.98,h,20),M.metal);pn.add(cone)
 let rim=new T.Mesh(new T.CylinderGeometry(r*1.01,r*1.01,h*.14,20),M.metalDark);rim.position.set(0,-h*.43,0);pn.add(rim)
 }else if(def.cat==='tanks'){
-let tank=new T.Mesh(new T.CylinderGeometry(r*.98,r*.98,h,22),M.metal);pn.add(tank)
+if(!M.livery){
+let c=document.createElement('canvas');c.width=1024;c.height=512
+let ctx=c.getContext('2d');ctx.drawImage(M.metal.map.image,0,0,1024,512)
+ctx.fillStyle='#163345';ctx.fillRect(0,60,1024,36);ctx.fillRect(0,445,1024,13)
+ctx.fillStyle='#00a58c';ctx.fillRect(0,96,1024,11)
+for(let i=0;i<16;i++){ctx.fillStyle=i%2?'#253442':'#f2f5fc';ctx.fillRect(64*i,385,64,58)}
+ctx.fillStyle='#173349';ctx.textAlign='center';ctx.font='bold 46px Arial'
+for(let x of [0,256,512,768])ctx.fillText('SELENE',x,198)
+let map=new T.CanvasTexture(c);map.colorSpace=T.SRGBColorSpace
+M.livery=new T.MeshStandardMaterial({map,roughness:.38,metalness:.24})}
+let tank=new T.Mesh(new T.CylinderGeometry(r*.98,r*.98,h,28),M.livery);pn.add(tank)
+for(let x of [-1,1]){let line=new T.Mesh(new T.CylinderGeometry(.042,.042,h,6),M.metalDark);line.position.x=x*r;pn.add(line)}
 for(let off of [-h*.48,h*.48]){let ring=new T.Mesh(new T.CylinderGeometry(r*1.01,r*1.01,Math.max(.08,CELL*.12),22),M.metalDark);ring.position.set(0,off,0);pn.add(ring)}
 if(id==='t_hd'||id==='t_xl'){let band=new T.Mesh(new T.CylinderGeometry(r*1.01,r*1.01,h*.1,22),M.nozzle);band.position.set(0,h*.36,0);pn.add(band)}
 }else if(id==='sep_2'||id==='sep_4'){
@@ -591,7 +602,7 @@ let topY=h*.35,pivot=new T.Group();pivot.position.set(0,topY,0)
 let collar=new T.Mesh(new T.CylinderGeometry(r*.72,r*.78,h*.22,16),M.metalDark);collar.position.set(0,-h*.1,0);pivot.add(collar)
 let makeBell=(bx,bw)=>{
 let bGeo=new T.CylinderGeometry(bw*.26,bw*.48,h*.78,16,1,false)
-let bell=new T.Mesh(bGeo,M.nozzle);bell.position.set(bx,-h*.54,0);pivot.add(bell)
+let bell=new T.Mesh(bGeo,M.nozzle);bell.position.set(bx,-h*.54,0);pivot.add(bell);let lip=new T.Mesh(new T.CylinderGeometry(bw*.479,bw*.49,h*.045,16),M.amber);lip.position.set(bx,-h*.91,0);pivot.add(lip)
 let fg=new T.Group()
 let throat=new T.Mesh(new T.CircleGeometry(bw*.42,14),M.throat);throat.rotation.x=Math.PI*.5;throat.position.set(0,-h*.02,0);fg.add(throat)
 let sheath=new T.Mesh(new T.ConeGeometry(bw*.58,h*3.6,14,1,true),M.flameOut);sheath.rotation.x=Math.PI;sheath.position.set(0,-h*1.8,0);fg.add(sheath)
@@ -639,6 +650,13 @@ f=f*f*(3-2*f)
 let h=Math.sin(x*.00085)*Math.cos(z*.0008)*135+Math.sin(x*.0022+z*.0018)*56+Math.cos(x*.0052-z*.0044)*18
 let mtn=cl((r-1500)/3000,0,1)*Math.pow(Math.max(0,Math.sin(x*.00062+1.05)*Math.cos(z*.0007-.55)),2)*440
 let elev=(kind==='earth'?(Math.max(-16,h*.78)+mtn):(h*.92+mtn*.65))*f
+if(kind!=='earth'){
+let mask=cl((r-36)/125,0,1)
+if(kind==='mars')elev+=mask*(Math.pow(Math.max(0,Math.sin(.009*x+.004*z)*Math.cos(.007*z)),.36)*85+10*Math.sin(.035*z+.009*x))
+else if(kind==='venus'){let d=Math.hypot(x+560,z-730);elev+=mask*260*Math.exp(-(((d-130)/250)**2))}
+else for(let [u,v,w] of [[-230,-140,100],[120,195,80],[680,-480,310],[-800,420,245],[1500,2120,720]]){
+let t=Math.hypot(x-u,z-v)/w
+elev+=w*(.17*Math.exp(-(((t-1)*6)**2))-.28*Math.max(0,1-t*t))*mask}}
 return {elev,y:-.45+elev-(r*r)/175000}}
 
 function buildTerrain(kind){
@@ -649,7 +667,7 @@ let bKind=(E.bodyOf?E.bodyOf(kind).kind:null)||kind
 let tex=makeLandscapeTex(bKind)
 
 // 14 km curved radial Polar Terrain Dome (dense detail at pad, rolling mountains to horizon)
-const RINGS=44,SEGS=72,R_MAX=14000
+const RINGS=84,SEGS=112,R_MAX=14000
 let vCnt=1+RINGS*SEGS,posArr=new Float32Array(vCnt*3),colArr=new Float32Array(vCnt*3),uvArr=new Float32Array(vCnt*2),idx=[]
 let cLow=new T.Color(bKind==='mars'?0xb55a36:bKind==='moon'?0x808690:bKind==='venus'?0xcba058:bKind==='rock'?0x8b8178:0xa6cf8e)
 let cMid=new T.Color(bKind==='mars'?0x8c3c20:bKind==='moon'?0x686e78:bKind==='venus'?0x9f763c:bKind==='rock'?0x6b635b:0x63945d)
@@ -686,6 +704,14 @@ geo.setAttribute('uv',new T.BufferAttribute(uvArr,2))
 geo.setIndex(idx);geo.computeVertexNormals()
 terrainMesh=new T.Mesh(geo,new T.MeshLambertMaterial({map:tex,color:0xffffff,vertexColors:true,transparent:false,depthWrite:true,opacity:1}))
 terrainGroup.add(terrainMesh)
+if(kind!=='earth'&&!E.bodyOf(kind).gas&&kind!=='sun'){
+let rock=new T.InstancedMesh(new T.DodecahedronGeometry(1,0),new T.MeshLambertMaterial({flatShading:true}),540)
+let pt=new T.Object3D()
+for(let i=0;i<rock.count;i++){
+let angle=i*2.39996,rad=12+430*(i/rock.count)**1.9,x=Math.cos(angle)*rad,z=Math.sin(angle)*rad,size=.23+(1+Math.sin(i*46))**3*(.19+rad*.003)
+pt.position.set(x,terElevAt(x,z,bKind).y,z);pt.rotation.set(.07*i,angle,.2*Math.sin(i));pt.scale.set(size*1.4,size*(kind==='p2'?1.8:.72),size)
+pt.updateMatrix();rock.setMatrixAt(i,pt.matrix);rock.setColorAt(i,cTmp.copy(cMid).lerp(cLow,(i%12)/12).multiplyScalar(.65+(i%7)*.1))}
+terrainGroup.add(rock)}
 
 if(kind==='earth'){
 padGroup=new T.Group()
@@ -726,10 +752,10 @@ trench.position.set(0,-.06,0);padGroup.add(trench)
 // Umbilical launch tower + access bridge + top beacon
 let beacons=[]
 for(let seg=0;seg<6;seg++){
-let sec=new T.Mesh(new T.BoxGeometry(3.8,5.4,3.8),seg%2?twMatWht:twMatRed)
+let sec=new T.Mesh(new T.BoxGeometry(1.5,5.4,1.5),seg%2?twMatWht:twMatRed)
 sec.position.set(-11,2.7+seg*5.4,0);padGroup.add(sec)}
 let truss=new T.Mesh(new T.BoxGeometry(4.2,32.6,4.2),new T.MeshStandardMaterial({color:0x667485,wireframe:true}))
-truss.position.set(-11,16.3,0);padGroup.add(truss)
+truss.position.set(-11,16.3,0);truss.geometry.dispose();truss.material.dispose()
 let arm=new T.Mesh(new T.BoxGeometry(8.5,.75,1.2),twMatWht);arm.position.set(-6,18,0);padGroup.add(arm)
 let swing=new T.Mesh(new T.BoxGeometry(6.8,.55,.9),twMatRed);swing.position.set(-6.5,11,0);padGroup.add(swing)
 let topBc=new T.Mesh(new T.SphereGeometry(.42,8,8),beaconMat);topBc.position.set(-11,33.1,0);padGroup.add(topBc);beacons.push(topBc)
@@ -766,6 +792,40 @@ let ty=terElevAt(tx,tz,'earth').y,scT=.85+hVal(ti,3,13)*.75
 let tr=new T.Mesh(new T.CylinderGeometry(.35*scT,.5*scT,3.4*scT,6),trunkMat);tr.position.set(tx,ty+1.7*scT,tz);padGroup.add(tr)
 let cn1=new T.Mesh(new T.ConeGeometry(3.2*scT,7.5*scT,7),leafMat);cn1.position.set(tx,ty+6.2*scT,tz);padGroup.add(cn1)
 let cn2=new T.Mesh(new T.ConeGeometry(2.3*scT,6.0*scT,7),leafMat);cn2.position.set(tx,ty+9.8*scT,tz);padGroup.add(cn2)}
+// Batch repeated structural members and paint by material.
+let batches=new Map()
+function beam(mat,x,y,z,w,h,d,roll=0,yaw=0){
+let obj=new T.Object3D();obj.position.set(x,y,z);obj.rotation.set(0,yaw,roll,'YXZ');obj.scale.set(w,h,d);obj.updateMatrix()
+if(!batches.has(mat))batches.set(mat,[])
+batches.get(mat).push(obj.matrix)}
+for(let side of [-1,1]){
+for(let z of [-2,2])beam(steelDark,-11+side*2,16.3,z,.23,32.6,.23)
+for(let i=0;i<12;i++){
+let y=1.35+i*2.7,mat=i%4<2?twMatRed:twMatWht,rot=(i%2?1:-1)*.977
+beam(mat,-11,y,side*2, .23,4.87,.23,rot)
+beam(mat,-11+2*side,y,0,.23,4.87,.23,rot,Math.PI/2)
+beam(steelDark,-11,y+1.29,side*2,4.3,.15,.25)
+if(i%2)beam(steelDark,-11,y+1.34,0,4.65,.11,4.65)}
+for(let i=0;i<24;i++){
+beam(i%2?hazMat:steelDark,side*5.3,.04,i-11.5,1.56,.06,.88,0,-.38)
+beam(steelDark,0,.075,i-11.5,8.9,.055,.18)}
+for(let i=0;i<13;i++)beam(twMatWht,side*20,-.105,3*i-18,.22,.05,1.8)
+for(let i=0;i<9;i++)beam(glassMat,152+5*i,31,19.1*side,4,1.6,.4)
+if(side===1)for(let i=0;i<16;i++)beam(steelDark,149.34,2*i+1,0,.18,.085,20)
+for(let y of [11.6,18.7])beam(hazMat,-7,y,side*.55,7.5,.1,.1)
+for(let i=0;i<8;i++)beam(hazMat,-10+i,18.52,side*.55,.08,.65,.08)}
+for(let z of [-26,-40])for(let y of [5.6,8.8]){
+let belt=new T.Mesh(new T.TorusGeometry(6.65,.16,6,32),steelDark);belt.rotation.x=Math.PI/2;belt.position.set(-48,y,z);padGroup.add(belt)}
+for(let i=0;i<16;i++)beam(steelDark,-48+i*2.5,.25,-30,.3,1,2.3)
+for(let [mat,list] of batches){
+let mesh=new T.InstancedMesh(new T.BoxGeometry(1,1,1),mat,list.length)
+list.forEach((m,i)=>mesh.setMatrixAt(i,m));padGroup.add(mesh)}
+for(let mat of [trunkMat,leafMat]){
+let trees=padGroup.children.filter(obj=>obj.material===mat)
+let mesh=new T.InstancedMesh(mat===leafMat?new T.ConeGeometry(1,1,7):new T.CylinderGeometry(.7,1,1,6),mat,trees.length)
+trees.forEach((tree,i)=>{
+let p=tree.geometry.parameters,r=p.radius||p.radiusBottom;tree.scale.set(r,p.height,r);tree.updateMatrix();mesh.setMatrixAt(i,tree.matrix)
+tree.removeFromParent();tree.geometry.dispose()});padGroup.add(mesh)}
 padGroup.userData.beacons=beacons
 terrainGroup.add(padGroup)
 
@@ -803,8 +863,9 @@ for(let i=0;i<80;i++){
 let pm=new T.SpriteMaterial({map:sTex,color:0xe8eef5,transparent:true,opacity:0,depthWrite:false})
 let m=new T.Sprite(pm);m.visible=false;scene.add(m);puffs.push({m,vx:0,vy:0,vz:0,life:0,max:1,s0:1,grow:2.8,op0:.42})}}
 
-function updateHomeQuat(){
-let curId=typeof id!=='undefined'?id:null
+function surfaceSpin(m){return m.sub==='pad'?0:((m.time-(m.liftTime||0))*tau/86400)%tau}
+function updateHomeQuat(launchId){
+let curId=launchId??(typeof id!=='undefined'?id:null)
 if(curId===homeCellId)return
 homeCellId=curId
 let hc=(typeof byId!=='undefined'&&curId!=null&&byId.get(curId))||(typeof currentCell!=='undefined'&&currentCell)||(typeof land!=='undefined'&&land[0])
@@ -821,8 +882,8 @@ let x=arr[i],y=arr[i+1],z=arr[i+2],l=Math.hypot(x,y,z)||1
 if((x*_vHome.x+y*_vHome.y+z*_vHome.z)/l>.996)maxR=Math.max(maxR,l)}
 homeLocalR=maxR}
 
-function ensurePlanet(kind){
-if(kind==='earth')updateHomeQuat()
+function ensurePlanet(kind,launchId){
+if(kind==='earth')updateHomeQuat(launchId)
 if(planetMesh&&planetBodyKind===kind)return
 if(planetMesh){disposeObjTree(planetMesh);scene.remove(planetMesh);planetMesh=null}
 if(atmoMesh){disposeObjTree(atmoMesh);scene.remove(atmoMesh);atmoMesh=null}
@@ -858,6 +919,7 @@ function orbit(dx,dy){camYaw+=dx*.008;camPitch=cl(camPitch+dy*.007,-1.1,1.2)}
 function zoomBy(f){camDist=cl(camDist/f,12,260)}
 
 function render(m,canvas,dt=.033){
+if(renderer&&canvas&&renderer.domElement!==canvas)dispose()
 if(!renderer&&canvas)init(canvas)
 if(!renderer||!canvas)return false
 let rect=canvas.getBoundingClientRect(),w=Math.max(240,Math.round(rect.width)),h=Math.max(200,Math.round(rect.height))
@@ -935,7 +997,7 @@ shipFrame.quaternion.copy(_qLocal)
 engLight.intensity=burn*2.8;engLight.position.set(0,-4,3)
 
 // Keep the real curved Selene / Moon / Mars sphere continuously visible from 0 m up to deep space
-ensurePlanet(m.body)
+ensurePlanet(m.body,m.homeId)
 let belowCom=shipMeta?Math.max(1,(shipMeta.maxY-(m.comY??shipMeta.baseCy))*CELL):4
 let useDome=!b.gas&&!b.star
 if(planetMesh){
@@ -948,7 +1010,7 @@ let rVis=Math.max(4,b.r*sc),surfGap=useDome?cl(1-(alt-1800)/3000,0,1)*1600:0
 let effR=planetMesh.userData?.isSelene?rVis*homeLocalR:rVis
 planetMesh.scale.setScalar(rVis);planetMesh.position.set(0,-effR-alt*sc-belowCom-surfGap,0)
 if(planetMesh.userData?.isSelene){
-let dLon=wrapPi(radAng-Math.PI*.5),dLat=cl(mz/b.r,-1.4,1.4)
+let dLon=wrapPi(radAng-Math.PI*.5+surfaceSpin(m)),dLat=cl(mz/b.r,-1.4,1.4)
 _ePlanet.set(-dLat,0,-dLon,'XYZ')
 _qPlanetSpin.setFromEuler(_ePlanet)
 planetMesh.quaternion.copy(_qPlanetSpin).multiply(_qHome)
@@ -958,7 +1020,7 @@ u.tide.value+=dt*.75
 u.fadeMap.value=cl((1-alt/14000)*.52,0,.52)}
 }else{
 planetMesh.rotation.y=radAng}
-if(planetMesh.userData?.clouds)planetMesh.userData.clouds.rotation.y+=dt*.018
+if(planetMesh.userData?.clouds)planetMesh.userData.clouds.rotation.y=m.time*.000013
 if(atmoMesh){atmoMesh.scale.setScalar(rVis+(b.atm||0)*sc);atmoMesh.position.copy(planetMesh.position)}}}
 
 if(terrainBodyKind!==m.body)buildTerrain(m.body)
@@ -966,7 +1028,7 @@ if(terrainGroup){
 let showTer=useDome&&alt<7400
 terrainGroup.visible=showTer
 if(showTer){
-let hDist=wrapPi(radAng-Math.PI*.5)*b.r,zDist=-mz
+let hDist=wrapPi(radAng-Math.PI*.5+(m.body==='earth'?surfaceSpin(m):0))*b.r,zDist=-mz
 terrainGroup.position.set(cl(hDist,-1200,1200),-alt-belowCom,cl(zDist,-1200,1200))
 let terFade=cl(1-(alt-2600)/3400,0,1)
 if(terrainMesh?.material){
@@ -974,7 +1036,7 @@ let mat=terrainMesh.material,needTrans=terFade<.995
 if(mat.transparent!==needTrans){mat.transparent=needTrans;mat.depthWrite=!needTrans;mat.needsUpdate=true}
 mat.opacity=terFade}
 if(padGroup){
-padGroup.visible=alt<4200
+padGroup.visible=alt<4200&&Math.hypot(hDist,zDist)<1200
 if(padGroup.userData?.beacons?.length){
 let blink=.55+.45*Math.sin(nowMs*.006)
 for(let bc of padGroup.userData.beacons)bc.visible=blink>.45}}}}
@@ -1118,6 +1180,7 @@ else if(focus==='moon')mapDist=6.5
 else{let bd=E.bodyOf?E.bodyOf(focus):null;mapDist=bd?cl(bd.r*MAP_SCALE*4.2,6.5,85):12.5}}
 
 function renderMap(m,canvas,opts={},dt=.033){
+if(renderer&&canvas&&renderer.domElement!==canvas)dispose()
 if(!renderer&&canvas)init(canvas)
 if(!renderer||!canvas||!m)return false
 initMapScene()
@@ -1135,9 +1198,10 @@ let pp=planetPosFn(pid,m.time)
 toMapVec(pp.x,pp.y,0,_mP1)
 ent.mesh.position.copy(_mP1);ent.soi.position.copy(_mP1)
 if(pid==='earth'){
-ent.mesh.rotation.y+=dt*.025
-if(ent.mesh.userData?.clouds)ent.mesh.userData.clouds.rotation.y+=dt*.038
-}else{ent.mesh.rotation.y+=dt*.02}}
+updateHomeQuat(m.homeId)
+ent.mesh.quaternion.setFromAxisAngle(_vUpY,-surfaceSpin(m)).multiply(_qPlanetSpin.setFromAxisAngle(_mP2.set(1,0,0),-Math.PI/2)).multiply(_qHome)
+if(ent.mesh.userData?.clouds)ent.mesh.userData.clouds.rotation.y=m.time*.000013
+}else ent.mesh.rotation.y=m.time*tau/(ent.def.gas?36000:92000)}
 
 toMapVec(earthP.x+moonRel.x,earthP.y+moonRel.y,0,_mP1)
 if(mapMoon)mapMoon.position.copy(_mP1)
@@ -1161,7 +1225,7 @@ else{let fp=planetPosFn(focus,m.time);toMapVec(fp.x,fp.y,0,mapTarget)}
 
 let kSmooth=(dt>0&&!mapSnap)?Math.min(1,dt*14):1
 mapSnap=false
-mapTargetCur.lerp(mapTarget,kSmooth)
+mapTargetCur.lerp(mapTarget,m.sub==='pad'?1:kSmooth)
 mapDistCur+=(mapDist-mapDistCur)*kSmooth
 let needNear=cl(mapDistCur*.0018,.08,12),needFar=Math.max(95000,mapDistCur*5+30000)
 if(mapCam.aspect!==w/h||Math.abs(needNear-mapCam.near)>mapCam.near*.15||Math.abs(needFar-mapCam.far)>mapCam.far*.15){
@@ -1312,6 +1376,7 @@ let p=ent.def,dPl=distToCam(ent.mesh.position),pScr=projScr(ent.mesh.position.x,
 ent.soi.visible=dPl<(p.soi*MAP_SCALE*14)
 if(!pScr)continue
 let pPx=(p.r*MAP_SCALE/dPl)/Math.tan(22*Math.PI/180)*(h*.5)
+if(pPx<1.25&&pid!==focus&&pid!==m.body&&mapDistCur<80)continue
 let lblTxt=pPx<8?`${p.name} (${p.au.toFixed(2)} а.е.)`:p.name
 let dotObj=pPx<6?{x:pScr[0],y:pScr[1],col:p.color}:null
 if(pid==='earth')labels.push({x:pScr[0],y:pScr[1]+cl(pPx+14,16,h*.44),text:lblTxt,color:'#dce9f8',center:true,dot:dotObj})
@@ -1354,7 +1419,7 @@ mapBodies.clear();mapSunGlow=null
 mapTrajLine=null;mapTrajGeo=null;mapTrajPos=null
 mapEncSoi=null;mapEncDot=null;mapApDot=null;mapPeDot=null;mapTliRing=null;mapFocusLast='';mapSnap=true;homeCellId=null
 if(renderer){try{renderer.dispose()}catch{};renderer=null}
-scene=null;cam=null;fog=null;shipFrame=null;shipSig='';shipMeta=null;planetBodyKind='';terrainBodyKind='';cloudGroup=null;puffs=[];lastW=lastH=lastDpr=0}
+if(terrainGroup)disposeGroupGeos(terrainGroup);terrainGroup=terrainMesh=padGroup=null;scene=null;cam=null;fog=null;shipFrame=null;shipSig='';shipMeta=null;planetBodyKind='';terrainBodyKind='';cloudGroup=null;puffs=[];lastW=lastH=lastDpr=0}
 
 return {init,render,renderMap,orbit,zoomBy,mapOrbit,mapZoomBy,setMapFocus,buildRocketGroup,dispose}
 })()
@@ -1409,6 +1474,10 @@ let col=new T.Mesh(new T.BoxGeometry(1.4,48,1.4),colMat);col.position.set(sx,24,
 for(let sz of [-22,-4,14]){
 let bm=new T.Mesh(new T.BoxGeometry(50,1.1,1.1),beamMat);bm.position.set(0,38,sz);hangar.add(bm)}
 
+let strips=new T.InstancedMesh(new T.BoxGeometry(1,1,1),new T.MeshBasicMaterial({color:0xa4e8fa}),32)
+for(let i=0;i<32;i++){
+let p=new T.Object3D();p.position.set(i%2?23.25:-23.25,4+Math.floor(i/8)*7,-24+16*(Math.floor(i/2)%4));p.scale.set(.12,4,.3);p.updateMatrix();strips.setMatrixAt(i,p.matrix)}
+hangar.add(strips)
 let CELL=E.CELL_M||.85
 gridV=new T.GridHelper(24*CELL,24,0x64b5f6,0x4c82b8)
 gridV.rotation.x=Math.PI*.5
@@ -1520,6 +1589,7 @@ for(let h of hits){let idx=findPartIdx(h.object);if(idx>=0&&idx<bp.length)return
 return -1}
 
 function render(canvas,st,dt=.033){
+if(renderer&&canvas&&renderer.domElement!==canvas)dispose()
 if(!renderer&&canvas)init(canvas)
 if(!renderer||!canvas)return false
 let rect=canvas.getBoundingClientRect(),w=Math.max(240,Math.round(rect.width)),h=Math.max(200,Math.round(rect.height))

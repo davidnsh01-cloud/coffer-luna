@@ -36,12 +36,14 @@ const SFS_PARTS=[
 {id:'drill_l',cat:'base',name:'Бур «Титан-20»',w:2,h:2,dry:1.2,fuel:0,cost:80,capacity:20,isDrill:true,desc:'Тяжёлый бур · отсек 20 ед. руды'},
 {id:'legs',cat:'base',name:'Опора посадки',w:1,h:2,dry:.25,fuel:0,cost:5,isLegs:true,desc:'Смягчает посадку на Луну (до 15 м/с)'},
 
+{id:'t_trim',cat:'tanks',name:'Бак Т-2',w:2,h:1,dry:.3,fuel:2,cost:7,desc:'Короткий бак для точной подгонки массы'},
 {id:'t_sm',cat:'tanks',name:'Бак Т-4 (4.5 т)',w:2,h:2,dry:.55,fuel:4.5,cost:10,desc:'Компактный бак посадочного модуля'},
 {id:'t_md',cat:'tanks',name:'Бак Т-8 (8.5 т)',w:2,h:3,dry:1.0,fuel:8.5,cost:18,desc:'Средний лунно-орбитальный бак'},
 {id:'t_lg',cat:'tanks',name:'Бак Т-14 (14 т)',w:2,h:4,dry:1.6,fuel:14,cost:22,desc:'Длинный бак второй ступени / ускорителя'},
 {id:'t_hd',cat:'tanks',name:'Бак «Титан-24»',w:4,h:4,dry:2.7,fuel:24,cost:28,desc:'Широкий бак разгонного блока (24 т)'},
 {id:'t_xl',cat:'tanks',name:'Бак «Гигант-36»',w:4,h:5,dry:4.0,fuel:36,cost:32,desc:'Тяжёлый центральный бак (36 т)'},
 
+{id:'e_lander',cat:'engines',name:'«Искра» (92 кН)',w:2,h:1,dry:.76,fuel:0,thrust:92,isp:330,cost:22,desc:'Короткое сопло для посадочной ступени'},
 {id:'e_tiny',cat:'engines',name:'«Колибри» (55 кН)',w:2,h:1,dry:.45,fuel:0,thrust:55,isp:360,cost:18,desc:'Экономичный двигатель лунного модуля'},
 {id:'e_orb',cat:'engines',name:'«Вектор» (150 кН)',w:2,h:2,dry:1.1,fuel:0,thrust:150,isp:345,cost:20,desc:'Вакуумный двигатель орбиты и перелёта'},
 {id:'e_main',cat:'engines',name:'«Ястреб» (580 кН)',w:2,h:2,dry:2.5,fuel:0,thrust:580,isp:300,cost:24,desc:'Мощный двигатель старта и ускорителей'},
@@ -243,7 +245,7 @@ let upperMass=payloadDry,totalDv=0
 for(let i=stages.length-1;i>=0;i--){
 let st=stages[i],m0=upperMass+st.dry+st.fuel,mf=upperMass+st.dry
 st.m0=m0;st.mf=mf;st.dv=st.fuel>1e-4&&st.thrust>0?st.isp*G0*Math.log(m0/mf):0
-st.twrEarth=st.thrust/(m0*9.80);st.twrMoon=st.thrust/(m0*1.62)
+st.twrEarth=st.thrust*(st.isp>=340?.88:.95)/(m0*EARTH.mu/EARTH.r**2);st.twrMoon=st.thrust/(m0*MOON.mu/MOON.r**2)
 st.burnTime=st.thrust>0?st.fuel/(st.thrust/(st.isp*G0)):0
 totalDv+=st.dv;upperMass=m0}
 
@@ -561,6 +563,9 @@ let dx=(tb.x-mPos.x)-m.x,dy=(tb.y-mPos.y)-m.y,dz=-mz,dl=Math.hypot(dx,dy,dz)||1
 return [dx/dl,dy/dl,dz/dl]}
 return null}
 
+function airSpeed(m){
+let w=m.body==='earth'?(m.spin||0):0
+return Math.hypot(m.vx-w*m.y,m.vy+w*m.x,m.vz||0)}
 function integrateRK4(m,dt){
 let b=bodyOf(m.body),st=m.stages[m.stageIdx]
 let mass=massOf(m),hasFuel=st&&st.fuel>1e-5&&m.throttle>0
@@ -569,7 +574,7 @@ let spoolRate=st&&st.thrust>900?5.5:9.0
 if(!hasFuel)m.actualBurn=0
 else if(m.auto)m.actualBurn=targetThr
 else{let cur=m.actualBurn??targetThr;m.actualBurn=cur+(targetThr-cur)*Math.min(1,dt*spoolRate)}
-let mz=m.z||0,mvz=m.vz||0,rNow=Math.hypot(m.x,m.y,mz),hNow=Math.max(0,rNow-b.r),vNow=Math.hypot(m.vx,m.vy,mvz)
+let mz=m.z||0,mvz=m.vz||0,rNow=Math.hypot(m.x,m.y,mz),hNow=Math.max(0,rNow-b.r),vNow=airSpeed(m)
 let pAtm=b.atm>0?Math.exp(-hNow/b.scaleH):0
 let ispEff=m.auto?1:(st&&st.isp>=340?1-.12*pAtm:1-.05*pAtm)
 let thrustN=hasFuel?(m.actualBurn??targetThr)*st.thrust*1000*ispEff:0
@@ -584,6 +589,7 @@ let r2=px*px+py*py+pz*pz,r=Math.sqrt(r2),fg=-b.mu/(r2*r),ax=px*fg+tx,ay=py*fg+ty
 if(b.atm>0){
 let h=r-b.r
 if(h<b.atm){
+if(m.spin&&m.body==='earth'){vx-=m.spin*py;vy+=m.spin*px}
 let rho=b.rho0*Math.exp(-Math.max(0,h)/b.scaleH),v=Math.hypot(vx,vy,vz)
 let fd=.5*rho*v*dragArea/(mass*1000)
 ax-=vx*fd;ay-=vy*fd;az-=vz*fd}}
@@ -601,7 +607,7 @@ if(thrustN>0){
 let used=thrustN*dt/((st.isp*ispEff)*G0*1000)
 st.fuel=Math.max(0,st.fuel-used);m.burn=m.actualBurn??targetThr
 }else{m.burn=0;m.actualBurn=0}
-let rPost=Math.hypot(m.x,m.y,m.z),hPost=Math.max(0,rPost-b.r),vPost=Math.hypot(m.vx,m.vy,m.vz)
+let rPost=Math.hypot(m.x,m.y,m.z),hPost=Math.max(0,rPost-b.r),vPost=airSpeed(m)
 let rhoPost=b.atm>0&&hPost<b.atm?b.rho0*Math.exp(-hPost/b.scaleH):0
 let gLoc=b.mu/(rPost*rPost)
 m.massNow=mass;m.twrNow=gLoc>0?thrustN/(mass*1000*gLoc):0
@@ -624,12 +630,14 @@ let tauGimbal=thrustKN*.075*leverArm,maxTau=tauRW+tauGimbal
 let maxOmega=clamp(1.75/Math.pow(Math.max(1,I/35),.34),.32,2.0),alphaMax=maxTau/Math.max(1,I),alphaRoll=tauRoll/Math.max(1,Iy)
 let fwd=qRot(m.q,0,1,0),right=qRot(m.q,1,0,0),belly=qRot(m.q,0,0,1)
 let tauAeroX=0,tauAeroY=0,tauAeroZ=0
+let w=m.body==='earth'?(m.spin||0):0,airX=m.vx-w*m.y,airY=m.vy+w*m.x
+v=airSpeed(m)
 if(b.atm>0&&h<b.atm&&v>8){
 let rho=b.rho0*Math.exp(-Math.max(0,h)/b.scaleH),q=.5*rho*v*v/1000,mz=m.z||0,mvz=m.vz||0
 let tu
 if(m.chute>=2){let rn=Math.hypot(m.x,m.y,mz)||1;tu=[m.x/rn,m.y/rn,mz/rn]}
-else if(m.phase==='back'&&m.stageIdx>=m.stages.length-1){tu=[-m.vx/v,-m.vy/v,-mvz/v]}
-else{tu=[m.vx/v,m.vy/v,mvz/v]}
+else if(m.phase==='back'&&m.stageIdx>=m.stages.length-1){tu=[-airX/v,-airY/v,-mvz/v]}
+else{tu=[airX/v,airY/v,mvz/v]}
 let cx=fwd[1]*tu[2]-fwd[2]*tu[1],cy=fwd[2]*tu[0]-fwd[0]*tu[2],cz=fwd[0]*tu[1]-fwd[1]*tu[0]
 let kAero=q*(m.chute>=2?95:1.1*halfLen),dAero=q*.55*halfLen
 tauAeroX=(cx*right[0]+cy*right[1]+cz*right[2])*kAero-(m.wx||0)*dAero
@@ -703,6 +711,7 @@ if(db.age<=35&&r>=b.r&&Math.hypot(db.x-m.x,db.y-m.y,db.z-(m.z||0))<=6000)kept.pu
 m.debris=kept}
 
 function motion(m,dt,level=1){
+if(m.sub==='pad')m.liftTime=m.time
 m.age+=dt;m.time+=dt
 if(m.phase==='drill'){
 let need=(m.ore?14:9)/level
@@ -729,16 +738,18 @@ let mass0=massOf(m);m.massNow=mass0;m.twrNow=0;m.qDyn=0;m.gForce=1;m.vEsc=Math.s
 m.fuel=m.stages.reduce((n,s)=>n+s.fuel,0);m.dvLeft=dvRemaining(m);stepDebris(m,dt,b);return}
 if(m.sub==='pad'&&m.throttle>0){
 let st=m.stages[m.stageIdx],mass=massOf(m)
-let curThr=st&&st.fuel>0?st.thrust*m.throttle/(mass*9.80):0
+let pressure=st?.isp>=340?.88:.95
+let curThr=st&&st.fuel>0?pressure*st.thrust*m.throttle/(mass*EARTH.mu/EARTH.r**2):0
 m.massNow=mass;m.twrNow=curThr
-if(curThr>=1.01){m.milestones.liftoff=true;setSub(m,'ascent')}
-else{m.x=0;m.y=EARTH.r+.5;m.z=0;m.vx=0;m.vy=0;m.vz=0;m.actualBurn=clamp(m.throttle,0,1);m.burn=st&&st.fuel>0?m.actualBurn:0}}
+if(curThr>=1.01){m.spin=tau/86400;m.vx=m.y*m.spin;m.actualBurn=m.throttle;m.milestones.liftoff=true;setSub(m,'ascent')}
+else{m.x=0;m.y=EARTH.r+.5;m.z=0;m.vx=0;m.vy=0;m.vz=0;m.actualBurn=clamp(m.throttle,0,1);m.burn=st&&st.fuel>0?m.actualBurn:0
+if(m.burn)st.fuel=Math.max(0,st.fuel-st.thrust*m.burn*dt/(st.isp*G0))}}
 if(m.sub!=='pad')integrateRK4(m,dt)
 stepDebris(m,dt,b)
 let r=Math.hypot(m.x,m.y,m.z||0),h=r-b.r,v=Math.hypot(m.vx,m.vy,m.vz||0)
 if(b.atm>0&&h<b.atm){
 let rho=b.rho0*Math.exp(-Math.max(0,h)/b.scaleH)
-m.heat=clamp((rho*v*v-12000)/140000,0,1)
+v=airSpeed(m);m.heat=clamp((rho*v*v-12000)/140000,0,1)
 if(m.body==='earth'){
 if(m.hasChute&&m.chute===1&&h<2600&&v<420&&m.milestones.liftoff&&(m.phase==='back'||m.milestones.leo||m.age>15)){m.chute=2;setSub(m,'chute')}
 if(m.hasChute&&m.chute===2&&h<550){m.chute=3;setSub(m,'chute')}
@@ -770,7 +781,7 @@ let pp=planetPos(m.body,m.time)
 m.x+=pp.x;m.y+=pp.y;m.vx+=pp.vx;m.vy+=pp.vy
 m.body='sun';m.warp=1;m.path=[[m.x,m.y]];m.enc=null;if(!m.auto)setSub(m,'helio')}}
 b=bodyOf(m.body);r=Math.hypot(m.x,m.y,m.z||0);h=r-b.r;v=Math.hypot(m.vx,m.vy,m.vz||0)
-m.speed=v;m.height=Math.max(0,h)
+m.speed=h<b.atm?airSpeed(m):v;m.height=Math.max(0,h)
 m.fuel=m.stages.reduce((n,s)=>n+s.fuel,0);m.dvLeft=dvRemaining(m)
 if(!m.auto&&m.body==='earth'&&m.phase==='out'&&!m.milestones.leo){
 let orb=orbitInfo(m.x,m.y,m.vx,m.vy,EARTH.mu,EARTH.r,m.z||0,m.vz||0)
@@ -778,6 +789,7 @@ if(orb.pe>=35000){m.milestones.leo=true;setSub(m,'leo')}}
 let prev=m.path.at(-1)
 if(!prev||Math.hypot(m.x-prev[0],m.y-prev[1])>Math.max(4000,r*.022)){
 m.path.push([m.x,m.y]);if(m.path.length>160)m.path.shift()}
+if(m.spin&&m.body==='earth'&&r<=b.r)v=Math.hypot(m.vx-m.spin*m.y,m.vy+m.spin*m.x,m.vz||0)
 let maxLandV=(m.hasLegs&&(m.legsOpen||m.auto))?15:8
 if(r<=b.r){
 if(m.body==='sun'){
@@ -806,6 +818,7 @@ let effDt=m.phase==='drill'?dt:dt*(m.warp||1)
 m.bank=(m.bank||0)+effDt
 while(m.bank>=1/30&&flightLive(m)){
 let maxStep=m.phase==='drill'?1/10:(m.burn>0||m.sub==='tli'||(bodyOf(m.body).atm>0&&m.height<35000)||m.height<18000)?.08:1.6
+if(!m.auto&&m.height<500&&m.sub!=='pad')maxStep=1/30
 let step=Math.min(m.bank,maxStep);if(step<1/60)break
 let prevWarp=m.warp||1
 m.bank-=step;motion(m,step,level)

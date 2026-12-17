@@ -10,7 +10,7 @@ root.clear();for(let ms of sets.values()){let solid=!ms[0].material.emissive?.ge
 ms.forEach((v,i)=>{m.setMatrixAt(i,matrix.multiplyMatrices(inv,v.matrixWorld));if(solid)m.setColorAt(i,v.material.color)});m.castShadow=m.receiveShadow=true;root.add(m)}}
 function clear(g){g.traverse(o=>{if(o.isInstancedMesh)o.dispose()});g.clear()}
 const grass='#7ac58a',cream='#ffe7bb',roof='#eb664d',blue='#427ba0',glass='#315472',lamp='#ffefaf',walk='#d4c8b9',road='#53637a',treegreen='#358166'
-function tree(g,x,z,r=1){let p=group(g,x,0,z);p.scale.setScalar(r);shape(p,'#a06946',0,.27,0,.09,.54,.09)
+function tree(g,x,z,r=1){if(g.safeTree&&!g.safeTree(g,x,z,r))return;let p=group(g,x,0,z);p.scale.setScalar(r);shape(p,'#a06946',0,.27,0,.09,.54,.09)
 if(rand()<.48){shape(p,treegreen,0,.6,0,.34,.72,.34,cone);shape(p,'#60ab61',0,.91,0,.27,.6,.27,cone)}
 else shape(p,['#86aa52','#539957','#97bf66','#42865c'][Math.floor(rand()*4)],0,.67,0,.35,.44,.35,sphere)}
 
@@ -79,6 +79,7 @@ if(path.length>1)btn(dlg,'Показать путь до работы',()=>{
 dlg.close();following=-1;hideMark();let arr=[]
 for(let j=1;j<path.length;j++)seg(arr,surface(path[j-1],.27),surface(path[j],.27))
 mark=lines(current().root,arr,0xffed67);note('Дом № '+(p.home+1)+' → работа № '+(p.job+1)+' · '+path.minutes+' мин')})}
+if(p.agenda)dlg.insertAdjacentHTML('beforeend','<p>'+p.status+' · Сегодня</p><div class="cell">Дом № '+(p.home+1)+' → '+p.activity+' № '+(p.agenda[1]+1)+' → '+p.visit+' № '+(p.park+1)+' → Дом</div>')
 let person=E.peopleOf(cur())[i]
 dlg.insertAdjacentHTML('beforeend','<p>Возраст '+person.age+' · семья № '+(1+Number(person.house.split('/').at(-1)))+' · '+['Базовое','Среднее','Высшее','Научное'][person.edu]+' образование · родом из '+nameOf(person.origin)+' · '+(person.meal?'Продукты куплены за 1 ◈':'Покупки ещё не было')+'</p>')
 let relatives=E.peopleOf(cur()).map((v,j)=>v.house===person.house&&i!==j?j:-1).filter(j=>j>=0&&people[j])

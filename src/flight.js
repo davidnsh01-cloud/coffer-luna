@@ -392,7 +392,16 @@ sfsDrag={mode:'pendingNew',id:part.id,pid:ev.pointerId,sx:ev.clientX,sy:ev.clien
 listEl.append(card)}}
 
 function renderPresetPop(){
-presetPop.innerHTML='<small>ПРЕСЕТЫ И ИНСТРУМЕНТЫ</small>'
+presetPop.innerHTML='<small>ЧЕРТЁЖ</small>'
+btn(presetPop,'↶ Отменить',()=>restore(cursor-1)).disabled=cursor<=0
+btn(presetPop,'↷ Повторить',()=>restore(cursor+1)).disabled=cursor>=history.length-1
+if(sandbox)for(let body of [Space.MOON,Space.MARS,...Space.PLANETS.slice(0,2)]){
+btn(presetPop,'Посадка · '+body.name+'<b>450 м</b>',()=>{
+if(!E.design(vabCfg).valid)return note('Сначала заверши сборку')
+if(typeof Vab3D!=='undefined')Vab3D.dispose()
+let sm=Space.createMission(vabCfg,false)
+Object.assign(sm,{homeId:id,body:body.id,target:body.id,sub:'descent',y:body.r+450,vy:-8,height:450,speed:8,legsOpen:sm.hasLegs,throttleSet:.35,path:[[0,body.r+450]]})
+sm.milestones.liftoff=true;testFlightTown.craft=vabCfg;testFlightTown.mission=sm;spaceView='3d';sfsPresetOpen=false;spaceProgram(true)})}
 for(let pr of E.rocketPresets){
 let pd=E.design(pr.cfg)
 btn(presetPop,pr.name+'<b>'+Math.round(pd.totalDv)+' м/с</b>',()=>{bp=E.normalizeConfig(pr.cfg).bp.map(p=>[...p]);selectedIdx=-1;sfsPan={x:0,y:0};sfsZoom=1;sfsPresetOpen=false;if(vabMode==='3d'&&typeof Vab3D!=='undefined')Vab3D.resetView(bp);syncAll()})}
@@ -403,7 +412,14 @@ if(!sandbox){
 btn(presetPop,'Космоцентр на карте ↗',()=>{dlg.close();if(!current())district(currentCell);let pt=globalPoint(currentCell,current().lots[site].v);fly(pt,610)})
 for(let k of [0,1])if(t.minerals?.[k])btn(presetPop,(k?'Продать кристаллы':'Продать руду')+' ×'+t.minerals[k]+'<b>+'+(t.minerals[k]*(k?14:55))+(k?' очк':' ◈')+'</b>',()=>cmd('use',k))}}
 
+let history=[],cursor=-1
+function restore(i){
+if(i<0||i>=history.length)return
+cursor=i;bp=JSON.parse(history[i]);selectedIdx=-1;syncAll();renderPresetPop()}
 function syncAll(){
+let snapshot=JSON.stringify(bp)
+if(snapshot!==history[cursor]){
+history.splice(cursor+1);history.push(snapshot);if(history.length>50)history.shift();cursor=history.length-1}
 vabCfg={bp:bp.map(p=>[...p])}
 let d=E.compileBlueprint(vabCfg)
 lastValid=d.valid&&d.liftoffTwr>=1.01
@@ -413,6 +429,10 @@ let warnLine=!d.valid?`<div style="color:#ff8994">⚠ ${d.error}</div>`:d.warnin
 $('#sfsVabBR').innerHTML=
 `<div>Масса <b>${d.totalMass.toFixed(1)} т</b> · Тяга <b style="color:${twrCol}">${d.force} кН (${d.liftoffTwr.toFixed(2)})</b></div>`+
 `<div>Δv <b>${Math.round(d.totalDv)} м/с</b> (${d.stages.length} ст.) · Бур <b>${d.capacity?d.capacity+' ед.':'Нет'}</b></div>`+warnLine
+if(d.valid){
+let details=document.createElement('details')
+details.innerHTML='<summary style="cursor:pointer;color:#86e5d1">Расчёт ступеней</summary>'+d.stages.map((s,i)=>'<div>'+(i+1)+' · '+Math.round(s.dv)+' м/с · '+s.burnTime.toFixed(1)+' с · '+s.fuel.toFixed(1)+' т</div>').join('')
+$('#sfsVabBR').append(details)}
 launchBtn.textContent=sandbox?'🚀 Старт':'🚀 Старт · '+d.cost+' ◈'
 launchBtn.disabled=!lastValid||(!sandbox&&t.cash<d.cost)
 syncChrome()
@@ -440,7 +460,7 @@ if(typeof Vab3D!=='undefined')Vab3D.dispose()
 shipZoom=1;mapScale=1;mapPan={x:0,y:0};spaceView=typeof Flight3D!=='undefined'?lastShipView:'ship'
 if(typeof FlightAudio!=='undefined')FlightAudio.unlock()
 if(sandbox){
-testFlightTown.craft=d2.cfg;testFlightTown.mission=Space.createMission(d2.cfg,launchAuto,launchTarget);spaceProgram(true)
+testFlightTown.craft=d2.cfg;testFlightTown.mission=Space.createMission(d2.cfg,launchAuto,launchTarget);testFlightTown.mission.homeId=id;spaceProgram(true)
 }else{
 if(await act('expedition','assemble',vabCfg))await cmd('start',{auto:launchAuto,target:launchTarget})}}
 

@@ -770,7 +770,7 @@ if(d.liftoffTwr<1.01)return 'Тяговооружённость < 1.0 — рак
 if(t.cash<launchCost)return 'Недостаточно монет на запуск'
 t.cash-=launchCost
 logTx(t,'space',-launchCost,'Запуск экспедиции')
-t.mission=S.createMission(d.cfg,k?.auto!==false,k?.target||'moon')
+t.mission=S.createMission(d.cfg,k?.auto!==false,k?.target||'moon');t.mission.homeId=t.id
 return ''}
 if(!m)return 'Нет активной экспедиции'
 if(n==='pilot'&&['out','back'].includes(m.phase)){
