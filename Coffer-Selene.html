@@ -2573,63 +2573,195 @@ if(p.strength==null){
 let m=Math.max(...p.cells.map(v=>v.massif))
 p.strength=p.cells.some(c=>c.r<0)?0:Math.min(1,.07+1.25*m)*Math.min(1,...p.cells.map(c=>(1-E.extent(c.id))*4.8))}
 return p.strength}
-function countryRing(tile,band,P,C,meadow){
-let town=townOf(tile.c.id),mask=new Uint8Array(256*256),pad=Math.ceil(tile.step*1.12+1.8)
-function clearAt(v,r=pad){let x=Math.round(v.x)+128,z=Math.round(v.z)+128
-for(let j=-r;j<=r;j++){let w=Math.round(Math.sqrt(r*r-j*j));mask.fill(1,(z+j)*256+x-w,(z+j)*256+x+w+1)}}
-tile.lots.forEach((p,i)=>{if(town.lots[i][0]||town.zones[i])clearAt(p.v)})
-for(let [a,b,main] of tile.edges)if(main||town.roads?.[E.link(a.num,b.num)]){clearAt(a,3);clearAt(b,3);clearAt(mix(a,b,.5),3)}
-let editor=tool?.id===tile.c.id
+function biomeColors(cell){
+if(cell._biomeCols)return cell._biomeCols
+let light=new T.Color('#aac988'),dark=new T.Color('#629c73'),biome=E.kindOf(cell.id)
+if([2,3,4,5].includes(biome)){
+let tint=new T.Color(({2:'#eecc70',3:'#318773',4:'#d4e8ee',5:'#d2d699'})[biome]),w=biome===4?.52:.42
+light.lerp(tint,w);dark.lerp(tint,w)}
+return cell._biomeCols=[light,dark]}
+function cornerBiome(p){
+if(p._biomeCols)return p._biomeCols
+let l=new T.Color(0,0,0),d=new T.Color(0,0,0),n=0
+for(let u of p.cells)if(u.r>=0){let [ul,ud]=biomeColors(u);l.r+=ul.r;l.g+=ul.g;l.b+=ul.b;d.r+=ud.r;d.g+=ud.g;d.b+=ud.b;n++}
+if(n){l.multiplyScalar(1/n);d.multiplyScalar(1/n)}
+return p._biomeCols=[l,d]}
+function blendedMeadow(c,poly,v){
+let X=c.v.x*R+c.east.x*v.x+c.south.x*v.z,Y=c.v.y*R+c.east.y*v.x+c.south.y*v.z,Z=c.v.z*R+c.east.z*v.x+c.south.z*v.z
+let u=R/Math.hypot(X,Y,Z);X*=u;Y*=u;Z*=u
+let f=Math.max(.12,Math.min(.88,.5+.52*(granite(X*.075,Y*.075,Z*.075)-.5)+.28*(granite(X*.21,Y*.21,Z*.21)-.5)))
+let [ownL,ownD]=biomeColors(c)
+if(v.x*v.x+v.z*v.z<1e-8)return ownL.clone().lerp(ownD,f)
+let bestJ=0,bestScore=-Infinity,bw1=0,bw2=0,nP=poly.length
+for(let j=0;j<nP;j++){
+let a=poly[j],b=poly[(j+1)%nP],det=a.x*b.z-a.z*b.x
+if(Math.abs(det)<1e-8)continue
+let w1=(v.x*b.z-v.z*b.x)/det,w2=(a.x*v.z-a.z*v.x)/det,sc=Math.min(w1,w2)
+if(sc>bestScore){bestScore=sc;bestJ=j;bw1=w1;bw2=w2}}
+let w0=Math.max(0,1-(bw1+bw2)),eW=1-smooth(0,.62,w0),s=bw1+bw2
+let cL=ownL.clone(),cD=ownD.clone()
+if(eW>1e-4&&s>1e-6){
+let k1=Math.max(0,bw1/s),k2=Math.max(0,bw2/s),sum=k1+k2||1;k1/=sum;k2/=sum
+let [jL,jD]=cornerBiome(c.pts[bestJ]),[kL,kD]=cornerBiome(c.pts[(bestJ+1)%nP])
+let bL=new T.Color(jL.r*k1+kL.r*k2,jL.g*k1+kL.g*k2,jL.b*k1+kL.b*k2)
+let bD=new T.Color(jD.r*k1+kD.r*k2,jD.g*k1+kD.g*k2,jD.b*k1+kD.b*k2)
+cL.lerp(bL,eW);cD.lerp(bD,eW)}
+return cL.lerp(cD,f)}
+function countryRing(tile,band,P,C,meadow,streets,syncNeighbors=true){
+if(tile.range){dispose(tile.range);tile.range=null}
+if(tile.fringe){tile.fringe.forEach(o=>dispose(o));tile.fringe=null}
+tile._meadow=meadow
+streets=streets||tile._streets||{}
+tile._streets=streets
+let town=townOf(tile.c.id),{c,poly,city}=tile,nP=poly.length
+let clearGrid=new Float32Array(256*256).fill(1)
+function clearAt(v,inR,outR){
+let cx=v.x+128,cz=v.z+128,r=Math.ceil(outR)
+let x0=Math.max(0,Math.floor(cx-r)),x1=Math.min(255,Math.ceil(cx+r))
+let z0=Math.max(0,Math.floor(cz-r)),z1=Math.min(255,Math.ceil(cz+r))
+for(let iz=z0;iz<=z1;iz++){let dz=iz-cz,row=iz*256
+for(let ix=x0;ix<=x1;ix++){let d=Math.hypot(ix-cx,dz);if(d>outR)continue
+let val=d<=inR?0:smooth(inR,outR,d);if(val<clearGrid[row+ix])clearGrid[row+ix]=val}}}
+let edgeLim=poly.map((p,j)=>{let b=poly[(j+1)%nP],dx=b.x-p.x,dz=b.z-p.z,len=Math.hypot(dx,dz)||1;return [dz/len,-dx/len,(dz*p.x-dx*p.z)/len]})
+function distToPolyBorder(vx,vz){
+let md=Infinity;for(let [nx,nz,d] of edgeLim){let dist=d-(nx*vx+nz*vz);if(dist<md)md=dist}return Math.max(0,md)}
+let polyMaxR=Math.max(...poly.map(p=>p.length())),axis=c.v,east=c.east,south=c.south
+let editor=tool?.id===c.id,ownBorderClears=[]
+function pushBorderClear(wx,wy,wz,inR,outR){
+for(let s of ownBorderClears){
+if((wx-s[0])**2+(wy-s[1])**2+(wz-s[2])**2<2.56&&s[3]>=inR-.05&&s[4]>=outR-.05)return}
+ownBorderClears.push([wx,wy,wz,inR,outR])}
+function addClear(v,inR,outR){
+clearAt(v,inR,outR)
+if(distToPolyBorder(v.x,v.z)<outR+2){
+let X=axis.x*R+east.x*v.x+south.x*v.z,Y=axis.y*R+east.y*v.x+south.y*v.z,Z=axis.z*R+east.z*v.x+south.z*v.z
+let u=R/Math.hypot(X,Y,Z);pushBorderClear(X*u,Y*u,Z*u,inR,outR)}}
+if(editor){
+clearGrid.fill(0)
+ownBorderClears=[[c.origin.x,c.origin.y,c.origin.z,polyMaxR+1,polyMaxR+14]]
+}else{
+let clearInner=tile.step*.92,clearOuter=tile.step*1.45+9
+tile.lots.forEach((p,i)=>{if(town.lots[i][0]||town.zones[i]||town.sites?.[i])addClear(p.v,clearInner,clearOuter)})
+for(let [a,b,main] of tile.edges)if(main||streets[E.link(a.num,b.num)]){for(let u of [0,.33,.67,1])addClear(mix(a,b,u),2,9)}}
+c._borderClears=ownBorderClears
+c._clearSig=(editor?'E':'N')+':'+ownBorderClears.length+':'+ownBorderClears.reduce((acc,s)=>acc+Math.round(s[0]+s[1]+s[2]+s[4]*10),0)
+let allEdgeSpheres=[...ownBorderClears]
+tile._seenSigs=c.near.map(n=>n.r>=0?(n._clearSig||''):'')
+for(let n of c.near){
+if(n.r<0||!n._borderClears)continue
+for(let sp of n._borderClears){
+allEdgeSpheres.push(sp)
+let lx=sp[0]*east.x+sp[1]*east.y+sp[2]*east.z,lz=sp[0]*south.x+sp[1]*south.y+sp[2]*south.z
+clearAt({x:lx,z:lz},sp[3],sp[4])}}
+function sampleClear(x,z){
+if(editor)return 0
+let gx=Math.max(0,Math.min(254.999,x+128)),gz=Math.max(0,Math.min(254.999,z+128))
+let ix=Math.floor(gx),iz=Math.floor(gz),fx=gx-ix,fz=gz-iz,row=iz*256+ix
+let a=blend(clearGrid[row],clearGrid[row+1],fx),b=blend(clearGrid[row+256],clearGrid[row+257],fx)
+return blend(a,b,fz)}
+function sampleClearExact(X,Y,Z){
+let g=1
+for(let i=0;i<allEdgeSpheres.length;i++){
+let sp=allEdgeSpheres[i],d=Math.hypot(X-sp[0],Y-sp[1],Z-sp[2])
+if(d>=sp[4])continue
+if(d<=sp[3])return 0
+let v=smooth(sp[3],sp[4],d);if(v<g)g=v}
+return g}
 
-let {c,poly,city}=tile,extent=E.extent(c.id),strength=c.pts.map(summit),alpine=Math.max(...strength,c.massif)>.44
+let extent=E.extent(c.id),strength=c.pts.map(summit),alpine=Math.max(...strength,c.massif)>.44
 let seed=(c.i+43)*311,random=()=>((seed=seed*16807%2147483647)/2147483647)
-let grass=new T.Color('#89bd75'),moss=new T.Color('#548e64'),fir=new T.Color('#216257'),stone=new T.Color('#80858e'),chalk=new T.Color('#b3b4b6'),ice=new T.Color('#f3fbff'),shadow=new T.Color('#85a6c6')
+let grass=new T.Color('#89bd75'),moss=new T.Color('#548e64'),fir=new T.Color('#216257'),stone=new T.Color('#80858e'),chalk=new T.Color('#b3b4b6'),ice=new T.Color('#f3fbff')
 let county=[],state=[],pos=[],rgb=[],idx=[],pines=tile.pines=[],rocks=tile.rocks=[],cols=40
-let rows=Math.max(4,Math.ceil(poly[0].length()*(1-extent)*(alpine?1.13:.72)))
-let axis=c.v,east=c.east,south=c.south,roads=[]
-for(let j=0;j<poly.length;j++){
-let k=(j+1)%poly.length,a=poly[j],b=poly[k],u=city[j],v=city[k]
-let base=pos.length/3,coast=c.near[j].r<0
+let rows=Math.max(6,Math.ceil(poly[0].length()*(1-extent)*(alpine?1.15:.78)))
+for(let j=0;j<nP;j++){
+let k=(j+1)%nP,a=poly[j],b=poly[k],u=city[j],v=city[k]
+let coast=c.near[j].r<0
 for(let l=0;l<=rows;l++){
 let r=l/rows
 for(let i=0;i<=cols;i++){
 let t=i/cols,x=blend(blend(u.x,a.x,r),blend(v.x,b.x,r),t),z=blend(blend(u.z,a.z,r),blend(v.z,b.z,r),t)
-let X=axis.x*R+east.x*x+south.x*z,Y=axis.y*R+east.y*x+south.y*z,Z=axis.z*R+east.z*x+south.z*z
+let X,Y,Z
+if(l===rows){
+let pa=c.pts[j],pb=c.pts[k]
+X=blend(pa.x,pb.x,t);Y=blend(pa.y,pb.y,t);Z=blend(pa.z,pb.z,t)
+}else{X=axis.x*R+east.x*x+south.x*z;Y=axis.y*R+east.y*x+south.y*z;Z=axis.z*R+east.z*x+south.z*z}
 let unit=R/Math.hypot(X,Y,Z)
 X*=unit;Y*=unit;Z*=unit
 let grain=granite(X*.122,Y*.122,Z*.122),broad=granite(X*.032,Y*.032,Z*.032),detail=granite(X*.47,Y*.47,Z*.47)
-let gate=mask[(Math.round(z)+128)*256+128+Math.round(x)]||editor?0:1,dist=gate*3
+let gate=l===rows?sampleClearExact(X,Y,Z):sampleClear(x,z),dist=gate*3
 let mass=blend(strength[j],strength[k],smooth(0,1,t))
 let rise=blend(c.massif,mass,smooth(.05,.94,r)),foot=smooth(0,.66+grain*.28,r)
 let height=(.45+rise*12.5)*crest(X,Y,Z)*foot*gate*(.15+1.06*broad)*(.53+.89*granite(X*.014,Y*.014,Z*.014))
 if(coast)height*=1-smooth(.68,1,r)
-let rad=blend(1,unit*(1+(height+.075)/R),smooth(.1,.9,r)),y=height+.075+R*(unit-1)*(1+(height+.075)/R),n=pos.length/3;x*=rad;z*=rad
-if(!gate)y-=.105;pos.push(x,y,z);if(l===rows&&!coast&&c.i<c.near[j].i&&i%2===1){let border=c.r===c.near[j].r?county:state;border.push(pos[n*3-3],pos[n*3-2]+.065,pos[n*3-1],x,y+.065,z)}
+let effH=height-.105*(1-smooth(0,.18,height))
+let n=pos.length/3,y
+if(l===rows){
+let worldR=R+effH+.075,px=X/R*worldR,py=Y/R*worldR,pz=Z/R*worldR
+x=px*east.x+py*east.y+pz*east.z
+y=px*axis.x+py*axis.y+pz*axis.z-R
+z=px*south.x+py*south.y+pz*south.z
+}else{
+let rad=blend(1,unit*(1+(effH+.075)/R),smooth(.1,.9,r))
+y=effH+.075+R*(unit-1)*(1+(effH+.075)/R);x*=rad;z*=rad}
+pos.push(x,y,z);if(l===rows&&!coast&&c.i<c.near[j].i&&i%2===1){let border=c.r===c.near[j].r?county:state;border.push(pos[n*3-3],pos[n*3-2]+.065,pos[n*3-1],x,y+.065,z)}
 let pine=smooth(.29,.71,grain*.6+broad*.4)
 let green=grass.clone().lerp(moss,smooth(.03,.65,r)*(.35+.6*grain)).lerp(fir,pine*smooth(.07,.52,r)*.86)
 let line=5.15+.83*grain+1.1*detail-Math.abs(axis.y)*1.25
 green.lerp(stone,smooth(1.6,3.35,height+.85*detail)).lerp(chalk,smooth(2.8,4.65,height))
 green.lerp(ice,smooth(line-.45,line+.25,height))
 if(coast)green.lerp(new T.Color('#e6d499'),smooth(.83,.99,r))
-green.multiplyScalar(.9+.17*detail+.09*(broad-.5));green.lerp(meadow({x,z}),.87*(1-smooth(.04,.43,r))*(1-smooth(.1,.75,height)));rgb.push(green.r,green.g,green.b)
+green.multiplyScalar(.9+.17*detail+.09*(broad-.5))
+let mCol=meadow({x,z})
+green.lerp(mCol,.94*(1-smooth(.08,1.25,height)))
+rgb.push(green.r,green.g,green.b)
 if(l&&i){
 let m=n-cols-1
-if((l+i)%2)idx.push(m-1,n,m,m-1,n-1,n)
-else idx.push(m-1,n-1,m,n-1,n,m)}
-if(l&&i>0&&i<cols&&l<rows&&dist>1.25&&height<2.65&&random()<(.052+pine*.42)*(1-smooth(1.4,2.7,height))&&pines.length<1150)
+if((l+i)%2)idx.push(m-1,m,n,m-1,n,n-1)
+else idx.push(m-1,m,n-1,n-1,m,n)}
+if(l&&i>0&&i<cols&&l<rows&&gate>.45&&dist>1.25&&height<2.65&&random()<(.052+pine*.42)*(1-smooth(1.4,2.7,height))&&pines.length<1150)
 pines.push([x,y,z,.4+random()*.86,Math.floor(random()*3)])
-else if(height>1.65&&height<line+.3&&random()<.026)rocks.push([x,y,z,.15+.46*random()])}}}
+else if(gate>.45&&height>1.65&&height<line+.3&&random()<.026)rocks.push([x,y,z,.15+.46*random()])}}}
 tile.fringe=[lines(tile.root,county,0xfff8d5,.38),lines(tile.root,state,0xffc537,.87)];let geom=new T.BufferGeometry();geom.setAttribute('position',new T.Float32BufferAttribute(pos,3));geom.setIndex(idx);geom.computeVertexNormals()
-let normals=geom.attributes.normal.array
+let normals=geom.attributes.normal.array,ptsPerFace=(rows+1)*(cols+1)
+for(let j=0;j<nP;j++){
+let pj=(j+nP-1)%nP
+for(let l=0;l<=rows;l++){
+let ia=(j*ptsPerFace+l*(cols+1))*3,ib=(pj*ptsPerFace+l*(cols+1)+cols)*3
+let nx=normals[ia]+normals[ib],ny=normals[ia+1]+normals[ib+1],nz=normals[ia+2]+normals[ib+2],ln=Math.hypot(nx,ny,nz)||1
+normals[ia]=normals[ib]=nx/ln;normals[ia+1]=normals[ib+1]=ny/ln;normals[ia+2]=normals[ib+2]=nz/ln}}
+function borderH(px,py,pz,massVal){
+let len=Math.hypot(px,py,pz)||1,u=R/len;px*=u;py*=u;pz*=u
+let broad=granite(px*.032,py*.032,pz*.032),g=sampleClearExact(px,py,pz)
+let h=(.45+massVal*12.5)*crest(px,py,pz)*g*(.15+1.06*broad)*(.53+.89*granite(px*.014,py*.014,pz*.014))
+return h-.105*(1-smooth(0,.18,h))}
+let eps=.7
+for(let j=0;j<nP;j++){
+if(c.near[j].r<0)continue
+let pa=c.pts[j],pb=c.pts[(j+1)%nP]
+for(let i=0;i<=cols;i++){
+let t=i/cols,massVal=blend(strength[j],strength[(j+1)%nP],smooth(0,1,t))
+let px=blend(pa.x,pb.x,t),py=blend(pa.y,pb.y,t),pz=blend(pa.z,pb.z,t)
+let u=R/(Math.hypot(px,py,pz)||1);px*=u;py*=u;pz*=u
+let dhe=(borderH(px+east.x*eps,py+east.y*eps,pz+east.z*eps,massVal)-borderH(px-east.x*eps,py-east.y*eps,pz-east.z*eps,massVal))/(2*eps)
+let dhs=(borderH(px+south.x*eps,py+south.y*eps,pz+south.z*eps,massVal)-borderH(px-south.x*eps,py-south.y*eps,pz-south.z*eps,massVal))/(2*eps)
+let nx=-dhe,ny=1,nz=-dhs,ln=Math.hypot(nx,ny,nz)||1,vi=(j*ptsPerFace+rows*(cols+1)+i)*3
+normals[vi]=nx/ln;normals[vi+1]=ny/ln;normals[vi+2]=nz/ln}}
+geom.attributes.normal.needsUpdate=true
 for(let i=0;i<rgb.length;i+=3){
-let sign=normals[i+1]<0?-1:1,x=normals[i]*sign,z=normals[i+2]*sign,y=Math.abs(normals[i+1])
-let cliff=smooth(.12,.68,1-y),sun=Math.max(.39,.71+.29*y-.38*x+.19*z),cold=Math.max(0,1-sun)
-rgb[i]=blend(rgb[i],.235,cliff*.84)*sun
-rgb[i+1]=blend(rgb[i+1],.255,cliff*.84)*sun
-rgb[i+2]=blend(rgb[i+2],.295,cliff*.84)*(sun+.29*cold)}
+let y=Math.abs(normals[i+1]),cliff=smooth(.18,.72,1-y),ao=.94+.06*y
+rgb[i]=blend(rgb[i],.28,cliff*.35)*ao
+rgb[i+1]=blend(rgb[i+1],.30,cliff*.35)*ao
+rgb[i+2]=blend(rgb[i+2],.34,cliff*.35)*ao}
 geom.setAttribute('color',new T.Float32BufferAttribute(rgb,3))
-let range=tile.range=new T.Mesh(geom,new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide,transparent:true}));rockDetail(range.material);tile.root.add(range);range.renderOrder=-5
-}
+let range=tile.range=new T.Mesh(geom,new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide,transparent:true}));range.receiveShadow=true;rockDetail(range.material);tile.root.add(range);range.renderOrder=-5
+if(syncNeighbors){
+for(let [j,n] of c.near.entries()){
+if(n.r<0)continue
+let nt=cache.get(n.id);if(!nt||!nt._meadow)continue
+let ni=n.near.indexOf(c)
+if(nt._seenSigs?.[ni]!==c._clearSig){
+countryRing(nt,null,null,null,nt._meadow,nt._streets,false)
+if(nt.buildings){dispose(nt.buildings);nt.buildings=null;buildModels(nt)}}}}}
 function woods(tile,m){
 let needles=['#22594b','#30715b','#417c5b'],tips=['#37765e','#50906e','#659769']
 for(let [x,y,z,h,j] of tile.pines){
@@ -2989,21 +3121,32 @@ for(let c of land)if(c.flow>9&&c.down)seg(L,c.v.clone().multiplyScalar(R+1),c.do
 let r=lines(scene,L,0x50bbd7,.86)
 return z=>{r.visible=z>2.55&&z<56;r.material.opacity=smooth(2.55,4.3,z)*(1-smooth(25,56,z))}}
 function rockDetail(mat){
+mat.customProgramCacheKey=()=>'selene_rock_v3'
 mat.onBeforeCompile=sh=>{
 sh.uniforms.crags={value:cragMap}
-sh.vertexShader='varying vec3 hill;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nhill=position;')
-sh.fragmentShader='varying vec3 hill;uniform sampler2D crags;\n'+sh.fragmentShader.replace('#include <color_fragment>',`
+sh.vertexShader='varying vec3 hill,wPos,vNormalW;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nhill=position;\nwPos=(modelMatrix*vec4(position,1.)).xyz;\nvNormalW=normalize(mat3(modelMatrix)*normal);')
+sh.fragmentShader='varying vec3 hill,wPos,vNormalW;uniform sampler2D crags;\n'+sh.fragmentShader.replace('#include <color_fragment>',`
 #include <color_fragment>
-vec2 p=hill.xz+hill.y*vec2(.36,.25);
-vec3 a=texture2D(crags,p*.012).rgb;
-vec3 b=texture2D(crags,p*.056).rgb;
+vec3 upDir=normalize(wPos);
+vec3 sNorm=normalize(vNormalW);
+if(dot(sNorm,upDir)<0.)sNorm=-sNorm;
+vec3 bw=pow(abs(sNorm),vec3(4.));
+bw/=max(bw.x+bw.y+bw.z,1e-4);
+vec3 a=texture2D(crags,wPos.xz*.016).rgb*bw.y+texture2D(crags,wPos.xy*.016).rgb*bw.z+texture2D(crags,wPos.zy*.016).rgb*bw.x;
+vec3 b=texture2D(crags,wPos.xz*.072).rgb*bw.y+texture2D(crags,wPos.xy*.072).rgb*bw.z+texture2D(crags,wPos.zy*.072).rgb*bw.x;
+vec3 d=texture2D(crags,wPos.xz*.24).rgb*bw.y+texture2D(crags,wPos.xy*.24).rgb*bw.z+texture2D(crags,wPos.zy*.24).rgb*bw.x;
 float v=hill.y+.5*dot(hill.xz,hill.xz)/4000.;
-float rock=smoothstep(1.3,3.8,v);
-float edge=v+1.8*(a.r-.45)+.95*b.r;
+float slope=1.-clamp(dot(sNorm,upDir),0.,1.);
+float rock=clamp(smoothstep(1.1,3.3,v)+smoothstep(.14,.42,slope)*.9,0.,1.);
+float strata=.5+.5*sin(v*3.6+a.r*7.2+b.r*2.4);
+float edge=v+1.55*(a.r-.45)+.82*b.r+.32*(d.r-.5)-slope*1.65;
 vec3 col=diffuseColor.rgb;
-col=mix(col,vec3(.23,.278,.32),rock*(1.-smoothstep(5.5,6.8,edge))*.72);
-col=mix(col,vec3(.86,.935,1.),smoothstep(5.9,6.6,edge)*.71);
-vec3 norm=normalize(cross(dFdx(hill),dFdy(hill)));float hillLight=clamp(dot(norm,normalize(vec3(-.65,1.,-.45))),.0,1.);col*=mix(1.,.61+.56*hillLight,smoothstep(.5,3.0,v));col*=.88+.185*a.b+.055*b.b+(.21+rock*1.04)*(a.g-.5)+.18*(b.g-.5);
+vec3 rockTone=mix(vec3(.22,.25,.29),vec3(.52,.54,.57),clamp(.25+.45*a.r+.22*strata+.22*(d.r-.5),0.,1.));
+rockTone*=.78+.42*b.g+.36*(d.g-.5);
+col=mix(col,rockTone,rock*(1.-smoothstep(5.5,6.8,edge)*.72)*.86);
+float snowCap=smoothstep(5.65,6.45,edge)*(1.-smoothstep(.36,.66,slope));
+col=mix(col,vec3(.91,.96,1.),snowCap*.82);
+col*=mix(1.,.86+.14*a.b+.08*b.b+(.22+rock*.72)*(a.g-.5)+(.18+rock*.45)*(b.g-.5)+rock*.42*(d.g-.5),smoothstep(.35,1.8,v+slope*3.5));
 diffuseColor.rgb=col;
 `)}}
 
@@ -3033,21 +3176,20 @@ if(!from.has(b))return [a,b]
 let path=[];for(let v=b;v;v=from.get(v))path.unshift(v);return path}
 function paint(tile,town){
 let {root,ps,edges,step,c}=tile,P=[],C=[],ln=[],strip=[],acc=[],hedge=[],signs=[]
-let green=['#aac988','#98c288','#94be86','#86b586','#abc982','#629c73'].map(x=>new T.Color(x))
+let green=biomeColors(c).map(x=>x.clone())
 let h=town.roads?E.network(town):null
 let starterRoads=h?null:E.starter(town,E.streetGraph(tile))
 if(h){tile.lots.forEach((p,i)=>{if(h.access[i])p.gate=tile.nodes[h.gates[i]]})
 if(lens)Object.assign(h,E.stats(town,s))}
-let biome=E.kindOf(c.id)
-if([2,3,4,5].includes(biome))green=green.map(col=>col.lerp(new T.Color(({2:'#eecc70',3:'#318773',4:'#def0f6',5:'#d2d699'})[biome]),biome===4?.68:.42))
 let field=new T.Color('#e0c57b'),asphalt=new T.Color('#596978'),sidewalk=new T.Color('#d4ccb6'),dirt=new T.Color('#d1c295')
 seed=c.i+227
 function band(a,b,width,y,col){
 let n=V(b.z-a.z,0,a.x-b.x).normalize().multiplyScalar(width/2)
 let x=surface(a.clone().add(n),y),w=surface(a.clone().sub(n),y),v=surface(b.clone().sub(n),y),u=surface(b.clone().add(n),y)
 tri(x,w,v,col,P,C);tri(x,v,u,col,P,C)}
-countryRing(tile,band,P,C,meadow)
+function meadow(v){return blendedMeadow(c,tile.poly,v)}
 let streets=town.roads||starterRoads,kerb=new T.Color('#d8d1be'),paveColor=new T.Color('#444e5c'),ivory=new T.Color('#fff9df'),verge=new T.Color('#79a571')
+countryRing(tile,band,P,C,meadow,streets)
 let crossings=new Map()
 for(let [a,b,main] of edges)if(!main&&streets[E.link(a.num,b.num)])for(let n of [a,b])crossings.set(n,(crossings.get(n)||0)+1)
 function round(v,r,y,col){
@@ -3069,12 +3211,9 @@ let center=v.clone().addScaledVector(dir,(v===a?1:-1)*step*.165)
 for(let i=-2;i<=2;i++){let mid=center.clone().addScaledVector(perp,i*width*.158)
 band(mid.clone().addScaledVector(dir,-step*.027),mid.clone().addScaledVector(dir,step*.027),width*.085,.057,ivory)}}
 if(lv===3)band(mix(a,b,.21),mix(a,b,.79),step*.027,.058,verge)}
-function meadow(v){
-let f=.52+.15*Math.sin(v.x*.44+v.z*.09)+.16*Math.cos(v.z*.55)+.11*Math.sin((v.x-v.z)*.86)
-return green[0].clone().lerp(green[5],f)}
 
 ps.forEach((p,i)=>{
-let k=town.lots[i]?.[0],color=k===2?field:k&&k!==6?sidewalk:green[Math.floor(rand()*6)]
+let k=town.lots[i]?.[0],color=k===2?field:k&&k!==6?sidewalk:green[Math.floor(rand()*2)]
 let natural=tool?.op!=='ward'&&k!==2&&!town.zones[i]&&!lens&&tool?.op!=='paint'
 if(k===1||k===6)color=meadow(p.v).lerp(verge,.36)
 else if(k&&k!==2)color=new T.Color('#b9bdaf')
