@@ -37,6 +37,38 @@ if(d<c.d){c.r=i;c.d=d}}
 groups[c.r].push(c)}
 let byId=new Map()
 for(let [r,g] of groups.entries())g.sort((a,b)=>a.d-b.d).forEach((c,i)=>{c.id=r*1000+i;byId.set(c.id,c)})
+function roadHash(a,b){let q=Math.sin(Math.min(a,b)*217.13+Math.max(a,b)*91.7)*43182.328;return q-Math.floor(q)}
+function edgeCost(a,b){let elev=Math.max(0,(a.h+b.h)*.5-.82);return 1+elev*8+Math.abs(a.h-b.h)*4+roadHash(a.i,b.i)*.2}
+for(let c of land)c.roadLinks=new Set()
+function addRoad(a,b){a.roadLinks.add(b.id);b.roadLinks.add(a.id)}
+for(let g of groups){
+let unvisited=new Set(g)
+while(unvisited.size){
+let start=unvisited.values().next().value
+let inTree=new Set([start]);unvisited.delete(start)
+let candidates=[]
+for(let n of start.near)if(n.r===start.r&&unvisited.has(n))candidates.push([edgeCost(start,n),start,n])
+while(candidates.length){
+let bestIdx=0;for(let k=1;k<candidates.length;k++)if(candidates[k][0]<candidates[bestIdx][0])bestIdx=k
+let [,u,v]=candidates.splice(bestIdx,1)[0]
+if(!unvisited.has(v))continue
+addRoad(u,v);inTree.add(v);unvisited.delete(v)
+for(let w of v.near)if(w.r===v.r&&unvisited.has(w))candidates.push([edgeCost(v,w),v,w])}}}
+for(let a of land){
+let same=a.near.filter(b=>b.r===a.r).sort((x,y)=>edgeCost(a,x)-edgeCost(a,y))
+let want=a.id%1000<3?4:3
+for(let b of same){
+if(a.roadLinks.size>=want)break
+if(a.roadLinks.has(b.id))continue
+if(a.id%1000<3||a.roadLinks.size<2||Math.abs(a.h-b.h)<.24)addRoad(a,b)}}
+let crossPairs=new Map()
+for(let a of land)for(let b of a.near)if(b.r>=0&&a.r<b.r){
+let k=a.r+':'+b.r;if(!crossPairs.has(k))crossPairs.set(k,[]);crossPairs.get(k).push([edgeCost(a,b),a,b])}
+for(let list of crossPairs.values()){
+list.sort((x,y)=>x[0]-y[0])
+let [,a1,b1]=list[0];addRoad(a1,b1)
+if(list.length>=6){
+for(let k=1;k<list.length;k++){let [,a2,b2]=list[k];if(a2.v.distanceTo(a1.v)>.04){addRoad(a2,b2);break}}}}
 return {cells,land,groups,byId,sea:ranked[23754].h}}
 if(typeof module!=='undefined')module.exports=planet
 
@@ -100,9 +132,12 @@ let a=p.cell[i],b=p.cell[(i+1)%p.cell.length]
 if(a===b||a.neighbors.includes(b))continue
 a.neighbors.push(b);b.neighbors.push(a);tile.edges.push([a,b])}}
 function hash(a,b){let q=Math.sin(Math.min(a,b)*217.13+Math.max(a,b)*91.7)*43182.328;return q-Math.floor(q)}
-function gateway(a,b){return a.near.filter(v=>v.r>=0).sort((x,y)=>hash(a.i,x.i)-hash(a.i,y.i)).slice(0,1+a.id%2).includes(b)}
+function gateway(a,b){return a.roadLinks?a.roadLinks.has(b.id):false}
 for(let j=0;j<poly.length;j++){
-let next=c.near[j],a=poly[j],b=poly[(j+1)%poly.length],fraction=.19+.62*hash(c.i+11,next.i+11),dest=mix(a,b,c.i<next.i?fraction:1-fraction)
+let next=c.near[j],a=poly[j],b=poly[(j+1)%poly.length],fraction=.19+.62*hash(c.i+11,next.i+11)
+let f=c.i<next.i?fraction:1-fraction
+let worldDest=c.pts[j].clone().lerp(c.pts[(j+1)%c.pts.length],f).normalize()
+let dest=localPoint(c,worldDest)
 if(next.r<0){tile.highways.push([]);continue}
 let near=tile.nodes.reduce((u,v)=>v.distanceToSquared(dest)<u.distanceToSquared(dest)?v:u)
 let path=route(tile.lots[0].gate,near);path.push(dest);if(!(gateway(c,next)||gateway(next,c))){tile.optional[j]=path;tile.highways.push([]);continue}

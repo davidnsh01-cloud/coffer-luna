@@ -72,10 +72,20 @@ p.strength=p.cells.some(c=>c.r<0)?0:Math.min(1,.07+1.25*m)*Math.min(1,...p.cells
 return p.strength}
 function biomeColors(cell){
 if(cell._biomeCols)return cell._biomeCols
-let light=new T.Color('#aac988'),dark=new T.Color('#629c73'),biome=E.kindOf(cell.id)
-if([2,3,4,5].includes(biome)){
-let tint=new T.Color(({2:'#eecc70',3:'#318773',4:'#d4e8ee',5:'#d2d699'})[biome]),w=biome===4?.52:.42
-light.lerp(tint,w);dark.lerp(tint,w)}
+let vx=cell.v.x,vy=cell.v.y,vz=cell.v.z
+let tempWave=(granite(vx*3.8-4,vy*3.8+9,vz*3.8)-.5)*.13
+let wet=granite(vx*5.2+11,vy*5.2,vz*5.2-7)
+let lat=Math.abs(vy)+tempWave,m=cell.massif||0,coast=cell.near.some(n=>n.r<0)
+let trop=1-smooth(.15,.36,lat)
+let arid=smooth(.16,.30,lat)*(1-smooth(.38,.54,lat))*smooth(.48,.76,1-wet)*(1-smooth(.28,.52,m))*(coast?.35:1)
+let boreal=smooth(.50,.70,lat)*(1-smooth(.74,.88,lat))
+let cold=Math.min(1,smooth(.68,.84,lat)+smooth(.64,.86,m)*.85)
+let light=new T.Color('#a4c481'),dark=new T.Color('#5e966d')
+light.lerp(new T.Color('#7ec278'),trop*.85);dark.lerp(new T.Color('#38835f'),trop*.85)
+light.lerp(new T.Color('#dcc77b'),arid*.82);dark.lerp(new T.Color('#a39154'),arid*.82)
+light.lerp(new T.Color('#7ca388'),boreal*.82);dark.lerp(new T.Color('#416f5f'),boreal*.82)
+light.lerp(new T.Color('#e4eff5'),cold*.92);dark.lerp(new T.Color('#c6d9e5'),cold*.92)
+cell._cold=cold
 return cell._biomeCols=[light,dark]}
 function cornerBiome(p){
 if(p._biomeCols)return p._biomeCols
@@ -203,7 +213,7 @@ y=effH+.075+R*(unit-1)*(1+(effH+.075)/R);x*=rad;z*=rad}
 pos.push(x,y,z);if(l===rows&&!coast&&c.i<c.near[j].i&&i%2===1){let border=c.r===c.near[j].r?county:state;border.push(pos[n*3-3],pos[n*3-2]+.065,pos[n*3-1],x,y+.065,z)}
 let pine=smooth(.29,.71,grain*.6+broad*.4)
 let green=grass.clone().lerp(moss,smooth(.03,.65,r)*(.35+.6*grain)).lerp(fir,pine*smooth(.07,.52,r)*.86)
-let line=5.15+.83*grain+1.1*detail-Math.abs(axis.y)*1.25
+let line=5.45+.83*grain+1.1*detail-Math.abs(axis.y)*3.1-smooth(.70,.86,Math.abs(axis.y))*3.5
 green.lerp(stone,smooth(1.6,3.35,height+.85*detail)).lerp(chalk,smooth(2.8,4.65,height))
 green.lerp(ice,smooth(line-.45,line+.25,height))
 if(coast)green.lerp(new T.Color('#e6d499'),smooth(.83,.99,r))
@@ -537,7 +547,7 @@ let a=pts[j],b=pts[(j+1)%pts.length],n=near[j]
 heights.push(c.massif,a.cells.reduce((s,v)=>s+v.massif,0)/3,b.cells.reduce((s,v)=>s+v.massif,0)/3);feature.push(r>=0?1:-1-seaFloor(c),r>=0?0:-1-edgeDepth(a),r>=0?0:-1-edgeDepth(b));tri(origin,a.clone().multiplyScalar(R),b.clone().multiplyScalar(R),color)
 if(r>=0){
 seg(n.r<0?coasts:n.r!==r?borders:municipal,a.clone().multiplyScalar(R+.19),b.clone().multiplyScalar(R+.19))
-if(n.r>=0&&n.i>c.i)seg(links,v.clone().multiplyScalar(R+.28),n.v.clone().multiplyScalar(R+.28))}}
+if(n.r>=0&&n.i>c.i&&c.roadLinks?.has(n.id))seg(links,v.clone().multiplyScalar(R+.28),n.v.clone().multiplyScalar(R+.28))}}
 if(r>=0)dots.push(...v.clone().multiplyScalar(R+.4).toArray())}
 let globe=mesh(scene,terrain,colors),national=lines(scene,borders,0xfff0c6),shore=lines(scene,coasts,0x9cffff),local=lines(scene,municipal,0xfffeed),roads=lines(scene,links,0xf8ebbd)
 terrain.length=colors.length=0
@@ -618,7 +628,7 @@ for(let c of land)if(c.flow>9&&c.down)seg(L,c.v.clone().multiplyScalar(R+1),c.do
 let r=lines(scene,L,0x50bbd7,.86)
 return z=>{r.visible=z>2.55&&z<56;r.material.opacity=smooth(2.55,4.3,z)*(1-smooth(25,56,z))}}
 function rockDetail(mat){
-mat.customProgramCacheKey=()=>'selene_rock_v3'
+mat.customProgramCacheKey=()=>'selene_rock_v4'
 mat.onBeforeCompile=sh=>{
 sh.uniforms.crags={value:cragMap}
 sh.vertexShader='varying vec3 hill,wPos,vNormalW;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nhill=position;\nwPos=(modelMatrix*vec4(position,1.)).xyz;\nvNormalW=normalize(mat3(modelMatrix)*normal);')
@@ -636,7 +646,8 @@ float v=hill.y+.5*dot(hill.xz,hill.xz)/4000.;
 float slope=1.-clamp(dot(sNorm,upDir),0.,1.);
 float rock=clamp(smoothstep(1.1,3.3,v)+smoothstep(.14,.42,slope)*.9,0.,1.);
 float strata=.5+.5*sin(v*3.6+a.r*7.2+b.r*2.4);
-float edge=v+1.55*(a.r-.45)+.82*b.r+.32*(d.r-.5)-slope*1.65;
+float latShift=abs(upDir.y)*2.8+smoothstep(.70,.86,abs(upDir.y))*3.2;
+float edge=v+latShift+1.55*(a.r-.45)+.82*b.r+.32*(d.r-.5)-slope*1.65;
 vec3 col=diffuseColor.rgb;
 vec3 rockTone=mix(vec3(.22,.25,.29),vec3(.52,.54,.57),clamp(.25+.45*a.r+.22*strata+.22*(d.r-.5),0.,1.));
 rockTone*=.78+.42*b.g+.36*(d.g-.5);
@@ -739,7 +750,12 @@ if(h&&tool?.id===c.id&&tool.op==='road'&&i<tile.lots.length)for(let v of p.cell)
 if(!k&&tool?.op==='paint'&&i<tile.lots.length){let d=step*.086
 for(let a of [V(d,0,0),V(0,0,d)])seg(signs,surface(p.v.clone().sub(a),.025),surface(p.v.clone().add(a),.025))}
 })
-for(let [a,b,main] of edges){if(main&&b.num==null){band(a,b,step*.16,.06,asphalt);continue}
+for(let [a,b,main] of edges){if(main&&b.num==null){
+let hw=.42,len=a.distanceTo(b)
+band(a,b,hw+.16,.026,kerb);round(a,hw*.5+.08,.026,kerb);round(b,hw*.5+.08,.026,kerb)
+band(a,b,hw,.047,paveColor);round(a,hw*.5,.047,paveColor);round(b,hw*.5,.047,paveColor)
+if(len>step*.32&&!lens){let n=Math.max(1,Math.round(len/step*5));for(let j=1;j<n;j++)band(mix(a,b,(j-.21)/n),mix(a,b,(j+.21)/n),.026,.054,ivory)}
+continue}
 if(main)continue
 let key=E.link(a.num,b.num),lv=streets[key]
 if(town.walk?.[key])band(a,b,step*.063,.041,new T.Color(lens==='traffic'?'#69ecff':'#f3d9ac'))
