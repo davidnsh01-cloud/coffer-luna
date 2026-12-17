@@ -97,7 +97,7 @@ g.fillStyle='rgba(40,52,66,.28)';g.fillRect(w*.14,h*.22,w*.1,h*.68);g.fillRect(w
 g.strokeStyle='rgba(20,28,36,.38)';g.lineWidth=Math.max(.6,c*.035);g.strokeRect(0,0,w,h)
 }else if(d.cat==='engines'){
 let gim=opts.gimbal||0
-g.translate(w*.5,h*.15);g.rotate(gim);g.translate(-w*.5,-h*.15)
+g.translate(w*.5,h*.15);g.rotate(-gim);g.translate(-w*.5,-h*.15)
 if((opts.burn||0)>.01){
 let vac=opts.vac?1.45:1,fl=(h*1.05+opts.burn*h*2.1+Math.sin(performance.now()*.08)*c*.35)
 let drawPlume=(nx,nw)=>{

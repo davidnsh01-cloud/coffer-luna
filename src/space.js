@@ -658,21 +658,23 @@ let cmdTx=0,cmdTy=0,cmdTz=0
 let dampDes=(er,al,mo)=>Math.sign(er)*Math.min(mo,Math.sqrt(1.2*al*Math.abs(er)),Math.abs(er)*3.2)
 if(pIn||Math.abs(m.cmdPitch)>.04){
 cmdTx=m.cmdPitch*maxTau
-m.gimbalPitch=clamp((m.gimbalPitch||0)+(m.cmdPitch*.11-(m.gimbalPitch||0))*Math.min(1,dt*12),-.11,.11)
+m.gimbalPitch=clamp((m.gimbalPitch||0)+(-m.cmdPitch*.11-(m.gimbalPitch||0))*Math.min(1,dt*12),-.11,.11)
 }else if(hasSas){
 let dw=dampDes(errX,alphaMax,maxOmega)
 cmdTx=clamp((dw-(m.wx||0))*I*4.2,-maxTau,maxTau)
-m.gimbalPitch=clamp(errX*.35,-.09,.09)
+let tgtGx=clamp(-(cmdTx/Math.max(1,maxTau))*.09,-.09,.09)
+m.gimbalPitch=clamp((m.gimbalPitch||0)+(tgtGx-(m.gimbalPitch||0))*Math.min(1,dt*12),-.09,.09)
 }else{
 cmdTx=clamp(-(m.wx||0)*I*.14,-maxTau*.15,maxTau*.15)
 m.gimbalPitch=(m.gimbalPitch||0)*Math.max(0,1-dt*9)}
 if(yIn||Math.abs(m.cmdYaw)>.04){
 cmdTz=m.cmdYaw*maxTau
-m.gimbal=clamp((m.gimbal||0)+(m.cmdYaw*.11-(m.gimbal||0))*Math.min(1,dt*12),-.11,.11)
+m.gimbal=clamp((m.gimbal||0)+(-m.cmdYaw*.11-(m.gimbal||0))*Math.min(1,dt*12),-.11,.11)
 }else if(hasSas){
 let dw=dampDes(errZ,alphaMax,maxOmega)
 cmdTz=clamp((dw-(m.wz||0))*I*4.2,-maxTau,maxTau)
-m.gimbal=clamp(errZ*.35,-.09,.09)
+let tgtGz=clamp(-(cmdTz/Math.max(1,maxTau))*.09,-.09,.09)
+m.gimbal=clamp((m.gimbal||0)+(tgtGz-(m.gimbal||0))*Math.min(1,dt*12),-.09,.09)
 }else{
 cmdTz=clamp(-(m.wz||0)*I*.14,-maxTau*.15,maxTau*.15)
 m.gimbal=(m.gimbal||0)*Math.max(0,1-dt*9)}
@@ -715,7 +717,8 @@ stepAutopilot(m,dt)
 computeInertia(m)
 m.engineOn=m.throttle>.005;m.omega=0;m.wx=0;m.wy=0;m.wz=0;m.gimbalPitch=0
 m.q=qFromAngleZ(m.angle);m.sasQ=[...m.q]
-m.gimbal=clamp(wrapPi(m.angle-prevAng)*3.5,-.09,.09)
+let tgtG=m.engineOn?clamp(-(wrapPi(m.angle-prevAng)/Math.max(.005,dt))*.14,-.09,.09):0
+m.gimbal=clamp((m.gimbal||0)+(tgtG-(m.gimbal||0))*Math.min(1,dt*12),-.09,.09)
 if(m.body!=='earth'&&m.sub==='descent'&&hPre<2500)m.legsOpen=true
 else if(m.body!=='earth'&&m.sub==='moon_ascent'&&hPre>400)m.legsOpen=false
 }else stepRotation(m,dt,bPre,hPre,vPre)
