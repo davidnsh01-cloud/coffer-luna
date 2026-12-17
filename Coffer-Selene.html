@@ -4061,6 +4061,8 @@ const _bgDark=new T.Color(0x04070d),_bgEarth=new T.Color(0x5ea2e8),_bgMars=new T
 const _vU=new T.Vector3(),_vN=new T.Vector3(),_vE=new T.Vector3(),_vRefZ=new T.Vector3(0,0,1),_vRefX=new T.Vector3(1,0,0)
 const _vThr=new T.Vector3(),_vVel=new T.Vector3(),_mBasis=new T.Matrix4()
 const _qFrame=new T.Quaternion(),_qFrameInv=new T.Quaternion(),_qCraft=new T.Quaternion(),_qLocal=new T.Quaternion()
+const _qHome=new T.Quaternion(),_qPlanetSpin=new T.Quaternion(),_ePlanet=new T.Euler(0,0,0,'XYZ'),_vUpY=new T.Vector3(0,1,0),_vHome=new T.Vector3()
+let homeCellId=null
 
 function getGlowTex(){
 if(glowTex)return glowTex
@@ -4121,20 +4123,25 @@ chuteRed:new T.MeshStandardMaterial({color:0xeb5e3d,roughness:.75,side:T.DoubleS
 chuteWhite:new T.MeshStandardMaterial({color:0xf4f7fb,roughness:.75,side:T.DoubleSide}),
 cord:new T.LineBasicMaterial({color:0xdbe5f0,transparent:true,opacity:.85})}}
 
-function makeTerrainTex(kind){
-if(terrainTextures[kind])return terrainTextures[kind]
+function makeRadialPadTex(kind){
+let k='pad_'+kind
+if(terrainTextures[k])return terrainTextures[k]
 if(typeof document==='undefined')return null
-let c=document.createElement('canvas');c.width=512;c.height=512
+let c=document.createElement('canvas');c.width=256;c.height=256
 let g=c.getContext('2d'),hVal=(x,y,s)=>{let n=Math.sin(x*12.9898+y*78.233+s)*43758.5453;return n-Math.floor(n)}
-g.fillStyle=kind==='mars'?'#96462a':kind==='moon'?'#6d727b':'#3c7640'
-g.fillRect(0,0,512,512)
-for(let i=0;i<360;i++){
-let x=hVal(i,1,3)*512,y=hVal(i,2,7)*512,r=6+hVal(i,3,11)*34
-g.fillStyle=kind==='mars'?(i%3?'#ab5334':i%2?'#7f371e':'#b86342'):kind==='moon'?(i%3?'#5d626b':i%2?'#818791':'#51565e'):(i%3?'#346a38':i%2?'#498749':'#588649')
-g.globalAlpha=.32;g.beginPath();g.arc(x,y,r,0,tau);g.fill()}
-g.globalAlpha=1
-let tex=new T.CanvasTexture(c);tex.wrapS=T.RepeatWrapping;tex.wrapT=T.RepeatWrapping;tex.repeat.set(16,16);tex.colorSpace=T.SRGBColorSpace
-return terrainTextures[kind]=tex}
+let baseRgb=kind==='mars'?'150,70,42':kind==='moon'?'109,114,123':'72,138,108'
+let gr=g.createRadialGradient(128,128,12,128,128,124)
+gr.addColorStop(0,`rgba(${baseRgb},.96)`)
+gr.addColorStop(.45,`rgba(${baseRgb},.78)`)
+gr.addColorStop(.78,`rgba(${baseRgb},.24)`)
+gr.addColorStop(1,`rgba(${baseRgb},0)`)
+g.fillStyle=gr;g.fillRect(0,0,256,256)
+for(let i=0;i<90;i++){
+let a=hVal(i,1,3)*tau,rr=Math.sqrt(hVal(i,2,5))*88,x=128+Math.cos(a)*rr,y=128+Math.sin(a)*rr,sr=3+hVal(i,3,7)*10
+g.fillStyle=kind==='mars'?'rgba(175,88,54,.22)':kind==='moon'?'rgba(138,144,154,.22)':'rgba(98,168,122,.22)'
+g.beginPath();g.arc(x,y,sr,0,tau);g.fill()}
+let tex=new T.CanvasTexture(c);tex.colorSpace=T.SRGBColorSpace
+return terrainTextures[k]=tex}
 
 function makePlanetTex(kind){
 if(planetTextures[kind])return planetTextures[kind]
@@ -4198,36 +4205,43 @@ let grp=new T.Group()
 if(typeof globe!=='undefined'&&globe?.geometry?.attributes?.position&&globe?.geometry?.attributes?.color){
 let rSrc=(typeof R==='number'&&R>100)?R:4000,invR=1/rSrc
 let srcP=globe.geometry.attributes.position.array,srcC=globe.geometry.attributes.color.array
-let pArr=new Float32Array(srcP.length),cArr=new Float32Array(srcC)
-for(let i=0;i<srcP.length;i++)pArr[i]=srcP[i]*invR
+let pArr=new Float32Array(srcP.length),cArr=new Float32Array(srcC),nArr=new Float32Array(srcP.length)
+for(let i=0;i<srcP.length;i+=3){
+let px=srcP[i]*invR,py=srcP[i+1]*invR,pz=srcP[i+2]*invR,len=Math.hypot(px,py,pz)||1
+pArr[i]=px;pArr[i+1]=py;pArr[i+2]=pz
+nArr[i]=px/len;nArr[i+1]=py/len;nArr[i+2]=pz/len}
 let geo=new T.BufferGeometry()
 geo.setAttribute('position',new T.BufferAttribute(pArr,3))
+geo.setAttribute('normal',new T.BufferAttribute(nArr,3))
 geo.setAttribute('color',new T.BufferAttribute(cArr,3))
-geo.computeVertexNormals()
-grp.add(new T.Mesh(geo,new T.MeshLambertMaterial({vertexColors:true})))
+grp.add(new T.Mesh(geo,new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide})))
 if(typeof shore!=='undefined'&&shore?.geometry?.attributes?.position){
 let sp=shore.geometry.attributes.position.array,sArr=new Float32Array(sp.length),sK=1.0018*invR
 for(let i=0;i<sp.length;i++)sArr[i]=sp[i]*sK
 let sg=new T.BufferGeometry();sg.setAttribute('position',new T.BufferAttribute(sArr,3))
-grp.add(new T.LineSegments(sg,new T.LineBasicMaterial({color:0x9cffff,transparent:true,opacity:.72,depthWrite:false})))}
+let shM=new T.LineSegments(sg,new T.LineBasicMaterial({color:0x9cffff,transparent:true,opacity:.58,depthWrite:false}))
+grp.add(shM);grp.userData.coasts=shM}
 if(typeof national!=='undefined'&&national?.geometry?.attributes?.position){
-let np=national.geometry.attributes.position.array,nArr=new Float32Array(np.length),nK=1.0022*invR
-for(let i=0;i<np.length;i++)nArr[i]=np[i]*nK
-let ng=new T.BufferGeometry();ng.setAttribute('position',new T.BufferAttribute(nArr,3))
-grp.add(new T.LineSegments(ng,new T.LineBasicMaterial({color:0xfff0c6,transparent:true,opacity:.32,depthWrite:false})))}
+let np=national.geometry.attributes.position.array,nArrB=new Float32Array(np.length),nK=1.0022*invR
+for(let i=0;i<np.length;i++)nArrB[i]=np[i]*nK
+let ng=new T.BufferGeometry();ng.setAttribute('position',new T.BufferAttribute(nArrB,3))
+let natM=new T.LineSegments(ng,new T.LineBasicMaterial({color:0xfff0c6,transparent:true,opacity:.18,depthWrite:false}))
+grp.add(natM);grp.userData.borders=natM}
 if(typeof dots!=='undefined'&&dots?.length){
 let dArr=new Float32Array(dots.length),dK=1.004*invR
 for(let i=0;i<dots.length;i++)dArr[i]=dots[i]*dK
 let dg=new T.BufferGeometry();dg.setAttribute('position',new T.BufferAttribute(dArr,3))
-grp.add(new T.Points(dg,new T.PointsMaterial({color:0xffedbd,size:opts.pinSize||2.4,sizeAttenuation:false,transparent:true,opacity:.88,depthWrite:false})))}
+let pinM=new T.Points(dg,new T.PointsMaterial({color:0xffedbd,size:opts.pinSize||1.5,sizeAttenuation:false,transparent:true,opacity:opts.pinOp??.34,depthWrite:false}))
+grp.add(pinM);grp.userData.pins=pinM}
+grp.userData.isSelene=true
 }else{
 let tex=makePlanetTex('earth')
 grp.add(new T.Mesh(new T.SphereGeometry(1,64,48),new T.MeshLambertMaterial({map:tex,color:tex?0xffffff:0x4a90d9})))}
 let cTex=makeEarthCloudTex()
-let cloudM=new T.Mesh(new T.SphereGeometry(1.02,48,32),new T.MeshLambertMaterial({map:cTex,color:0xffffff,transparent:true,opacity:cTex?.52:0,depthWrite:false}))
+let cloudM=new T.Mesh(new T.SphereGeometry(1.018,48,32),new T.MeshLambertMaterial({map:cTex,color:0xffffff,transparent:true,opacity:cTex?.32:0,depthWrite:false}))
 if(!cTex)cloudM.visible=false
 grp.add(cloudM);grp.userData.clouds=cloudM
-grp.add(makeFresnelHalo('.32','.72','1.','.78',1.078))
+grp.add(makeFresnelHalo('.32','.72','1.','.72',1.062))
 return grp}
 
 function disposeObjTree(g){
@@ -4341,17 +4355,10 @@ function buildTerrain(kind){
 if(!terrainGroup){terrainGroup=new T.Group();scene.add(terrainGroup)}
 disposeGroupGeos(terrainGroup)
 while(terrainGroup.children.length)terrainGroup.remove(terrainGroup.children[0])
-let tex=makeTerrainTex(kind)
-let col=kind==='mars'?0xd46f48:kind==='moon'?0x9a9fa8:0x689e64
-let geo=new T.PlaneGeometry(7000,7000,64,64);geo.rotateX(-Math.PI/2)
-let pos=geo.attributes.position
-for(let i=0;i<pos.count;i++){
-let x=pos.getX(i),z=pos.getZ(i),d=Math.hypot(x,z)
-let h=Math.sin(x*.006)*Math.cos(z*.006)*(kind==='mars'?28:kind==='moon'?24:18)+Math.sin(x*.018+z*.014)*(kind==='earth'?4.5:7)
-if(kind==='earth'&&d<180)h*=cl((d-70)/110,0,1)
-pos.setY(i,h)}
-geo.computeVertexNormals()
-terrainMesh=new T.Mesh(geo,new T.MeshStandardMaterial({map:tex,color:tex?0xffffff:col,roughness:.92,metalness:.02}))
+let tex=makeRadialPadTex(kind)
+let col=kind==='mars'?0x96462a:kind==='moon'?0x6d727b:0x488a6c
+let geo=new T.CircleGeometry(105,48);geo.rotateX(-Math.PI*.5)
+terrainMesh=new T.Mesh(geo,new T.MeshLambertMaterial({map:tex,color:tex?0xffffff:col,transparent:true,depthWrite:false,opacity:1}))
 terrainGroup.add(terrainMesh)
 if(kind==='earth'){
 padGroup=new T.Group()
@@ -4373,7 +4380,6 @@ arm.position.set(-5.8,17.5,0);padGroup.add(arm)
 for(let mz of [-18,18]){
 let mast=new T.Mesh(new T.CylinderGeometry(.25,.5,34,8),twMatWht);mast.position.set(-18,17,mz);padGroup.add(mast)}
 terrainGroup.add(padGroup)
-// Soft overhead volumetric cloud layer
 cloudGroup=new T.Group()
 let cTex=getCloudTex()
 if(cTex){
@@ -4383,16 +4389,16 @@ let sp=new T.Sprite(new T.SpriteMaterial({map:cTex,color:0xffffff,transparent:tr
 sp.position.set(Math.cos(a)*rad,1700+(i%5)*550,Math.sin(a)*rad)
 let w=420+(i%4)*160;sp.scale.set(w,w*.48,1);cloudGroup.add(sp)}}
 terrainGroup.add(cloudGroup)
-}else cloudGroup=null
+}else{padGroup=null;cloudGroup=null}
 terrainBodyKind=kind}
 
 function init(canvas){
 if(!canvas||renderer)return
 try{renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:'high-performance'})}catch{return}
 scene=new T.Scene();cam=new T.PerspectiveCamera(48,1,.25,260000)
-fog=new T.FogExp2(0x5ea2e8,.00018)
-sun=new T.DirectionalLight(0xfff6e8,2.2);sun.position.set(160,140,220);scene.add(sun)
-amb=new T.HemisphereLight(0xaad6ff,0x2a3648,1.15);scene.add(amb)
+fog=null
+sun=new T.DirectionalLight(0xfff3ce,2.0);sun.position.set(160,180,200);scene.add(sun)
+amb=new T.HemisphereLight(0xfbfdff,0x9cb4e8,1.58);scene.add(amb)
 engLight=new T.PointLight(0xff9c42,0,120);scene.add(engLight)
 let sg=new T.BufferGeometry(),pts=new Float32Array(1200*3)
 for(let i=0;i<1200;i++){
@@ -4408,13 +4414,22 @@ for(let i=0;i<80;i++){
 let pm=new T.SpriteMaterial({map:sTex,color:0xe8eef5,transparent:true,opacity:0,depthWrite:false})
 let m=new T.Sprite(pm);m.visible=false;scene.add(m);puffs.push({m,vx:0,vy:0,vz:0,life:0,max:1,s0:1,grow:2.8,op0:.42})}}
 
+function updateHomeQuat(){
+let curId=typeof id!=='undefined'?id:null
+if(curId===homeCellId)return
+homeCellId=curId
+let hc=(typeof byId!=='undefined'&&curId!=null&&byId.get(curId))||(typeof currentCell!=='undefined'&&currentCell)||(typeof land!=='undefined'&&land[0])
+if(hc?.v){_vHome.set(hc.v.x,hc.v.y,hc.v.z).normalize();_qHome.setFromUnitVectors(_vHome,_vUpY)}
+else _qHome.identity()}
+
 function ensurePlanet(kind){
+if(kind==='earth')updateHomeQuat()
 if(planetMesh&&planetBodyKind===kind)return
 if(planetMesh){disposeObjTree(planetMesh);scene.remove(planetMesh);planetMesh=null}
 if(atmoMesh){disposeObjTree(atmoMesh);scene.remove(atmoMesh);atmoMesh=null}
 if(kind==='earth'){
-planetMesh=buildSeleneGlobeGroup({pinSize:2.0})
-planetMesh.rotation.z=Math.PI*.5
+planetMesh=buildSeleneGlobeGroup({pinSize:1.4,pinOp:.28})
+planetMesh.quaternion.copy(_qHome)
 scene.add(planetMesh)
 }else{
 let tex=makePlanetTex(kind)
@@ -4493,7 +4508,9 @@ let targ=m.legsOpen?-1.08:0
 lg.pivot.rotation.z+=(targ-lg.pivot.rotation.z)*Math.min(1,dt*8)}
 shipMeta.chuteGrp.visible=(m.chute||0)>=2
 if(shipMeta.chuteGrp.visible){let cs=m.chute>=3?1.25:.6;shipMeta.chuteGrp.scale.setScalar(cs)}
-shipMeta.plasmaCone.material.opacity=cl((m.heat||0)*.72,0,.72)}
+let showPlasma=(m.speed||0)>650&&(m.heat||0)>.18
+shipMeta.plasmaCone.visible=showPlasma
+shipMeta.plasmaCone.material.opacity=showPlasma?cl(((m.heat||0)-.18)*.85,0,.72):0}
 
 // Build local planet horizon frame [E, U, N] from 3D world position (m.x, m.y, m.z)
 let mz=m.z||0,mvz=m.vz||0
@@ -4509,27 +4526,35 @@ _qLocal.copy(_qFrameInv).multiply(_qCraft)
 shipFrame.quaternion.copy(_qLocal)
 engLight.intensity=burn*2.8;engLight.position.set(0,-4,3)
 
-// Below 3200 m render pure 3D terrain + clouds (no giant low-poly planet pole cap wall)
+// Keep the real curved Selene / Moon / Mars sphere continuously visible from 0 m up to deep space
 ensurePlanet(m.body)
 let belowCom=shipMeta?Math.max(1,(shipMeta.maxY-(m.comY??shipMeta.baseCy))*CELL):4
 if(planetMesh){
-let showSphere=alt>=3200
-planetMesh.visible=showSphere
-if(atmoMesh)atmoMesh.visible=showSphere
-if(showSphere){
+let showSphere=alt>=0||planetMesh.userData?.isSelene
+planetMesh.visible=true
+if(atmoMesh)atmoMesh.visible=true
 let maxD=55000,sc=Math.min(1,maxD/Math.max(1,b.r+alt))
-let rVis=Math.max(4,b.r*sc),dVis=(b.r+alt)*sc,sink=Math.max(0,(6000-alt)*.18)
-planetMesh.scale.setScalar(rVis);planetMesh.position.set(0,-dVis-belowCom*sc-sink,0);planetMesh.rotation.y=radAng
+let rVis=Math.max(4,b.r*sc),surfGap=16*cl(1-alt/4000,0,1)
+planetMesh.scale.setScalar(rVis);planetMesh.position.set(0,-rVis-alt*sc-belowCom-surfGap,0)
+if(planetMesh.userData?.isSelene){
+let dLon=wrapPi(radAng-Math.PI*.5),dLat=cl(mz/b.r,-1.4,1.4)
+_ePlanet.set(-dLat,0,-dLon,'XYZ')
+_qPlanetSpin.setFromEuler(_ePlanet)
+planetMesh.quaternion.copy(_qPlanetSpin).multiply(_qHome)
+}else{
+planetMesh.rotation.set(0,radAng,Math.PI*.5)}
 if(planetMesh.userData?.clouds)planetMesh.userData.clouds.rotation.y+=dt*.018
-if(atmoMesh){atmoMesh.scale.setScalar(rVis+(b.atm||0)*sc);atmoMesh.position.copy(planetMesh.position)}}}
+if(atmoMesh){atmoMesh.scale.setScalar(rVis+(b.atm||0)*sc);atmoMesh.position.copy(planetMesh.position)}}
 
 if(terrainBodyKind!==m.body)buildTerrain(m.body)
 if(terrainGroup){
-let showTer=alt<11000
+let showTer=alt<6500
 terrainGroup.visible=showTer
 if(showTer){
 let hDist=wrapPi(radAng-Math.PI*.5)*b.r,zDist=-mz
-terrainGroup.position.set(cl(hDist,-1200,1200),-alt-belowCom,cl(zDist,-1200,1200))}}
+terrainGroup.position.set(cl(hDist,-1200,1200),-alt-belowCom,cl(zDist,-1200,1200))
+if(terrainMesh?.material)terrainMesh.material.opacity=cl(1-(alt-350)/1400,0,1)
+if(padGroup)padGroup.visible=alt<3500}}
 
 // Pooled debris in local horizon space
 for(let [idx,db] of (m.debris||[]).entries()){
@@ -4591,9 +4616,9 @@ function initMapScene(){
 if(mapScene)return
 mapScene=new T.Scene()
 mapCam=new T.PerspectiveCamera(44,1,.12,3000)
-mapScene.add(new T.HemisphereLight(0xf6faff,0x203048,1.55))
-let sunM=new T.DirectionalLight(0xfff5e4,1.95);sunM.position.set(160,85,140);mapScene.add(sunM)
-let rimM=new T.DirectionalLight(0x5da9ff,.55);rimM.position.set(-140,-40,-120);mapScene.add(rimM)
+mapScene.add(new T.HemisphereLight(0xfbfdff,0xb7bffa,1.75))
+let sunM=new T.DirectionalLight(0xfff3ce,2.0);sunM.position.set(160,85,140);mapScene.add(sunM)
+let rimM=new T.DirectionalLight(0x6eb8ff,.45);rimM.position.set(-140,-40,-120);mapScene.add(rimM)
 
 let sg=new T.BufferGeometry(),pts=new Float32Array(1400*3)
 for(let i=0;i<1400;i++){
@@ -4602,7 +4627,7 @@ pts[i*3]=R*sr*Math.cos(th);pts[i*3+1]=R*u;pts[i*3+2]=R*sr*Math.sin(th)}
 sg.setAttribute('position',new T.BufferAttribute(pts,3))
 mapScene.add(new T.Points(sg,new T.PointsMaterial({color:0xf2f7ff,size:2.2,sizeAttenuation:false,transparent:true,opacity:.92})))
 
-mapEarth=buildSeleneGlobeGroup({pinSize:2.6})
+mapEarth=buildSeleneGlobeGroup({pinSize:1.6,pinOp:.45})
 mapEarth.scale.setScalar(E.EARTH.r*MAP_SCALE)
 mapScene.add(mapEarth)
 
@@ -4761,6 +4786,11 @@ mapTliRing.scale.setScalar(dotScale(mapTliRing.position)*2.2)}}
 toMapVec(shipEx,shipEy,shipEz,_mP1)
 if(mapShipDot){mapShipDot.visible=false}
 
+if(mapEarth){
+let dE=mapCam.position.length()
+if(mapEarth.userData?.pins){let pOp=cl((11.5-dE)/6.5,0,.45);mapEarth.userData.pins.visible=pOp>.02;mapEarth.userData.pins.material.opacity=pOp}
+if(mapEarth.userData?.borders){let bOp=cl((16-dE)/9,0,.22);mapEarth.userData.borders.visible=bOp>.02;mapEarth.userData.borders.material.opacity=bOp}
+if(mapEarth.userData?.coasts){mapEarth.userData.coasts.material.opacity=dE<15?.62:.24}}
 renderer.render(mapScene,mapCam)
 
 // Project 3D positions into clean 2D screen coordinates for crisp HUD labels
