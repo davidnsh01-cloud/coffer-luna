@@ -301,6 +301,14 @@ dialog:has(#roads){padding:14px}
 #roads #edgesList{margin-bottom:0}
 #roads>button:last-child{grid-column:1/-1}
 #roads summary::marker{color:#89dfbf}
+.rciRow{display:flex;align-items:center;gap:8px;margin:10px 0 6px}
+.rciBars{display:flex;gap:4px;align-items:flex-end;height:30px;padding:4px 7px;background:#ffffff0a;border:1px solid #c9e1ff14;border-radius:10px}
+.rciCol{display:flex;flex-direction:column;align-items:center;gap:2px}
+.rciTrack{width:8px;height:18px;background:#ffffff14;border-radius:3px;overflow:hidden;display:flex;align-items:flex-end}
+.rciFill{width:100%;border-radius:3px;transition:height .25s}
+.rciCol span{font-size:8.5px;font-weight:700;line-height:1;color:#bfd2ea;letter-spacing:0}
+.trafficPill{flex:1 1 auto;margin:0!important;padding:6px 10px!important;border-radius:10px;background:#a1c6f50c;border:1px solid #c9e1ff14;font-size:12px;display:flex;justify-content:space-between;align-items:center;color:#dceaf8;cursor:pointer}
+.trafficPill b{font-size:13px}
 </style><div id=bg></div><canvas id=sky></canvas><canvas id=view></canvas><div id=labels></div><header><span style="color:#c8b5ff;font-size:28px">◉</span><div>Coffer <span style="color:#c8b5ff">Worlds</span></div><div id=mode></div><button id=home>Страны</button><button id=help>?</button></header><div id=clock hidden></div><aside></aside><button id=mobile>Скрыть</button><nav></nav><footer></footer><div id=badge></div><div id=note hidden></div><dialog></dialog>
 <script>/*THREE*/</script><script>/*SPACE*/</script><script>/*CHAIN*/</script><script>/*ECONOMY*/
 /*GEO*/</script><script>

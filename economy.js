@@ -302,8 +302,8 @@ return back(search(g,[a],(key,len,v)=>built?minutes(t,key,len,false,v):len+.09,v
 // Grow a shared street frontage from existing gateways, one address at a time.
 function starter(t,g=graph(t)){
 let roads={},connected=new Set([g.lots[0][0]])
-function add(a,b){roads[link(a,b)]=2;connected.add(a);connected.add(b)}
-for(let path of g.main)for(let j=1;j<path.length;j++)add(path[j-1],path[j])
+function add(a,b,lv=2){let k=link(a,b);roads[k]=Math.max(roads[k]||0,lv);connected.add(a);connected.add(b)}
+for(let path of g.main)for(let j=1;j<path.length;j++)add(path[j-1],path[j],3)
 let occupied=t.lots.map(([k])=>!!k),faces={}
 g.lots.forEach((vs,i)=>{if(occupied[i])vs.forEach((v,j)=>{let key=link(v,vs[(j+1)%vs.length]);faces[key]=(faces[key]||0)+1})})
 g.lots.forEach((vs,i)=>{
@@ -311,16 +311,26 @@ if(!occupied[i]||vs.some((v,j)=>roads[link(v,vs[(j+1)%vs.length])]))return
 let end,tree=search(g,vs,(key,len)=>len+.12,v=>{if(connected.has(v)){end=v;return true}})
 if(end==null)return
 let path=back(tree,end)
-for(let j=1;j<path.length;j++)add(path[j-1],path[j])
+for(let j=1;j<path.length;j++)add(path[j-1],path[j],2)
+if(vs.some((v,j)=>roads[link(v,vs[(j+1)%vs.length])]))return
 let a=path[0],j=vs.indexOf(a),options=[vs[(j+1)%vs.length],vs[(j+vs.length-1)%vs.length]]
-function score(b){let k=link(a,b);return (faces[k]||0)*2+Number(connected.has(b))-.4*Math.abs(g.length[k]-1)}
-add(a,score(options[0])>=score(options[1])?options[0]:options[1])})
-// Close only missing links whose endpoints otherwise require a long detour.
+function score(b){let k=link(a,b);return (connected.has(b)?4:0)+(faces[k]||0)*2-.4*Math.abs(g.length[k]-1)}
+add(a,score(options[0])>=score(options[1])?options[0]:options[1],2)})
+// Close missing links & prune dead-end stubs inside built-up areas into clean blocks.
 for(let [a,ns] of g.adj.entries())if(connected.has(a))for(let b of ns){
 let key=link(a,b)
 if(a>=b||roads[key]||!connected.has(b)||!faces[key])continue
 let local=search(g,[a],(k,len)=>roads[k]?len:Infinity,v=>v===b,4.5)
-if(!local.dist.has(b))add(a,b)}
+if(!local.dist.has(b))add(a,b,2)}
+let deg=v=>g.adj[v]?.reduce((n,u)=>n+(roads[link(v,u)]?1:0),0)||0
+for(let a=0;a<g.adj.length;a++){
+if(deg(a)!==1)continue
+let best=null,bestScore=-Infinity
+for(let b of g.adj[a]){
+let key=link(a,b);if(roads[key]||!connected.has(b)||!faces[key]||g.length[key]>1.65)continue
+let sc=(faces[key]||0)*2+(deg(b)>=2?1:0)-g.length[key]*.5
+if(sc>bestScore){bestScore=sc;best=b}}
+if(best!=null)add(a,best,2)}
 return roads}
 function proposal(t,a,b,k){
 let path=plan(t,a,b),roads={...t.roads},walk={...t.walk},cost=0,edges=new Set()
@@ -413,13 +423,16 @@ let trade=t.routes?.length?exchange(s)[t.id]||0:0;food+=trade
 let water=Math.round((120+100*levels[15])*f)-t.pop,sewer=Math.round(200*levels[17]*f)-t.pop
 let staff=hiring(t,net).filter(Number.isInteger).length,fed=Math.min(food,t.served??food)-t.pop,margin=jobs-t.pop
 let jam=Object.entries(t.traffic||{}).filter(([key,v])=>v>capacityRoad(t,key)).length
+let tKeys=Object.entries(t.traffic||{}),exSum=0
+for(let [tk,tv] of tKeys){let cap=capacityRoad(t,tk);if(cap>0)exSum+=Math.max(0,tv/cap-.55)}
+let trafficFlow=tKeys.length?Math.round(Math.max(15,Math.min(100,100-(exSum/tKeys.length)*65-jam*2.5))):96
 let greenAct=s?.chain?.activePolicy==='green'&&(t.coffer?.checks?.length||0)>0
 let health=Math.round(Math.min(100,Math.max(0,(greenAct?8:0)+39+quality/Math.max(1,homes)*.54+Math.min(8,levels[14]*4)+(t.skills.includes(2)?8:0)+(s.pool>=150?6:0)-t.policy*8-(water<0?16:0)-(sewer<0?15:0)-(power<0?30:0)-(fed<0?15:0)-Math.min(15,jam)-Math.max(0,t.pop-staff)*.35)))
 cost=Math.ceil((cost+Object.values(t.wards||{}).filter(v=>v===1).length*.25+Object.values(t.signals||{}).filter(v=>v===1).length*.5+Object.keys(t.roads||{}).length*.018*(t.fund?.[2]??100)/100)*(t.buffs[1]?.7:1)*(greenAct?.85:1))
 let income=Math.floor(staff*(1.69+t.policy*.22)*(power<0?.55:1)*(t.buffs[2]?1.2:1)*(levels[8]?1.18:1)*(levels[13]?1.08:1)+(s.pool>=150?5:0)+(t.sold||0)+levels[16]*8+(t.routes?.length||0)*((t.skills.includes(3)?20:9)+levels[12]*4)-trade*.5)-cost
 let discCap=(levels[7]?5:3)+((t.coffer?.influence||0)>0?Math.min(3,Math.floor((t.coffer?.streak||0)/2)+(s?.chain?.activePolicy==='growth'?2:1)):0)
 let growth=health<38?-2:health>=60&&water>=0&&sewer>=0&&fed>=0?Math.max(0,Math.min(beds-t.pop,margin,food-t.pop,discCap)):0
-return {water,sewer,jam,offline,trade,power,imported,beds,jobs,food,cost,levels,staff,fed,margin,health,income,growth}}
+return {water,sewer,jam,trafficFlow,offline,trade,power,imported,beds,jobs,food,cost,levels,staff,fed,margin,health,income,growth}}
 function capacityRoad(t,key){return (t.roads[key]===3?90:48)*t.fund[2]/100}
 function demand(t,a){return {1:Math.max(0,Math.ceil(t.pop*1.35)+12-a.beds),4:Math.max(0,25-a.margin),2:Math.max(0,t.pop+45-a.food),10:Math.max(0,35-t.goods[1]),11:Math.max(0,t.pop-95*a.levels[11])}}
 function command(s,t,op,n,k){

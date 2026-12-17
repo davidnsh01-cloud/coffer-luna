@@ -133,6 +133,7 @@ if(a===b||a.neighbors.includes(b))continue
 a.neighbors.push(b);b.neighbors.push(a);tile.edges.push([a,b])}}
 function hash(a,b){let q=Math.sin(Math.min(a,b)*217.13+Math.max(a,b)*91.7)*43182.328;return q-Math.floor(q)}
 function gateway(a,b){return a.roadLinks?a.roadLinks.has(b.id):false}
+let usedHw=new Set(),hwKey=(u,v)=>Math.min(u.num,v.num)+'/'+Math.max(u.num,v.num)
 for(let j=0;j<poly.length;j++){
 let next=c.near[j],a=poly[j],b=poly[(j+1)%poly.length],fraction=.19+.62*hash(c.i+11,next.i+11)
 let f=c.i<next.i?fraction:1-fraction
@@ -140,15 +141,28 @@ let worldDest=c.pts[j].clone().lerp(c.pts[(j+1)%c.pts.length],f).normalize()
 let dest=localPoint(c,worldDest)
 if(next.r<0){tile.highways.push([]);continue}
 let near=tile.nodes.reduce((u,v)=>v.distanceToSquared(dest)<u.distanceToSquared(dest)?v:u)
-let path=route(tile.lots[0].gate,near);path.push(dest);if(!(gateway(c,next)||gateway(next,c))){tile.optional[j]=path;tile.highways.push([]);continue}
+let path=route(tile.lots[0].gate,near,usedHw);path.push(dest);if(!(gateway(c,next)||gateway(next,c))){tile.optional[j]=path;tile.highways.push([]);continue}
+for(let h=1;h<path.length-1;h++)usedHw.add(hwKey(path[h-1],path[h]))
 for(let h=1;h<path.length;h++)tile.edges.push([path[h-1],path[h],true])
 tile.highways.push(path)}
 
-function route(a,b){
+function route(a,b,reuseSet){
 if(a===b)return [a]
-let q=[a],from=new Map([[a,null]])
-for(let i=0;i<q.length;i++){let u=q[i];if(u===b)break
-for(let v of u.neighbors)if(!from.has(v)){from.set(v,u);q.push(v)}}
+let abx=b.x-a.x,abz=b.z-a.z,abLen=Math.hypot(abx,abz)||1
+let dist=new Map([[a,0]]),from=new Map([[a,null]]),heap=[[0,a]]
+let push=(d,v)=>{heap.push([d,v]);let i=heap.length-1;while(i){let p=(i-1)>>1;if(heap[p][0]<=d)break;heap[i]=heap[p];i=p}heap[i]=[d,v]}
+while(heap.length){
+let [d,u]=heap[0],last=heap.pop()
+if(heap.length){let i=0;while(2*i+1<heap.length){let k=2*i+1;if(k+1<heap.length&&heap[k+1][0]<heap[k][0])k++;if(last[0]<=heap[k][0])break;heap[i]=heap[k];i=k}heap[i]=last}
+if(u===b)break
+if(d>dist.get(u))continue
+let prev=from.get(u)
+for(let v of u.neighbors){
+let k=hwKey(u,v),segLen=u.distanceTo(v),c=segLen*(reuseSet?.has(k)?.74:1)
+if(prev){let u1x=u.x-prev.x,u1z=u.z-prev.z,l1=Math.hypot(u1x,u1z)||1,u2x=v.x-u.x,u2z=v.z-u.z,l2=Math.hypot(u2x,u2z)||1;c+=Math.max(0,1-(u1x*u2x+u1z*u2z)/(l1*l2))*step*.55}
+c+=(Math.abs(((u.x+v.x)*.5-a.x)*abz-((u.z+v.z)*.5-a.z)*abx)/abLen)*.12
+let nd=d+c
+if(nd<(dist.get(v)??Infinity)){dist.set(v,nd);from.set(v,u);push(nd,v)}}}
 if(!from.has(b))return [a,b]
 let path=[];for(let v=b;v;v=from.get(v))path.unshift(v);return path}
 return tile}
