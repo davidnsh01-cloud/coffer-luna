@@ -114,9 +114,7 @@ let bL=new T.Color(jL.r*k1+kL.r*k2,jL.g*k1+kL.g*k2,jL.b*k1+kL.b*k2)
 let bD=new T.Color(jD.r*k1+kD.r*k2,jD.g*k1+kD.g*k2,jD.b*k1+kD.b*k2)
 cL.lerp(bL,eW);cD.lerp(bD,eW)}
 return cL.lerp(cD,f)}
-function countryRing(tile,band,P,C,meadow,streets,syncNeighbors=true){
-if(tile.range){dispose(tile.range);tile.range=null}
-if(tile.fringe){tile.fringe.forEach(o=>dispose(o));tile.fringe=null}
+function* countryRing(tile,band,P,C,meadow,streets,syncNeighbors=true){
 tile._meadow=meadow
 streets=streets||tile._streets||{}
 tile._streets=streets
@@ -193,6 +191,7 @@ for(let j=0;j<nP;j++){
 let k=(j+1)%nP,a=poly[j],b=poly[k],u=city[j],v=city[k]
 let coast=c.near[j].r<0,[jL,jD]=cornerBiome(c.pts[j]),[kL,kD]=cornerBiome(c.pts[k])
 for(let l=0;l<=rows;l++){
+if(l%4===0)yield
 let r=l/rows,eW=1-smooth(0,.62,1-r)
 for(let i=0;i<=cols;i++){
 let t=i/cols,x=blend(blend(u.x,a.x,r),blend(v.x,b.x,r),t),z=blend(blend(u.z,a.z,r),blend(v.z,b.z,r),t)
@@ -263,6 +262,8 @@ let rx=blend(blend(pos[i00],pos[i01],fu),blend(pos[i10],pos[i11],fu),fv)
 let ry=blend(blend(pos[i00+1],pos[i01+1],fu),blend(pos[i10+1],pos[i11+1],fu),fv)
 let rz=blend(blend(pos[i00+2],pos[i01+2],fu),blend(pos[i10+2],pos[i11+2],fu),fv)
 rocks.push([rx,ry,rz,.14+.42*random()])}}}}}}
+if(tile.range){dispose(tile.range);tile.range=null}
+if(tile.fringe){tile.fringe.forEach(o=>dispose(o));tile.fringe=null}
 tile.fringe=[lines(tile.root,county,0xfff8d5,.38),lines(tile.root,state,0xffc537,.87)];let geom=new T.BufferGeometry();geom.setAttribute('position',new T.Float32BufferAttribute(pos,3));geom.setIndex(idx);geom.computeVertexNormals()
 let normals=geom.attributes.normal.array,ptsPerFace=(rows+1)*(cols+1)
 for(let j=0;j<nP;j++){
@@ -307,15 +308,29 @@ let ni=n.near.indexOf(c)
 if(nt._seenSigs?.[ni]!==c._clearSig){
 nt._needsSync=true
 if(nt.root?.visible&&!jobsQueue.some(([jc,jk])=>jc===n&&jk===2))jobsQueue.push([n,2])}}}}
-function woods(tile,m){
+const woodMat=new T.MeshStandardMaterial({color:0xffffff,flatShading:true})
+function buildWoods(tile){
+if(tile.woodsGroup){dispose(tile.woodsGroup);tile.woodsGroup=null}
+let wg=group(tile.root);tile.woodsGroup=wg
 let needles=['#22594b','#30715b','#417c5b'],tips=['#37765e','#50906e','#659769'],oaks=['#4b8a53','#659f56','#3a7652']
+let cylL=[],coneL=[],sphL=[]
 for(let [x,y,z,h,j] of tile.pines){
-shape(m,'#684c39',x,y+.11*h,z,.052*h,.48*h,.052*h,cyl)
-if(j>=3&&j<=5){let c=oaks[j-3];shape(m,c,x,y+.54*h,z,.30*h,.36*h,.30*h,sphere);shape(m,'#79b366',x+.09*h,y+.62*h,z-.06*h,.20*h,.24*h,.20*h,sphere)}
-else if(j===6||j===7){shape(m,'#264d4b',x,y+.39*h,z,.318*h,.69*h,.318*h,cone);shape(m,j===6?'#d8eaf4':'#c5deec',x,y+.72*h,z,.23*h,.68*h,.23*h,cone)}
-else if(j===8){shape(m,'#78894c',x,y+.45*h,z,.35*h,.24*h,.32*h,sphere)}
-else{shape(m,needles[j%3],x,y+.39*h,z,.318*h,.69*h,.318*h,cone);shape(m,tips[j%3],x,y+.72*h,z,.224*h,.68*h,.224*h,cone)}}
-for(let [x,y,z,r] of tile.rocks)shape(m,'#91989a',x,y,z,r,r*.76,r*.81,sphere).rotation.y=x}
+cylL.push([x,y+.11*h,z,.052*h,.48*h,.052*h,0,'#684c39'])
+if(j>=3&&j<=5){sphL.push([x,y+.54*h,z,.30*h,.36*h,.30*h,0,oaks[j-3]]);sphL.push([x+.09*h,y+.62*h,z-.06*h,.20*h,.24*h,.20*h,0,'#79b366'])}
+else if(j===6||j===7){coneL.push([x,y+.39*h,z,.318*h,.69*h,.318*h,0,'#264d4b']);coneL.push([x,y+.72*h,z,.23*h,.68*h,.23*h,0,j===6?'#d8eaf4':'#c5deec'])}
+else if(j===8){sphL.push([x,y+.45*h,z,.35*h,.24*h,.32*h,0,'#78894c'])}
+else{coneL.push([x,y+.39*h,z,.318*h,.69*h,.318*h,0,needles[j%3]]);coneL.push([x,y+.72*h,z,.224*h,.68*h,.224*h,0,tips[j%3]])}}
+for(let [x,y,z,r] of tile.rocks)sphL.push([x,y,z,r,r*.76,r*.81,x,'#91989a'])
+let _m=new T.Matrix4(),_q=new T.Quaternion(),_p=new T.Vector3(),_s=new T.Vector3(),_c=new T.Color(),_y=new T.Vector3(0,1,0)
+for(let [geo,arr] of [[cyl,cylL],[cone,coneL],[sphere,sphL]]){
+if(!arr.length)continue
+let im=new T.InstancedMesh(geo,woodMat,arr.length);im.castShadow=false;im.receiveShadow=true
+for(let i=0;i<arr.length;i++){
+let a=arr[i];_p.set(a[0],a[1],a[2]);_s.set(a[3],a[4],a[5])
+if(a[6])_q.setFromAxisAngle(_y,a[6]);else _q.identity()
+_m.compose(_p,_q,_s);im.setMatrixAt(i,_m);im.setColorAt(i,_c.set(a[7]))}
+im.instanceMatrix.needsUpdate=true;if(im.instanceColor)im.instanceColor.needsUpdate=true
+wg.add(im)}}
 
 function blockWorld(){
 let W=354,H=178,P=[],C=[],L=[],rows=[],prev=land[0],blocks=group(scene)
@@ -734,12 +749,61 @@ for(let b of poly){let h=b.x*x+b.z*z-d;if((f<=0)!=(h<=0))out.push(mix(a,b,f/(f-h
 function localPoint(c,v){let k=R/v.dot(c.v);return V(k*v.dot(c.east),0,k*v.dot(c.south))}
 function globalPoint(c,v){return c.origin.clone().addScaledVector(c.east,v.x).addScaledVector(c.south,v.z).normalize()}
 function surface(p,y=0){return V(p.x,y+.075-(p.x*p.x+p.z*p.z)/(2*R),p.z)}
-function district(c){
-let town=townOf(c.id),tile=E.groundMap(town,streetMap(T,E,c))
+// Precompute the exact same parcels and starter roads as the server. Only
+// numeric references cross the worker boundary (the live graph is cyclic).
+function makeStreetWorker(){
+self.onmessage=({data:{c,lots}})=>{
+for(let v of [c.v,c.east,c.south,...c.pts])Object.setPrototypeOf(v,THREE.Vector3.prototype)
+let d=streetMap(THREE,Engine,c),starter=lots?Engine.starter({lots},Engine.streetGraph(d)):null
+let ids=p=>p.map(n=>n.num??[n.x,n.z])
+postMessage({id:c.id,step:d.step,poly:ids(d.poly),city:ids(d.city),starter,
+nodes:d.nodes.map(n=>[n.x,n.z,...ids(n.neighbors)]),lots:d.lots.map(p=>[p.v.x,p.v.z,p.order,p.trim,...ids(p.cell)]),
+edges:d.edges.filter(e=>!e[2]).map(([a,b])=>[a.num,b.num]),highways:d.highways.map(ids),optional:d.optional.map(ids)})}}
+let prepared=new Map(),streetWorker=null,pendingStreet=null,workerFailed=false
+function primeStreets(c){
+if(!c||c.r<0||workerFailed||pendingStreet!=null||prepared.has(c.id)||cache.has(c.id))return
+function fallback(err){console.error(err?.message||err);streetWorker?.terminate();pendingStreet=null;streetWorker=null;workerFailed=true}
+try{
+if(!streetWorker){
+// Reuse the self-contained bundle; file:// and GitHub Pages need no imports.
+let source=Array.from(document.scripts).filter(el=>el.hasAttribute('data-sim')).map(el=>el.textContent).join('\n;\n')
+let url=URL.createObjectURL(new Blob([source,'\n;(',makeStreetWorker.toString(),')()'],{type:'text/javascript'}))
+streetWorker=new Worker(url);URL.revokeObjectURL(url)
+streetWorker.onerror=fallback
+streetWorker.onmessage=({data})=>{
+pendingStreet=null
+if(!cache.has(data.id))prepared.set(data.id,data)
+if(prepared.size>24)prepared.delete(prepared.keys().next().value)
+primeStreets(jobsQueue.find(([p,k])=>!k&&!prepared.has(p.id)&&!cache.has(p.id))?.[0])}}
+pendingStreet=c.id
+let {id,i,r,v,east,south,pts,roadLinks}=c
+streetWorker.postMessage({c:{id,i,r,v:v.clone(),east:east.clone(),south:south.clone(),pts:pts.map(p=>p.clone()),roadLinks,near:c.near.map(({id,i,r})=>({id,i,r}))},lots:s.towns[id]?null:townOf(id).lots})
+}catch(err){fallback(err)}}
+function takeStreets(c){
+let data=prepared.get(c.id)
+if(!data)return streetMap(T,E,c)
+prepared.delete(c.id)
+let nodes=data.nodes.map(([x,z],num)=>Object.assign(V(x,0,z),{num}))
+let decode=a=>a.map(n=>typeof n==='number'?nodes[n]:V(n[0],0,n[1]))
+nodes.forEach((p,i)=>p.neighbors=decode(data.nodes[i].slice(2)))
+let ps=data.lots.map(([x,z,order,trim,...ids])=>({v:V(x,0,z),order,trim,cell:decode(ids),gate:nodes[ids[0]]}))
+let edges=data.edges.map(decode),highways=data.highways.map(decode)
+for(let path of highways)for(let j=1;j<path.length;j++)edges.push([path[j-1],path[j],true])
+return {c,nodes,ps,lots:ps,edges,highways,optional:data.optional.map(decode),poly:decode(data.poly),city:decode(data.city),step:data.step,rotors:[],buildings:null,starter:data.starter}}
+
+
+function drain(iter){let r;do{r=iter.next()}while(!r.done);return r.value}
+function district(c){return cache.get(c.id)||drain(districtSteps(c))}
+function* districtSteps(c){
+let town=townOf(c.id),tile=E.groundMap(town,takeStreets(c))
 for(let [j,n] of c.near.entries())if(town.routes?.includes(n.id)&&tile.optional[j]){let path=tile.highways[j]=tile.optional[j];tile.edges.push([path.at(-2),path.at(-1),true])}
 let root=group(scene,...c.origin.toArray());root.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(c.east,c.v,c.south))
 tile.root=root
-cache.set(c.id,tile);paint(tile,town);syncTileRoutes(tile);return tile}
+root.visible=false
+let initial=signature(town)
+yield* paint(tile,town)
+if(cache.has(c.id)||initial!==signature(townOf(c.id))){dispose(root);dirty=true;return cache.get(c.id)}
+cache.set(c.id,tile);root.visible=zoom>32;syncTileRoutes(tile);return tile}
 function route(a,b){
 if(a===b)return [a]
 let q=[a],from=new Map([[a,null]])
@@ -779,11 +843,11 @@ out.push(S)
 for(let s=1;s<=segs;s++){let t=s/segs,mt=1-t
 out.push(V(mt*mt*S.x+2*mt*t*p.x+t*t*E.x,0,mt*mt*S.z+2*mt*t*p.z+t*t*E.z))}}
 out.push(pts.at(-1).clone());return out}
-function paint(tile,town){
+function* paint(tile,town){
 let {root,ps,edges,step,c}=tile,P=[],C=[],ln=[],strip=[],acc=[],hedge=[],signs=[]
 let green=biomeColors(c).map(x=>x.clone())
 let h=town.roads?E.network(town):null
-let starterRoads=h?null:E.starter(town,E.streetGraph(tile))
+let starterRoads=h?null:tile.starter||E.starter(town,E.streetGraph(tile))
 if(h){tile.lots.forEach((p,i)=>{if(h.access[i])p.gate=tile.nodes[h.gates[i]]})
 if(lens)Object.assign(h,E.stats(town,s))}
 let field=new T.Color('#e0c57b'),asphalt=new T.Color('#596978'),sidewalk=new T.Color('#d4ccb6'),dirt=new T.Color('#d1c295')
@@ -794,6 +858,7 @@ let x=surface(a.clone().add(n),y),w=surface(a.clone().sub(n),y),v=surface(b.clon
 tri(x,w,v,col,P,C);tri(x,v,u,col,P,C)}
 function meadow(v){return blendedMeadow(c,tile.poly,v)}
 let streets=town.roads||starterRoads,kerb=new T.Color('#d8d1be'),paveColor=new T.Color('#444e5c'),ivory=new T.Color('#fff9df'),verge=new T.Color('#79a571')
+tile.exits=[];tile.turns=new Map()
 let builtNodes=new Set([tile.lots[0]?.gate]),splitNodes=new Set(),obstacles=[],degMap=new Map(),hwUse=new Map(),ruralHwEdges=new Set(),smoothTails=[],smoothHighways=[]
 for(let [a,b,main] of edges)if(!main&&streets[E.link(a.num,b.num)]){degMap.set(a,(degMap.get(a)||0)+1);degMap.set(b,(degMap.get(b)||0)+1)}
 for(let [n,cnt] of degMap)if(cnt>=3)builtNodes.add(n)
@@ -809,10 +874,12 @@ let ruralRaw=hw.slice(splitIdx),simp=ruralRaw.length>=3?simplifySafe(ruralRaw,st
 let tail=simp.length>=3?filletPolyline(simp,step*1.65,4):simp
 let rawKeys=[]
 for(let k=splitIdx;k<hw.length-2;k++){let key=E.link(hw[k].num,hw[k+1].num);ruralHwEdges.add(key);rawKeys.push(key)}
+tail[0]=hw[splitIdx]
+if(rawKeys.every(key=>streets[key]))tile.exits[j]=tail
 smoothHighways.push([...hw.slice(0,splitIdx),...tail])
 smoothTails.push({tail,rawKeys})}
 tile.smoothHighways=smoothHighways;tile._ruralHwEdges=ruralHwEdges
-countryRing(tile,band,P,C,meadow,streets)
+yield* countryRing(tile,band,P,C,meadow,streets);yield
 let crossings=new Map(),urbanAdj=new Map(),edgeTrim=new Map(),cornerArcs=[]
 for(let [a,b,main] of edges)if(!main&&streets[E.link(a.num,b.num)])for(let n of [a,b])crossings.set(n,(crossings.get(n)||0)+1)
 tile._crossings=crossings
@@ -832,7 +899,7 @@ if(dot>.992)continue
 let trim=Math.min(step*.28,d1*.22,d2*.22)
 let S=v.clone().lerp(u,trim/d1),E=v.clone().lerp(w,trim/d2)
 edgeTrim.set(k1+':'+v.num,S);edgeTrim.set(k2+':'+v.num,E)
-cornerArcs.push({pts:filletPolyline([S,v,E],trim,3),lv:lv1,key:k1})}
+let arc=filletPolyline([S,v,E],trim,3);tile.turns.set(v,arc);cornerArcs.push({pts:arc,lv:lv1,key:k1})}
 function round(v,r,y,col){
 let c=surface(v,y),a=surface(V(v.x+r,0,v.z),y)
 for(let i=1;i<=10;i++){let b=surface(V(v.x+r*Math.cos(i*tau/10),0,v.z+r*Math.sin(i*tau/10)),y);tri(c,b,a,col,P,C);a=b}}
@@ -863,7 +930,20 @@ for(let i=-2;i<=2;i++){let mid=center.clone().addScaledVector(perp,i*width*.158)
 band(mid.clone().addScaledVector(dir,-step*.027),mid.clone().addScaledVector(dir,step*.027),width*.085,.057,ivory)}}
 if(lv===3)band(mix(aa,bb,.21),mix(aa,bb,.79),step*.027,.058,verge)}
 
-ps.forEach((p,i)=>{
+let roadAdj=new Map(),walkAdj=new Map()
+for(let [a,b,main] of edges){
+if(main)continue
+let key=E.link(a.num,b.num),lv=streets[key]
+if(lv&&!ruralHwEdges.has(key)){
+if(!roadAdj.has(a))roadAdj.set(a,[]);if(!roadAdj.has(b))roadAdj.set(b,[])
+roadAdj.get(a).push([b,lv,key]);roadAdj.get(b).push([a,lv,key])}
+if(lv||town.walk?.[key]){
+if(!walkAdj.has(a))walkAdj.set(a,[]);if(!walkAdj.has(b))walkAdj.set(b,[])
+walkAdj.get(a).push([b,lv||1,key]);walkAdj.get(b).push([a,lv||1,key])}}
+tile._roadAdj=roadAdj;tile._walkAdj=walkAdj;tile._edgeTrim=edgeTrim
+for(let [i,p] of ps.entries()){
+if(i%96===0){let oldSeed=seed;yield;seed=oldSeed}
+if(!h){let gNode=p.cell.find((v,idx)=>streets[E.link(v.num,p.cell[(idx+1)%p.cell.length].num)])||p.cell.find(v=>roadAdj.has(v));if(gNode)p.gate=gNode}
 let k=town.lots[i]?.[0],farmCol=field.clone().lerp(meadow(p.v),(c._cold||0)*.58+.18),color=k===2?farmCol:k&&k!==6?sidewalk:green[Math.floor(rand()*2)]
 let natural=tool?.op!=='ward'&&k!==2&&!town.zones[i]&&!lens&&tool?.op!=='paint'
 if(k===1||k===6)color=meadow(p.v).lerp(verge,.36)
@@ -892,7 +972,8 @@ if(h&&tool?.id===c.id&&tool.op==='road'&&i<tile.lots.length)for(let v of p.cell)
 
 if(!k&&tool?.op==='paint'&&i<tile.lots.length){let d=step*.086
 for(let a of [V(d,0,0),V(0,0,d)])seg(signs,surface(p.v.clone().sub(a),.025),surface(p.v.clone().add(a),.025))}
-})
+}
+yield
 for(let [a,b,main] of edges){if(main&&b.num==null){
 if(smoothTails.length)continue
 let hw=.42,len=a.distanceTo(b)
@@ -944,13 +1025,16 @@ let color=new T.Color([0,0xe29763,0xeab75e,0xd6e9eb,0x487398,0xffbd6e,0x378c56,0
 let [a,b,d,f]=[[-1,-1],[-1,1],[1,1],[1,-1]].map(([x,z])=>surface(V(v.x+w*x,0,v.z+w*z),.068))
 tri(a,b,d,color,blocks,tints);tri(d,f,a,color,blocks,tints)}
 tile.hint=mesh(tile.dot,blocks,tints);tile.hint.material.transparent=true;tile.born=performance.now()
+tile.root.updateMatrix()
+trafficRevision++
 tile.signature=signature(town)}
 function isTownValidator(town){let ow=E.owner(s,town.id);return !!(ow&&E.CofferChain&&s.chain?.validators?.[E.CofferChain.addressOf(ow)]?.active)}
 function signature(t){return JSON.stringify([t.lots,t.zones,t.roads,t.walk,t.cuts,t.sites,t.wards,t.signals,t.routes,lens?t.day:0,isTownValidator(t)])}
 function dispose(o){o.removeFromParent();o.traverse(m=>{if(m.isInstancedMesh)m.dispose();else if(m.geometry&&![cube,cone,cyl,sphere].includes(m.geometry)){m.geometry.dispose();m.material.dispose()}})}
-function buildModels(tile){
-let town=townOf(tile.c.id),m=group(tile.root),{step,rotors}=tile;tile.buildings=m;seed=tile.c.i+113
-woods(tile,m)
+function buildModels(tile){drain(modelSteps(tile))}
+function* modelSteps(tile){
+let town=townOf(tile.c.id),m=group(tile.root),{step,rotors}=tile;tile.buildings=m;tile.bldBorn=performance.now();seed=tile.c.i+113
+if(!tile.woodsGroup)buildWoods(tile)
 tile.signalLamps=[]
 for(let [key,mode] of Object.entries(town.signals||{})){
 let v=tile.nodes[+key];if(!v)continue
@@ -959,6 +1043,7 @@ post.scale.setScalar(step*.28)
 shape(post,'#303941',.27,.45,0,.045,.91,.045)
 shape(post,'#253042',.27,.84,0,.16,.4,.14)}
 for(let [i,parcel] of tile.ps.entries()){
+if(i%40===39){let saved=seed;yield;seed=saved}
 let [k,l]=town.lots[i]||[0,0],v=parcel.v
 let p=group(m,...surface(v,.038).toArray()),size=step*(k===1?.266:.301)*(parcel.fit??1)
 p.scale.setScalar(size);p.rotation.y=parcel.front?Math.atan2(parcel.front.x-v.x,parcel.front.z-v.z):-tile.c.i*2.4
@@ -995,32 +1080,101 @@ let hp=group(m,...surface(tile.ps[0].v,3.2*step*.335).toArray());hp.scale.setSca
 let spin=group(hp,0,0,0);rotors.push(spin)
 shape(spin,'#a78bfa',0,0,0,.5,.85,.5,sphere);shape(spin,'#62e5b4',0,0,0,.98,.14,.14);shape(spin,'#62e5b4',0,0,0,.14,.98,.14)}
 tile.dot.visible=false}
+// Retain progress, not meshes, across editor rebuilds and day boundaries.
+const savedFleet=new Map(),savedLinks=new Map()
+function remember(map,key,value,limit){
+map.delete(key);map.set(key,value)
+if(map.size>limit)map.delete(map.keys().next().value)}
+function samePath(a,b){return a?.pts.length===b?.pts.length&&a.pts.every((p,i)=>p.distanceToSquared(b.pts[i])<1e-7)}
 function drop(tile){
 tile.signalLamps?.forEach(l=>{l.ewMat.dispose();l.nsMat.dispose()})
-if(tile.c.id===id&&crowd){carBodyMesh?.material.dispose();carLightMesh?.material.dispose();avatar?.material.dispose();clear(crowd);crowd.removeFromParent();crowd=null;carBodyMesh=carLightMesh=avatar=null;people=[];vehicles=[]}
+if(tile.fleet){
+remember(savedFleet,tile.c.id,tile.fleet.vehicles,6)
+if(crowd===tile.fleet.crowd){crowd=null;vehicles=[];people=[];crowdTileId=-1}
+for(let m of [tile.fleet.body,tile.fleet.lights,tile.fleet.avatar]){m.dispose();m.material.dispose()}
+tile.fleet.crowd.removeFromParent();tile.fleet=null}
+for(let lk of [...worldLinkSeeded])if(lk.startsWith(tile.c.id+'/')||lk.endsWith('/'+tile.c.id))worldLinkSeeded.delete(lk)
+trafficRevision++;worldVehicles=worldVehicles.filter(v=>{
+if(!v.meta.ids.includes(tile.c.id))return true
+remember(savedLinks,v.key,{meta:v.meta,s:v.s,dir:v.dir,speed:v.speed,wait:v.wait},192)
+return false})
 dispose(tile.root);cache.delete(tile.c.id)}
-function rebuild(){if(current())drop(current());if(zoom>30){let d=district(byId.get(id));if(zoom>62)buildModels(d);spawnPeople()}dirty=true}
+function rebuild(){if(current())drop(current());if(zoom>30){let d=district(byId.get(id));if(zoom>62)buildModels(d);crowdTileId=-1;if(zoom>105)spawnPeople()}dirty=true}
 
-let crowd=null,vehicles=[],avatar=null,carBodyMesh=null,carLightMesh=null,mark=null,simTime=0
+let crowdTileId=-1,crowd=null,vehicles=[],avatar=null,carBodyMesh=null,carLightMesh=null,mark=null,simTime=0
+let worldCrowd=null,worldCarBody=null,worldCarLight=null,worldVehicles=[],worldLinkSeeded=new Set()
+const MAX_WORLD_V=512
 function hideMark(){if(mark){dispose(mark);mark=null}}
 function highlight(n){
 hideMark();let p=current()?.lots[n];if(!p)return
 let arr=[];for(let [j,v] of p.cell.entries())seg(arr,surface(v,.16),surface(p.cell[(j+1)%p.cell.length],.16))
 mark=lines(current().root,arr,0xffed67)
 }
+function lotRoadAnchor(d,lot,adj){
+if(!lot||!adj||!adj.size)return null
+if(lot.front){
+for(let j=0;j<lot.cell.length;j++){
+let a=lot.cell[j],b=lot.cell[(j+1)%lot.cell.length]
+if(adj.get(a)?.some(([v])=>v===b)&&a.distanceTo(b)>1e-4){
+let mid=mix(a,b,.5)
+if(mid.distanceToSquared(lot.front)<1e-4)return {edge:[a,b],node:a}}}}
+if(lot.gate&&adj.has(lot.gate))return {edge:null,node:lot.gate}
+let cNode=lot.cell?.find(n=>adj.has(n));if(cNode)return {edge:null,node:cNode}
+return null}
+function roadRoute(adj,aNode,bNode){
+if(!adj||!aNode||!bNode)return null
+if(aNode===bNode)return [aNode]
+if(!adj.has(aNode)||!adj.has(bNode))return null
+let trees=adj.trees??=new Map(),prev=trees.get(aNode)
+if(!prev){
+prev=new Map()
+let dist=new Map([[aNode,0]]),q=[[0,aNode]]
+while(q.length){
+let bi=0;for(let i=1;i<q.length;i++)if(q[i][0]<q[bi][0])bi=i
+let [curD,u]=q.splice(bi,1)[0]
+if(curD>dist.get(u))continue
+for(let [v,lv] of adj.get(u)){
+let w=u.distanceTo(v)/(lv===3?1.75:lv===2?1.2:0.85),nd=curD+w
+if(nd<(dist.get(v)??Infinity)){dist.set(v,nd);prev.set(v,u);q.push([nd,v])}}}
+remember(trees,aNode,prev,36)}
+if(!prev.has(bNode))return null
+let path=[];for(let v=bNode;v;v=prev.get(v))path.unshift(v)
+return path}
+function buildGaragePath(lotA,lotB,roadNodes){
+if(!roadNodes||!roadNodes.length)return null
+let out=[]
+if(lotA){
+let g0=lotA.v.clone();g0.drive=true;out.push(g0)
+if(lotA.front){let f0=lotA.front.clone();f0.drive=true;out.push(f0)}}
+let sIdx=0,eIdx=roadNodes.length-1
+if(lotA?.front&&roadNodes.length>=2){
+let i=lotA.cell.findIndex((a,k)=>mix(a,lotA.cell[(k+1)%lotA.cell.length],.5).distanceToSquared(lotA.front)<1e-4)
+if(i>=0){let ea=lotA.cell[i],eb=lotA.cell[(i+1)%lotA.cell.length]
+if((roadNodes[0]===ea&&roadNodes[1]===eb)||(roadNodes[0]===eb&&roadNodes[1]===ea))sIdx=1}}
+if(lotB?.front&&roadNodes.length-sIdx>=2){
+let i=lotB.cell.findIndex((a,k)=>mix(a,lotB.cell[(k+1)%lotB.cell.length],.5).distanceToSquared(lotB.front)<1e-4)
+if(i>=0){let ea=lotB.cell[i],eb=lotB.cell[(i+1)%lotB.cell.length]
+let p1=roadNodes[eIdx],p2=roadNodes[eIdx-1]
+if((p1===ea&&p2===eb)||(p1===eb&&p2===ea))eIdx--}}
+for(let i=sIdx;i<=eIdx;i++)out.push(roadNodes[i])
+if(lotB){
+if(lotB.front){let f1=lotB.front.clone();f1.drive=true;out.push(f1)}
+let g1=lotB.v.clone();g1.drive=true;out.push(g1)}
+return out}
 function buildPathMeta(pts,streets){
-if(!pts||pts.length<2)return {totalLen:0,dist:[0],dirX:[0],dirZ:[1],segLen:[0],keys:[''],lvs:[2],nodeNums:[pts?.[0]?.num??-1]}
-let dist=[0],dirX=[],dirZ=[],segLen=[],keys=[],lvs=[],nodeNums=pts.map(p=>p.num??-1)
+if(!pts||pts.length<2)return {totalLen:0,dist:[0],dirX:[0],dirZ:[1],segLen:[0],keys:[''],lvs:[2],nodeNums:[pts?.[0]?.num??-1],drives:[false]}
+let dist=[0],dirX=[],dirZ=[],segLen=[],keys=[],lvs=[],drives=[],nodeNums=pts.map(p=>p.num??-1)
 for(let i=1;i<pts.length;i++){
 let a=pts[i-1],b=pts[i],dx=b.x-a.x,dz=b.z-a.z,len=Math.hypot(dx,dz)
 dist.push(dist.at(-1)+(len||1e-4))
 segLen.push(len||1e-4);dirX.push(len>1e-5?dx/len:0);dirZ.push(len>1e-5?dz/len:1)
-let k=a.num!=null&&b.num!=null?E.link(a.num,b.num):'hw'
-keys.push(k);lvs.push(k==='hw'?3:(streets?.[k]||2))}
-return {pts,totalLen:dist.at(-1),dist,dirX,dirZ,segLen,keys,lvs,nodeNums}}
+let drv=!!(a.drive&&b.drive)
+let k=(a.num!=null&&b.num!=null)?E.link(a.num,b.num):''
+drives.push(drv);keys.push(k);lvs.push(drv?1:(streets?.[k]||2))}
+return {pts,totalLen:dist.at(-1),dist,dirX,dirZ,segLen,keys,lvs,nodeNums,drives}}
 function samplePath(meta,s,dir=1){
 let tot=meta.totalLen
-if(tot<1e-4)return {x:meta.pts?.[0]?.x||0,z:meta.pts?.[0]?.z||0,tx:0,tz:1,segIdx:0,nextNodeNum:-1,distToNext:99,edgeKey:'',edgeProg:0,segLen:1,lv:2,dirTag:1}
+if(tot<1e-4)return {x:meta.pts?.[0]?.x||0,z:meta.pts?.[0]?.z||0,tx:0,tz:1,segIdx:0,nextNodeNum:-1,distToNext:99,edgeKey:'',edgeProg:0,segLen:1,lv:2,dirTag:1,drive:false}
 s=Math.max(0,Math.min(tot,s))
 let dist=meta.dist,i=1;while(i<dist.length-1&&dist[i]<s)i++
 let si=i-1,f=(s-dist[si])/(meta.segLen[si]||1),a=meta.pts[si],b=meta.pts[i]
@@ -1030,7 +1184,96 @@ let nextNodeNum=dir>0?meta.nodeNums[i]:meta.nodeNums[si]
 let distToNext=dir>0?(dist[i]-s):(s-dist[si])
 let aNum=meta.nodeNums[si],bNum=meta.nodeNums[i]
 let dirTag=aNum<=bNum?dir:-dir
-return {x,z,tx,tz,segIdx:si,nextNodeNum,distToNext,edgeKey:meta.keys[si],edgeProg:dir>0?(s-dist[si]):(dist[i]-s),segLen:meta.segLen[si],lv:meta.lvs[si],dirTag}}
+return {x,z,tx,tz,segIdx:si,nextNodeNum,distToNext,edgeKey:meta.keys[si],edgeProg:dir>0?(s-dist[si]):(dist[i]-s),segLen:meta.segLen[si],lv:meta.lvs[si],dirTag,drive:meta.drives[si]}}
+function buildWorldMeta(pts3d,hwIdx=-1){
+let dist=[0],segLen=[],dirs=[]
+for(let k=1;k<pts3d.length;k++){
+let a=pts3d[k-1],b=pts3d[k],len=a.distanceTo(b)||1e-4
+dist.push(dist.at(-1)+len);segLen.push(len)
+dirs.push(b.clone().sub(a).multiplyScalar(1/len))}
+return {pts:pts3d,dist,segLen,dirs,totalLen:dist.at(-1),hwIdx}}
+function sampleWorldPath(meta,s,dir=1){
+let tot=meta.totalLen
+if(tot<1e-4){let p=meta.pts[0];return {x:p.x,y:p.y,z:p.z,fx:0,fy:0,fz:1,segIdx:0}}
+s=Math.max(0,Math.min(tot,s))
+let dist=meta.dist,i=1;while(i<dist.length-1&&dist[i]<s)i++
+let si=i-1,f=(s-dist[si])/(meta.segLen[si]||1),a=meta.pts[si],b=meta.pts[i],d=meta.dirs[si]
+return {x:a.x+(b.x-a.x)*f,y:a.y+(b.y-a.y)*f,z:a.z+(b.z-a.z)*f,fx:d.x*dir,fy:d.y*dir,fz:d.z*dir,segIdx:si}}
+// Rendered geometry is authoritative, including trimmed street corners.
+function curvedTrip(d,path){
+let out=[]
+for(let i=0;i<path.length;i++){
+let v=path[i],arc=d.turns.get(v)
+if(arc&&i&&i+1<path.length){
+let incoming=path[i-1],outgoing=path[i+1]
+let forward=incoming.distanceToSquared(arc[0])<incoming.distanceToSquared(arc.at(-1))
+for(let j=0;j<arc.length;j++)out.push(arc[forward?j:arc.length-1-j])
+}else out.push(v)}
+return out.filter((v,i)=>!i||v.distanceToSquared(out[i-1])>1e-10)}
+function garage(d,a,b){
+if(!a?.front||!b?.front)return null
+let A=lotRoadAnchor(d,a,d._roadAdj),B=lotRoadAnchor(d,b,d._roadAdj)
+if(!A?.edge||!B?.edge)return null
+let nodes=roadRoute(d._roadAdj,A.node,B.node)
+if(!nodes)return null
+return curvedTrip(d,buildGaragePath(a,b,nodes))}
+// Every link owns one continuous driveway-to-driveway track. No vehicle is
+// transferred or reversed at a municipal boundary.
+function feeder(d,j){
+let tail=d.exits[j]
+if(!tail||!tail.length)return null
+let hub=tail[0],adj=d._roadAdj
+if(!adj.has(hub))return null
+let choices=d.lots.filter(p=>p.front&&p.k&&p.k!==6&&p.k!==2)
+let shift=(d.c.i+j*7)%Math.max(1,choices.length);choices.push(...choices.splice(0,shift))
+for(let p of choices){
+let a=lotRoadAnchor(d,p,adj)
+if(!a?.edge)continue
+let nodes=roadRoute(adj,a.node,hub)
+if(!nodes||nodes.length<2)continue
+let street=curvedTrip(d,buildGaragePath(p,null,nodes))
+return street.concat(tail.slice(1)).map(v=>surface(v,.052).applyMatrix4(d.root.matrix))}
+return null}
+function linkTrack(a,i,b,j){
+let left=feeder(a,i),right=feeder(b,j)
+if(!left||!right)return null
+let last=left.at(-1),other=right.at(-1)
+if(last.distanceTo(other)>.08)return null
+last.lerp(other,.5)
+let path=left.concat(right.reverse().slice(1)),meta=buildWorldMeta(path)
+meta.seam=meta.dist[left.length-1];meta.ids=[a.c.id,b.c.id]
+return meta}
+let trafficRevision=0,lastTrafficRevision=-1
+function syncWorldTraffic(){
+if(!worldCrowd){
+worldCrowd=new T.Group();scene.add(worldCrowd)
+worldCarBody=new T.InstancedMesh(cube,new T.MeshLambertMaterial(),MAX_WORLD_V*2);worldCarBody.frustumCulled=false;worldCarBody.castShadow=false;worldCrowd.add(worldCarBody)
+worldCarLight=new T.InstancedMesh(cube,new T.MeshBasicMaterial(),MAX_WORLD_V*2);worldCarLight.frustumCulled=false;worldCrowd.add(worldCarLight)}
+worldCrowd.visible=true
+if(lastTrafficRevision===trafficRevision)return
+lastTrafficRevision=trafficRevision
+let live=new Set()
+for(let d of cache.values())for(let [i,exit] of d.exits.entries()){
+if(!exit)continue
+let a=d.c.id,b=d.c.near[i].id
+if(b<=a)continue
+let nb=cache.get(b),j=nb?.c.near.indexOf(d.c)
+if(!nb?.exits[j])continue
+let lk=a+'/'+b
+live.add(lk)
+if(worldLinkSeeded.has(lk))continue
+let meta=linkTrack(d,i,nb,j)
+worldLinkSeeded.add(lk)
+if(!meta)continue
+let count=Math.min(8,Math.max(2,Math.ceil(meta.totalLen/26)))
+for(let k=0;k<count;k++){
+let dir=k%2?1:-1,seed=a+b+k,semi=seed%4===0,speed=semi?2.35:2.85
+let key=lk+':'+k,prev=savedLinks.get(key),resume=prev&&samePath(meta,prev.meta)
+savedLinks.delete(key)
+worldVehicles.push({key,lk,meta,s:resume?prev.s:dir>0?0:meta.totalLen,dir:resume?prev.dir:dir,wait:resume?prev.wait:Math.floor(k/2)*2.4,speed:resume?prev.speed:0,baseSpeed:speed,col:['#f6ede0','#d65a4a','#5a9fd4','#f2d16b'][seed%4],topCol:glass,w:semi?.21:.17,h:semi?.14:.095,l:semi?.46:.34,step:Math.min(d.step,nb.step)})}}
+worldVehicles=worldVehicles.filter(v=>live.has(v.lk))}
+
+
 function signalState(nodeNum,tx,tz,tSim,mode){
 let cyc=10,ph=(tSim+nodeNum*2.37)%cyc,ew=Math.abs(tx)>=Math.abs(tz)
 let split=mode===2?6.4:4.2
@@ -1038,71 +1281,160 @@ if(ew)return ph<split?'green':ph<split+.8?'amber':'red'
 let nsStart=split+.8,nsEnd=9.2
 return ph>=nsStart&&ph<nsEnd?'green':ph>=nsEnd?'amber':'red'}
 function spawnPeople(){
-if(crowd){carBodyMesh?.material.dispose();carLightMesh?.material.dispose();avatar?.material.dispose();clear(crowd);crowd.removeFromParent()}
-people=[];vehicles=[];carBodyMesh=carLightMesh=avatar=null
 let d=current();if(!d)return
+let old=d.fleet,prior=new Map((savedFleet.get(d.c.id)||[]).map(v=>[v.identity,v]))
+savedFleet.delete(d.c.id)
+if(old){
+for(let v of old.vehicles)prior.set(v.identity,v)
+old.crowd.removeFromParent()
+for(let m of [old.body,old.lights,old.avatar]){m.dispose();m.material.dispose()}}
+
+crowdTileId=d.c.id
 crowd=group(d.root)
-let t=cur(),streets=t.roads||E.starter(t,E.streetGraph(d))
+let t=cur(),streets=d._streets
 let beds=[],work=[],fun=[],serv=[],net=E.network(t)
 t.lots.forEach(([k,l],i)=>{if(!net.access[i])return;let a=E.types[k];for(let j=0;j<a[3]*l;j++)beds.push(i);for(let j=0;j<a[2]*l;j++)work.push(i);if(k===5||k===6)fun.push(i);if([3,7,14,15,17].includes(k))serv.push([i,k])})
-work=E.hiring(t);let pathCache=new Map(),nav=t.roads?E.navigatorFor(t):null
-function trip(a,b){
+work=E.hiring(t);let roadPathCache=new Map(),walkPathCache=new Map(),nav=t.roads?E.navigatorFor(t):null
+let roadAdj=d._roadAdj,walkAdj=d._walkAdj
+function roadTrip(a,b){
 let k=a+'/'+b
-if(!pathCache.has(k)){
+if(roadPathCache.has(k))return roadPathCache.get(k)
 let tr=nav&&net.access[a]&&net.access[b]?E.commute(nav,net.gates[a],net.gates[b]):null
-let path=tr?tr.path.map(v=>d.nodes[v]):nav?[d.lots[a].gate]:route(d.lots[a].gate,d.lots[b].gate)
-if(tr){path.minutes=Math.max(1,Math.ceil(tr.time));path.walk=tr.walk}
+let out=garage(d,d.lots[a],d.lots[b])
+if(out){out.minutes=tr?Math.max(1,Math.ceil(tr.time)):Math.max(1,Math.ceil(out.length*.6));out.walk=false;out._meta=buildPathMeta(out,streets)}
+roadPathCache.set(k,out);return out}
+function pedTrip(a,b){
+let k=a+'/'+b
+if(walkPathCache.has(k))return walkPathCache.get(k)
+let tr=nav&&net.access[a]&&net.access[b]?E.commute(nav,net.gates[a],net.gates[b]):null
+let nodes=null
+if(tr&&tr.path.length>=2){
+let cand=tr.path.map(v=>d.nodes[v]),ok=true
+for(let m=1;m<cand.length;m++){let lk=E.link(cand[m-1].num,cand[m].num);if(!streets[lk]&&!t.walk?.[lk]){ok=false;break}}
+if(ok)nodes=cand}
+if(!nodes){
+let ancA=lotRoadAnchor(d,d.lots[a],walkAdj),ancB=lotRoadAnchor(d,d.lots[b],walkAdj)
+if(ancA&&ancB)nodes=roadRoute(walkAdj,ancA.node,ancB.node)}
+let path=nodes&&nodes.length>=2?nodes:[d.lots[a].front||d.lots[a].gate||d.lots[a].v]
+path.minutes=tr?Math.max(1,Math.ceil(tr.time)):Math.max(1,Math.ceil(path.length*.7))
+path.walk=tr?tr.walk:path.length<18
 path._meta=buildPathMeta(path,streets)
-pathCache.set(k,path)}
-return pathCache.get(k)}
+walkPathCache.set(k,path);return path}
 let carDrivers=[]
 for(let i=0;i<t.pop;i++){
 let person=t.families?.[i],serial=person?.identity??i,home=beds[i]??0,job=work[i],park=person?.meal&&net.access[person.shop]?person.shop:fun[i%fun.length]??home,j=job??park
-let paths=[trip(home,j),trip(j,park),trip(park,home)]
+let paths=[pedTrip(home,j),pedTrip(j,park),pedTrip(park,home)]
 let p={home,job,park,name:first[(serial+(person?.origin??id))%16]+' '+last[Math.floor(serial/16)%last.length]+(i>=288?' '+(1+Math.floor(i/288)):''),shopping:!!person?.meal,role:person?.age>=68?'На пенсии':job==null?'Ищет работу':jobs[t.lots[job][0]],paths,v:V(),walkSpeed:.38+(i%7)*.032,sideSign:i%2?1:-1,shiftOff:((i*1.73)%5.4)-1.5,simS:-1,phaseId:-9,carIdx:-1,status:'Дома'}
-if(paths[0].walk===false&&paths[0]._meta.totalLen>1&&carDrivers.length<36)carDrivers.push(i)
+if((paths[0].walk===false||paths[0]._meta.totalLen>d.step*3.2)&&carDrivers.length<36)carDrivers.push(i)
 people.push(p)}
 if(following>=people.length)following=-1
-let hwList=d.smoothHighways?.some(h=>h.length>=2)?d.smoothHighways:d.highways
 for(let [i,run] of (t.runs||[]).entries()){
-let path=run?.path?.map(v=>d.nodes[v])
-if(!path||path.length<2||path.some(p=>!p)||run.r<0)continue
-let meta=buildPathMeta(path,streets);if(meta.totalLen<.5)continue
+if(run.r<0)continue
+let path=garage(d,d.lots[run.i],d.lots[run.j])
+if(!path||path.length<2)continue
+let fwd=buildPathMeta(path,streets),rev=buildPathMeta(path.slice().reverse(),streets)
+if(fwd.totalLen<.5)continue
 let cargoCol=['#ffba3a','#ffebaf','#ba8141','#ae7348','#924c37','#888888','#bfd7e2','#3087bf','#624579'][run.r]||'#ffba3a'
-vehicles.push({kind:'truck',meta,s:((i*.618)%1)*meta.totalLen,dir:1,speed:1.7,col:cargoCol,topCol:cream,w:.22,h:.15,l:.46,braking:false,ownerIdx:-1})}
-for(let [i,hw] of (hwList||[]).entries()){
-if(!hw||hw.length<2||hw.some(p=>!p))continue
-let meta=buildPathMeta(hw,streets);if(meta.totalLen<2)continue
-for(let k=0;k<3;k++){
-let dir=k%2===0?1:-1,isSemi=(i+k)%3===0
-vehicles.push({kind:'hw',meta,s:(((i*.37+k*.33)%1))*meta.totalLen,dir,speed:isSemi?2.3:2.75,col:isSemi?['#e8eef5','#d4a45a','#5b8ab8'][k%3]:['#d65a4a','#5a9fd4','#f2d16b','#74c2a8'][((i+k)%4)],topCol:glass,w:isSemi?.21:.17,h:isSemi?.14:.095,l:isSemi?.46:.34,braking:false,ownerIdx:-1})}}
+vehicles.push({kind:'truck',identity:'truck'+run.i+'/'+run.j+'/'+run.r,loops:[fwd,rev],leg:0,meta:fwd,s:0,wait:i*.37,dir:1,speed:1.7,col:cargoCol,topCol:cream,w:.22,h:.15,l:.46,braking:false,ownerIdx:-1})}
 for(let [ci,pi] of carDrivers.entries()){
-let p=people[pi],meta=p.paths[0]._meta
+let p=people[pi],c0=roadTrip(p.home,p.job??p.park),c1=roadTrip(p.job??p.park,p.park),c2=roadTrip(p.park,p.home)
+let loops=null
+if(c0&&c1&&c2)loops=[c0._meta,c1._meta,c2._meta]
+else if(c0){let cRet=roadTrip(p.job??p.park,p.home);if(cRet)loops=[c0._meta,cRet._meta]}
+if(!loops)continue
 p.carIdx=vehicles.length
-vehicles.push({kind:'car',meta,s:((ci*.41)%1)*meta.totalLen,dir:ci%2?1:-1,speed:1.8,col:['#a6d4dc','#e35b4a','#fff2dc','#f0c965','#6ab0d6','#b7a5e8'][ci%6],topCol:glass,w:.165,h:.09,l:.33,braking:false,ownerIdx:pi,paths:p.paths,leg:0})}
+let meta=loops[0]
+vehicles.push({kind:'car',identity:'car'+pi,loops,leg:0,meta,s:0,wait:ci*.42,dir:1,speed:1.8,col:['#a6d4dc','#e35b4a','#fff2dc','#f0c965','#6ab0d6','#b7a5e8'][ci%6],topCol:glass,w:.165,h:.09,l:.33,braking:false,ownerIdx:pi})}
 for(let [si,[lotIdx,kind]] of serv.slice(0,12).entries()){
 let dst=beds[(si*7)%Math.max(1,beds.length)]??fun[0]??0
 if(dst===lotIdx)continue
-let path=trip(lotIdx,dst),meta=path._meta;if(meta.totalLen<1)continue
+let cFwd=roadTrip(lotIdx,dst),cRev=roadTrip(dst,lotIdx)
+if(!cFwd||!cRev||cFwd._meta.totalLen<1)continue
 let sCol=kind===7?'#f5f7fa':kind===14?'#e04a38':'#45c4b0',tCol=kind===7?'#eb4d55':kind===14?'#ffda70':glass
-vehicles.push({kind:'service',meta,s:((si*.53)%1)*meta.totalLen,dir:si%2?1:-1,speed:1.95,col:sCol,topCol:tCol,w:.19,h:.125,l:.38,braking:false,ownerIdx:-1})}
+vehicles.push({kind:'service',identity:'service'+lotIdx,loops:[cFwd._meta,cRev._meta],leg:0,meta:cFwd._meta,s:0,wait:si*.84,dir:1,speed:1.95,col:sCol,topCol:tCol,w:.19,h:.125,l:.38,braking:false,ownerIdx:-1})}
 avatar=new T.InstancedMesh(cube,new T.MeshLambertMaterial(),Math.max(1,people.length*5));avatar.frustumCulled=false;avatar.castShadow=true;crowd.add(avatar)
+for(let v of vehicles){
+let prev=prior.get(v.identity)
+if(!prev||!v.loops[prev.leg])continue
+let m=v.loops[prev.leg]
+if(!samePath(m,prev.meta))continue
+Object.assign(v,{s:prev.s,speed:prev.speed,wait:prev.wait,leg:prev.leg,meta:m})
+prior.delete(v.identity)}
+// Finish superseded deliveries at the original door if the road still exists.
+if(old)for(let prev of prior.values())if(!prev.parked&&prev.s>0&&prev.wait<=0){
+prev.retiring=true;prev.ownerIdx=-1;prev.identity='retired:'+prev.identity;vehicles.push(prev)}
 let maxV=Math.max(1,vehicles.length)
 carBodyMesh=new T.InstancedMesh(cube,new T.MeshLambertMaterial(),maxV*2);carBodyMesh.frustumCulled=false;carBodyMesh.castShadow=true;crowd.add(carBodyMesh)
-carLightMesh=new T.InstancedMesh(cube,new T.MeshBasicMaterial(),maxV*2);carLightMesh.frustumCulled=false;crowd.add(carLightMesh)}
-let mt=new T.Matrix4(),qtn=new T.Quaternion(),vPos=new T.Vector3(),vScl=new T.Vector3(),color=new T.Color(),ticker=0
+carLightMesh=new T.InstancedMesh(cube,new T.MeshBasicMaterial(),maxV*2);carLightMesh.frustumCulled=false;crowd.add(carLightMesh)
+carBodyMesh.count=carLightMesh.count=avatar.count=0
+d.fleet={crowd,vehicles,avatar,body:carBodyMesh,lights:carLightMesh,people,day:t.day}
+d.lastDay=t.day;driveFleet(d,0,false)}
+function nearestRoadNode(adj,v){
+if(!adj||!adj.size)return null
+if(v&&adj.has(v))return v
+if(!v)return adj.keys().next().value
+let best=null,bestD=Infinity
+for(let n of adj.keys()){let dd=n.distanceToSquared(v);if(dd<bestD){bestD=dd;best=n}}
+return best}
+let mt=new T.Matrix4(),qtn=new T.Quaternion(),vPos=new T.Vector3(),vScl=new T.Vector3(),vUp=new T.Vector3(),vFwd=new T.Vector3(),vLeft=new T.Vector3(),color=new T.Color(),ticker=0
 function at(path,t){
 if(path.length===1)return path[0].clone()
 if(!path.dist){let d=[0];for(let i=1;i<path.length;i++)d.push(d[i-1]+path[i-1].distanceTo(path[i]));path.dist=d}
 let dist=path.dist,x=Math.max(0,Math.min(1,t))*dist.at(-1),i=1
 while(i<dist.length-1&&dist[i]<x)i++
 return mix(path[i-1],path[i],(x-dist[i-1])/(dist[i]-dist[i-1]||1))}
-function animatePeople(dt=.033){
-let d=current();if(!crowd||!d)return
-crowd.visible=zoom>115;if(!crowd.visible&&following<0)return
-let simDt=dt*(rate===0?0:rate===1?1.0:2.0),t=cur(),streets=t.roads||{},signals=t.signals||{},crossings=d._crossings
-simTime+=simDt
-let lightLvl=Math.min(1,Math.max(0,Math.sin((hour-6)*pi/12)*3)),nightLights=lightLvl<.48
+function animateWorldTraffic(simDt,nightLights){
+syncWorldTraffic()
+let buckets=new Map(),bCount=0,lCount=0
+for(let v of worldVehicles){
+let key=v.lk+':'+v.dir
+if(!buckets.has(key))buckets.set(key,[])
+buckets.get(key).push(v)}
+for(let list of buckets.values()){
+list.sort((a,b)=>(b.s-a.s)*a.dir||a.wait-b.wait)
+let ahead=null
+for(let v of list){
+let {meta,dir}=v
+if(v.wait>0){v.wait-=simDt;continue}
+let gap=ahead?(ahead.s-v.s)*dir:Infinity
+let desired=Math.min(v.baseSpeed,Math.max(0,(gap-.63)*1.8)),braking=desired<v.speed
+v.speed+=(desired-v.speed)*Math.min(1,simDt*3)
+v.s+=dir*Math.min(v.speed*simDt,Math.max(0,gap-.58))
+if(v.s>=meta.totalLen&&dir>0||v.s<=0&&dir<0){
+v.s=dir>0?meta.totalLen:0;v.dir=-dir;v.wait=1.8;v.speed=0;continue}
+ahead=v
+if(!meta.ids.some(id=>cache.get(id)?.root.visible))continue
+let sp=sampleWorldPath(meta,v.s,dir)
+vPos.set(sp.x,sp.y,sp.z);vUp.copy(vPos).normalize();
+let fwd=sampleWorldPath(meta,v.s+.18*dir),back=sampleWorldPath(meta,v.s-.18*dir)
+vFwd.set(fwd.x-back.x,fwd.y-back.y,fwd.z-back.z);vFwd.addScaledVector(vUp,-vFwd.dot(vUp))
+if(vFwd.lengthSq()<1e-6)continue
+vFwd.normalize();vLeft.crossVectors(vUp,vFwd).normalize()
+let laneW=v.step*.031*smooth(0,.6,Math.min(v.s-meta.dist[1],meta.dist.at(-2)-v.s))
+vPos.addScaledVector(vLeft,-laneW)
+mt.makeBasis(vLeft,vUp,vFwd)
+vScl.set(v.w,v.h,v.l);mt.scale(vScl)
+mt.setPosition(vPos.x+vUp.x*v.h*.5,vPos.y+vUp.y*v.h*.5,vPos.z+vUp.z*v.h*.5)
+if(bCount+2<=worldCarBody.instanceMatrix.count){
+worldCarBody.setMatrixAt(bCount,mt);worldCarBody.setColorAt(bCount++,color.set(v.col))
+mt.makeBasis(vLeft,vUp,vFwd);vScl.set(v.w*.82,.06,v.l*.56);mt.scale(vScl)
+let topY=v.h+.028
+mt.setPosition(vPos.x+vUp.x*topY-vFwd.x*v.l*.08,vPos.y+vUp.y*topY-vFwd.y*v.l*.08,vPos.z+vUp.z*topY-vFwd.z*v.l*.08)
+worldCarBody.setMatrixAt(bCount,mt);worldCarBody.setColorAt(bCount++,color.set(v.topCol))}
+if(nightLights&&lCount+2<=worldCarLight.instanceMatrix.count){
+mt.makeBasis(vLeft,vUp,vFwd);vScl.set(v.w*.76,.032,.04);mt.scale(vScl)
+mt.setPosition(vPos.x+vUp.x*.055+vFwd.x*v.l*.51,vPos.y+vUp.y*.055+vFwd.y*v.l*.51,vPos.z+vUp.z*.055+vFwd.z*v.l*.51)
+worldCarLight.setMatrixAt(lCount,mt);worldCarLight.setColorAt(lCount++,color.set('#fff3c4'))}
+if((braking||(nightLights&&v.speed<.25))&&lCount+1<=worldCarLight.instanceMatrix.count){
+mt.makeBasis(vLeft,vUp,vFwd);vScl.set(v.w*.76,.032,.036);mt.scale(vScl)
+mt.setPosition(vPos.x+vUp.x*.06-vFwd.x*v.l*.51,vPos.y+vUp.y*.06-vFwd.y*v.l*.51,vPos.z+vUp.z*.06-vFwd.z*v.l*.51)
+worldCarLight.setMatrixAt(lCount,mt);worldCarLight.setColorAt(lCount++,color.set('#ff3d47'))}}
+}
+worldCarBody.count=bCount;worldCarBody.instanceMatrix.needsUpdate=true;if(worldCarBody.instanceColor)worldCarBody.instanceColor.needsUpdate=true
+worldCarLight.count=lCount;worldCarLight.instanceMatrix.needsUpdate=true;if(worldCarLight.instanceColor)worldCarLight.instanceColor.needsUpdate=true}
+function driveFleet(d,simDt,nightLights){
+let {vehicles,body:carBodyMesh,lights:carLightMesh}=d.fleet
+let t=townOf(d.c.id),signals=t.signals||{},crossings=d._crossings
 for(let sl of d.signalLamps||[]){
 let ewSt=signalState(sl.nodeNum,1,0,simTime,sl.mode),nsSt=signalState(sl.nodeNum,0,1,simTime,sl.mode)
 sl.ewMat.color.setHex(ewSt==='green'?0x4fdf9b:ewSt==='amber'?0xfadc69:0xff654a)
@@ -1110,18 +1442,19 @@ sl.nsMat.color.setHex(nsSt==='green'?0x4fdf9b:nsSt==='amber'?0xfadc69:0xff654a)}
 let samples=vehicles.map(v=>samplePath(v.meta,v.s,v.dir))
 let buckets=new Map()
 for(let i=0;i<vehicles.length;i++){
-let sp=samples[i];if(!sp.edgeKey||sp.edgeKey==='hw')continue
+let sp=samples[i];if(!sp.edgeKey||vehicles[i].parked||vehicles[i].wait>0)continue
 let bk=sp.edgeKey+':'+sp.dirTag;if(!buckets.has(bk))buckets.set(bk,[]);buckets.get(bk).push(i)}
 let bodyCount=0,lightCount=0
 for(let i=0;i<vehicles.length;i++){
-let v=vehicles[i],sp=samples[i],maxSpd=(v.kind==='hw'?2.85:v.kind==='truck'?1.75:v.kind==='service'?2.05:[1.45,1.85,2.55][(sp.lv||2)-1])
-let roadLoad=sp.edgeKey&&sp.edgeKey!=='hw'?(t.traffic?.[sp.edgeKey]||0)/((sp.lv===3?90:48)*(t.fund?.[2]||100)/100):0
+let v=vehicles[i];if(v.parked)continue;if(v.wait>0){v.wait-=simDt;continue}
+let sp=samples[i],maxSpd=sp.drive?.85:(v.kind==='truck'?1.75:v.kind==='service'?2.05:[1.45,1.85,2.55][(sp.lv||2)-1])
+let roadLoad=sp.edgeKey?(t.traffic?.[sp.edgeKey]||0)/((sp.lv===3?90:48)*(t.fund?.[2]||100)/100):0
 let desired=maxSpd/(1+.42*Math.min(2,roadLoad)),braking=false
-if(sp.nextNodeNum>=0&&sp.distToNext<.78&&sp.distToNext>.14){
+if(!sp.drive&&sp.nextNodeNum>=0&&sp.distToNext<.78&&sp.distToNext>.14){
 let sigMode=signals[sp.nextNodeNum]
 if(sigMode){let st=signalState(sp.nextNodeNum,sp.tx,sp.tz,simTime,sigMode);if(st==='red'||st==='amber'){desired=0;braking=true}}
 else if((crossings?.get(d.nodes[sp.nextNodeNum])||0)>=3&&sp.distToNext<.45){desired*=.68}}
-let bk=sp.edgeKey&&sp.edgeKey!=='hw'?sp.edgeKey+':'+sp.dirTag:null
+let bk=sp.edgeKey?sp.edgeKey+':'+sp.dirTag:null
 if(bk){
 let aheadDist=Infinity,aheadSpd=desired
 for(let j of buckets.get(bk)){
@@ -1133,15 +1466,19 @@ else if(aheadDist<1.15){desired=Math.min(desired,aheadSpd);if(aheadDist<.8)braki
 v.speed+=(desired-v.speed)*Math.min(1,simDt*(desired<v.speed?5.5:2.4))
 if(v.speed<.02&&desired===0)v.speed=0
 v.braking=braking
-v.s+=v.speed*v.dir*simDt
+v.s+=v.speed*simDt
 if(v.s>=v.meta.totalLen){
-if(v.kind==='car'&&v.paths){v.leg=(v.leg+1)%v.paths.length;let nm=v.paths[v.leg]._meta;if(nm.totalLen>.5)v.meta=nm;v.s=0;v.dir=1}
-else{v.s=v.meta.totalLen;v.dir=-1}}
-else if(v.s<=0){v.s=0;v.dir=1}
-let rx=-sp.tz,rz=sp.tx,laneW=d.step*[0,.025,.037,.053][sp.lv||2]
+if(v.retiring){v.parked=true;continue}
+
+v.leg=(v.leg+1)%v.loops.length;v.meta=v.loops[v.leg];v.s=0;v.wait=.8;v.speed=0}
+let tangent=samplePath(v.meta,Math.min(v.meta.totalLen,v.s+.14))
+let prev=samplePath(v.meta,Math.max(0,v.s-.14)),dx=tangent.x-prev.x,dz=tangent.z-prev.z,len=Math.hypot(dx,dz)
+if(len>.001){sp.tx=dx/len;sp.tz=dz/len}
+let laneWeight=smooth(0,.24,Math.min(v.s-v.meta.dist[1],v.meta.dist.at(-2)-v.s))
+let rx=-sp.tz,rz=sp.tx,laneW=sp.drive?0:d.step*[0,.025,.037,.053][sp.lv||2]*laneWeight
 let gp=surface(V(sp.x+rx*laneW,0,sp.z+rz*laneW),.048),yaw=Math.atan2(sp.tx,sp.tz)
 qtn.setFromAxisAngle(up,yaw)
-let isFollow=v.ownerIdx>=0&&v.ownerIdx===following
+let isFollow=d===current()&&v.ownerIdx>=0&&v.ownerIdx===following
 vPos.set(gp.x,gp.y+v.h*.5,gp.z);vScl.set(v.w,v.h,v.l);mt.compose(vPos,qtn,vScl)
 carBodyMesh.setMatrixAt(bodyCount,mt);carBodyMesh.setColorAt(bodyCount++,color.set(isFollow?'#ffee48':v.col))
 vPos.set(gp.x-sp.tx*v.l*.08,gp.y+v.h+.028,gp.z-sp.tz*v.l*.08);vScl.set(v.w*.82,.06,v.l*.56);mt.compose(vPos,qtn,vScl)
@@ -1155,6 +1492,23 @@ vPos.set(gp.x-sp.tx*v.l*.51,gp.y+.06,gp.z-sp.tz*v.l*.51);vScl.set(v.w*.76,.032,.
 carLightMesh.setMatrixAt(lightCount,mt);carLightMesh.setColorAt(lightCount++,color.set('#ff3d47'))}}
 carBodyMesh.count=bodyCount;carBodyMesh.instanceMatrix.needsUpdate=true;if(carBodyMesh.instanceColor)carBodyMesh.instanceColor.needsUpdate=true
 carLightMesh.count=lightCount;carLightMesh.instanceMatrix.needsUpdate=true;if(carLightMesh.instanceColor)carLightMesh.instanceColor.needsUpdate=true
+}
+function animatePeople(dt=.033){
+let simDt=dt*(rate===0?0:rate===1?1.0:2.0)
+simTime+=simDt
+let lightLvl=Math.min(1,Math.max(0,Math.sin((hour-6)*pi/12)*3)),nightLights=lightLvl<.48
+if(zoom>55)animateWorldTraffic(simDt,nightLights)
+else if(worldCrowd)worldCrowd.visible=false
+for(let tile of cache.values())if(tile.fleet){
+let f=tile.fleet
+f.crowd.visible=zoom>115&&tile.root.visible
+f.avatar.visible=tile.c===currentCell
+if(f.crowd.visible)driveFleet(tile,simDt,nightLights)}
+let d=current();if(!d||currentCell.r<0)return
+if(d.pendingCrowd){d.pendingCrowd=false;return}
+if(zoom>105&&crowdTileId!==d.c.id)spawnPeople()
+if(!crowd)return
+crowd.visible=zoom>115;if(!crowd.visible&&following<0)return
 let count=0
 for(let [i,p] of people.entries()){
 let ht=(hour+24+p.shiftOff)%24,phaseId=-1,home=p.home,k=home
@@ -1180,7 +1534,7 @@ p.simS=(p.simS+p.walkSpeed*simDt)%meta.totalLen
 let sp=samplePath(meta,p.simS,1),rx=-sp.tz,rz=sp.tx,sw=d.step*.082*p.sideSign
 v=surface(V(sp.x+rx*sw,0,sp.z+rz*sw),.065);tx=sp.tx;tz=sp.tz;moving=simDt>0
 }else{
-let lot=d.lots[k];v=surface(mix(lot.gate,lot.v,.24).add(V(.07*Math.sin(i),0,.07*Math.cos(i))),.065)}
+let lot=d.lots[k];v=surface(mix(lot.front||lot.gate,lot.v,.24).add(V(.07*Math.sin(i),0,.07*Math.cos(i))),.065)}
 p.v.copy(v)
 let leg=moving?.028*Math.sin(simTime*9+i):0,yaw=Math.atan2(tx,tz)
 qtn.setFromAxisAngle(up,yaw)
@@ -1210,7 +1564,7 @@ cam.up.copy(north);cam.lookAt(target.copy(center).multiplyScalar(R))
 Object.assign(cam,{left:-dx/scale,right:(w-dx)/scale,top:dy/scale,bottom:(dy-h)/scale,near:zoom<4?10:6000,far:zoom<4?18000:11200})
 cam.updateProjectionMatrix();cam.updateMatrixWorld()
 sun.position.copy(target).addScaledVector(center,63).addScaledVector(north,-22).addScaledVector(right,-41);sun.target.position.copy(target);sun.target.updateMatrixWorld()
-renderer.shadowMap.enabled=true;renderer.shadowMap.autoUpdate=zoom>=135
+renderer.shadowMap.enabled=true;renderer.shadowMap.autoUpdate=false
 }
 function screenPos(v){let a=v.clone().multiplyScalar(R).project(cam);return [(a.x+1)*innerWidth/2,(1-a.y)*innerHeight/2]}
 function ground(x,y){
@@ -1229,24 +1583,35 @@ function activate(c){
 if(currentCell===c)return
 currentCell=c;following=selected=-1;hideMark()
 if(c.r>=0){region=c.r;id=c.id}
-panel();if(current()&&c.r>=0)spawnPeople()
-else{if(crowd)crowd.visible=false;people=[]}}
-let lastLabelsMs=0,wasZoomingFast=false
+panel()
+let f=c.r>=0&&current()?.fleet
+if(f&&f.day===cur().day){
+crowd=f.crowd;avatar=f.avatar;carBodyMesh=f.body;carLightMesh=f.lights;vehicles=f.vehicles;people=f.people;crowdTileId=c.id}
+else{crowd=null;people=[];vehicles=[];crowdTileId=-1}}
+let lastLabelsMs=0,wasZoomingFast=false,lastLabelSig=''
 function labels(force=true){
 $('#distance').textContent=zoom<3?'Планета':zoom<12?'Страны':zoom<50?'Области':zoom<150?'Города':zoom<480?'Районы':'Улицы'
 $('#depth').value=Math.log(zoom);$('#factor').textContent=(zoom<10?zoom.toFixed(1):Math.round(zoom))+'×'
 let now=performance.now()
-if(!force&&now-lastLabelsMs<90)return
+if(!force&&now-lastLabelsMs<120)return
 lastLabelsMs=now
-let el=$('#labels');el.innerHTML='';let used=[]
+let used=[],items=[]
 function text(v,n,cls=''){
 if(v.dot(center)<.42)return
 let [x,y]=screenPos(v);if(x<26||x>innerWidth-26||y<68||y>innerHeight-79||(!mobile&&!side.hidden&&x<306&&y>120&&y<innerHeight-120))return
 if(used.some(p=>Math.abs(x-p[0])<(zoom>6&&zoom<48?158:116)&&Math.abs(y-p[1])<(zoom>6&&zoom<48?69:38)))return
-used.push([x,y]);let b=document.createElement('span');b.style.left=x+'px';b.style.top=y+'px';b.textContent=n;b.className=cls;if(cls==='pin'){b.style.pointerEvents='none';b.style.cursor='pointer';b.onclick=()=>travel(id,260);b.onwheel=e=>wheel(Math.exp(Math.max(-.5,Math.min(.5,-e.deltaY*.0035))),dx,dy)}el.append(b)}
+used.push([x,y]);items.push([x,y,n,cls])}
 if(zoom<140&&currentCell.r>=0&&!E.owner(s,id))text(currentCell.v,nameOf(id),'pin')
 if(zoom<5.5)groups.forEach((r,i)=>text(r[0].v,nation(i)))
-else if(zoom<260)for(let g of groups){if(g[0].v.dot(center)<.64)continue;for(let c of g)if(c!==currentCell&&c.v.dot(center)>1-6/zoom**2)text(c.v,(ownId(c.id)?'★ ':'• ')+nameOf(c.id),ownId(c.id)?'mine':'')}}
+else if(zoom<260)for(let g of groups){if(g[0].v.dot(center)<.64)continue;for(let c of g)if(c!==currentCell&&c.v.dot(center)>1-6/zoom**2)text(c.v,(ownId(c.id)?'★ ':'• ')+nameOf(c.id),ownId(c.id)?'mine':'')}
+let sig=items.map(([x,y,n,cls])=>Math.round(x/2)+','+Math.round(y/2)+','+n+','+cls).join('|')
+if(sig===lastLabelSig)return
+lastLabelSig=sig
+let el=$('#labels');el.innerHTML=''
+for(let [x,y,n,cls] of items){
+let b=document.createElement('span');b.style.left=x+'px';b.style.top=y+'px';b.textContent=n;b.className=cls
+if(cls==='pin'){b.style.pointerEvents='none';b.style.cursor='pointer';b.onclick=()=>travel(id,260);b.onwheel=e=>wheel(Math.exp(Math.max(-.5,Math.min(.5,-e.deltaY*.0035))),dx,dy)}
+el.append(b)}}
 const ownId=i=>me()?.ids.includes(i)
 let meshKey='',localIndex=new T.BufferAttribute(new Uint32Array(120000),1).setUsage(T.DynamicDrawUsage)
 function cull(){
@@ -1271,7 +1636,7 @@ local.material.opacity=.27*smooth(3,16,zoom)*(1-smooth(64,108,zoom))
 roads.material.opacity=.16*smooth(9,21,zoom)*(1-smooth(30,66,zoom))
 pins.material.opacity=smooth(3,13,zoom)*(1-smooth(34,70,zoom))
 for(let o of [national,shore,local,roads,pins])o.visible=o.material.opacity>.005
-if(zoom<4&&following<0&&!dlg.open){for(let d of cache.values())drop(d);crowd=null;people=[]}
+if(zoom<=32){primeStreets(currentCell);if(currentCell.r>=0&&prepared.has(currentCell.id))primeStreets(currentCell.near.find(n=>n.r>=0&&!prepared.has(n.id)&&!cache.has(n.id)))}
 drawBlocks(zoom);showLand(zoom);jobsQueue=[]
 if(!close){for(let d of cache.values())d.root.visible=false;return}
 let wanted=[],seen=new Set([currentCell]),front=[currentCell],depth=zoom>140?2:zoom>68?3:4
@@ -1286,11 +1651,12 @@ wanted.sort((a,b)=>b.v.dot(center)-a.v.dot(center))
 let max=zoom<42?14:zoom<62?22:20
 wanted=wanted.slice(0,max)
 if(currentCell.r>=0&&!wanted.includes(currentCell))wanted.unshift(currentCell)
+if(zoom>68)for(let c of currentCell.near)if(c.r>=0&&currentCell.roadLinks?.has(c.id)&&!wanted.includes(c))wanted.push(c)
 let wantSet=new Set(wanted)
 for(let d of cache.values()){
 d.root.visible=wantSet.has(d.c)
 if(d.root.visible){
-let show=zoom>66&&!!d.buildings;d.dot.visible=!show;if(d.buildings)d.buildings.visible=show;d.signs.visible=zoom>290&&ownId(d.c.id)}}
+let show=zoom>66&&!!d.buildings&&!d.inProgress;d.dot.visible=!show;if(d.buildings)d.buildings.visible=show;if(d.woodsGroup)d.woodsGroup.visible=show;d.signs.visible=zoom>290&&ownId(d.c.id)}}
 if(cache.size>64){
 let hidden=[...cache.values()].filter(d=>!d.root.visible).sort((a,b)=>a.c.v.dot(center)-b.c.v.dot(center))
 for(let d of hidden){if(cache.size<=64)break;drop(d)}}
@@ -1301,16 +1667,40 @@ else{
 if(zoom>66&&i<12&&!d.buildings)jobsQueue.push([c,1])
 if(d._needsSync)jobsQueue.push([c,2])}
 if(zoom>66&&i<12&&!d)jobsQueue.push([c,1])}
-jobsQueue.sort(([a,u],[b,v])=>(u-v)*10+(a===currentCell?-3:0)-(b===currentCell?-3:0))}
+jobsQueue.sort(([a,u],[b,v])=>(u-v)*10+(a===currentCell?-22:0)-(b===currentCell?-22:0))
+primeStreets(wanted.find(c=>!cache.has(c.id)&&!prepared.has(c.id)))}
+let activeJob=null
+function* prepareTile(c,k,d){
+if(!k&&!d){
+let tile=yield* districtSteps(c)
+if(tile){tile.signs.visible=zoom>290&&ownId(c.id);if(c===currentCell)tile.pendingCrowd=true}
+}else if(k===1&&d&&!d.buildings){
+if(!d.woodsGroup)buildWoods(d)
+yield
+if(cache.get(c.id)===d&&!d.buildings){
+let iter=modelSteps(d),step=iter.next()
+d.inProgress=true;d.buildings.visible=false
+while(!step.done){yield;step=iter.next()}
+d.inProgress=false;d.bldBorn=performance.now();d.buildings.visible=zoom>66}
+}else if(k===2&&d?._needsSync){
+d._needsSync=false
+yield* countryRing(d,null,null,null,d._meadow,d._streets,false)
+if(d.woodsGroup)buildWoods(d)}}
 function processJob(dt=0,zoomingFast=false){
-if(!jobsQueue.length)return
-if(zoomingFast&&(jobsQueue[0][1]!==0||dt>.032))return
-let [c,k]=jobsQueue.shift(),d=cache.get(c.id)
-if(!k&&!d){d=district(c);d.signs.visible=zoom>290&&ownId(c.id);if(c===currentCell)spawnPeople()}
-else if(k===1&&d&&!d.buildings)buildModels(d)
-else if(k===2&&d&&d._needsSync){
-d._needsSync=false;countryRing(d,null,null,null,d._meadow,d._streets,false)
-if(d.buildings){dispose(d.buildings);d.buildings=null;if(zoom>66)jobsQueue.push([c,1])}}}
+let until=performance.now()+(zoomingFast?3.5:6)
+if(!activeJob){
+while(jobsQueue.length){
+let [c,k]=jobsQueue[0],d=cache.get(c.id)
+if(!k&&d||k===1&&d?.buildings||k===2&&!d?._needsSync){jobsQueue.shift();continue}
+if(!k&&!prepared.has(c.id)&&!workerFailed){primeStreets(c);return}
+if(zoomingFast&&k===2)return
+jobsQueue.shift()
+activeJob={c,d,iter:prepareTile(c,k,d)}
+break}}
+if(!activeJob)return
+if(activeJob.d&&activeJob.d!==cache.get(activeJob.c.id)){activeJob=null;return}
+do{if(activeJob.iter.next().done){activeJob=null;return}}while(performance.now()<until)}
+
 function fly(v,z){
 following=-1;zoomAt=null;flight={from:center.clone(),to:v.clone(),z0:zoom,z1:z,t:performance.now(),duration:Math.min(2100,620+center.angleTo(v)*850+Math.abs(Math.log(z/zoom))*122)};goal=z;dirty=true}
 function travel(i,z=148){dlg.close();fly(byId.get(i).v,z)}
@@ -1889,13 +2279,14 @@ if(m<dist){dist=m;idx=i}})
 if(tool?.op==='map'){let h=E.network(cur()),a=E.stats(cur(),s);$('#hint').textContent='№ '+(idx+1)+' · '+(lens==='traffic'?'Перегружено сегментов '+a.jam:lens==='value'?h.value[idx]+'/100':lens==='smog'?h.smog[idx]?'Загрязнение':'Чисто':lens==='access'?h.access[idx]&&a.power>=0?'Есть свет':'Нет света':lens==='wet'?h.wet[idx]&&a.water>=0&&a.sewer>=0?'Сети работают':'Нет воды или стоков':h[lens]?.[idx]?'В зоне обслуживания':'Вне охвата');return}if(!own()){inspectLot(idx);return}
 lot(idx)}
 onkeydown=e=>{if(dlg.open)return;if(e.code==='Slash'||e.key==='/'){e.preventDefault();find();return}if(e.key==='+'||e.key==='=')wheel(1.7,dx,dy);if(e.key==='-')wheel(.58,dx,dy);if(!online&&e.code==='Space'){e.preventDefault();rate=rate?0:1;timeButtons()}}
-let previous=0,prevStage=0
+let previous=0,prevStage=0,frameTick=0
 function frame(ms){
-requestAnimationFrame(frame);if(ms-previous<23)return
+requestAnimationFrame(frame);if(ms-previous<8)return
+frameTick++
 let dt=Math.min(.16,(ms-previous)/1000);previous=ms
 if(online){hour=Math.min(23.999,serverHour+(performance.now()-received)/2000);ticker=(s.epoch||0)*48+hour*2}else ticker+=dt*rate
 if(!online&&!ticking&&!lock&&!gesture){hour+=dt*rate/2;if(hour>=24){hour=0
-if(me()&&!online){ticking=true;let mid=me().ids[0],prevPop=E.population(s.towns[mid]);send({op:'tick',id:mid}).then(ok=>{if(ok){let newPop=E.population(s.towns[mid]);let ms=[150,300,500,1000,5000,10000,25000,50000].find(v=>prevPop<v&&newPop>=v);if(ms)note('🏆 Новый уровень города: '+ms.toLocaleString('ru')+' жит.!');for(let d of cache.values())if(d.signature!==signature(townOf(d.c.id)))drop(d);dirty=true;if(currentCell.r>=0&&current())spawnPeople();panel()}}).finally(()=>ticking=false)}}}
+if(me()&&!online){ticking=true;let mid=me().ids[0],prevPop=E.population(s.towns[mid]);send({op:'tick',id:mid}).then(ok=>{if(ok){let newPop=E.population(s.towns[mid]);let ms=[150,300,500,1000,5000,10000,25000,50000].find(v=>prevPop<v&&newPop>=v);if(ms)note('🏆 Новый уровень города: '+ms.toLocaleString('ru')+' жит.!');for(let d of cache.values())if(d.signature!==signature(townOf(d.c.id)))drop(d);dirty=true;crowdTileId=-1;if(currentCell.r>=0&&current()&&zoom>105)spawnPeople();panel()}}).finally(()=>ticking=false)}}}
 $('#time').textContent=(me()?'День '+(online?(s.epoch||0)+1:s.towns[me().ids[0]].day)+' · ':'')+String(Math.floor(hour)).padStart(2,'0')+':'+String(Math.floor(hour%1*60)).padStart(2,'0')
 idleOrbit(ms,dt);animateCamera(ms,dt);turnMoon(dt);tide.value=ticker;lightSpot.value.copy(center).addScaledVector(right,-.5).addScaledVector(north,.28).normalize();missionFrame(ms,dt)
 if(dlg?.open&&typeof flightPage!=='undefined'&&flightPage)return
@@ -1909,19 +2300,45 @@ let opacity=smooth(32,64,zoom)*smooth(0,235,ms-d.born)
 d.fringe[0].material.opacity=.39*opacity;d.fringe[1].material.opacity=.94*opacity;d.range.material.opacity=opacity;d.pavement.material.opacity=opacity;d.hint.material.opacity=opacity
 d.details[0].material.opacity=.14*opacity;d.details[1].material.opacity=.82*opacity
 d.signs.visible=zoom>280&&!!ownId(d.c.id)
-if(d.buildings)d.buildings.scale.y=Math.max(.01,smooth(66,105,zoom)*(lens||tool?.op==='road'||tool?.op==='avenue'?.24:1))}
+let bFade=smooth(66,105,zoom)*smooth(0,180,ms-(d.bldBorn||d.born))
+if(d.buildings)d.buildings.scale.y=Math.max(.01,bFade*(lens||tool?.op==='road'||tool?.op==='avenue'?.24:1))
+if(d.woodsGroup)d.woodsGroup.scale.y=Math.max(.01,bFade)}
 if(zoom>60)for(let d of cache.values())if(d.root.visible)for(let f of d.rotors)f.rotation.z=ticker*1.55
-if(currentCell.r>=0&&current())animatePeople(dt)
+animatePeople(dt)
 $('#badge').textContent=following>=0&&people[following]?people[following].name+' · '+people[following].status:currentCell.r<0?'Океан':zoom<12?'216 стран · 23 754 города':zoom<125?title(id):'◉ '+nameOf(id)+' · '+nation(region)
-orbitals();renderNetwork();renderer.render(scene,cam)}
+orbitals();renderNetwork()
+if(zoom>=135&&frameTick%(wasZoomingFast?4:2)===0)renderer.shadowMap.needsUpdate=true
+renderer.render(scene,cam)}
+// Warm the city shader variants once, before the first interactive frame.
+// Keep the materials alive so Three retains the corresponding GL programs.
+const warmMaterials=[]
+function primeCityShaders(){
+camera()
+let g=group(scene,...target.toArray())
+g.scale.setScalar(30)
+let geo=cube.clone()
+geo.setAttribute('color',new T.BufferAttribute(new Float32Array(geo.attributes.position.count*3).fill(1),3))
+for(let decorate of [groundDetail,rockDetail]){
+let mat=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide,transparent:true})
+decorate(mat);warmMaterials.push(mat)
+let m=new T.Mesh(geo,mat);m.receiveShadow=true;g.add(m)}
+for(let mat of [cityMaterial,new T.MeshLambertMaterial(),new T.MeshBasicMaterial()]){
+warmMaterials.push(mat)
+let m=new T.InstancedMesh(cube,mat,1)
+m.setColorAt(0,new T.Color('white'));m.castShadow=m.receiveShadow=true;g.add(m)}
+renderer.setScissorTest(true)
+renderer.setScissor(innerWidth/2,innerHeight/2,2,2)
+renderer.shadowMap.needsUpdate=true
+try{renderer.render(scene,cam)}
+finally{renderer.setScissorTest(false);g.removeFromParent();clear(g);geo.dispose()}}
 async function start(){
 if(online){if(!token){let a=new Uint8Array(24);crypto.getRandomValues(a);token=Array.from(a,x=>x.toString(16).padStart(2,'0')).join('');localStorage.setItem(location.pathname,token)}
 if(!await send())return
 setInterval(async()=>{if(!lock&&await send()){
 for(let d of cache.values())if(d.signature!==signature(townOf(d.c.id)))drop(d)
-if(current()&&currentCell.r>=0&&current().lastDay!==cur().day){current().lastDay=cur().day;spawnPeople()}syncRoutes();dirty=true;panel()}},4000)}
+if(current()&&currentCell.r>=0&&current().lastDay!==cur().day){current().lastDay=cur().day;crowdTileId=-1;if(zoom>105)spawnPeople()}syncRoutes();dirty=true;panel()}},4000)}
 if(me()){id=me().ids[0];currentCell=byId.get(id);region=currentCell.r;center.copy(currentCell.v);zoom=goal=132}
 else{currentCell=byId.get(0);region=currentCell.r;center.copy(currentCell.v);zoom=goal=2.6;dirty=true}
-resize();setup();if(typeof cfCheckDeepLink==='function')cfCheckDeepLink();requestAnimationFrame(frame)}
+resize();primeStreets(currentCell);primeCityShaders();setup();if(typeof cfCheckDeepLink==='function')cfCheckDeepLink();requestAnimationFrame(frame)}
 
 

@@ -310,7 +310,7 @@ dialog:has(#roads){padding:14px}
 .trafficPill{flex:1 1 auto;margin:0!important;padding:6px 10px!important;border-radius:10px;background:#a1c6f50c;border:1px solid #c9e1ff14;font-size:12px;display:flex;justify-content:space-between;align-items:center;color:#dceaf8;cursor:pointer}
 .trafficPill b{font-size:13px}
 </style><div id=bg></div><canvas id=sky></canvas><canvas id=view></canvas><div id=labels></div><header><span style="color:#c8b5ff;font-size:28px">◉</span><div>Coffer <span style="color:#c8b5ff">Worlds</span></div><div id=mode></div><button id=home>Страны</button><button id=help>?</button></header><div id=clock hidden></div><aside></aside><button id=mobile>Скрыть</button><nav></nav><footer></footer><div id=badge></div><div id=note hidden></div><dialog></dialog>
-<script>/*THREE*/</script><script>/*SPACE*/</script><script>/*CHAIN*/</script><script>/*ECONOMY*/
+<script data-sim>/*THREE*/</script><script data-sim>/*SPACE*/</script><script data-sim>/*CHAIN*/</script><script data-sim>/*ECONOMY*/
 /*GEO*/</script><script>
 const $=s=>document.querySelector(s),E=Engine,T=THREE,V=(...a)=>new T.Vector3(...a),pi=Math.PI,tau=pi*2,dlg=$('dialog'),side=$('aside'),cv=$('#view')
 let seed=97,rand=()=>((seed=seed*16807%2147483647)/2147483647),notice

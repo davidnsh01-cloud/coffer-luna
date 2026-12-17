@@ -3,9 +3,11 @@ function group(p,x=0,y=0,z=0){let g=new T.Group();p.add(g);g.position.set(x,y,z)
 function shape(p,c,x,y,z,w,h,d,geo=cube){
 let mat=materials[c]??=new T.MeshStandardMaterial({color:c,flatShading:true,emissive:c==='#ffefaf'?0xffaf45:0,emissiveIntensity:.12})
 let m=new T.Mesh(geo,mat);p.add(m);m.position.set(x,y,z);m.scale.set(w,h,d);m.castShadow=m.receiveShadow=true;return m}
+const cityMaterial=new T.MeshStandardMaterial({color:0xffffff,flatShading:true})
 function batch(root){let sets=new Map();root.updateWorldMatrix(true,true);let inv=root.matrixWorld.clone().invert()
-root.traverse(m=>{if(!m.isMesh)return;let key=m.geometry.id+':'+m.material.id;if(!sets.has(key))sets.set(key,[]);sets.get(key).push(m)})
-root.clear();for(let ms of sets.values()){let m=new T.InstancedMesh(ms[0].geometry,ms[0].material,ms.length);ms.forEach((v,i)=>m.setMatrixAt(i,new T.Matrix4().multiplyMatrices(inv,v.matrixWorld)));m.castShadow=m.receiveShadow=true;root.add(m)}}
+root.traverse(m=>{if(!m.isMesh)return;let key=m.geometry.id+':'+(m.material.emissive?.getHex()?m.material.id:'solid');if(!sets.has(key))sets.set(key,[]);sets.get(key).push(m)})
+root.clear();for(let ms of sets.values()){let solid=!ms[0].material.emissive?.getHex(),m=new T.InstancedMesh(ms[0].geometry,solid?cityMaterial:ms[0].material,ms.length),matrix=new T.Matrix4()
+ms.forEach((v,i)=>{m.setMatrixAt(i,matrix.multiplyMatrices(inv,v.matrixWorld));if(solid)m.setColorAt(i,v.material.color)});m.castShadow=m.receiveShadow=true;root.add(m)}}
 function clear(g){g.traverse(o=>{if(o.isInstancedMesh)o.dispose()});g.clear()}
 const grass='#7ac58a',cream='#ffe7bb',roof='#eb664d',blue='#427ba0',glass='#315472',lamp='#ffefaf',walk='#d4c8b9',road='#53637a',treegreen='#358166'
 function tree(g,x,z,r=1){let p=group(g,x,0,z);p.scale.setScalar(r);shape(p,'#a06946',0,.27,0,.09,.54,.09)

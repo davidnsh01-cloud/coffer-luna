@@ -106,9 +106,18 @@ if(ps.every(p=>(x-p.v.x)**2+(z-p.v.z)**2>step*step*.14))add(a,b)}
 // Trim excess samples across the whole municipality, preserving complete coverage.
 for(let i=ps.length-1;i>0;i--){let j=Math.floor(rand()*(i+1));[ps[i],ps[j]]=[ps[j],ps[i]]}
 let keep=new Set(ps)
-for(let gap of [1.01,1.7,10])for(let p of ps){
+for(let gap of [1.01,1.7,10]){
 if(keep.size<=cap)break
-if(ps.some(q=>q!==p&&keep.has(q)&&p.v.distanceToSquared(q.v)<gap*gap*step*step))keep.delete(p)}
+let cell=gap*step,g2=cell*cell,bk=new Map()
+for(let q of keep){let k=Math.floor(q.v.x/cell)*4096+Math.floor(q.v.z/cell);if(!bk.has(k))bk.set(k,[]);bk.get(k).push(q)}
+for(let p of ps){
+if(keep.size<=cap)break
+if(!keep.has(p))continue
+let bx=Math.floor(p.v.x/cell),bz=Math.floor(p.v.z/cell),hit=false
+for(let dx=-1;dx<=1&&!hit;dx++)for(let dz=-1;dz<=1&&!hit;dz++){
+let arr=bk.get((bx+dx)*4096+(bz+dz));if(!arr)continue
+for(let q of arr)if(q!==p&&keep.has(q)&&p.v.distanceToSquared(q.v)<g2){hit=true;break}}
+if(hit)keep.delete(p)}}
 ps=[...keep].sort((a,b)=>a.order-b.order)
 let tile={c,poly:outer,city:outer.map(p=>p.clone().multiplyScalar(Math.min(.69,E.extent(c.id)*.66))),lots:ps,ps,nodes:[],edges:[],step,buildings:null,rotors:[],highways:[],optional:[]}
 let vertices=new Map()
