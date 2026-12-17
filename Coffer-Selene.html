@@ -4047,7 +4047,14 @@ let terrainGroup=null,terrainMesh=null,padGroup=null,cloudGroup=null,terrainBody
 let shipFrame=null,shipGroup=null,shipSig='',shipMeta=null
 let debrisMap=new Map(),puffs=[],lastDebrisCount=0,lastDebrisTime=-1,exhaustAcc=0
 let camYaw=.32,camPitch=.16,camDist=34,camDistCur=34,lastW=0,lastH=0,lastDpr=0
-let planetTextures={},terrainTextures={},glowTex=null,smokeTex=null,cloudTex=null
+let planetTextures={},terrainTextures={},glowTex=null,smokeTex=null,cloudTex=null,earthCloudTex=null
+const MAP_SCALE=1e-5,MAX_TRAJ_PTS=220
+let mapScene=null,mapCam=null,mapEarth=null,mapMoon=null,mapMoonSoi=null,mapMars=null,mapMarsSoi=null
+let mapMoonOrbit=null,mapMarsOrbit=null,mapTrajLine=null,mapTrajGeo=null,mapTrajPos=null
+let mapEncSoi=null,mapEncDot=null,mapApDot=null,mapPeDot=null,mapTliRing=null,mapShipDot=null
+let mapYaw=.58,mapPitch=.54,mapDist=12.5,mapDistCur=12.5,mapTarget=new T.Vector3(),mapTargetCur=new T.Vector3(),mapFocusLast='',mapSnap=true
+const _mP1=new T.Vector3(),_mP2=new T.Vector3(),_mProj=new T.Vector3()
+const _mR=new T.Vector3(),_mV=new T.Vector3(),_mH=new T.Vector3(),_mE=new T.Vector3(),_mPH=new T.Vector3(),_mQH=new T.Vector3()
 
 // Reusable scratch math objects (zero per-frame heap churn)
 const _bgDark=new T.Color(0x04070d),_bgEarth=new T.Color(0x5ea2e8),_bgMars=new T.Color(0x8e4c34),_bgWork=new T.Color()
@@ -4164,6 +4171,70 @@ g.fillStyle='rgba(42,46,54,.42)';g.beginPath();g.arc(cx,cy,r,0,tau);g.fill()
 g.strokeStyle='rgba(220,228,238,.25)';g.lineWidth=1.5;g.stroke()}}
 let tex=new T.CanvasTexture(c);tex.colorSpace=T.SRGBColorSpace
 return planetTextures[kind]=tex}
+
+function makeEarthCloudTex(){
+if(earthCloudTex)return earthCloudTex
+if(typeof document==='undefined')return null
+let c=document.createElement('canvas');c.width=1024;c.height=512
+let g=c.getContext('2d'),hVal=(x,y,s)=>{let n=Math.sin(x*12.9898+y*78.233+s)*43758.5453;return n-Math.floor(n)}
+g.clearRect(0,0,1024,512)
+for(let i=0;i<150;i++){
+let cx=hVal(i,1,3)*1024,cy=34+hVal(i,2,7)*444,rx=28+hVal(i,3,11)*92,ry=6+hVal(i,4,13)*18
+let al=.12+hVal(i,5,17)*.22
+let gr=g.createRadialGradient(cx,cy,2,cx,cy,rx)
+gr.addColorStop(0,`rgba(255,255,255,${al})`);gr.addColorStop(.6,`rgba(240,248,255,${al*.45})`);gr.addColorStop(1,'rgba(240,248,255,0)')
+g.save();g.translate(cx,cy);g.scale(1,ry/rx);g.fillStyle=gr;g.beginPath();g.arc(0,0,rx,0,tau);g.fill();g.restore()}
+earthCloudTex=new T.CanvasTexture(c);earthCloudTex.colorSpace=T.SRGBColorSpace;earthCloudTex.wrapS=T.RepeatWrapping
+return earthCloudTex}
+
+function makeFresnelHalo(r,g,b,mult,radius=1.078){
+return new T.Mesh(new T.SphereGeometry(radius,64,40),new T.ShaderMaterial({
+side:T.BackSide,transparent:true,depthWrite:false,
+vertexShader:'varying vec3 v;void main(){v=normalMatrix*normal;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+fragmentShader:`varying vec3 v;void main(){gl_FragColor=vec4(${r},${g},${b},smoothstep(.0,.35,-v.z)*${mult});}`}))}
+
+function buildSeleneGlobeGroup(opts={}){
+let grp=new T.Group()
+if(typeof globe!=='undefined'&&globe?.geometry?.attributes?.position&&globe?.geometry?.attributes?.color){
+let rSrc=(typeof R==='number'&&R>100)?R:4000,invR=1/rSrc
+let srcP=globe.geometry.attributes.position.array,srcC=globe.geometry.attributes.color.array
+let pArr=new Float32Array(srcP.length),cArr=new Float32Array(srcC)
+for(let i=0;i<srcP.length;i++)pArr[i]=srcP[i]*invR
+let geo=new T.BufferGeometry()
+geo.setAttribute('position',new T.BufferAttribute(pArr,3))
+geo.setAttribute('color',new T.BufferAttribute(cArr,3))
+geo.computeVertexNormals()
+grp.add(new T.Mesh(geo,new T.MeshLambertMaterial({vertexColors:true})))
+if(typeof shore!=='undefined'&&shore?.geometry?.attributes?.position){
+let sp=shore.geometry.attributes.position.array,sArr=new Float32Array(sp.length),sK=1.0018*invR
+for(let i=0;i<sp.length;i++)sArr[i]=sp[i]*sK
+let sg=new T.BufferGeometry();sg.setAttribute('position',new T.BufferAttribute(sArr,3))
+grp.add(new T.LineSegments(sg,new T.LineBasicMaterial({color:0x9cffff,transparent:true,opacity:.72,depthWrite:false})))}
+if(typeof national!=='undefined'&&national?.geometry?.attributes?.position){
+let np=national.geometry.attributes.position.array,nArr=new Float32Array(np.length),nK=1.0022*invR
+for(let i=0;i<np.length;i++)nArr[i]=np[i]*nK
+let ng=new T.BufferGeometry();ng.setAttribute('position',new T.BufferAttribute(nArr,3))
+grp.add(new T.LineSegments(ng,new T.LineBasicMaterial({color:0xfff0c6,transparent:true,opacity:.32,depthWrite:false})))}
+if(typeof dots!=='undefined'&&dots?.length){
+let dArr=new Float32Array(dots.length),dK=1.004*invR
+for(let i=0;i<dots.length;i++)dArr[i]=dots[i]*dK
+let dg=new T.BufferGeometry();dg.setAttribute('position',new T.BufferAttribute(dArr,3))
+grp.add(new T.Points(dg,new T.PointsMaterial({color:0xffedbd,size:opts.pinSize||2.4,sizeAttenuation:false,transparent:true,opacity:.88,depthWrite:false})))}
+}else{
+let tex=makePlanetTex('earth')
+grp.add(new T.Mesh(new T.SphereGeometry(1,64,48),new T.MeshLambertMaterial({map:tex,color:tex?0xffffff:0x4a90d9})))}
+let cTex=makeEarthCloudTex()
+let cloudM=new T.Mesh(new T.SphereGeometry(1.02,48,32),new T.MeshLambertMaterial({map:cTex,color:0xffffff,transparent:true,opacity:cTex?.52:0,depthWrite:false}))
+if(!cTex)cloudM.visible=false
+grp.add(cloudM);grp.userData.clouds=cloudM
+grp.add(makeFresnelHalo('.32','.72','1.','.78',1.078))
+return grp}
+
+function disposeObjTree(g){
+if(!g)return
+g.traverse(obj=>{
+if(obj.geometry)try{obj.geometry.dispose()}catch{}
+if(obj.material){let mats=Array.isArray(obj.material)?obj.material:[obj.material];for(let mt of mats)try{mt.dispose()}catch{}}})}
 
 function disposeGroupGeos(g){
 if(!g)return
@@ -4339,17 +4410,21 @@ let m=new T.Sprite(pm);m.visible=false;scene.add(m);puffs.push({m,vx:0,vy:0,vz:0
 
 function ensurePlanet(kind){
 if(planetMesh&&planetBodyKind===kind)return
-if(planetMesh){try{planetMesh.geometry.dispose();planetMesh.material.dispose()}catch{};scene.remove(planetMesh);planetMesh=null}
-if(atmoMesh){try{atmoMesh.geometry.dispose();atmoMesh.material.dispose()}catch{};scene.remove(atmoMesh);atmoMesh=null}
+if(planetMesh){disposeObjTree(planetMesh);scene.remove(planetMesh);planetMesh=null}
+if(atmoMesh){disposeObjTree(atmoMesh);scene.remove(atmoMesh);atmoMesh=null}
+if(kind==='earth'){
+planetMesh=buildSeleneGlobeGroup({pinSize:2.0})
+planetMesh.rotation.z=Math.PI*.5
+scene.add(planetMesh)
+}else{
 let tex=makePlanetTex(kind)
-let pMat=new T.MeshStandardMaterial({map:tex,color:tex?0xffffff:(kind==='mars'?0xc75c38:kind==='moon'?0x888f9a:0x4a90d9),roughness:.88,metalness:.05})
+let pMat=new T.MeshStandardMaterial({map:tex,color:tex?0xffffff:(kind==='mars'?0xc75c38:0x888f9a),roughness:.88,metalness:.05})
 planetMesh=new T.Mesh(new T.SphereGeometry(1,64,48),pMat)
 planetMesh.rotation.z=Math.PI*.5 // Keep equator facing +Y so pole fan is never under the rocket
 scene.add(planetMesh)
-if(kind==='earth'||kind==='mars'){
-let aCol=kind==='mars'?0xf09260:0x74bfff
-atmoMesh=new T.Mesh(new T.SphereGeometry(1,48,32),new T.MeshBasicMaterial({color:aCol,transparent:true,opacity:kind==='mars'?.14:.22,side:T.BackSide,depthWrite:false}))
-scene.add(atmoMesh)}
+if(kind==='mars'){
+atmoMesh=makeFresnelHalo('.95','.46','.25','.58',1.075)
+scene.add(atmoMesh)}}
 planetBodyKind=kind}
 
 function spawnPuff(x,y,z,vx,vy,vz,col,s0,life,grow=2.8,op0=.42){
@@ -4445,6 +4520,7 @@ if(showSphere){
 let maxD=55000,sc=Math.min(1,maxD/Math.max(1,b.r+alt))
 let rVis=Math.max(4,b.r*sc),dVis=(b.r+alt)*sc,sink=Math.max(0,(6000-alt)*.18)
 planetMesh.scale.setScalar(rVis);planetMesh.position.set(0,-dVis-belowCom*sc-sink,0);planetMesh.rotation.y=radAng
+if(planetMesh.userData?.clouds)planetMesh.userData.clouds.rotation.y+=dt*.018
 if(atmoMesh){atmoMesh.scale.setScalar(rVis+(b.atm||0)*sc);atmoMesh.position.copy(planetMesh.position)}}}
 
 if(terrainBodyKind!==m.body)buildTerrain(m.body)
@@ -4502,15 +4578,241 @@ cam.position.set(Math.sin(camYaw)*Math.cos(camPitch)*camDistCur+sx,Math.sin(camP
 cam.lookAt(0,0,0)
 renderer.render(scene,cam);return true}
 
+function toMapVec(sx,sy,sz,out){
+return out.set((sx||0)*MAP_SCALE,(sz||0)*MAP_SCALE,-(sy||0)*MAP_SCALE)}
+
+function makeCircleLine(radius,segs,color,opacity){
+let pts=[]
+for(let i=0;i<segs;i++){let a=(i/segs)*tau;pts.push(new T.Vector3(Math.cos(a)*radius,0,Math.sin(a)*radius))}
+let geo=new T.BufferGeometry().setFromPoints(pts)
+return new T.LineLoop(geo,new T.LineBasicMaterial({color,transparent:true,opacity,depthWrite:false}))}
+
+function initMapScene(){
+if(mapScene)return
+mapScene=new T.Scene()
+mapCam=new T.PerspectiveCamera(44,1,.12,3000)
+mapScene.add(new T.HemisphereLight(0xf6faff,0x203048,1.55))
+let sunM=new T.DirectionalLight(0xfff5e4,1.95);sunM.position.set(160,85,140);mapScene.add(sunM)
+let rimM=new T.DirectionalLight(0x5da9ff,.55);rimM.position.set(-140,-40,-120);mapScene.add(rimM)
+
+let sg=new T.BufferGeometry(),pts=new Float32Array(1400*3)
+for(let i=0;i<1400;i++){
+let u=Math.random()*2-1,th=Math.random()*tau,sr=Math.sqrt(1-u*u),R=1200
+pts[i*3]=R*sr*Math.cos(th);pts[i*3+1]=R*u;pts[i*3+2]=R*sr*Math.sin(th)}
+sg.setAttribute('position',new T.BufferAttribute(pts,3))
+mapScene.add(new T.Points(sg,new T.PointsMaterial({color:0xf2f7ff,size:2.2,sizeAttenuation:false,transparent:true,opacity:.92})))
+
+mapEarth=buildSeleneGlobeGroup({pinSize:2.6})
+mapEarth.scale.setScalar(E.EARTH.r*MAP_SCALE)
+mapScene.add(mapEarth)
+
+mapMoonOrbit=makeCircleLine(E.MOON.orbitR*MAP_SCALE,160,0x89a8d4,.34)
+mapScene.add(mapMoonOrbit)
+let moonTex=makePlanetTex('moon')
+mapMoon=new T.Mesh(new T.SphereGeometry(1,36,28),new T.MeshStandardMaterial({map:moonTex,color:moonTex?0xffffff:0x8c929c,roughness:.9,metalness:.04}))
+mapMoon.scale.setScalar(E.MOON.r*MAP_SCALE);mapScene.add(mapMoon)
+mapMoonSoi=new T.Group()
+mapMoonSoi.add(makeCircleLine(E.MOON.soi*MAP_SCALE,72,0xa8c4e8,.34))
+mapMoonSoi.add(new T.Mesh(new T.SphereGeometry(E.MOON.soi*MAP_SCALE,24,16),new T.MeshBasicMaterial({color:0x88b4e8,transparent:true,opacity:.045,depthWrite:false,side:T.DoubleSide})))
+mapScene.add(mapMoonSoi)
+
+if(E.MARS){
+mapMarsOrbit=makeCircleLine(E.MARS.orbitR*MAP_SCALE,200,0xe07b58,.32)
+mapScene.add(mapMarsOrbit)
+let marsTex=makePlanetTex('mars')
+mapMars=new T.Group()
+mapMars.add(new T.Mesh(new T.SphereGeometry(1,40,30),new T.MeshStandardMaterial({map:marsTex,color:marsTex?0xffffff:0xc75c38,roughness:.88,metalness:.05})))
+mapMars.add(makeFresnelHalo('.96','.48','.26','.58',1.09))
+mapMars.scale.setScalar(E.MARS.r*MAP_SCALE);mapScene.add(mapMars)
+mapMarsSoi=new T.Group()
+mapMarsSoi.add(makeCircleLine(E.MARS.soi*MAP_SCALE,80,0xe87c54,.34))
+mapMarsSoi.add(new T.Mesh(new T.SphereGeometry(E.MARS.soi*MAP_SCALE,24,16),new T.MeshBasicMaterial({color:0xe87c54,transparent:true,opacity:.04,depthWrite:false,side:T.DoubleSide})))
+mapScene.add(mapMarsSoi)}
+
+mapTrajGeo=new T.BufferGeometry()
+mapTrajPos=new Float32Array(MAX_TRAJ_PTS*3)
+mapTrajGeo.setAttribute('position',new T.BufferAttribute(mapTrajPos,3))
+mapTrajGeo.setDrawRange(0,0)
+mapTrajLine=new T.Line(mapTrajGeo,new T.LineBasicMaterial({color:0xb8e2ff,transparent:true,opacity:.92}))
+mapTrajLine.frustumCulled=false;mapScene.add(mapTrajLine)
+
+let mkDot=(col)=>new T.Mesh(new T.SphereGeometry(1,14,10),new T.MeshBasicMaterial({color:col}))
+mapApDot=mkDot(0x8be4ff);mapPeDot=mkDot(0xffd97d);mapEncDot=mkDot(0xffe184);mapShipDot=mkDot(0xffffff)
+mapTliRing=makeCircleLine(1,32,0xffde7a,.9)
+mapEncSoi=makeCircleLine(1,64,0xffd273,.55)
+for(let obj of [mapApDot,mapPeDot,mapEncDot,mapShipDot,mapTliRing,mapEncSoi]){obj.visible=false;mapScene.add(obj)}}
+
+function mapOrbit(dx,dy){mapYaw+=dx*.008;mapPitch=cl(mapPitch+dy*.007,-1.48,1.48)}
+function mapZoomBy(f){mapDist=cl(mapDist/f,1.5,220)}
+function setMapFocus(focus){
+mapFocusLast=focus;mapSnap=true
+mapDist=focus==='earth'?12.5:focus==='moon'?7.5:focus==='mars'?11:9}
+
+function renderMap(m,canvas,opts={},dt=.033){
+if(!renderer&&canvas)init(canvas)
+if(!renderer||!canvas||!m)return false
+initMapScene()
+let rect=canvas.getBoundingClientRect(),w=Math.max(240,Math.round(rect.width)),h=Math.max(200,Math.round(rect.height))
+let dpr=Math.min(typeof devicePixelRatio!=='undefined'?devicePixelRatio:1,1.5)
+if(w!==lastW||h!==lastH||dpr!==lastDpr){
+lastW=w;lastH=h;lastDpr=dpr
+renderer.setPixelRatio(dpr);renderer.setSize(w,h,false)}
+if(mapCam.aspect!==w/h){mapCam.aspect=w/h;mapCam.updateProjectionMatrix()}
+
+renderer.setClearColor(0x040710,1)
+let moon=E.lunarBody(m.time),mars=E.marsBody?E.marsBody(m.time):null
+let originBody=m.body==='mars'?(mars||{x:0,y:0,vx:0,vy:0}):m.body==='moon'?moon:{x:0,y:0,vx:0,vy:0}
+let b=E.bodyOf?E.bodyOf(m.body):(m.body==='moon'?E.MOON:E.EARTH)
+let mz=m.z||0,mvz=m.vz||0
+let shipEx=(m.body==='earth'?0:originBody.x)+m.x,shipEy=(m.body==='earth'?0:originBody.y)+m.y,shipEz=mz
+
+if(mapEarth){mapEarth.rotation.y+=dt*.025;if(mapEarth.userData?.clouds)mapEarth.userData.clouds.rotation.y+=dt*.038}
+if(mapMoon){toMapVec(moon.x,moon.y,0,_mP1);mapMoon.position.copy(_mP1);if(mapMoonSoi)mapMoonSoi.position.copy(_mP1)}
+if(mapMars&&mars){toMapVec(mars.x,mars.y,0,_mP1);mapMars.position.copy(_mP1);if(mapMarsSoi)mapMarsSoi.position.copy(_mP1)}
+
+let focus=opts.focus||'earth'
+if(focus!==mapFocusLast){setMapFocus(focus)}
+let minD=focus==='earth'?4.4:focus==='mars'?2.6:1.5
+mapDist=cl(mapDist,minD,220)
+if(focus==='mars'&&mars)toMapVec(mars.x,mars.y,0,mapTarget)
+else if(focus==='moon')toMapVec(moon.x,moon.y,0,mapTarget)
+else if(focus==='ship')toMapVec(shipEx,shipEy,shipEz,mapTarget)
+else mapTarget.set(0,0,0)
+
+let kSmooth=(dt>0&&!mapSnap)?Math.min(1,dt*14):1
+mapSnap=false
+mapTargetCur.lerp(mapTarget,kSmooth)
+mapDistCur+=(mapDist-mapDistCur)*kSmooth
+let cp=Math.cos(mapPitch)
+mapCam.position.set(mapTargetCur.x+Math.sin(mapYaw)*cp*mapDistCur,mapTargetCur.y+Math.sin(mapPitch)*mapDistCur,mapTargetCur.z+Math.cos(mapYaw)*cp*mapDistCur)
+mapCam.lookAt(mapTargetCur)
+mapCam.updateMatrixWorld(true)
+
+// True 3D conic orbital curve around active SOI body
+let ox=m.body==='earth'?0:originBody.x,oy=m.body==='earth'?0:originBody.y
+let bodyOrb=E.orbitInfo(m.x,m.y,m.vx,m.vy,b.mu,b.r)
+let maxConic=m.body!=='earth'?b.soi*1.1:(m.target==='mars'&&E.MARS?E.MARS.orbitR*1.25:6500000)
+_mR.set(m.x,m.y,mz);_mV.set(m.vx,m.vy,mvz)
+_mH.crossVectors(_mR,_mV)
+let rMag=_mR.length(),v2=_mV.lengthSq(),hMag=_mH.length(),p=(hMag*hMag)/b.mu
+let ptCount=0,has3dPlane=hMag>10&&p>100&&rMag>10
+let apWorld=null,peWorld=null
+
+if(has3dPlane){
+let dot=_mR.dot(_mV),k=v2-b.mu/rMag
+_mE.set((k*m.x-dot*m.vx)/b.mu,(k*m.y-dot*m.vy)/b.mu,(k*mz-dot*mvz)/b.mu)
+let e=_mE.length()
+_mH.divideScalar(hMag)
+if(e>1e-4)_mPH.copy(_mE).divideScalar(e);else _mPH.copy(_mR).divideScalar(rMag)
+_mQH.crossVectors(_mH,_mPH)
+let limit=e<.995?Math.PI:Math.acos(cl((p/maxConic-1)/Math.max(1e-5,e),-.999,1))*.985
+let steps=MAX_TRAJ_PTS-2
+for(let i=0;i<=steps;i++){
+let nu=-limit+2*limit*i/steps,denom=1+e*Math.cos(nu);if(denom<=1e-4)continue
+let rad=p/denom;if(rad>maxConic*1.05)continue
+let cNu=Math.cos(nu),sNu=Math.sin(nu)
+toMapVec(ox+rad*(cNu*_mPH.x+sNu*_mQH.x),oy+rad*(cNu*_mPH.y+sNu*_mQH.y),rad*(cNu*_mPH.z+sNu*_mQH.z),_mP1)
+mapTrajPos[ptCount*3]=_mP1.x;mapTrajPos[ptCount*3+1]=_mP1.y;mapTrajPos[ptCount*3+2]=_mP1.z;ptCount++}
+let rp=p/(1+e),peAlt=rp-b.r
+if(peAlt>-b.r*.9)peWorld=[ox+rp*_mPH.x,oy+rp*_mPH.y,rp*_mPH.z,peAlt]
+if(e<.999){
+let ra=p/(1-e),apAlt=ra-b.r
+if(apAlt<11000000)apWorld=[ox-ra*_mPH.x,oy-ra*_mPH.y,-ra*_mPH.z,apAlt]}
+}else{
+let pts=E.conicPoints(bodyOrb,b.r,maxConic,160)
+for(let i=0;i<pts.length&&ptCount<MAX_TRAJ_PTS;i++){
+toMapVec(ox+pts[i][0],oy+pts[i][1],0,_mP1)
+mapTrajPos[ptCount*3]=_mP1.x;mapTrajPos[ptCount*3+1]=_mP1.y;mapTrajPos[ptCount*3+2]=_mP1.z;ptCount++}
+if(bodyOrb.pe>-b.r*.9)peWorld=[ox+bodyOrb.rp*Math.cos(bodyOrb.argP),oy+bodyOrb.rp*Math.sin(bodyOrb.argP),0,bodyOrb.pe]
+if(bodyOrb.e<1&&bodyOrb.ap<11000000)apWorld=[ox+bodyOrb.ra*Math.cos(bodyOrb.argP+Math.PI),oy+bodyOrb.ra*Math.sin(bodyOrb.argP+Math.PI),0,bodyOrb.ap]}
+
+mapTrajGeo.setDrawRange(0,ptCount)
+mapTrajGeo.attributes.position.needsUpdate=true
+mapTrajLine.visible=ptCount>1
+
+let distToCam=v=>Math.max(1,mapCam.position.distanceTo(v))
+let dotScale=v=>cl(distToCam(v)*.0085,.03,1.2)
+let fmtAltFn=opts.fmtAlt||(v=>Math.abs(v)>=10000?(v/1000).toFixed(1)+' км':Math.round(v)+' м')
+
+if(mapPeDot){
+mapPeDot.visible=!!peWorld
+if(peWorld){toMapVec(peWorld[0],peWorld[1],peWorld[2],mapPeDot.position);mapPeDot.scale.setScalar(dotScale(mapPeDot.position))}}
+if(mapApDot){
+mapApDot.visible=!!apWorld
+if(apWorld){toMapVec(apWorld[0],apWorld[1],apWorld[2],mapApDot.position);mapApDot.scale.setScalar(dotScale(mapApDot.position))}}
+
+let enc=opts.enc
+if(mapEncDot&&mapEncSoi){
+let showEnc=m.body==='earth'&&bodyOrb.ap>1100000&&!!enc?.hit
+mapEncDot.visible=showEnc;mapEncSoi.visible=showEnc
+if(showEnc){
+let tb=E.targetBody?E.targetBody(m.target||'moon',0):E.MOON
+toMapVec(enc.moonX,enc.moonY,0,mapEncSoi.position);mapEncSoi.scale.setScalar(tb.soi*MAP_SCALE)
+toMapVec(enc.x,enc.y,0,mapEncDot.position);mapEncDot.scale.setScalar(dotScale(mapEncDot.position)*1.2)}}
+
+let showTli=m.body==='earth'&&!!m.milestones?.leo&&!m.milestones?.tli
+if(mapTliRing){
+mapTliRing.visible=showTli
+if(showTli){
+let tPos=m.target==='mars'&&mars?mars:moon,leadAng=m.target==='mars'?1.1:1.78,winAng=tPos.angle+leadAng
+toMapVec(bodyOrb.r*Math.cos(winAng),bodyOrb.r*Math.sin(winAng),0,mapTliRing.position)
+mapTliRing.scale.setScalar(dotScale(mapTliRing.position)*2.2)}}
+
+toMapVec(shipEx,shipEy,shipEz,_mP1)
+if(mapShipDot){mapShipDot.visible=false}
+
+renderer.render(mapScene,mapCam)
+
+// Project 3D positions into clean 2D screen coordinates for crisp HUD labels
+let projScr=(vx,vy,vz)=>{
+_mProj.set(vx,vy,vz).project(mapCam)
+if(_mProj.z<-1||_mProj.z>1)return null
+let sx=(_mProj.x*.5+.5)*w,sy=(-_mProj.y*.5+.5)*h
+if(sx<-80||sx>w+80||sy<-50||sy>h+50)return null
+return [sx,sy]}
+
+let labels=[]
+let addLbl=(pos,text,color,oxPx=7,oyPx=3)=>{let s=projScr(pos.x,pos.y,pos.z);if(s)labels.push({x:s[0]+oxPx,y:s[1]+oyPx,text,color})}
+let earthScr=projScr(0,0,0)
+if(earthScr){
+let ePx=(E.EARTH.r*MAP_SCALE/Math.max(1,mapCam.position.length()))/Math.tan(22*Math.PI/180)*(h*.5)
+let offY=cl(ePx+14,18,h*.44)
+labels.push({x:earthScr[0],y:earthScr[1]+offY,text:'Земля',color:'#dce9f8',center:true})}
+let moonScr=projScr(mapMoon.position.x,mapMoon.position.y,mapMoon.position.z)
+if(moonScr)labels.push({x:moonScr[0]+10,y:moonScr[1]-8,text:'Луна',color:'#dce9f8'})
+if(mapMars&&mars){
+let marsScr=projScr(mapMars.position.x,mapMars.position.y,mapMars.position.z)
+if(marsScr)labels.push({x:marsScr[0]+10,y:marsScr[1]-8,text:'Марс',color:'#ffc6ae'})}
+if(peWorld&&mapPeDot.visible)addLbl(mapPeDot.position,fmtAltFn(peWorld[3]),'#ffd97d')
+if(apWorld&&mapApDot.visible)addLbl(mapApDot.position,fmtAltFn(apWorld[3]),'#a8e4ff')
+if(mapEncDot?.visible&&enc?.hit)addLbl(mapEncDot.position,'Встреча · Pe '+fmtAltFn(enc.lunarOrbit.pe),'#ffe184',8,-5)
+if(mapTliRing?.visible)addLbl(mapTliRing.position,'Окно TLI','#ffde7a',9,4)
+
+let shipScr=null,sScr=projScr(_mP1.x,_mP1.y,_mP1.z)
+if(sScr){
+let dir=(typeof Space!=='undefined'&&Space.qRot&&m.q)?Space.qRot(m.q,0,1,0):[Math.cos(m.angle||Math.PI*.5),Math.sin(m.angle||Math.PI*.5),0]
+toMapVec(shipEx+dir[0]*25000,shipEy+dir[1]*25000,shipEz+dir[2]*25000,_mP2)
+let tScr=projScr(_mP2.x,_mP2.y,_mP2.z)
+let ang=tScr?Math.atan2(tScr[0]-sScr[0],-(tScr[1]-sScr[1])):(-(m.angle||0)+Math.PI*.5)
+shipScr={x:sScr[0],y:sScr[1],angle:ang}}
+
+return {labels,shipScr}}
+
 function dispose(){
 if(terrainGroup){disposeGroupGeos(terrainGroup);terrainGroup=null}
 if(shipGroup){disposeGroupGeos(shipGroup);shipGroup=null}
+if(planetMesh){disposeObjTree(planetMesh);planetMesh=null}
+if(atmoMesh){disposeObjTree(atmoMesh);atmoMesh=null}
 for(let v of debrisMap.values())disposeGroupGeos(v.grp)
 debrisMap.clear()
+if(mapScene){disposeObjTree(mapScene);mapScene=null}
+mapCam=null;mapEarth=null;mapMoon=null;mapMoonSoi=null;mapMars=null;mapMarsSoi=null
+mapMoonOrbit=null;mapMarsOrbit=null;mapTrajLine=null;mapTrajGeo=null;mapTrajPos=null
+mapEncSoi=null;mapEncDot=null;mapApDot=null;mapPeDot=null;mapTliRing=null;mapShipDot=null;mapFocusLast='';mapSnap=true
 if(renderer){try{renderer.dispose()}catch{};renderer=null}
-scene=null;cam=null;fog=null;shipFrame=null;shipSig='';shipMeta=null;planetMesh=null;atmoMesh=null;planetBodyKind='';terrainBodyKind='';cloudGroup=null;puffs=[];lastW=lastH=lastDpr=0}
+scene=null;cam=null;fog=null;shipFrame=null;shipSig='';shipMeta=null;planetBodyKind='';terrainBodyKind='';cloudGroup=null;puffs=[];lastW=lastH=lastDpr=0}
 
-return {init,render,orbit,zoomBy,buildRocketGroup,dispose}
+return {init,render,renderMap,orbit,zoomBy,mapOrbit,mapZoomBy,setMapFocus,buildRocketGroup,dispose}
 })()
 
 const Vab3D=(()=>{
@@ -5394,7 +5696,7 @@ let muB=btn(tlBtns,FlightAudio.isMuted()?'🔇':'🔊',()=>{FlightAudio.unlock()
 mapFoc.innerHTML='';mapFoc.hidden=spaceView!=='map'
 if(spaceView==='map'){
 for(let [k,lbl] of [['earth','Земля'],['ship','Корабль'],['moon','Луна'],['mars','Марс']]){
-btn(mapFoc,lbl,()=>{mapFocus=k;mapPan={x:0,y:0};drawHudButtons()},'pillBtn'+(mapFocus===k?' action':''))}}
+btn(mapFoc,lbl,()=>{mapFocus=k;mapPan={x:0,y:0};if(typeof Flight3D!=='undefined'&&Flight3D.setMapFocus)Flight3D.setMapFocus(k);drawHudButtons()},'pillBtn'+(mapFocus===k?' action':''))}}
 
 warpCtrl.innerHTML=''
 btn(warpCtrl,'◄◄',()=>{let cm=activeMission(),wi=WARP_STEPS.indexOf(cm?.warp||1);if(wi>0)pilotCmd({warp:WARP_STEPS[wi-1]})},'pillBtn')
@@ -5418,14 +5720,14 @@ if(phase==='out'||phase==='back'){
 let stB=btn(actBtns,'⬆ Ступень',()=>{let cm=activeMission();if(cm)pilotCmd({stage:true})},'pillBtn');stB.id='stageBtn'
 if(m.hasLegs){let lgB=btn(actBtns,'🦵 Опоры',()=>{let cm=activeMission();if(cm)pilotCmd({legs:!cm.legsOpen})},'pillBtn');lgB.id='legsBtn'}
 if(m.hasChute){let chB=btn(actBtns,'☂',()=>{let cm=activeMission();if(cm)pilotCmd({chute:1})},'pillBtn');chB.id='chuteBtn'}}
-btn(actBtns,'−',()=>{if(spaceView==='map')mapScale=Math.max(.18,mapScale/1.45);else if(spaceView==='3d'&&typeof Flight3D!=='undefined')Flight3D.zoomBy(1/1.28);else shipZoom=Math.max(.0003,shipZoom/1.4)},'pillBtn')
-btn(actBtns,'+',()=>{if(spaceView==='map')mapScale=Math.min(180,mapScale*1.45);else if(spaceView==='3d'&&typeof Flight3D!=='undefined')Flight3D.zoomBy(1.28);else shipZoom=Math.min(3.2,shipZoom*1.4)},'pillBtn')
+btn(actBtns,'−',()=>{if(spaceView==='map'){if(typeof Flight3D!=='undefined'&&Flight3D.mapZoomBy)Flight3D.mapZoomBy(1/1.45);else mapScale=Math.max(.18,mapScale/1.45)}else if(spaceView==='3d'&&typeof Flight3D!=='undefined')Flight3D.zoomBy(1/1.28);else shipZoom=Math.max(.0003,shipZoom/1.4)},'pillBtn')
+btn(actBtns,'+',()=>{if(spaceView==='map'){if(typeof Flight3D!=='undefined'&&Flight3D.mapZoomBy)Flight3D.mapZoomBy(1.45);else mapScale=Math.min(180,mapScale*1.45)}else if(spaceView==='3d'&&typeof Flight3D!=='undefined')Flight3D.zoomBy(1.28);else shipZoom=Math.min(3.2,shipZoom*1.4)},'pillBtn')
 }
 drawHudButtons()
 
 let fc=$('#flightCanvas')
 fcPointers.clear()
-fc.onwheel=e=>{e.preventDefault();let f=e.deltaY<0?1.25:.8;if(spaceView==='map')mapScale=clamp(mapScale*f,.18,180);else if(spaceView==='3d'&&typeof Flight3D!=='undefined')Flight3D.zoomBy(f);else shipZoom=clamp(shipZoom*f,.0003,3.2)}
+fc.onwheel=e=>{e.preventDefault();let f=e.deltaY<0?1.25:.8;if(spaceView==='map'){if(typeof Flight3D!=='undefined'&&Flight3D.mapZoomBy)Flight3D.mapZoomBy(f);else mapScale=clamp(mapScale*f,.18,180)}else if(spaceView==='3d'&&typeof Flight3D!=='undefined')Flight3D.zoomBy(f);else shipZoom=clamp(shipZoom*f,.0003,3.2)}
 fc.onpointerdown=e=>{
 fc.setPointerCapture(e.pointerId)
 fcPointers.set(e.pointerId,{x:e.clientX,y:e.clientY,sx:e.clientX,sy:e.clientY,moved:0})}
@@ -5442,10 +5744,10 @@ prev.x=nx;prev.y=ny;prev.moved+=Math.hypot(dx,dy)
 let ptsNow=[...fcPointers.values()],newD=Math.hypot(ptsNow[0].x-ptsNow[1].x,ptsNow[0].y-ptsNow[1].y)
 if(oldD>8&&newD>8){
 let f=newD/oldD
-if(spaceView==='map')mapScale=clamp(mapScale*f,.18,180);else if(spaceView==='3d'&&typeof Flight3D!=='undefined')Flight3D.zoomBy(f);else shipZoom=clamp(shipZoom*f,.0003,3.2)}
+if(spaceView==='map'){if(typeof Flight3D!=='undefined'&&Flight3D.mapZoomBy)Flight3D.mapZoomBy(f);else mapScale=clamp(mapScale*f,.18,180)}else if(spaceView==='3d'&&typeof Flight3D!=='undefined')Flight3D.zoomBy(f);else shipZoom=clamp(shipZoom*f,.0003,3.2)}
 return}
 prev.x=nx;prev.y=ny;prev.moved+=Math.hypot(dx,dy)
-if(spaceView==='map'){mapPan.x+=dx;mapPan.y+=dy}
+if(spaceView==='map'){if(typeof Flight3D!=='undefined'&&Flight3D.mapOrbit)Flight3D.mapOrbit(-dx,dy);else{mapPan.x+=dx;mapPan.y+=dy}}
 else if(spaceView==='3d'&&typeof Flight3D!=='undefined'){Flight3D.orbit(-dx,-dy)}}
 let endFcPtr=e=>{
 let p=fcPointers.get(e.pointerId);fcPointers.delete(e.pointerId)
@@ -5663,6 +5965,27 @@ let vRad=m.vx*ux+m.vy*uy,vTan=m.vx*tx+m.vy*ty
 g.fillStyle='#eef6ff';g.font='bold 12px ui-monospace,monospace';g.textAlign='center'
 if(Math.abs(vRad)>.2)g.fillText((vRad<0?'↓ ':'↑ ')+Math.abs(vRad).toFixed(1)+' м/с',w*.5,h*.62)
 if(Math.abs(vTan)>.2)g.fillText((vTan<0?'→ ':'← ')+Math.abs(vTan).toFixed(1)+' м/с',w*.5+(vTan<0?72:-72),h*.54)}}
+return}}
+let useMap3d=spaceView==='map'&&['out','back'].includes(m.phase)&&typeof Flight3D!=='undefined'&&Flight3D.renderMap&&c3d
+if(useMap3d){
+if(m.body==='earth'&&orb.ap>1100000&&(Math.abs(m.time-encCache.t)>.25||m.burn>.01))encCache={t:m.time,val:E.predictEncounter(m,m.target||'moon')}
+c3d.hidden=false
+let mapHud=Flight3D.renderMap(m,c3d,{focus:mapFocus,enc:m.body==='earth'&&orb.ap>1100000?encCache.val:null,fmtAlt},dt)
+if(mapHud){
+lastShipXform=null
+g.clearRect(0,0,w,h)
+g.font='bold 11px ui-monospace,monospace';g.textBaseline='middle'
+for(let lb of (mapHud.labels||[])){
+g.textAlign=lb.center?'center':'left'
+g.fillStyle='rgba(4,9,18,.78)'
+g.fillText(lb.text,lb.x+1,lb.y+1)
+g.fillStyle=lb.color||'#dce9f8'
+g.fillText(lb.text,lb.x,lb.y)}
+if(mapHud.shipScr){
+g.save();g.translate(mapHud.shipScr.x,mapHud.shipScr.y);g.rotate(mapHud.shipScr.angle)
+g.fillStyle='#ffffff';g.strokeStyle='rgba(4,9,18,.75)';g.lineWidth=1.5
+g.beginPath();g.moveTo(0,-6.5);g.lineTo(4.5,5);g.lineTo(-4.5,5);g.closePath();g.stroke();g.fill()
+g.restore()}
 return}}
 if(c3d)c3d.hidden=true
 
