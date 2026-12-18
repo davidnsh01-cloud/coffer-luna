@@ -393,6 +393,26 @@ nav,aside,#onboardCard{backdrop-filter:none}
 #quickDock:not([hidden]){position:absolute;z-index:5;left:50%;transform:translateX(-50%);bottom:calc(94px + env(safe-area-inset-bottom));display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:5px;padding:6px 9px;max-width:96%;width:max-content;background:#0b172df2;border:1px solid #92c8de55;border-radius:15px;font-size:12px;color:#a4ead4}
 #quickDock span{max-width:104px;line-height:1.25}
 @media(max-height:480px){#quickDock:not([hidden]){bottom:8px}}
+body>aside:has(#mayor){opacity:1!important;width:min(388px,94vw);max-height:calc(100dvh - 220px);overflow:auto;background:linear-gradient(155deg,#18263b,#0c1323 65%);scrollbar-width:thin;overscroll-behavior:contain}
+body>aside:has(#mayor):not([hidden]){animation:mayorIn .25s ease-out}
+@keyframes mayorIn{from{opacity:0;translate:-32px 0}}
+#mayor{margin:12px 0;color:#eef5ff;font-size:14px}
+#mayor .mTabs,#mayor .mSummary,#mayor .mLine{display:flex;align-items:center;justify-content:space-between;gap:6px}
+#mayor .mSummary{color:#acead4;font-size:13px;margin-bottom:14px}
+#mayor .mTabs{background:#080f1e;padding:4px;border-radius:14px}
+#mayor .mTabs button{flex:1;font-size:13px;padding:0;margin:0;min-height:40px;justify-content:center;border:0;background:none}
+#mayor .mTabs .selected{background:#293e52;color:#adefd7;border-radius:10px}
+#mayor .mPage{padding:16px 0 6px}
+#mayor small{font-size:11px;letter-spacing:1.2px;color:#96daca}
+#mayor strong{display:block;margin:6px 0;font-size:19px;line-height:1.25}
+#mayor p{display:block!important;font-size:14px;line-height:1.45;color:#bacadd;margin:9px 0 14px}
+#mayor .mLine{border-bottom:1px solid #a3bdd51c;padding:9px 0;color:#c4d2e3}
+#mayor .mLine b{white-space:nowrap;font-variant-numeric:tabular-nums}
+#mayor .mGoal{border-radius:14px;background:#83dfc210;padding:12px}
+body:has(aside:not([hidden]) #mayor) #onboardCard,aside:has(#mayor)>:is(.tagline,.grid,.bar,.muted){display:none!important}
+@media(max-width:980px){body>aside:has(#mayor){width:calc(100vw - 20px);left:10px;right:auto;max-height:calc(100dvh - 270px);padding:16px} @keyframes mayorIn{from{opacity:0;translate:0 36px}}}
+@media(max-height:520px){body>aside:has(#mayor){max-height:60dvh;bottom:10px;z-index:20}}
+@media(prefers-reduced-motion:reduce){body>aside:has(#mayor):not([hidden]){animation:none}}
 </style><div id=bg></div><canvas id=sky></canvas><canvas id=view></canvas><canvas id=weatherFx></canvas><div id=labels></div><header><span style="color:#c8b5ff;font-size:28px">◉</span><div>Coffer <span style="color:#c8b5ff">Worlds</span></div><div id=mode></div><button id=home>Страны</button><button id=help>?</button></header><div id=clock hidden></div><aside></aside><button id=mobile>Скрыть</button><nav></nav><footer></footer><div id=badge></div><div id=note hidden></div><div id=onboardCard hidden></div><dialog></dialog>
 <script data-sim>/*THREE*/</script><script data-sim>/*SPACE*/</script><script data-sim>/*CHAIN*/</script><script data-sim>/*ECONOMY*/
 /*GEO*/</script><script>
