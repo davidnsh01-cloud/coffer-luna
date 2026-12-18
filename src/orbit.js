@@ -2665,7 +2665,7 @@ if(zoom>=135)renderer.shadowMap.needsUpdate=true
 if(!skyVisible())renderer.render(scene,cam)
 else{
 renderer.autoClear=false
-try{renderer.clearDepth();renderer.render(scene,atlasCam)}finally{renderer.autoClear=true}
+try{renderer.clearDepth();renderer.render(scene,atlasCam);Flight3D.drawGlass(renderer)}finally{renderer.autoClear=true}
 }}
 // Warm the city shader variants once, before the first interactive frame.
 // Keep the materials alive so Three retains the corresponding GL programs.
@@ -2698,5 +2698,3 @@ if(current()&&currentCell.r>=0&&current().lastDay!==cur().day){current().lastDay
 if(me()){id=me().ids[0];currentCell=byId.get(id);region=currentCell.r;center.copy(currentCell.v);zoom=goal=132}
 else{currentCell=byId.get(0);region=currentCell.r;center.copy(currentCell.v);zoom=goal=1;dirty=true}
 resize();primeStreets(currentCell);primeCityShaders();setup();if(typeof cfCheckDeepLink==='function')cfCheckDeepLink();requestAnimationFrame(frame)}
-
-

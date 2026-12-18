@@ -5287,7 +5287,7 @@ if(zoom>=135)renderer.shadowMap.needsUpdate=true
 if(!skyVisible())renderer.render(scene,cam)
 else{
 renderer.autoClear=false
-try{renderer.clearDepth();renderer.render(scene,atlasCam)}finally{renderer.autoClear=true}
+try{renderer.clearDepth();renderer.render(scene,atlasCam);Flight3D.drawGlass(renderer)}finally{renderer.autoClear=true}
 }}
 // Warm the city shader variants once, before the first interactive frame.
 // Keep the materials alive so Three retains the corresponding GL programs.
@@ -5320,8 +5320,6 @@ if(current()&&currentCell.r>=0&&current().lastDay!==cur().day){current().lastDay
 if(me()){id=me().ids[0];currentCell=byId.get(id);region=currentCell.r;center.copy(currentCell.v);zoom=goal=132}
 else{currentCell=byId.get(0);region=currentCell.r;center.copy(currentCell.v);zoom=goal=1;dirty=true}
 resize();primeStreets(currentCell);primeCityShaders();setup();if(typeof cfCheckDeepLink==='function')cfCheckDeepLink();requestAnimationFrame(frame)}
-
-
 const FlightAudio=(()=>{
 let ctx=null,master=null,comp=null,engGain=null,engFilter=null,subGain=null,subFilter=null,windGain=null,rcsGain=null,lfoGain=null
 let muted=false,inited=false,noiseBuf=null
@@ -5699,22 +5697,73 @@ vec3 p=normalize(v);float mu=max(0.,dot(normalize(n),normalize(eye)));
 float warp=noise(p*5.+phase*.06);
 vec3 q=p*13.+warp*2.8;
 float k=noise(q)*.42+noise(q*3.2-phase*.16)*.27+noise(q*10.)*.21+noise(q*29.)*.1;
-float heat=smoothstep(.2,.74,k+.18*mu);
+float heat=smoothstep(.18,.72,k+.21*mu);
 vec3 col=mix(vec3(1.,.22,.015),vec3(1.,.79,.2),heat);
-col=mix(col,vec3(1.,.995,.85),smoothstep(.55,.95,k+.26*mu));
+col=mix(col,vec3(1.,.995,.85),smoothstep(.49,.89,k+.31*mu));
 col+=vec3(.1,.38,.24)*pow(1.-mu,5.);
 gl_FragColor=vec4(col,1.);}`})
 let m=new T.Mesh(new T.SphereGeometry(radius,128,80),mat)
 m.onBeforeRender=()=>{mat.uniforms.phase.value=performance.now()*.001}
 return m}
+// Fraction of a unit solar disk not occulted by a disk of radius r.
+function exposedDisk(d,r){
+if(d>=1+r)return 1
+if(d<=Math.abs(1-r))return r>=1?0:1-r*r
+let a=cl((d*d+1-r*r)/(2*d),-1,1),b=cl((d-a)/r,-1,1)
+return cl(1-(Math.acos(a)+r*r*Math.acos(b)-d*Math.sqrt(1-a*a))/Math.PI,0,1)}
+let glassScene,glassCam
+function drawGlass(output){
+if(!glassScene?.visible)return
+let clear=output.autoClear
+try{output.autoClear=false;output.render(glassScene,glassCam)}finally{output.autoClear=clear}}
 function solarOptics(){
+glassScene=new T.Scene();glassCam=new T.Camera()
+let u={source:{value:new T.Vector2()},aspect:{value:1},radius:{value:0},openDisk:{value:1},power:{value:1},edge:{value:new T.Vector2()}}
+let glass=new T.ShaderMaterial({uniforms:u,transparent:true,blending:T.CustomBlending,blendSrc:T.OneFactor,blendDst:T.OneFactor,blendSrcAlpha:T.ZeroFactor,blendDstAlpha:T.OneFactor,depthWrite:false,depthTest:false,
+vertexShader:`varying vec2 screen;void main(){screen=position.xy;gl_Position=vec4(screen,0.,1.);}`,
+fragmentShader:`
+varying vec2 screen;
+uniform vec2 source,edge;
+uniform float aspect,radius,openDisk,power;
+
+float glare(vec2 v){return 1./(1.+dot(v,v));}
+float blade(vec2 v,float w){return exp(-abs(v.y)/w-abs(v.x)*3.7);}
+vec3 ghost(vec2 v,float size){
+ float r=length(v)/size;
+ vec3 band=(vec3(r)-vec3(.97,1.,1.035))*18.;
+ return .12*(1.-smoothstep(.8,1.,r))+exp(-band*band)*.55;
+}
+void main(){
+ vec2 p=screen*vec2(aspect,1.),q=p-source;
+ float r=length(q),s=max(.045,radius);
+ float light=sqrt(openDisk),partial=4.*openDisk*(1.-openDisk);
+ float glint=partial*partial*(1.-openDisk)*1.65;
+ vec2 v=p-edge;
+ vec3 warm=vec3(1.,.65,.29);
+ vec3 c=warm*(.15*glare(q/(1.5*s))+.065*glare(q/(4.*s)))*light;
+ c+=vec3(1.,.88,.63)*(.26*exp(-abs(r-radius)*18./s)*smoothstep(.83,1.,openDisk))*light;
+ float line=blade(q,.0028)+.35*blade(q,.012);
+ c+=vec3(.55,.72,1.)*line*.34*light;
+ c+=vec3(1.,.88,.68)*glint*(1.28*glare(v/.027)+.42*glare(v/.09)+1.2*blade(v,.004));
+ mat2 turn=mat2(.5,.866,-.866,.5);
+ c+=warm*.64*glint*(blade(turn*v,.003)+blade(v*turn,.003));
+ float axis=smoothstep(.025,.35,length(source))*light;
+ vec3 lens=vec3(.18,.68,1.)*ghost(p+.87*source,.16)*.32;
+ lens+=vec3(.21,1.,.71)*ghost(p+.36*source,.067)*.39;
+ lens+=vec3(1.,.45,.18)*ghost(p-.73*source,.093)*.24;
+ lens+=vec3(.24,.6,1.)*glare((p+source*.68)/.038)*.42;
+ lens+=vec3(1.,.74,.42)*glare((p-source*.42)/.016)*.51;
+ lens+=ghost(p+source*1.28,.42)*vec3(.28,.15,.08)*smoothstep(.3,1.,length(p));
+ gl_FragColor=vec4((c+axis*lens)*power,1.);
+}`})
+let plane=new T.Mesh(new T.PlaneGeometry(2,2),glass);plane.frustumCulled=false;glassScene.add(plane)
 let c=document.createElement('canvas');c.width=c.height=768
 let g=c.getContext('2d'),im=g.createImageData(768,768)
 for(let y=0;y<768;y++)for(let x=0;x<768;x++){
 let i=(y*768+x)*4,r=Math.hypot(x-384,y-384)/96,a=Math.atan2(y-384,x-384)
 let s=Math.max(0,r-1),f=.5+.2*Math.cos(a*19+s)+.16*Math.sin(a*37-s*3)+.14*Math.cos(a*121+Math.sin(7*a)*3)
 let ray=Math.pow(Math.abs(Math.cos(3*a+.23)),100)
-let v=(.56*Math.exp(-s*6)+(.15+.32*f*f+.23*ray)*Math.exp(-s*1.35))*cl(4-r,0,1)
+let v=(.56*Math.exp(-s*6)+(.19+.22*f*f+.35*ray)*Math.exp(-s*1.35))*cl(4-r,0,1)
 im.data[i]=255;im.data[i+1]=129+60*f;im.data[i+2]=44+40*f;im.data[i+3]=255*v}
 g.putImageData(im,0,0)
 let tex=new T.CanvasTexture(c);tex.colorSpace=T.SRGBColorSpace
@@ -5722,33 +5771,30 @@ function sprite(map,color){
 let o=new T.Sprite(new T.SpriteMaterial({map,color,blending:T.AdditiveBlending,transparent:true,depthWrite:false}))
 mapScene.add(o);return o}
 mapSunGlow=sprite(tex,0xffffff)
-let ring=document.createElement('canvas');ring.width=ring.height=128
-let ctx=ring.getContext('2d'),grad=ctx.createRadialGradient(64,64,0,64,64,64)
-;['#ffffff24','#ffffff10','#ffffff77','#ffffff00'].forEach((v,i)=>grad.addColorStop([0,.74,.86,1][i],v))
-ctx.fillStyle=grad;ctx.fillRect(0,0,128,128)
-let rim=new T.CanvasTexture(ring)
-let ghosts=[[-.88,.18,0x70bfff],[-.52,.046,0xffbd7b],[-.32,.08,0x78ffdb],[.38,.032,0xffcd77],[.72,.11,0xff945a]].map(([k,size,color],i)=>{
-let o=sprite(i%2?getGlowTex():rim,color);o.material.depthTest=false;o.renderOrder=12;return {o,k,size}})
-return (local)=>{
+return local=>{
 let p=new T.Vector3().project(mapCam),d=mapCam.position.length(),sr=E.SUN.r*MAP_SCALE
-mapSunGlow.scale.setScalar(sr*8);mapSunGlow.material.rotation=.024*performance.now()*.001
-let strength=cl(1.12-Math.hypot(p.x,p.y),0,1)*cl((d-65)/130,0,1)*cl(2400/d,0,1)
-if(p.z>1||p.z< -1)strength=0
-let focal=mapCam.projectionMatrix.elements[5]
-for(let [id,{mesh,def}] of [...mapBodies,['moon',{mesh:mapMoon,def:E.MOON}]]){
+let focal=mapCam.projectionMatrix.elements[5],aspect=mapCam.aspect
+let depth=mapCam.matrixWorldInverse.elements[14]*-1
+let radius=sr*focal/Math.max(sr,depth),fraction=1,largest=0
+let source=u.source.value.set(p.x*aspect,p.y)
+u.aspect.value=aspect;u.radius.value=radius;u.edge.value.copy(source)
+let power=cl((1.28-Math.max(Math.abs(p.x),Math.abs(p.y)))*2.4,0,1)*cl((d-60)/110,0,1)*cl(2500/d,0,1)
+if(p.z>1||p.z< -1||depth<=0)power=0
+if(power>0)for(let [id,{mesh,def}] of [...mapBodies,['moon',{mesh:mapMoon,def:E.MOON}]]){
 let v=mesh.position.clone().project(mapCam)
 if(v.z>=p.z||v.z< -1)continue
 let x=v.x,y=v.y,r=def.r*MAP_SCALE*focal/(-mesh.position.clone().applyMatrix4(mapCam.matrixWorldInverse).z)
 if(local&&(id==='earth'||id==='moon'))({x,y,r}=local(id))
-let gap=Math.hypot((x-p.x)*mapCam.aspect,y-p.y)-r
-strength*=cl(gap/Math.min(.055,sr*focal/d),0,1)}
-for(let {o,k,size} of ghosts){
-o.visible=strength>.001
-if(!o.visible)continue
-o.position.set(p.x*k,p.y*k,0).unproject(mapCam)
-o.scale.setScalar(size*mapCam.near*2/focal);o.material.opacity=strength*.57}
+let dx=(p.x-x)*aspect,dy=p.y-y,h=Math.hypot(dx,dy)
+let visible=exposedDisk(h/radius,r/radius)
+fraction*=visible
+if(1-visible>largest&&h>1e-6){
+largest=1-visible;u.edge.value.set(x*aspect+dx*r/h,y+dy*r/h)}}
+u.openDisk.value=fraction;u.power.value=power
+glassScene.visible=power*fraction>.00001
+mapSunGlow.scale.setScalar(sr*8);mapSunGlow.material.rotation=.012*performance.now()*.001
+mapSunGlow.material.opacity=.26+.74*Math.sqrt(fraction)
 }}
-
 let updateOptics
 function makePlanetTex(kind){
 if(kind!=="earth"&&typeof document!=="undefined")return planetTextures[kind]??(planetTextures[kind]=worldSkin(kind))
@@ -6785,7 +6831,7 @@ mapTliRing.scale.setScalar(dotScale(mapTliRing.position)*2.2)}}
 
 toMapVec(shipHx,shipHy,shipHz,_mP1)
 mapCam.updateMatrixWorld();updateOptics()
-renderer.render(mapScene,mapCam)
+renderer.render(mapScene,mapCam);drawGlass(renderer)
 
 // Project 3D positions into clean 2D screen coordinates for crisp HUD labels
 let projScr=(vx,vy,vz)=>{
@@ -6850,6 +6896,7 @@ if(planetMesh){disposeObjTree(planetMesh);planetMesh=null}
 if(atmoMesh){disposeObjTree(atmoMesh);atmoMesh=null}
 for(let v of debrisMap.values())disposeGroupGeos(v.grp)
 debrisMap.clear()
+if(glassScene){disposeObjTree(glassScene);glassScene=null}
 if(mapScene){disposeObjTree(mapScene);mapScene=null}
 mapCam=null;mapStars=null;mapEarth=null;mapMoon=null;mapMoonSoi=null;mapMoonOrbit=null
 mapBodies.clear();mapSunGlow=null
@@ -6886,7 +6933,7 @@ try{output.render(mapScene,mapCam)}finally{for(let [obj,key,v] of restore)obj[ke
 return [...mapBodies.values()].map(e=>[e.def,e.mesh]).concat([[E.MOON,mapMoon],[E.SUN,new T.Object3D()]]).map(([b,m])=>{
 let p=m.position.clone().project(mapCam)
 return {b,x:(p.x+1)*innerWidth/2,y:(1-p.y)*innerHeight/2,r:b.r*MAP_SCALE*innerHeight*mapCam.projectionMatrix.elements[5]/(-2*m.position.clone().applyMatrix4(mapCam.matrixWorldInverse).z),depth:p.z}})}
-return {resetOrbit,overview,init,render,renderMap,orbit,zoomBy,mapOrbit,mapZoomBy,setMapFocus,buildRocketGroup,dispose}
+return {drawGlass,resetOrbit,overview,init,render,renderMap,orbit,zoomBy,mapOrbit,mapZoomBy,setMapFocus,buildRocketGroup,dispose}
 })()
 
 const Vab3D=(()=>{
