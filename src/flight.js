@@ -430,6 +430,9 @@ $('#sfsVabBR').innerHTML=
 `<div>Масса <b>${d.totalMass.toFixed(1)} т</b> · Тяга <b style="color:${twrCol}">${d.force} кН (${d.liftoffTwr.toFixed(2)})</b></div>`+
 `<div>Δv <b>${Math.round(d.totalDv)} м/с</b> (${d.stages.length} ст.) · Бур <b>${d.capacity?d.capacity+' ед.':'Нет'}</b></div>`+warnLine
 if(d.valid){
+let target=launchTarget==='mars'?Space.MARS:Space.MOON,upper=d.stages.at(-1)
+let landing=upper.thrust/(upper.m0*target.mu/target.r**2)
+$('#sfsVabBR').insertAdjacentHTML('beforeend','<div style="color:'+(landing>1&&d.hasLegs?'#8ef2cc':'#ffd695')+'">'+target.name+' · тяга / вес '+landing.toFixed(2)+(landing<=1?' · мало тяги':!d.hasLegs?' · нет опор':' · опоры есть')+'</div>')
 let details=document.createElement('details')
 details.innerHTML='<summary style="cursor:pointer;color:#86e5d1">Расчёт ступеней</summary>'+d.stages.map((s,i)=>'<div>'+(i+1)+' · '+Math.round(s.dv)+' м/с · '+s.burnTime.toFixed(1)+' с · '+s.fuel.toFixed(1)+' т</div>').join('')
 $('#sfsVabBR').append(details)}
@@ -446,7 +449,7 @@ syncTargetBtn()
 
 drawerBtn.onclick=()=>{sfsDrawerOpen=!sfsDrawerOpen;sfsPresetOpen=false;syncChrome();paintVabGrid()}
 presetBtn.onclick=()=>{sfsPresetOpen=!sfsPresetOpen;if(sfsPresetOpen)renderPresetPop();syncChrome()}
-targetBtn.onclick=()=>{launchTarget=launchTarget==='moon'?'mars':'moon';syncTargetBtn();if(sfsPresetOpen)renderPresetPop()}
+targetBtn.onclick=()=>{launchTarget=launchTarget==='moon'?'mars':'moon';syncTargetBtn();syncAll();if(sfsPresetOpen)renderPresetPop()}
 symBtn.onclick=()=>{sfsSymMode=sfsSymMode===1?2:sfsSymMode===2?4:1;syncChrome();paintVabGrid()}
 if(vab3dBtn)vab3dBtn.onclick=()=>{vabMode=vabMode==='3d'?'2d':'3d';if(vabMode==='3d'&&typeof Vab3D!=='undefined')Vab3D.resetView(bp);syncChrome();paintVabGrid()}
 if(comBtn)comBtn.onclick=()=>{vabCoM=!vabCoM;syncChrome();paintVabGrid()}
@@ -666,7 +669,7 @@ let autoB=btn(tlBtns,'🤖 Авто',()=>{let cm=activeMission();if(cm)pilotCmd(
 if(typeof FlightAudio!=='undefined'){
 let muB=btn(tlBtns,FlightAudio.isMuted()?'🔇':'🔊',()=>{FlightAudio.unlock();FlightAudio.toggleMute();drawHudButtons()},'pillBtn'+(FlightAudio.isMuted()?'':' action'));muB.title='Звук полёта'}
 
-mapFoc.innerHTML='';mapFoc.hidden=spaceView!=='map'
+mapFoc.innerHTML='';if(spaceView==='map')btn(mapFoc,'↺ Вид',()=>{mapFocus='ship';Flight3D.resetOrbit();drawHudButtons()},'pillBtn');mapFoc.hidden=spaceView!=='map'
 if(spaceView==='map'){
 let focList=[['ship','Корабль'],['sun','☀ Солярис'],['p1','Пирон'],['p2','Веспера'],['earth','🌍 Селена'],['moon','🌙 Лунара'],['mars','Охрия'],['p5','Барион'],['p6','Орбея'],['p7','Криос'],['p8','Борея']]
 for(let [k,lbl] of focList){
@@ -697,7 +700,7 @@ if(m.hasChute){let chB=btn(actBtns,'☂',()=>{let cm=activeMission();if(cm)pilot
 btn(actBtns,'−',()=>{if(spaceView==='map'){if(typeof Flight3D!=='undefined'&&Flight3D.mapZoomBy)Flight3D.mapZoomBy(1/1.45);else mapScale=Math.max(.18,mapScale/1.45)}else if(spaceView==='3d'&&typeof Flight3D!=='undefined')Flight3D.zoomBy(1/1.28);else shipZoom=Math.max(.0003,shipZoom/1.4)},'pillBtn')
 btn(actBtns,'+',()=>{if(spaceView==='map'){if(typeof Flight3D!=='undefined'&&Flight3D.mapZoomBy)Flight3D.mapZoomBy(1.45);else mapScale=Math.min(180,mapScale*1.45)}else if(spaceView==='3d'&&typeof Flight3D!=='undefined')Flight3D.zoomBy(1.28);else shipZoom=Math.min(3.2,shipZoom*1.4)},'pillBtn')
 }
-drawHudButtons()
+flightPage.refreshHud=drawHudButtons;drawHudButtons()
 
 let fc=$('#flightCanvas')
 fcPointers.clear()
@@ -1128,7 +1131,8 @@ window.addEventListener('keydown',e=>{
 if(!dlg.open||!$('#spaceDeck')||!flightPage)return
 if(flightPage.renderVab&&e.code==='KeyX'){e.preventDefault();$('#sfsSymBtn')?.click();return}
 let m=activeMission();if(!m||!['out','back'].includes(m.phase))return
-if(e.code==='KeyM'){e.preventDefault();spaceView=spaceView==='map'?lastShipView:'map';drawHudButtons();return}
+if(spaceView==='map'&&e.code==='Home'){e.preventDefault();mapFocus='ship';Flight3D.resetOrbit();flightPage.refreshHud?.();return}
+if(e.code==='KeyM'){e.preventDefault();spaceView=spaceView==='map'?lastShipView:'map';flightPage.refreshHud?.();return}
 if(e.code==='KeyT'){e.preventDefault();pilotCmd({sas:m.sas==='off'?'hold':'off'});return}
 if(e.code==='KeyU'){e.preventDefault();pilotCmd({auto:!m.auto});return}
 if(e.code==='Space'){e.preventDefault();if(m.sub==='pad'&&!m.engineOn)pilotCmd({engineOn:true});else pilotCmd({stage:true});return}

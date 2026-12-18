@@ -408,6 +408,9 @@ function resident(t,i,assign=hiring(t)){
 let k=t.lots[assign[i]]?.[0]||0,p=peopleOf(t)[i],wage=k?7+(p?.edu||0)*2+(k%3):0,tax=k?2+t.policy:0,expense=3+i%3,balance=t.wallets?.[i]??(12+i%9)
 return {wage,tax,expense,balance,net:wage-tax-expense}}
 function rate(t){return t.output||[0,0,0]}
+function cityOrder(t){
+let i=(Math.floor((t.day-1)/3)+t.id)%3
+return {item:[1,4,7][i],units:[8,5,3][i],price:[4,9,18][i],left:3-(t.day-1)%3}}
 function stats(t,s){
 let net=network(t),power=0,beds=0,jobs=0,food=0,cost=0,levels=types.map(()=>0),offline=0,quality=0,homes=0
 t.lots.forEach(([k,l],i)=>{if(!k)return
@@ -529,6 +532,14 @@ if(k===4||k===11)out[2]+=l}
 function move(i,j,r,max){
 let x=stock[i],y=stock[j],reserved=pending.reduce((sum,p)=>sum+(p.j===j&&p.r===r?p.num:0),0),q=Math.min(max,x[r]||0,48-(y[r]||0)-reserved)
 if(q>0&&travel(i,j,3,r,q)){x[r]-=q;pending.push({i,j,r,num:q,kind:t.lots[j][0],source:t.lots[i][0]});return q}return 0}
+// Three-day orders take only warehouse surplus after local reserves.
+let contract=cityOrder(t),delivered=0
+for(let i of sites(12)){
+let b=stock[i],r=contract.item
+let q=Math.min(contract.units-delivered,Math.max(0,(b[r]||0)-(r===1?need:2)))
+if(q){b[r]-=q;delivered+=q}}
+t.lastOrder={...contract,delivered,day:t.day}
+sold+=delivered*contract.price
 for(let i of sites(12))for(let r of [1,4,7])for(let j of [...sites(11),...sites(5)])move(i,j,r,18)
 for(let i of active){
 let rec=recipe[t.lots[i][0]]
@@ -869,6 +880,6 @@ if(t.cash>24||a.income>0||t.relief===t.day)return 'Резерв доступен
 t.relief=t.day;t.cash+=60;logTx(t,'tax',60,'Резерв бюджета')
 }else return advanced(s,p,t,op,n,k)
 return ''}
-return {survey,groundMap,navigatorFor,commute,streetGraph,starter,proposal,impact,layout,design,previewFlight,runFlights,flightLive,lunarBody,earthBody,rocketParts:S.PARTS,sfsParts:S.SFS_PARTS,partById:S.PART_BY_ID,compileBlueprint:S.compileBlueprint,rocketPresets:S.PRESETS,orbitInfo:S.orbitInfo,predictEncounter:S.predictEncounter,conicPoints:S.conicPoints,normalizeConfig:S.normalizeConfig,G0:S.G0,AU_M:S.AU_M,SUN:S.SUN,PLANETS:S.PLANETS,BODY_BY_ID:S.BODY_BY_ID,MOON:S.MOON,MARS:S.MARS,EARTH:S.EARTH,CELL_M:S.CELL_M,marsBody:S.marsBody,planetPos:S.planetPos,targetBody:S.targetBody,bodyOf:S.bodyOf,qRot:S.qRot,qConj:S.qConj,computeInertia:S.computeInertia,CofferChain:C,cofferSnapshot,initMarket,extent,zoneReason,configure,advance,network,link,plan,population,locks,locked,demand,resources,recipe,peopleOf,scales,hiring,tier,capacity,kindOf,districts,medals,price,laneCost,goods,quote,rate,bonus,town,resident,rawPower,act,fresh,cities,stats,tasks,ready,types,owner,governor,count}
+return {cityOrder,survey,groundMap,navigatorFor,commute,streetGraph,starter,proposal,impact,layout,design,previewFlight,runFlights,flightLive,lunarBody,earthBody,rocketParts:S.PARTS,sfsParts:S.SFS_PARTS,partById:S.PART_BY_ID,compileBlueprint:S.compileBlueprint,rocketPresets:S.PRESETS,orbitInfo:S.orbitInfo,predictEncounter:S.predictEncounter,conicPoints:S.conicPoints,normalizeConfig:S.normalizeConfig,G0:S.G0,AU_M:S.AU_M,SUN:S.SUN,PLANETS:S.PLANETS,BODY_BY_ID:S.BODY_BY_ID,MOON:S.MOON,MARS:S.MARS,EARTH:S.EARTH,CELL_M:S.CELL_M,marsBody:S.marsBody,planetPos:S.planetPos,targetBody:S.targetBody,bodyOf:S.bodyOf,qRot:S.qRot,qConj:S.qConj,computeInertia:S.computeInertia,CofferChain:C,cofferSnapshot,initMarket,extent,zoneReason,configure,advance,network,link,plan,population,locks,locked,demand,resources,recipe,peopleOf,scales,hiring,tier,capacity,kindOf,districts,medals,price,laneCost,goods,quote,rate,bonus,town,resident,rawPower,act,fresh,cities,stats,tasks,ready,types,owner,governor,count}
 })()
 if(typeof module!=='undefined')module.exports=Engine

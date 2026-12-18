@@ -234,6 +234,10 @@ g.strokeStyle='rgba(36,42,50,.48)';g.lineWidth=2
 for(let p=0;p<512;p+=64){g.beginPath();g.moveTo(p,0);g.lineTo(p,512);g.moveTo(0,p);g.lineTo(512,p);g.stroke()}
 g.strokeStyle='rgba(218,226,236,.16)';g.lineWidth=1
 for(let p=2;p<512;p+=64){g.beginPath();g.moveTo(p,0);g.lineTo(p,512);g.moveTo(0,p);g.lineTo(512,p);g.stroke()}
+for(let i=0;i<17000;i++){
+g.fillStyle=i%2?'#17202a24':'#ffffff20';g.fillRect(hVal(i,1,1)*512,hVal(i,2,3)*512,1.5,1)}
+for(let x=0;x<512;x+=64)for(let y=0;y<512;y+=64){
+g.fillStyle='#151a2477';for(let dx of [5,59])for(let dy of [5,59])g.fillRect(x+dx,y+dy,2,2)}
 concreteTex=new T.CanvasTexture(c);concreteTex.wrapS=T.RepeatWrapping;concreteTex.wrapT=T.RepeatWrapping;concreteTex.repeat.set(6,6);concreteTex.colorSpace=T.SRGBColorSpace
 return concreteTex}
 
@@ -363,6 +367,15 @@ for(let i=0;i<190;i++){
 let cx=hVal(i,4,6)*1024,cy=hVal(i,5,3)*512,r=4+hVal(i,6,2)*20
 g.fillStyle='rgba(42,46,54,.42)';g.beginPath();g.arc(cx,cy,r,0,tau);g.fill()
 g.strokeStyle='rgba(220,228,238,.25)';g.lineWidth=1.5;g.stroke()}}
+let gas=['jupiter','saturn','uranus','neptune'].includes(kind)
+let pixels=g.getImageData(0,0,1024,512),data=pixels.data,src=data.slice()
+for(let x=0;x<1024;x++){
+let wave=Math.sin(x*tau/1024*4)+.38*Math.sin(x*tau/1024*13)
+for(let y=0;y<512;y++){
+let u=x*4+y*4096,v=u+4096*Math.round(wave*(gas?4:1)*Math.sin(y*.048))
+let light=1+(hVal(x,y,17)-.5)*(gas?.03:.12)+.045*Math.sin((y+wave*4)*.36)
+for(let k=0;k<3;k++)data[u+k]=(src[v+k]??src[u+k])*light}}
+g.putImageData(pixels,0,0)
 let tex=new T.CanvasTexture(c);tex.colorSpace=T.SRGBColorSpace
 return planetTextures[kind]=tex}
 
@@ -1109,6 +1122,16 @@ for(let i=0;i<1800;i++){
 let u=Math.random()*2-1,th=Math.random()*tau,sr=Math.sqrt(1-u*u),R=65000
 pts[i*3]=R*sr*Math.cos(th);pts[i*3+1]=R*u;pts[i*3+2]=R*sr*Math.sin(th)}
 sg.setAttribute('position',new T.BufferAttribute(pts,3))
+for(let layer=0;layer<3;layer++){
+let positions=[],colors=[]
+for(let i=0;i<2400;i++){
+let theta=i*2.399963+layer,u=Math.sin(i*24.17+layer)*.09+Math.sin(i*7.3)*.045
+let radius=33000+layer*11000
+positions.push(radius*Math.cos(theta),radius*(u+.32*Math.sin(theta)),radius*Math.sin(theta))
+colors.push(i%7?.55:1,.72,i%7?1:.62)}
+let field=new T.BufferGeometry()
+field.setAttribute('position',new T.Float32BufferAttribute(positions,3));field.setAttribute('color',new T.Float32BufferAttribute(colors,3))
+mapScene.add(new T.Points(field,new T.PointsMaterial({vertexColors:true,size:1.45-layer*.21,sizeAttenuation:false,transparent:true,opacity:.26,depthWrite:false,blending:T.AdditiveBlending})))}
 mapStars=new T.Points(sg,new T.PointsMaterial({color:0xf2f7ff,size:2.1,sizeAttenuation:false,transparent:true,opacity:.92,depthWrite:false}))
 mapScene.add(mapStars)
 
@@ -1170,6 +1193,7 @@ mapTliRing=makeCircleLine(1,32,0xffde7a,.9)
 mapEncSoi=makeCircleLine(1,64,0xffd273,.55)
 for(let obj of [mapApDot,mapPeDot,mapEncDot,mapTliRing,mapEncSoi]){obj.visible=false;mapScene.add(obj)}}
 
+function resetOrbit(){mapYaw=Math.PI-.32;mapPitch=.28;mapFocusLast="";mapSnap=true}
 function mapOrbit(dx,dy){mapYaw+=dx*.008;mapPitch=cl(mapPitch+dy*.007,-1.48,1.48)}
 function mapZoomBy(f){mapDist=cl(mapDist/f,1.5,26000)}
 function setMapFocus(focus){
@@ -1219,7 +1243,11 @@ let focDef=E.bodyOf?E.bodyOf(focus):null
 let minD=focus==='sun'?72:focus==='ship'?1.5:(focDef?Math.max(1.5,focDef.r*MAP_SCALE*1.45):4.2)
 mapDist=cl(mapDist,minD,26000)
 
-if(focus==='sun')mapTarget.set(0,0,0)
+if(focus==='ship'&&m.body==='earth'&&(m.height||0)<50000){
+let lift=cl((m.height||0)/50000,0,1);lift=lift*lift*(3-2*lift)
+mapDist=Math.max(mapDist,5.1-3.6*lift)
+mapTarget.copy(mapEarth.position).lerp(toMapVec(shipHx,shipHy,shipHz,_mP2),lift)
+}else if(focus==='sun')mapTarget.set(0,0,0)
 else if(focus==='ship')toMapVec(shipHx,shipHy,shipHz,mapTarget)
 else{let fp=planetPosFn(focus,m.time);toMapVec(fp.x,fp.y,0,mapTarget)}
 
@@ -1232,6 +1260,16 @@ if(mapCam.aspect!==w/h||Math.abs(needNear-mapCam.near)>mapCam.near*.15||Math.abs
 mapCam.aspect=w/h;mapCam.near=needNear;mapCam.far=needFar;mapCam.updateProjectionMatrix()}
 let cp=Math.cos(mapPitch)
 mapCam.position.set(mapTargetCur.x+Math.sin(mapYaw)*cp*mapDistCur,mapTargetCur.y+Math.sin(mapPitch)*mapDistCur,mapTargetCur.z+Math.cos(mapYaw)*cp*mapDistCur)
+// Move along the viewing ray to the outer intersection of each safety shell.
+let rayDir=mapCam.position.clone().sub(mapTargetCur).normalize()
+function keepOutside(origin,radius){
+let rel=mapTargetCur.clone().sub(origin),along=rel.dot(rayDir),shell=radius*1.045+needNear*2
+let disc=along*along-rel.lengthSq()+shell*shell
+if(disc<=0)return
+let edge=Math.sqrt(disc)-along
+if(edge>mapDistCur&&mapCam.position.distanceToSquared(origin)<shell*shell)mapCam.position.copy(mapTargetCur).addScaledVector(rayDir,edge)}
+for(let ent of mapBodies.values())keepOutside(ent.mesh.position,ent.def.r*MAP_SCALE)
+keepOutside(mapMoon.position,E.MOON.r*MAP_SCALE);keepOutside(new T.Vector3(),E.SUN.r*MAP_SCALE)
 mapCam.lookAt(mapTargetCur)
 mapCam.updateMatrixWorld(true)
 
@@ -1427,7 +1465,27 @@ mapEncSoi=null;mapEncDot=null;mapApDot=null;mapPeDot=null;mapTliRing=null;mapFoc
 if(renderer){try{renderer.dispose()}catch{};renderer=null}
 terrainMesh=padGroup=null;scene=null;cam=null;fog=null;shipFrame=null;shipSig='';shipMeta=null;planetBodyKind='';terrainBodyKind='';cloudGroup=null;puffs=[];lastW=lastH=lastDpr=0}
 
-return {init,render,renderMap,orbit,zoomBy,mapOrbit,mapZoomBy,setMapFocus,buildRocketGroup,dispose}
+function overview(output,time,distance,yaw,pitch,ratio){
+initMapScene()
+let earth=E.planetPos('earth',time),moon=E.lunarBody(time)
+let focus=toMapVec(earth.x,earth.y,0,new T.Vector3()).multiplyScalar(1-cl((distance-420)/1800,0,1))
+for(let [id,ent] of mapBodies){
+let p=E.planetPos(id,time)
+toMapVec(p.x,p.y,0,ent.mesh.position);ent.soi.visible=false
+ent.mesh.rotation.set(0,id==='earth'?time*tau/86400:time*tau/50000,0)
+ent.orbit.visible=true}
+toMapVec(earth.x+moon.x,earth.y+moon.y,0,mapMoon.position)
+mapMoonOrbit.position.copy(mapEarth.position);mapMoonOrbit.visible=distance<500;mapMoonSoi.visible=false
+for(let m of [mapTrajLine,mapEncSoi,mapEncDot,mapApDot,mapPeDot,mapTliRing])if(m)m.visible=false
+mapCam.aspect=ratio;mapCam.near=Math.max(.1,distance*.001);mapCam.far=140000;mapCam.updateProjectionMatrix()
+mapCam.position.set(Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch)).multiplyScalar(distance).add(focus)
+mapCam.lookAt(focus);mapCam.updateMatrixWorld()
+if(mapSunGlow)mapSunGlow.scale.setScalar(E.SUN.r*MAP_SCALE*cl(distance/260,6,24))
+output.render(mapScene,mapCam)
+return [...mapBodies.values()].map(e=>[e.def,e.mesh]).concat([[E.MOON,mapMoon],[E.SUN,new T.Object3D()]]).map(([b,m])=>{
+let p=m.position.clone().project(mapCam)
+return {b,x:(p.x+1)*innerWidth/2,y:(1-p.y)*innerHeight/2,r:b.r*MAP_SCALE*innerHeight/(.808*m.position.distanceTo(mapCam.position)),depth:p.z}})}
+return {resetOrbit,overview,init,render,renderMap,orbit,zoomBy,mapOrbit,mapZoomBy,setMapFocus,buildRocketGroup,dispose}
 })()
 
 const Vab3D=(()=>{

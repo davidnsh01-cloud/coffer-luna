@@ -36,6 +36,7 @@ const SFS_PARTS=[
 {id:'drill_l',cat:'base',name:'Бур «Титан-20»',w:2,h:2,dry:1.2,fuel:0,cost:80,capacity:20,isDrill:true,desc:'Тяжёлый бур · отсек 20 ед. руды'},
 {id:'legs',cat:'base',name:'Опора посадки',w:1,h:2,dry:.25,fuel:0,cost:5,isLegs:true,desc:'Смягчает посадку на Луну (до 15 м/с)'},
 
+{id:'t_short',cat:'tanks',name:'Бак «Кольцо»',w:4,h:1,dry:.92,fuel:7,cost:17,desc:'Плоский бак для широкой ступени с низким центром масс'},
 {id:'t_trim',cat:'tanks',name:'Бак Т-2',w:2,h:1,dry:.3,fuel:2,cost:7,desc:'Короткий бак для точной подгонки массы'},
 {id:'t_sm',cat:'tanks',name:'Бак Т-4 (4.5 т)',w:2,h:2,dry:.55,fuel:4.5,cost:10,desc:'Компактный бак посадочного модуля'},
 {id:'t_md',cat:'tanks',name:'Бак Т-8 (8.5 т)',w:2,h:3,dry:1.0,fuel:8.5,cost:18,desc:'Средний лунно-орбитальный бак'},
@@ -43,6 +44,7 @@ const SFS_PARTS=[
 {id:'t_hd',cat:'tanks',name:'Бак «Титан-24»',w:4,h:4,dry:2.7,fuel:24,cost:28,desc:'Широкий бак разгонного блока (24 т)'},
 {id:'t_xl',cat:'tanks',name:'Бак «Гигант-36»',w:4,h:5,dry:4.0,fuel:36,cost:32,desc:'Тяжёлый центральный бак (36 т)'},
 
+{id:'e_transfer',cat:'engines',name:'«Вега» (230 кН)',w:2,h:3,dry:1.72,fuel:0,thrust:230,isp:367,cost:39,desc:'Длинное вакуумное сопло для перелётов'},
 {id:'e_lander',cat:'engines',name:'«Искра» (92 кН)',w:2,h:1,dry:.76,fuel:0,thrust:92,isp:330,cost:22,desc:'Короткое сопло для посадочной ступени'},
 {id:'e_tiny',cat:'engines',name:'«Колибри» (55 кН)',w:2,h:1,dry:.45,fuel:0,thrust:55,isp:360,cost:18,desc:'Экономичный двигатель лунного модуля'},
 {id:'e_orb',cat:'engines',name:'«Вектор» (150 кН)',w:2,h:2,dry:1.1,fuel:0,thrust:150,isp:345,cost:20,desc:'Вакуумный двигатель орбиты и перелёта'},

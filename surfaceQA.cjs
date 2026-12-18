@@ -21,7 +21,7 @@ long++
 for(let j=1;j<n;j++){
 let pt=surface(mix(a,b,j/n),4).applyMatrix4(d.root.matrix)
 ray.set(pt,down);rays++
-let hits=ray.intersectObject(d.pavement,false),terrain=ray.intersectObject(d.range,false)[0]
+let hits=ray.intersectObjects([d.pavement,...(d.shortcuts?.values()||[])],false),terrain=ray.intersectObject(d.range,false)[0]
 if(hits.some(x=>x.distance<3.96))covered++
 if(terrain&&terrain.distance<3.96)buried++}}}
 return {rays,covered,buried,long}})
