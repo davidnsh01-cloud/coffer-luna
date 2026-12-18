@@ -397,7 +397,7 @@ try{output.autoClear=false;output.render(glassScene,glassCam)}finally{output.aut
 function solarOptics(){
 glassScene=new T.Scene();glassCam=new T.Camera()
 let u={source:{value:new T.Vector2()},aspect:{value:1},radius:{value:0},openDisk:{value:1},power:{value:1},edge:{value:new T.Vector2()}}
-let glass=new T.ShaderMaterial({uniforms:u,transparent:true,blending:T.CustomBlending,blendSrc:T.OneFactor,blendDst:T.OneFactor,blendSrcAlpha:T.ZeroFactor,blendDstAlpha:T.OneFactor,depthWrite:false,depthTest:false,
+let glass=new T.ShaderMaterial({uniforms:u,transparent:true,blending:T.CustomBlending,blendSrc:T.OneFactor,blendDst:T.OneFactor,blendSrcAlpha:T.OneFactor,blendDstAlpha:T.OneMinusSrcAlphaFactor,depthWrite:false,depthTest:false,
 vertexShader:`varying vec2 screen;void main(){screen=position.xy;gl_Position=vec4(screen,0.,1.);}`,
 fragmentShader:`
 varying vec2 screen;
@@ -431,24 +431,35 @@ void main(){
  lens+=vec3(1.,.45,.18)*ghost(p-.73*source,.093)*.24;
  lens+=vec3(.24,.6,1.)*glare((p+source*.68)/.038)*.42;
  lens+=vec3(1.,.74,.42)*glare((p-source*.42)/.016)*.51;
- lens+=ghost(p+source*1.28,.42)*vec3(.28,.15,.08)*smoothstep(.3,1.,length(p));
- gl_FragColor=vec4((c+axis*lens)*power,1.);
+ lens+=ghost(p+source*1.28,.42)*vec3(.095,.05,.03)*smoothstep(.3,1.,length(p));
+ // Keep the transparent WebGL canvas premultiplied, including faint bloom.
+ vec3 rgb=clamp((c+.72*axis*lens)*power,0.,1.);
+ gl_FragColor=vec4(rgb,max(rgb.r,max(rgb.g,rgb.b)));
 }`})
 let plane=new T.Mesh(new T.PlaneGeometry(2,2),glass);plane.frustumCulled=false;glassScene.add(plane)
-let c=document.createElement('canvas');c.width=c.height=768
-let g=c.getContext('2d'),im=g.createImageData(768,768)
-for(let y=0;y<768;y++)for(let x=0;x<768;x++){
-let i=(y*768+x)*4,r=Math.hypot(x-384,y-384)/96,a=Math.atan2(y-384,x-384)
-let s=Math.max(0,r-1),f=.5+.2*Math.cos(a*19+s)+.16*Math.sin(a*37-s*3)+.14*Math.cos(a*121+Math.sin(7*a)*3)
-let ray=Math.pow(Math.abs(Math.cos(3*a+.23)),100)
-let v=(.56*Math.exp(-s*6)+(.19+.22*f*f+.35*ray)*Math.exp(-s*1.35))*cl(4-r,0,1)
-im.data[i]=255;im.data[i+1]=129+60*f;im.data[i+2]=44+40*f;im.data[i+3]=255*v}
-g.putImageData(im,0,0)
-let tex=new T.CanvasTexture(c);tex.colorSpace=T.SRGBColorSpace
-function sprite(map,color){
-let o=new T.Sprite(new T.SpriteMaterial({map,color,blending:T.AdditiveBlending,transparent:true,depthWrite:false}))
-mapScene.add(o);return o}
-mapSunGlow=sprite(tex,0xffffff)
+// Evaluate the halo continuously. Normal source-over keeps alpha linear
+// over the transparent star field, even at very low intensities.
+let corona=new T.ShaderMaterial({transparent:true,depthWrite:false,blending:T.NormalBlending,
+uniforms:{intensity:{value:1},phase:{value:0}},
+vertexShader:`varying vec2 offset;
+void main(){
+ offset=position.xy*8.;
+ vec4 eye=modelViewMatrix*vec4(0.,0.,0.,1.);
+ eye.xy+=position.xy*length(modelMatrix[0].xyz);
+ gl_Position=projectionMatrix*eye;
+}`,fragmentShader:`varying vec2 offset;uniform float intensity,phase;
+void main(){
+ float r=length(offset);
+ if(r>=4.)discard;
+ float s=max(0.,r-1.),a=atan(offset.y,offset.x)+phase;
+ float flow=.5+.20*cos(a*11.+s)+.15*sin(a*23.-s*1.4)+.09*cos(a*63.+sin(7.*a)*3.);
+ float ray=pow(abs(cos(3.*a+.23)),64.);
+ float haze=.53*exp(-s*6.)+(.15+.20*flow*flow+.19*ray)*exp(-s*1.8);
+ float alpha=haze*(1.-smoothstep(1.5,3.95,r))*intensity;
+ gl_FragColor=vec4(1.,.59+.13*flow,.27,alpha);
+}`})
+mapSunGlow=new T.Mesh(new T.PlaneGeometry(1,1),corona)
+mapScene.add(mapSunGlow)
 return local=>{
 let p=new T.Vector3().project(mapCam),d=mapCam.position.length(),sr=E.SUN.r*MAP_SCALE
 let focal=mapCam.projectionMatrix.elements[5],aspect=mapCam.aspect
@@ -470,8 +481,8 @@ if(1-visible>largest&&h>1e-6){
 largest=1-visible;u.edge.value.set(x*aspect+dx*r/h,y+dy*r/h)}}
 u.openDisk.value=fraction;u.power.value=power
 glassScene.visible=power*fraction>.00001
-mapSunGlow.scale.setScalar(sr*8);mapSunGlow.material.rotation=.012*performance.now()*.001
-mapSunGlow.material.opacity=.26+.74*Math.sqrt(fraction)
+mapSunGlow.scale.setScalar(sr*8);corona.uniforms.phase.value=.012*performance.now()*.001
+corona.uniforms.intensity.value=.26+.74*Math.sqrt(fraction)
 }}
 let updateOptics
 function makePlanetTex(kind){
