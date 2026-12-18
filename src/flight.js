@@ -952,7 +952,7 @@ if(useMap3d){
 let needEnc=(m.body==='earth'&&orb.ap>1100000)||(m.body==='sun')
 if(needEnc&&(Math.abs(m.time-encCache.t)>.25||m.burn>.01))encCache={t:m.time,val:E.predictEncounter(m,m.target||'moon')}
 c3d.hidden=false
-let mapHud=Flight3D.renderMap(m,c3d,{focus:mapFocus,enc:needEnc?encCache.val:null,fmtAlt},dt)
+let mapHud=Flight3D.renderMap(m,c3d,{focus:mapFocus,restricted:targets.some(t=>t.id===mapFocus)&&!surveyLog().has(mapFocus),enc:needEnc?encCache.val:null,fmtAlt},dt)
 if(mapHud){
 lastShipXform=null
 g.clearRect(0,0,w,h)

@@ -1348,6 +1348,7 @@ renderer.setClearColor(0x040710,1)
 let planetPosFn=E.planetPos||((id,t)=>id==='moon'?E.lunarBody(t):id==='mars'?(E.marsBody?E.marsBody(t):{x:5200000,y:0,vx:0,vy:0}):{x:0,y:0,vx:0,vy:0})
 let earthP=planetPosFn('earth',m.time),moonRel=E.lunarBody(m.time)
 for(let [pid,ent] of mapBodies.entries()){
+ent.orbit.scale.setScalar(1)
 let pp=planetPosFn(pid,m.time)
 toMapVec(pp.x,pp.y,0,_mP1)
 ent.mesh.position.copy(_mP1);ent.soi.position.copy(_mP1)
@@ -1371,6 +1372,7 @@ let focus=opts.focus||'earth'
 if(focus!==mapFocusLast)setMapFocus(focus)
 let focDef=E.bodyOf?E.bodyOf(focus):null
 let minD=focus==='sun'?72:focus==='ship'?1.5:(focDef?Math.max(1.5,focDef.r*MAP_SCALE*1.45):4.2)
+if(opts.restricted&&focDef){minD=Math.max(minD,focDef.r*MAP_SCALE*28);mapDistCur=Math.max(mapDistCur,minD)}
 mapDist=cl(mapDist,minD,26000)
 
 if(focus==='ship'&&m.body==='earth'&&(m.height||0)<50000){
@@ -1594,16 +1596,39 @@ mapEncSoi=null;mapEncDot=null;mapApDot=null;mapPeDot=null;mapTliRing=null;mapFoc
 if(renderer){try{renderer.dispose()}catch{};renderer=null}
 terrainMesh=padGroup=null;scene=null;cam=null;fog=null;shipFrame=null;shipSig='';shipMeta=null;planetBodyKind='';terrainBodyKind='';cloudGroup=null;puffs=[];lastW=lastH=lastDpr=0}
 
-function overview(output,time,distance,yaw,pitch,ratio,fade=1,local){
+let scopeRenderer
+function observe(body,unlocked){
 initMapScene()
-let earth=E.planetPos('earth',time),moon=E.lunarBody(time)
+let model=(body.id==='moon'?mapMoon:mapBodies.get(body.id).mesh).clone()
+let stage=new T.Scene(),eye=new T.PerspectiveCamera(32,1,.1,40)
+scopeRenderer??=new T.WebGLRenderer({alpha:true,antialias:true})
+let out=scopeRenderer
+out.setSize(unlocked?640:112,unlocked?640:112,false)
+model.position.set(0,0,0);model.scale.setScalar(1);model.visible=true
+let key=new T.DirectionalLight(0xfff6de,2.6)
+key.position.set(-3,1.4,1.7)
+stage.add(model,key,new T.HemisphereLight(0xbad9ff,0x483444,.59))
+let canvas=out.domElement,angle=0,pitch=.13,magnification=1
+return {canvas,draw(ms){
+model.rotation.set(pitch,angle+ms*.00009,0,'YXZ')
+eye.position.z=(body.ring?9.2:5.4)/magnification
+out.render(stage,eye)},move(x,y){if(unlocked){angle+=x*.012;pitch=cl(pitch+y*.01,-1.46,1.46)}},zoom(v){magnification=v}}}
+
+function overview(output,time,distance,yaw,pitch,ratio,fade=1,local,lunarTime=time){
+initMapScene()
+let earth=E.planetPos('earth',time),moon=E.lunarBody(lunarTime)
 let focus=toMapVec(earth.x,earth.y,0,new T.Vector3()).multiplyScalar(1-cl((distance-420)/1800,0,1))
 for(let [id,ent] of mapBodies){
-let p=E.planetPos(id,time)
-toMapVec(p.x,p.y,0,ent.mesh.position);ent.soi.visible=false
+// At whole-system scale, expand the inner rings so their disks remain legible.
+let blend=cl(Math.log(distance/2200)/Math.log(10),0,1)
+let spread=Math.pow(30.05/ent.def.au,.62*blend*blend*(3-2*blend))
+ent.orbit.scale.setScalar(spread)
+// Compress outer periods only in the visual atlas.
+let p=E.planetPos(id,time*ent.def.au)
+toMapVec(p.x,p.y,0,ent.mesh.position).multiplyScalar(spread);ent.soi.visible=false
 ent.mesh.rotation.set(0,id==='earth'?time*tau/86400:time*tau/50000,0)
 ent.orbit.visible=true}
-toMapVec(earth.x+moon.x,earth.y+moon.y,0,mapMoon.position)
+toMapVec(moon.x,moon.y,0,mapMoon.position).add(mapEarth.position)
 mapMoonOrbit.position.copy(mapEarth.position);mapMoonOrbit.visible=distance<500;mapMoonSoi.visible=false
 for(let m of [mapTrajLine,mapEncSoi,mapEncDot,mapApDot,mapPeDot,mapTliRing])if(m)m.visible=false
 mapCam.aspect=ratio;mapCam.near=Math.max(.1,distance*.001);mapCam.far=140000;mapCam.updateProjectionMatrix()
@@ -1622,7 +1647,7 @@ try{output.render(mapScene,mapCam)}finally{for(let [obj,key,v] of restore)obj[ke
 return [...mapBodies.values()].map(e=>[e.def,e.mesh]).concat([[E.MOON,mapMoon],[E.SUN,new T.Object3D()]]).map(([b,m])=>{
 let p=m.position.clone().project(mapCam)
 return {b,x:(p.x+1)*innerWidth/2,y:(1-p.y)*innerHeight/2,r:b.r*MAP_SCALE*innerHeight*mapCam.projectionMatrix.elements[5]/(-2*m.position.clone().applyMatrix4(mapCam.matrixWorldInverse).z),depth:p.z}})}
-return {drawGlass,resetOrbit,overview,init,render,renderMap,orbit,zoomBy,mapOrbit,mapZoomBy,setMapFocus,buildRocketGroup,dispose}
+return {observe,drawGlass,resetOrbit,overview,init,render,renderMap,orbit,zoomBy,mapOrbit,mapZoomBy,setMapFocus,buildRocketGroup,dispose}
 })()
 
 const Vab3D=(()=>{

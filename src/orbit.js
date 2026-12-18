@@ -183,6 +183,7 @@ if(d<=sp[3])return 0
 let v=smooth(sp[3],sp[4],d);if(v<g)g=v}
 return g}
 
+let crossing=editor?null:ridgeCrossing(tile)
 let extent=E.extent(c.id),strength=c.pts.map(summit),alpine=Math.max(...strength,c.massif)>.44
 let seed=(c.i+43)*311,random=()=>((seed=seed*16807%2147483647)/2147483647)
 let coldF=c._cold||0,aridF=c._arid||0
@@ -206,6 +207,10 @@ let unit=R/Math.hypot(X,Y,Z)
 X*=unit;Y*=unit;Z*=unit
 let grain=granite(X*.122,Y*.122,Z*.122),broad=granite(X*.032,Y*.032,Z*.032),detail=granite(X*.47,Y*.47,Z*.47)
 let gate=l===rows?sampleClearExact(X,Y,Z):sampleClear(x,z)
+if(crossing&&l>0&&l<rows){
+let {axis:dir,mid,half}=crossing,dx=x-mid.x,dz=z-mid.z
+let along=Math.abs(dx*dir.x+dz*dir.z),across=Math.abs(dx*dir.z-dz*dir.x)
+gate=Math.max(gate,(1-smooth(.6,1,along/half))*(1-smooth(.38,1,across/Math.max(6,half))))}
 let mass=blend(strength[j],strength[k],smooth(0,1,t))
 let rise=blend(c.massif,mass,smooth(.05,.94,r)),foot=smooth(0,.66+grain*.28,r)
 let height=(.45+rise*12.5)*crest(X,Y,Z)*foot*gate*(.15+1.06*broad)*(.53+.89*granite(X*.014,Y*.014,Z*.014))
@@ -301,7 +306,7 @@ rgb[i]=blend(rgb[i],.28,cliff*.35)*ao
 rgb[i+1]=blend(rgb[i+1],.30,cliff*.35)*ao
 rgb[i+2]=blend(rgb[i+2],.34,cliff*.35)*ao}
 geom.setAttribute('color',new T.Float32BufferAttribute(rgb,3))
-let range=tile.range=new T.Mesh(geom,new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide,transparent:true}));range.receiveShadow=true;rockDetail(range.material);tile.root.add(range);range.renderOrder=-5
+let range=tile.range=new T.Mesh(geom,new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide,transparent:true}));range.receiveShadow=true;rockDetail(range.material);tile.root.add(range);range.renderOrder=-5;mountainPass(tile,crossing)
 if(syncNeighbors){
 for(let [j,n] of c.near.entries()){
 if(n.r<0)continue
@@ -343,35 +348,67 @@ d.addPavement=add;d.clearSpace=(x,z,r)=>!(grid.get(key(cell(x),cell(z)))||[]).so
 d.safeTree=(g,x,z,r)=>{
 let a=g.rotation.y,s=g.scale.x,X=g.position.x+s*(x*Math.cos(a)+z*Math.sin(a)),Z=g.position.z+s*(z*Math.cos(a)-x*Math.sin(a))
 return d.clearSpace(X,Z,s*r*.47+.055)}}
-function mountainPass(d,parent){
-if(!(d.c.high||d.c.massif>.45))return
-let span=d.step,choice=null
-for(let tail of d.exits)if(tail)for(let j=1;j<tail.length;j++){
-let a=tail[j-1],b=tail[j],len=a.distanceTo(b)
-if(len<span*3.6||choice&&len<choice.len)continue
-let mid=mix(a,b,.5)
-if(d.lots.some(p=>p.k&&p.v.distanceTo(mid)<span*2.1))continue
-if(d.edges.some(([u,v,m])=>!m&&d._streets[E.link(u.num,v.num)]&&!d._ruralHwEdges.has(E.link(u.num,v.num))&&segPointDist(u.x,u.z,v.x,v.z,mid.x,mid.z)<span*1.55))continue
-choice={a,b,mid,len}}
-if(!choice)return
-let {a,b,mid}=choice,g=group(parent,...surface(mid,.053).toArray())
-g.rotation.y=Math.atan2(b.x-a.x,b.z-a.z);g.scale.setScalar(span)
-let stone='#687270',cap='#929691'
+function ridgeCrossing(tile){
+let {c,step,poly,city}=tile
+if(!(c.high||c.massif>.39))return null;let town=townOf(c.id)
+let best=null
+for(let tail of tile.exits)if(tail)for(let i=1;i<tail.length;i++){
+let a=tail[i-1],b=tail[i],len=a.distanceTo(b)
+if(len<step*3.2||len<7)continue
+let axis=b.clone().sub(a).normalize()
+for(let f of [.5,.37,.63]){
+let mid=mix(a,b,f),half=Math.min(len*Math.min(f,1-f)*.83,step*2.8)
+if(half<3||half<step*1.15)continue
+let boundary=points=>Math.min(...points.map((p,j)=>{let q=points[(j+1)%points.length];return segPointDist(p.x,p.z,q.x,q.z,mid.x,mid.z)}))
+let inside=boundary(city),outside=boundary(poly)
+half=Math.min(half,inside-.4,outside-1);if(half<Math.max(2.6,step*.94)||insideLot({cell:city},mid)||tile.lots.some((l,i)=>(town.lots[i]?.[0]||town.zones[i]||town.sites?.[i])&&l.v.distanceTo(mid)<half+step*.75))continue
+if(tile.exits.some(other=>other&&other!==tail&&other.some((q,j)=>j&&q!==b&&segPointDist(other[j-1].x,other[j-1].z,q.x,q.z,mid.x,mid.z)<half+step*.45)))continue
+let v=c.origin.clone().addScaledVector(c.east,mid.x).addScaledVector(c.south,mid.z).normalize().multiplyScalar(R)
+let h=(.45+c.massif*12.5)*crest(v.x,v.y,v.z)*smooth(0,.8,inside/(inside+outside))*(.15+1.06*granite(v.x*.032,v.y*.032,v.z*.032))*(.53+.89*granite(v.x*.014,v.y*.014,v.z*.014))
+if(h>step*.42&&(!best||h*half>best.score))best={axis,mid,half,score:h*half}
+}}
+return best}
+function mountainPass(tile,pass){
+if(tile.bore){dispose(tile.bore);tile.bore=null}
+tile.pass=null
+if(!pass)return
+let {mid,axis,half}=pass,w=tile.step*.15,range=tile.range
+let mat=range.material,original=mat.onBeforeCompile
+mat.customProgramCacheKey=()=>'selene_bore_1'
+mat.onBeforeCompile=sh=>{
+original(sh)
+sh.uniforms.bore={value:new T.Vector4(mid.x,mid.z,axis.x,axis.z)}
+sh.uniforms.span={value:new T.Vector2(half+3,w)}
+sh.fragmentShader='uniform vec4 bore;uniform vec2 span;\n'+sh.fragmentShader.replace('#include <color_fragment>',`
+#include <color_fragment>
+vec2 q=hill.xz-bore.xy;
+float crossRoad=abs(dot(q,vec2(bore.w,-bore.z)));
+float rise=hill.y+dot(hill.xz,hill.xz)/8000.-.125;
+if(abs(dot(q,bore.zw))<span.x && length(vec2(crossRoad,max(0.,rise-span.y*.72)))<span.y) discard;
+`)}
+// Intersect each side of the actual terrain mesh at the crown of the bore.
+let probe=new T.Mesh(range.geometry,mat),mouths=[]
 for(let side of [-1,1]){
-shape(g,'#373e42',side*.159,.12,0,.055,.26,1.92)
-for(let i=-2;i<=2;i++){
-let h=.55+.23*Math.cos(i)+.1*Math.sin(i*9+side)
-shape(g,i%2?stone:'#768179',side*.62,h*.19,i*.35,.48,h*.91,.48,sphere)
-shape(g,'#48634e',side*.89,.04,i*.36,.55,.32,.55,sphere)}
-let z=side*.97
-for(let x of [-.167,.167]){
-shape(g,cap,x,.126,z,.065,.27,.1)
-shape(g,'#ffe2a1',x,.194,z+side*.057,.029,.029,.014)}
-shape(g,cap,0,.271,z,.4,.06,.1)
-shape(g,'#434c50',0,.243,z,.276,.022,.08)}
-shape(g,stone,0,.31,0,.42,.17,1.89)
-shape(g,'#71836b',0,.41,0,.64,.32,.98,sphere)
-d.pass=choice}
+let start=mid.clone().addScaledVector(axis,side*(half+3))
+let ray=new T.Raycaster(surface(start,.052+w*1.72),axis.clone().multiplyScalar(-side),0,half+3)
+let hit=ray.intersectObject(probe,false)[0]
+if(!hit)return
+mouths.push(hit.point)}
+if(mouths[0].distanceTo(mouths[1])<w*3)return
+tile.pass={...pass,mouths}
+let root=tile.bore=group(tile.root),length=mouths[0].distanceTo(mouths[1])
+for(let [j,v] of mouths.entries()){
+let g=group(root,...surface(v,.052).toArray());g.rotation.y=Math.atan2(axis.x,axis.z)+(j?0:pi)
+for(let side of [-1,1]){
+shape(g,'#606972',side*w*1.08,w*.36,-w*.32,w*.19,w*.74,w*1.15)
+shape(g,'#ffd58b',side*w*.96,w*.52,w*.26,w*.12,w*.13,w*.05)
+shape(g,'#282e36',side*w*1.03,w*.35,-length*.25,w*.1,w*.72,length*.5)}
+for(let n=0;n<12;n++){
+let a=(n+.5)*pi/12
+for(let [radius,z,depth,color] of [[1.09,-w*.32,w*1.15,n%2?'#858a89':'#98a09f'],[1.04,-length*.25,length*.5,'#303641']]){
+let block=shape(g,color,Math.cos(a)*w*radius,(.72+Math.sin(a)*radius)*w,z,w*.3,w*.17,depth)
+block.rotation.z=a-pi/2}}}batch(root)}
+
 
 
 function buildWoods(tile){
@@ -1129,7 +1166,7 @@ function buildModels(tile){drain(modelSteps(tile))}
 function* modelSteps(tile){
 let town=townOf(tile.c.id),m=group(tile.root),{step,rotors}=tile;tile.buildings=m;tile.bldBorn=performance.now();seed=tile.c.i+113
 if(!tile.woodsGroup)buildWoods(tile)
-mountainPass(tile,m);tile.signalLamps=[]
+tile.signalLamps=[]
 for(let [key,mode] of Object.entries(town.signals||{})){
 let v=tile.nodes[+key];if(!v)continue
 let post=group(m,...surface(v,.061).toArray())
@@ -2343,15 +2380,19 @@ let g=chart,w=innerWidth,h=innerHeight,dpr=Math.min(2,devicePixelRatio)
 if(skyChart.width!==Math.round(w*dpr)||skyChart.height!==Math.round(h*dpr)){
 skyChart.width=Math.round(w*dpr);skyChart.height=Math.round(h*dpr);g.setTransform(dpr,0,0,dpr,0,0)}
 g.clearRect(0,0,w,h);chartHits=[]
-let far=zoom<.14;skyChart.style.zIndex=""
+let far=zoom<.14
+$('#badge').title=far?'Изменить скорость обзора. Расстояния и периоды орбит показаны условно.':''
+skyChart.style.zIndex=""
 // Ease the city UI away before the orbital labels appear.
 document.body.style.setProperty('--local-ui',smooth(.24,.38,zoom))
 document.body.classList.toggle('atlas',far)
 if(!skyVisible())return
-let z=Math.max(0,Math.log(.65/zoom)),pan=smooth(2.8,6.8,z),t=cur()?.mission?.time??ticker
+let backdrop=$('#sky')
+backdrop.style.transform='translate3d('+Math.sin(chartAngle)*w*.012+'px,'+Math.sin(chartPitch)*h*.014+'px,0) scale(1.035)'
+let z=Math.max(0,Math.log(.65/zoom)),pan=smooth(2.8,6.8,z),t=systemTime
 g.fillStyle='#050919';g.globalAlpha=.56*pan;g.fillRect(0,0,w,h)
 for(let [u,v,l] of starsFar){
-let x=((u*w+l*(center.x*8+chartAngle*14+z*3))%w+w)%w,y=((v*h+l*center.y*8)%h+h)%h
+let x=((u*w+l*(center.x*8+Math.sin(chartAngle)*18+z*3))%w+w)%w,y=((v*h+l*(center.y*8+chartPitch*12))%h+h)%h
 g.fillStyle=l===4?'#ffe3b9':'#bee1ff';g.globalAlpha=(.25+.14*Math.sin(ticker*.7+u*333))*l*.54
 g.fillRect(x,y,l*.4,l*.4)}
 g.globalAlpha=1
@@ -2363,7 +2404,7 @@ let skyDistance=dist*Math.max(1,zoom/.30)
 let bodies=Flight3D.overview(renderer,t,skyDistance,chartAngle,chartPitch,w/h,fade,zoom<.15?null:id=>{
 if(id==='earth')return {x:2*dx/w-1,y:1-2*dy/h,r:2*scale*R/h}
 let p=luna.position.clone().project(cam)
-return {x:p.x,y:p.y,r:luna.visible?2*luna.scale.x*scale/h:0}})
+return {x:p.x,y:p.y,r:luna.visible?2*luna.scale.x*scale/h:0}},lunarTime())
 let earth=bodies.find(p=>p.b.id==='earth'),moon=bodies.find(p=>p.b.id==='moon')
 let cx=dx+(earth.x-dx)*fade,cy=dy+(earth.y-dy)*fade
 let unit=scale+(earth.r/R-scale)*fade
@@ -2386,24 +2427,92 @@ if(depth>1||depth< -1||x<0||y<0||x>w||y>h||b.id==='moon'&&dist>500)continue
 if(zoom>=.15&&(b.id==="earth"||Math.hypot(x-cx,y-cy)<unit*R))continue
 chartHits.push(point)
 
-if(r<3){g.fillStyle=b.color;g.beginPath();g.arc(x,y,2.7,0,tau);g.fill()}
+if(b.star&&r<6){g.save();g.fillStyle="#fff3c4";g.shadowColor="#ffab47";g.shadowBlur=16;g.beginPath();g.arc(x,y,6,0,tau);g.fill();g.fill();g.restore()}
+if(r<6&&!b.star){
+let size=Math.max(r,b.gas?7:5),shine=g.createRadialGradient(x-size*.38,y-size*.4,0,x,y,size)
+shine.addColorStop(0,'#fffbee');shine.addColorStop(.38,b.color);shine.addColorStop(1,'#172138')
+g.save();g.shadowColor=b.color;g.shadowBlur=8;g.fillStyle=shine;g.beginPath();g.arc(x,y,size,0,tau);g.fill()
+if(b.ring){g.strokeStyle=b.color;g.beginPath();g.ellipse(x,y,size*1.65,size*.42,-.45,0,tau);g.stroke()}g.restore()}
 let ty=y+Math.max(r,4)+16
 for(let offset of [0,16,-34,32,-50,48,-66,64]){
 let yy=ty+offset
 if(labels.some(([a,c])=>Math.abs(x-a)<75&&Math.abs(yy-c)<16))continue
 labels.push([x,yy]);g.strokeStyle='#07101f';g.lineWidth=3;g.strokeText(b.name,x,yy);g.fillStyle='#eef6ff';g.fillText(b.name,x,yy);break}}
 g.globalAlpha=1}
+const targets=[Space.MOON,...Space.PLANETS.filter(b=>b.id!=='earth')]
+let logOwner='',surveyed=new Set(),lastScan=-1
+function surveyLog(){
+let k='selene-survey:'+location.pathname+':'+uid
+if(logOwner!==k){
+logOwner=k;surveyed=new Set()
+try{surveyed=new Set(JSON.parse(localStorage.getItem(k)||'[]'))}catch{}}
+return surveyed}
+function logEncounters(ms){
+if(ms-lastScan<500)return
+lastScan=ms
+for(let city of me()?.ids||[]){
+let m=s.towns[city]?.mission
+if(!m||m.phase==='lost')continue
+let b=targets.find(t=>t.id===m.body)
+if(!b||surveyLog().has(b.id)||!(Math.hypot(m.x,m.y,m.z||0)<=b.r*3))continue
+surveyed.add(b.id)
+try{localStorage.setItem(logOwner,JSON.stringify([...surveyed]))}catch{}
+note('Открыт подробный обзор · '+b.name)}}
+let scopeFrame=0
+function telescope(body=Space.MOON){
+cancelAnimationFrame(scopeFrame)
+let known=surveyLog().has(body.id),index=targets.indexOf(body)
+box('Обсерватория','<div class="row scopeRow"><button id="prevBody" aria-label="Предыдущий объект">‹</button><select id="targetBody" aria-label="Объект наблюдения">'+targets.map((b,i)=>'<option value="'+i+'">'+b.name+(surveyed.has(b.id)?' ✓':'')+'</option>').join('')+'</select><button id="nextBody" aria-label="Следующий объект">›</button></div><div id="ocular"><span id="scopeLabel">'+(known?'АРХИВ ЭКСПЕДИЦИИ':'ТЕЛЕСКОП')+'</span></div><label class="row">Увеличение <input type="range" id="scopeZoom" min=".65" max="'+(known?2.4:1.24)+'" step=".01" value="1"><output id="scopeFactor">1.0×</output></label><p>'+body.name+' · '+Math.round(body.r/1000)+' км · '+(body.gas?'газовый гигант':body.atm?'есть атмосфера':'без атмосферы')+'</p><p class="muted">'+(known?'Вращай модель пальцем или мышью.':'Для подробного обзора подлети на ракете своего города на высоту до '+Math.round(2*body.r/1000)+' км. Учебные полёты не учитываются.')+'</p><small>Исследовано '+surveyed.size+' из '+targets.length+' · на этом устройстве</small>')
+let select=$('#targetBody');select.value=index;select.onchange=()=>telescope(targets[+select.value])
+$('#prevBody').onclick=()=>telescope(targets[(index+targets.length-1)%targets.length])
+$('#nextBody').onclick=()=>telescope(targets[(index+1)%targets.length])
+let lens=$('#ocular'),scope=Flight3D.observe(body,known),drag=null
+scope.canvas.style.filter=known?'none':'blur(1.6px) saturate(.82)'
+lens.prepend(scope.canvas)
+lens.onpointerdown=e=>{lens.setPointerCapture(e.pointerId);drag=[e.clientX,e.clientY]}
+lens.onpointermove=e=>{if(drag){scope.move(e.clientX-drag[0],e.clientY-drag[1]);drag=[e.clientX,e.clientY]}}
+lens.onlostpointercapture=()=>drag=null
+let z=$('#scopeZoom');z.oninput=()=>{scope.zoom(+z.value);$('#scopeFactor').textContent=(+z.value).toFixed(2)+'×'}
+lens.onwheel=e=>{e.preventDefault();z.value=+z.value*Math.exp(-e.deltaY*.001);z.oninput()}
+let prev=-100
+function tick(ms){if(!dlg.open||!lens.isConnected)return
+if(ms-prev>32){scope.draw(ms);prev=ms}
+scopeFrame=requestAnimationFrame(tick)}
+tick(performance.now())}
+function skyTools(){
+let brand=$('header div'),time=document.createElement('time')
+time.id='realClock';time.title='Местное время устройства'
+brand.append(time)
+let update=()=>{let now=new Date(),t=now.toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'})
+time.textContent='◷ '+t+' · местное'
+let dt=dlg.querySelector(':scope >.row:first-child h2')
+if(dlg.open&&dt){let tm=dt.parentNode.querySelector('time')||document.createElement('time');tm.style.cssText='font:12px system-ui;color:#a8d2ce';tm.textContent=t;dt.after(tm)}
+let flightClock=$('#sfsTopLeftBtns')
+if(flightClock&&!flightClock.querySelector('time'))flightClock.append(document.createElement('time'))
+if(flightClock)flightClock.querySelector('time').textContent=t}
+update();setInterval(update,1000)
+let open=btn($('header'),'<svg width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-width="1.7"><path d="m3 12 15-9 3 6-16 6zM11 13l-5 8m5-8 5 8m-5-8v8M15 5l2.6 5.2M2 14l-1 1"/></svg>',()=>telescope());open.id='scopeBtn';open.title='Телескоп';open.setAttribute('aria-label','Телескоп')}
+
 function chartTap(x,y){
 let a=chartHits.filter(p=>Math.hypot(p.x-x,p.y-y)<Math.max(17,p.r)).sort((a,b)=>Math.hypot(a.x-x,a.y-y)-Math.hypot(b.x-x,b.y-y))[0]
 if(!a)return
 let b=a.b
 box(b.name,'<p>'+ (b.star?'Звезда':b.id==='moon'?'Спутник Селены':b.gas?'Газовый гигант':b.atm?'Каменистая планета с атмосферой':'Каменистая планета без атмосферы')+'</p><p>Радиус '+Math.round(b.r/1000)+' км · '+(b.mu/b.r**2).toFixed(2)+' м/с²</p>'+(b.au?'<p>Орбита '+b.au+' а.е.</p>':''))
+if(targets.some(t=>t.id===b.id))btn(dlg,'Открыть телескоп',()=>telescope(targets.find(t=>t.id===b.id)),'action')
 btn(dlg,'Вернуться к Селене',()=>{dlg.close();fly(center,1)},'action')}
+// Local orrery clock. Never mutate a mission, city tick or server time.
+let systemTime=0,orbitRate=1
+function speedLabel(){return 'Орбиты · '+(orbitRate?orbitRate+'×':'пауза')}
+function lunarTime(){return moonClock*260}
 function turnMoon(dt){
-moonClock+=dt
+if(skyVisible()&&!document.hidden&&!(dlg.open&&flightPage)){
+let elapsed=dt*orbitRate
+moonClock+=elapsed
+systemTime+=elapsed*(12+132*(1-smooth(.035,.16,zoom)))
+}
 luna.visible=zoom<2.55
 if(!luna.visible)return
-let lp=Space.lunarBody(cur()?.mission?.time??ticker)
+let lp=Space.lunarBody(lunarTime())
 let a=lp.x*Math.cos(chartAngle)+lp.y*Math.sin(chartAngle)
 let b=lp.y*Math.cos(chartAngle)-lp.x*Math.sin(chartAngle)
 // Limit apparent orbital extent as the camera approaches the surface.
@@ -2411,9 +2520,11 @@ let rad=R*scale,focal=innerHeight/(2*Math.tan(22*pi/180))
 let angular=Math.min(rad/Space.EARTH.r,Math.max(rad/zoom*1.15,Math.min(innerWidth*.44,innerHeight*.53))/Space.MOON.orbitR)
 let projected=angular/(1+b*Math.cos(chartPitch)*angular/focal)
 let x=a*projected,y=b*Math.sin(chartPitch)*projected
-let r=Math.min(projected*Space.MOON.r,Math.min(innerWidth,innerHeight)*.054)*(1-smooth(1.55,2.55,zoom))
+let approach=smooth(.16,1.8,zoom)
+x*=1+approach*.78;y*=1+approach*.78
+let r=projected*Space.MOON.r*(1+approach*2.2)*(1-smooth(1.9,2.55,zoom))
 luna.position.copy(center).multiplyScalar(b<0?R*1.5:-R*1.5).addScaledVector(right,x/scale).addScaledVector(north,y/scale)
-luna.quaternion.copy(cam.quaternion);luna.rotateZ(-.19);luna.rotateY(moonClock*.088)
+luna.quaternion.copy(cam.quaternion);luna.rotateZ(-.19);luna.rotateY(moonClock*.069)
 luna.scale.setScalar(r/scale)}
 
 const satellites=[]
@@ -2582,13 +2693,13 @@ function setup(){
 let nav=$('nav'),ft=$('footer');let orb=btn($('header'),'Орбита',spaceMenu);orb.id='orbit'
 $('#home').innerHTML='<svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M12 12l6 6"/></svg>Город';$('#home').title='Поиск города (/)';$('#home').setAttribute('aria-label','Поиск города');$('#home').onclick=find;$('#help').onclick=info
 $('#mobile').onclick=()=>setAsideHidden(false);syncAsideBtn()
-$('#badge').onclick=()=>{if(following>=0)profile(following);else if(currentCell.r>=0)travel(id,zoom<150?230:1)}
+$('#badge').onclick=()=>{if(zoom<.14){orbitRate=orbitRate===1?4:orbitRate===4?0:1;return}if(following>=0)profile(following);else if(currentCell.r>=0)travel(id,zoom<150?230:1)}
 btn(nav,'Мои города',mine)
 btn(nav,'Строить',()=>{if(!own()||currentCell.r<0)return claim()
 planMenu()})
 btn(nav,'Жители',()=>{if(currentCell.r<0)return note('Здесь океан')
 if(!current())district(currentCell);if(!people.length)spawnPeople();residents()})
-addUI()
+addUI();skyTools()
 ft.innerHTML='<span id=distance></span><button id=less>−</button><input id=depth type=range step=.001 min="-8.3" max="8.188" value=0 aria-label="Масштаб"><button id=more>+</button><b id=factor></b><button id=rotate title="Поворот">↻</button><button id=all title="Планета / система">Система</button>'
 $('#more').onclick=()=>wheel(1.85,dx,dy);$('#less').onclick=()=>wheel(.54,dx,dy)
 $('#all').onclick=()=>fly(center,zoom>=.14&&zoom<2?Math.exp(-8.3):1);$('#rotate').onclick=()=>{bearing+=pi/6;dirty=true}
@@ -2610,7 +2721,7 @@ center.addScaledVector(right,(x-a)/Math.max(scale*R,160)).addScaledVector(north,
 cv.onpointercancel=e=>touches.delete(e.pointerId)
 cv.onpointerup=e=>{
 if(!touches.has(e.pointerId))return;touches.delete(e.pointerId)
-if(zoom<.14||zoom>=.30&&chartHits.some(p=>Math.hypot(e.clientX-p.x,e.clientY-p.y)<17)){if(drag<6)chartTap(e.clientX,e.clientY);return}
+if(zoom<.14||chartHits.some(p=>Math.hypot(e.clientX-p.x,e.clientY-p.y)<Math.max(17,p.r))){if(drag<6)chartTap(e.clientX,e.clientY);return}
 let hit=satPress;satPress=null
 if(touches.size||dlg.open)return
 if(hit&&drag<=(e.pointerType==='mouse'?5:12)){tap=0;satelliteInfo(hit.owner);return}
@@ -2642,7 +2753,7 @@ if(online){hour=Math.min(23.999,serverHour+(performance.now()-received)/2000);ti
 if(!online&&!ticking&&!lock&&!gesture){hour+=dt*rate/2;if(hour>=24){hour=0
 if(me()&&!online){ticking=true;let mid=me().ids[0],prevPop=E.population(s.towns[mid]);send({op:'tick',id:mid}).then(ok=>{if(ok){let newPop=E.population(s.towns[mid]);let ms=[150,300,500,1000,5000,10000,25000,50000].find(v=>prevPop<v&&newPop>=v);if(ms)note('🏆 Новый уровень города: '+ms.toLocaleString('ru')+' жит.!');for(let d of cache.values())if(d.signature!==signature(townOf(d.c.id)))drop(d);dirty=true;crowdTileId=-1;if(currentCell.r>=0&&current()&&zoom>105)spawnPeople();panel()}}).finally(()=>ticking=false)}}}
 $('#time').textContent=(me()?'День '+(online?(s.epoch||0)+1:s.towns[me().ids[0]].day)+' · ':'')+String(Math.floor(hour)).padStart(2,'0')+':'+String(Math.floor(hour%1*60)).padStart(2,'0')
-idleOrbit(ms,dt);animateCamera(ms,dt);turnMoon(dt);drawAtlas();tide.value=ticker;lightSpot.value.copy(center).addScaledVector(right,-.5).addScaledVector(north,.28).normalize();missionFrame(ms,dt)
+idleOrbit(ms,dt);animateCamera(ms,dt);turnMoon(dt);drawAtlas();tide.value=ticker;lightSpot.value.copy(center).addScaledVector(right,-.5).addScaledVector(north,.28).normalize();missionFrame(ms,dt);logEncounters(ms)
 if(dlg?.open&&typeof flightPage!=='undefined'&&flightPage)return
 if(tool&&(tool.id!==id||currentCell.r<0))endTool()
 if((zoom>20)!==prevStage){prevStage=zoom>20;panel()}
@@ -2659,7 +2770,7 @@ if(d.buildings)d.buildings.scale.y=Math.max(.01,bFade*(lens||tool?.op==='road'||
 if(d.woodsGroup)d.woodsGroup.scale.y=Math.max(.01,bFade)}
 if(zoom>60)for(let d of cache.values())if(d.root.visible)for(let f of d.rotors)f.rotation.z=ticker*1.55
 animatePeople(dt)
-$('#badge').textContent=zoom<.14?'Солярис · 8 планет · 3D':following>=0&&people[following]?people[following].name+' · '+people[following].status:currentCell.r<0?'Океан':zoom<12?'216 стран · 23 754 города':zoom<125?title(id):'◉ '+nameOf(id)+' · '+nation(region)
+$('#badge').textContent=zoom<.14?speedLabel()+'  ↻':following>=0&&people[following]?people[following].name+' · '+people[following].status:currentCell.r<0?'Океан':zoom<12?'216 стран · 23 754 города':zoom<125?title(id):'◉ '+nameOf(id)+' · '+nation(region)
 orbitals();renderNetwork()
 if(zoom>=135)renderer.shadowMap.needsUpdate=true
 if(!skyVisible())renderer.render(scene,cam)
