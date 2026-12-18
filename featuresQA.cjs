@@ -23,14 +23,20 @@ assert.equal(E.act(s,'u1',{op:'colony',id:0,n:'remove',k:{body:'moon',gx:-2,gz:2
 let centralRes=s.towns[0].lots.findIndex(([k],i)=>k===0&&!E.spaceportAllowed(s.towns[0],i))
 assert(centralRes>=0,'expected spaceport rejection near housing')
 assert.match(E.act(s,'u1',{op:'build',id:0,n:centralRes,k:29}),/за городом/)
-// Simulate legacy central save and verify free relocation to outskirts
+// Simulate legacy central save WITH active mission and verify fast free relocation
 s.towns[0].lots[centralRes]=[29,1]
+s.towns[0].mission={phase:'out'}
 assert.equal(E.spaceportAllowed(s.towns[0],centralRes),false)
+const tRel0=Date.now()
 assert.equal(E.act(s,'u1',{op:'relocate_pad',id:0}),'')
+assert(Date.now()-tRel0<250,'relocate_pad took too long: '+(Date.now()-tRel0)+'ms')
 let newPad=s.towns[0].lots.findIndex(([k])=>k===29)
 assert(newPad>=0&&newPad!==centralRes,'expected relocated pad')
 assert.equal(E.spaceportAllowed(s.towns[0],newPad),true,'relocated pad must be on outskirts')
 assert.equal(E.network(s.towns[0]).access[newPad],true,'relocated pad must have road access')
+// Verify 1-click small park -> Large Park / Botanical Garden conversion + Lv 4
+let smPark=s.towns[0].lots.findIndex(([k])=>k===6)
+if(smPark>=0){s.towns[0].cash=5000;assert.equal(E.act(s,'u1',{op:'convert_park',id:0,n:smPark,k:30}),'');assert.equal(s.towns[0].lots[smPark][0],30)}
 // Verify Large Park (k=30) & Botanical Garden (k=31) construction, upgrades & coverage
 let pLots=s.towns[0].lots.map(([k],i)=>!k&&E.network(s.towns[0]).access[i]&&E.streetGraph(E.groundMap(s.towns[0])).fit[i]>=.35?i:-1).filter(i=>i>=0)
 assert(pLots.length>=2,'expected accessible lots for parks')
@@ -40,7 +46,7 @@ assert.equal(E.act(s,'u1',{op:'build',id:0,n:pLots[1],k:31}),'')
 for(let u=0;u<3;u++)assert.equal(E.act(s,'u1',{op:'build',id:0,n:pLots[0],k:30}),'')
 assert.equal(s.towns[0].lots[pLots[0]][1],4,'expected Large Park Lv4')
 let stP=E.stats(s.towns[0],s)
-assert(stP.levels[30]===4&&stP.levels[31]===1&&E.network(s.towns[0]).park.some(Boolean),'expected park levels & coverage')
+assert(stP.levels[30]>=4&&stP.levels[31]>=1&&E.network(s.towns[0]).park.some(Boolean),'expected park levels & coverage')
 console.log('Node colony, multi-parks & suburban spaceport OK', {power:st.power, shipped:s.colonies.moon.totalShipped, storage:s.colonies.moon.storage, blockedLot:centralRes, newPad, parks:[stP.levels[6],stP.levels[30],stP.levels[31]]})
 
 if(process.argv.includes('--node-only'))return

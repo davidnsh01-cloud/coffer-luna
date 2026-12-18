@@ -2195,11 +2195,11 @@ power+=d.solar?Math.round(d.power*solarFactor):d.power
 crew+=d.crew||0;o2+=d.o2||0;mineRate+=d.mine||0;fuelRate+=d.fuel||0
 if(d.ship)hasPort=true}
 return {power,crew,o2,mineRate,fuelRate,hasPort,solarFactor:+solarFactor.toFixed(2)}}
-function spaceportAllowed(t,n){
-let tile=groundMap(t),p=tile.lots[n];if(!p)return false
-let minResD=tile.step*3.5,minAnyD=tile.step*1.9,maxR=0
+function spaceportAllowed(t,n,tile=null,maxR=-1){
+tile=tile||groundMap(t);let p=tile.lots[n];if(!p)return false
+let minResD=tile.step*3.5,minAnyD=tile.step*1.9
+if(maxR<0){maxR=0;for(let j=0;j<tile.lots.length;j++){let r=tile.lots[j].v.length();if(r>maxR)maxR=r}}
 for(let j=0;j<tile.lots.length;j++){
-let r=tile.lots[j].v.length();if(r>maxR)maxR=r
 if(j===n)continue
 let lk=t.lots[j]?.[0]||0,zk=t.zones?.[j]||0
 let d=p.v.distanceTo(tile.lots[j].v)
@@ -2208,12 +2208,12 @@ else if(lk>0&&d<minAnyD)return false}
 return p.v.length()>=Math.min(maxR*.88,Math.max(maxR*.58,tile.step*3.8))}
 function findBestOutskirtsPad(t){
 let tile=groundMap(t),g=graph(t),net=network(t),conn=-1,connR=-1,unconn=-1,unconnScore=-1e9
-let gate=net.gates.find(x=>x>=0)??g.lots[0][0]
+let maxR=0;for(let j=0;j<tile.lots.length;j++){let r=tile.lots[j].v.length();if(r>maxR)maxR=r}
 for(let j=0;j<tile.lots.length;j++){
-if(t.lots[j]?.[0]||t.zones?.[j]||g.fit[j]<.35||!spaceportAllowed(t,j))continue
+if(t.lots[j]?.[0]||t.zones?.[j]||g.fit[j]<.35||!spaceportAllowed(t,j,tile,maxR))continue
 let r=tile.lots[j].v.length()
 if(net.access[j]){if(r>connR){connR=r;conn=j}}
-else{let sc=r-plan(t,gate,g.lots[j][0]).length*tile.step*.15;if(sc>unconnScore){unconnScore=sc;unconn=j}}}
+else{let sc=r-tile.lots[j].v.distanceTo(tile.lots[0].v)*.1;if(sc>unconnScore){unconnScore=sc;unconn=j}}}
 return conn>=0?conn:unconn}
 function colonyOp(s,u,p,t,n,k){
 s.colonies??={}
@@ -2395,7 +2395,6 @@ if(op==='expedition')return expedition(t,a,n,k,s.chain?.activePolicy==='space'&&
 if(op==='relocate_pad'){
 let pad=t.lots.findIndex(b=>b[0]===29)
 if(pad<0)return 'Космоцентр не найден'
-if(t.mission&&!['done','lost','ready'].includes(t.mission.phase))return 'Сначала заверши полёт'
 let dst=findBestOutskirtsPad(t)
 if(dst<0)return 'Нет подходящего места на окраине'
 let net=network(t),g=graph(t)
@@ -2405,6 +2404,13 @@ if(path.length>1)pave(t,path,2)
 if(vs.length>1)pave(t,[vs[0],vs[1]],2)}
 t.lots[dst]=t.lots[pad];t.lots[pad]=[0,0];delete t.zones[dst]
 return ''}
+if(op==='convert_park'){
+if(!Number.isInteger(n)||!t.lots[n]||t.lots[n][0]!==6||![30,31].includes(k))return 'Выбери малый парк'
+let cost=Math.max(40,price(t,k,0)-35)
+if(t.cash<cost)return 'Недостаточно монет'
+t.cash-=cost;logTx(t,'build',-cost,'Парк: '+types[k][0])
+t.lots[n]=[k,Math.min(4,Math.max(1,t.lots[n][1]||1))]
+delete t.zones[n];points(t,6);return ''}
 if(op==='colony')return colonyOp(s,u,p,t,n,k)
 if(op==='launch'){
 let list=s.satellites??=[]
@@ -2646,7 +2652,7 @@ if(!res.ok)throw Error();let d=await res.json();uid=d.uid;serverHour=hour=d.hour
 catch{error='Нет связи с сервером'}finally{lock=false}}
 else if(x.op){error=E.act(s,uid,x);try{localStorage.setItem(key,JSON.stringify(s))}catch{note('Сохранение недоступно')}}
 if(error){if(dlg.open){dlg.querySelector('.warning')?.remove();let msg=document.createElement('p');msg.className='warning';msg.style.color='#ffd389';msg.textContent=error;dlg.prepend(msg);dlg.scrollTop=0}else note(error);return false}return true}
-async function act(op,n,k){let target=id,wasUpgrade=op==='build'&&cur().lots[n]?.[0]>0;if(await send({op,n,k,id:target})&&id===target){if(op==='build'||op==='remove'){rebuild(op==='build'?n:-1);note(wasUpgrade?'Здание улучшено!':op==='build'?'Строительство завершено':'Участок освобождён')}if(typeof WorldAudio!=='undefined')WorldAudio.play(op==='remove'?'remove':wasUpgrade?'upgrade':op==='build'?'build':op==='road'||op==='avenue'?'road':op==='colony'?'build':'click');if(typeof MayorOnboarding!=='undefined')MayorOnboarding.update();panel();return true}return false}
+async function act(op,n,k){let target=id,wasUpgrade=op==='build'&&cur().lots[n]?.[0]>0;if(await send({op,n,k,id:target})&&id===target){if(op==='build'||op==='remove'||op==='convert_park'||op==='relocate_pad'){rebuild(['build','convert_park'].includes(op)?n:-1);note(wasUpgrade?'Здание улучшено!':op==='convert_park'?'Парк обновлён!':op==='relocate_pad'?'Космоцентр перенесён':op==='build'?'Строительство завершено':'Участок освобождён')}if(typeof WorldAudio!=='undefined')WorldAudio.play(op==='remove'?'remove':(wasUpgrade||op==='convert_park')?'upgrade':op==='build'?'build':op==='road'||op==='avenue'?'road':op==='colony'?'build':'click');if(typeof MayorOnboarding!=='undefined')MayorOnboarding.update();panel();return true}return false}
 const stems='Авре Нор Соль Аст Эв Лир Кал Вель Ор Рив Мар Сел Тал Оке Фьор Ив Лун Эль Кас Вей Ам Сар Нео Ар'.split(' '),ends='лия ия она ена ория идия аль ис вия'.split(' ')
 function nation(i){return stems[i%24]+ends[Math.floor(i/24)]}
 const townStems='Астер Берри Остер Айр Розен Хейвен Брайт Соль Вест Бело Норд Миро Фрост Лейк Гранд Авре Валь Глен Каль Лир Мар Нео Оке Ривер Селе Тал Фьорд Эль Янтар Злат Сереб Изум Рубин Крист Винд Шторм Сапфир Аква Терра Корал Лазур Альп Верт Голд Кинг Квин Монт Каст Грин Сноу Стар Скай Клир Фэйр Амур Аркт Балт Волг Гард Даль Дарк Долин Ель Зелен Ивол Камен Кедр Кир Клен Коло Крас Крут Лан Лесн Луго Малин Мед Мор Нарв Нев Озер Ольх Орл Осин Пальм Перл Плес Поле Радуг Рассвет Рейн Родн Руч Сад Свет Сибир Слав Снег Сокол Сосн Степ Струй Тайг Тепл Тигр Тих Топол Туман Урал Утро Флор Хвой Холм Цвет Чайк Шелк Эдем Эхо Южн Ясн'.split(' ')
@@ -2852,6 +2858,9 @@ let order=E.cityOrder(t)
 dlg.insertAdjacentHTML('beforeend','<div class="cell">Бюджет после улучшения <b>'+before.income+' → '+after.income+' ◈/день</b>'+(gain>0?'Окупаемость около '+Math.ceil(cost/gain)+' дн.':'Учитывает текущие продажи')+'<br>Энергия '+before.power+' → '+after.power+' · вакансии '+before.jobs+' → '+after.jobs+'</div>')
 if(rec||k===12)dlg.insertAdjacentHTML('beforeend','<p>Заказ со склада · '+E.resources[order.item]+' × '+order.units+' по '+order.price+' ◈ · ещё '+order.left+' дн.</p>')}
 if(l<4)btn(dlg,'Улучшить до '+(l+1)+' уровня · '+E.price(cur(),k,l)+' ◈',buy(k),'action')
+if(k===6){
+btn(dlg,'🌳 Расширить в Большой парк · '+Math.max(40,E.price(cur(),30,0)-35)+' ◈',async()=>{if(await act('convert_park',n,30)){dlg.close();highlight(n);setTimeout(()=>{if(selected===n)hideMark()},1800)}})
+btn(dlg,'🌺 Перестроить в Ботанический сад · '+Math.max(60,E.price(cur(),31,0)-35)+' ◈',async()=>{if(await act('convert_park',n,31)){dlg.close();highlight(n);setTimeout(()=>{if(selected===n)hideMark()},1800)}})}
 btn(dlg,'Снести · вернуть '+Math.floor(E.types[k][1]*l*.35)+' ◈',()=>{box('Снести здание?','<p>Участок № '+(n+1)+' · '+E.types[k][0]+'. Уровни будут потеряны.</p>');btn(dlg,'Подтвердить снос',async()=>{if(await act('remove',n)){dlg.close();hideMark()}})})
 if(people.some(p=>p.job===n||p.home===n))btn(dlg,'Кто здесь живёт или работает?',()=>residents(n))}
 else {btn(dlg,'Дороги и зонирование ↗',planMenu,'action');E.types.forEach(([name,price],j)=>{if(j&&E.locked(cur(),j))btn(dlg,name+' · от '+E.locks[j],()=>{}).disabled=true;else if(j===29&&E.spaceportAllowed&&!E.spaceportAllowed(cur(),n))btn(dlg,name+' · только за городом (далеко от жилья)',()=>{}).disabled=true;else if(j)btn(dlg,'<div>'+name+'<br><span class=muted>'+desc(j)+'</span></div><b>'+E.price(cur(),j,0)+' ◈</b>',buy(j))})}}
@@ -3052,7 +3061,7 @@ disposeFxGroup(tile)
 if(!tile||!tile.root)return
 ensureGlow()
 let fxGroup=group(tile.root),step=tile.step||.4
-let roadPts=[],minSep=(step*.85)**2,segIdx=0
+let roadPts=[],lampLocalPts=[],minSep=(step*.92)**2,segIdx=0
 if(tile.edges&&tile._streets){
 for(let [a,b,main] of tile.edges){
 if(main)continue
@@ -3069,7 +3078,7 @@ let px=mx+nx*side*verge,pz=mz+nz*side*verge
 if(tile.clearSpace&&!tile.clearSpace(px,pz,.045))continue
 if(roadPts.some(q=>(q.x-px)**2+(q.z-pz)**2<minSep))continue
 chosen={x:px,z:pz,ux:-nx*side,uz:-nz*side};break}
-if(chosen){roadPts.push(chosen);if(roadPts.length>=52)break}}}
+if(chosen){roadPts.push(chosen);if(roadPts.length>=260)break}}}
 let lampPole=null,lampArm=null,lampGlow=null,lampPool=null
 if(roadPts.length){
 lampPole=new T.InstancedMesh(cyl,new T.MeshLambertMaterial({color:0x24303c}),roadPts.length)
@@ -3081,6 +3090,7 @@ if(lampPool)lampPool.frustumCulled=false
 for(let [i,v] of roadPts.entries()){
 let {ux,uz}=v,armAng=Math.atan2(ux,uz)
 let p=surface(V(v.x,0,v.z),.045)
+lampLocalPts.push({x:p.x+ux*.06,y:p.y+.42,z:p.z+uz*.06})
 _q.identity()
 _p.set(p.x,p.y+.18,p.z);_s.set(.022,.36,.022);_m.compose(_p,_q,_s);lampPole.setMatrixAt(i,_m)
 _q.setFromAxisAngle(up,armAng)
@@ -3094,7 +3104,7 @@ if(lampPool){lampPool.instanceMatrix.needsUpdate=true;fxGroup.add(lampPool)}}
 let winLots=[]
 for(let [i,lot] of tile.ps.entries()){
 let k=town.lots[i]?.[0]||0
-if(k>0&&![3,6,15,19,29,30,31].includes(k)){winLots.push(lot._spot||lot.v);if(winLots.length>=56)break}}
+if(k>0&&![3,6,15,19,29,30,31].includes(k)){winLots.push(lot._spot||lot.v);if(winLots.length>=240)break}}
 let winPool=null
 if(winLots.length&&sharedGlowGeo){
 winPool=new T.InstancedMesh(sharedGlowGeo,sharedGlowMat,winLots.length)
@@ -3125,7 +3135,7 @@ if(shipMesh.instanceColor)shipMesh.instanceColor.needsUpdate=true
 fxGroup.add(shipMesh,cabinMesh)}
 let beaconMat=new T.MeshBasicMaterial({color:0xffd35a,transparent:true,opacity:.75})
 let beacon=new T.Mesh(sphere,beaconMat);beacon.visible=false;fxGroup.add(beacon)
-tile._fx={group:fxGroup,sig:tile.signature,lampPole,lampArm,lampGlow,lampPool,winPool,stacks,smokeMesh,ships,shipMesh,cabinMesh,beacon,beaconMat}}
+tile._fx={group:fxGroup,sig:tile.signature,lampLocalPts,lampPole,lampArm,lampGlow,lampPool,winPool,stacks,smokeMesh,ships,shipMesh,cabinMesh,beacon,beaconMat}}
 function updateWeather(dt,zoom,hour,day,cell,skyVis,dlgOpen){
 if(!fxCtx||!fxCanvas)return
 if(zoom<62||skyVis||dlgOpen||!cell||cell.r<0){if(!fxCanvas.hidden){fxCtx.clearRect(0,0,fxCanvas.width,fxCanvas.height);fxCanvas.hidden=true}return}
@@ -3170,12 +3180,24 @@ let fade=smooth(1.5,4.8,zoom)*(1-smooth(85,195,zoom))
 cloudMesh.material.opacity=.36*fade
 cloudMesh.rotation.y+=dt*.009}}
 let nightStrength=smooth(.56,.08,light)*smooth(115,200,zoom)
-const plOffsets=[[-2.6,-1.6],[2.6,-1.6],[-2.2,2.0],[2.2,2.0]]
+let lps=tile?._fx?.lampLocalPts
+if(nightStrength<.01||skyVis||cell?.r<0||!tile?.root||!lps?.length){
+for(let pl of pointLights)pl.intensity=0
+}else{
+let loc=localPoint(cell,center),step=tile.step||2.5,maxDist=Math.max(12,step*4.5),maxD2=maxDist*maxDist,minSep2=(step*1.4)**2
+let near=[]
+for(let lp of lps){let d2=(lp.x-loc.x)**2+(lp.z-loc.z)**2;if(d2<=maxD2)near.push({x:lp.x,y:lp.y,z:lp.z,d2})}
+near.sort((a,b)=>a.d2-b.d2)
+let picked=[]
+for(let lp of near){
+if(!picked.some(q=>(q.x-lp.x)**2+(q.z-lp.z)**2<minSep2)){picked.push(lp);if(picked.length>=4)break}}
+tile.root.updateWorldMatrix(true,false)
 for(let [pi,pl] of pointLights.entries()){
-if(nightStrength<.01||skyVis||cell?.r<0){pl.intensity=0;continue}
-let [ox,oy]=plOffsets[pi%4]
-pl.position.copy(target).addScaledVector(center,1.75).addScaledVector(right,ox).addScaledVector(north,oy)
-pl.intensity=nightStrength*2.85}
+let lp=picked[pi]
+if(!lp){pl.intensity=0;continue}
+_p.set(lp.x,lp.y+.9,lp.z).applyMatrix4(tile.root.matrixWorld)
+pl.position.copy(_p)
+pl.intensity=nightStrength*2.85*(1-smooth(.35,1,Math.sqrt(lp.d2)/maxDist))}}
 let day=town?.day||1
 updateWeather(dt,zoom,hour,day,cell,skyVis,dlgOpen)
 if(!tile||!town||cell.r<0||zoom<50){return}
@@ -3872,8 +3894,8 @@ let x=j*.32;b(j%2?gold:red,x,.64,.54,.30,.08,.54).rotation.x=.22
 b(j%2?lamp2:lamp,x,.31,.43,.26,.40,.05)
 b(['#e89740','#86b341','#e14d43'][Math.abs(j)],x,.16,.74,.24,.20,.24)}
 b(trimC,0,1.06,-.12,.96,.38,.12);b(lamp,0,1.06,-.04,.68,.22,.05)
-if(l>=2){b(lampCool,-.60,.14,.72,.32,.08,.32,cyl);b(white,.60,.20,.72,.14,.32,.14,cyl)}
-if(l>=3){b(lampCool,0,1.08,-.16,1.18,.46,.74,sphere);b(gold,0,1.42,-.16,.18,.28,.18,cone)}
+if(l>=2){b('#7ebfd6',-.60,.14,.72,.32,.08,.32,cyl);b(white,.60,.20,.72,.14,.32,.14,cyl)}
+if(l>=3){b('#7ebfd6',0,1.08,-.16,1.18,.46,.74,sphere);b(lamp2,0,1.02,-.16,.58,.24,.44,sphere);b(gold,0,1.42,-.16,.18,.28,.18,cone)}
 if(l>=4){b('#52c9b8',0,1.22,-.16,1.40,.10,.94);for(let x of [-.64,.64])b(lamp2,x,.38,.76,.09,.44,.09,cyl)}
 h=1.2+.24*l
 }else if(k===12){
@@ -6247,7 +6269,7 @@ amb.color.setRGB(.18+.74*light,.25+.72*light,.48+.52*light)
 amb.groundColor.setRGB(.10+.46*light,.14+.44*light,.28+.42*light)
 if(materials[lamp])materials[lamp].emissiveIntensity=.08+night*1.95
 if(materials[lamp2])materials[lamp2].emissiveIntensity=.08+night*1.85
-if(materials[lampCool])materials[lampCool].emissiveIntensity=.08+night*1.55
+if(materials[lampCool])materials[lampCool].emissiveIntensity=.05+night*.48
 for(let d of cache.values())if(d.root.visible){
 let opacity=smooth(32,64,zoom)*smooth(0,235,ms-d.born)
 d.fringe[0].material.opacity=.39*opacity;d.fringe[1].material.opacity=.94*opacity;d.range.material.opacity=opacity;d.pavement.material.opacity=opacity;d.hint.material.opacity=opacity
@@ -6300,7 +6322,7 @@ finally{renderer.setScissorTest(false);g.removeFromParent();clear(g);geo.dispose
 async function start(){
 if(online){if(!token){let a=new Uint8Array(24);crypto.getRandomValues(a);token=Array.from(a,x=>x.toString(16).padStart(2,'0')).join('');localStorage.setItem(location.pathname,token)}
 if(!await send())return
-if(me()&&E.spaceportAllowed){for(let tid of me().ids||[]){let t=s.towns[tid],pad=t?.lots.findIndex(b=>b[0]===29);if(pad>=0&&!E.spaceportAllowed(t,pad)&&(!t.mission||['done','lost','ready'].includes(t.mission.phase))){await act('relocate_pad');break}}}
+if(me()&&E.spaceportAllowed){for(let tid of me().ids||[]){let t=s.towns[tid],pad=t?.lots.findIndex(b=>b[0]===29);if(pad>=0&&!E.spaceportAllowed(t,pad)){await send({op:'relocate_pad',id:tid});break}}}
 setInterval(async()=>{if(!lock&&await send()){
 for(let d of cache.values())if(d.signature!==signature(townOf(d.c.id)))drop(d)
 if(current()&&currentCell.r>=0&&current().lastDay!==cur().day){current().lastDay=cur().day;crowdTileId=-1;if(zoom>105)spawnPeople()}syncRoutes();dirty=true;panel()}},4000)}
@@ -6309,7 +6331,7 @@ let movedPad=false
 for(let tid of me().ids||[]){
 let t=s.towns[tid];if(!t)continue
 let pad=t.lots.findIndex(b=>b[0]===29)
-if(pad>=0&&!E.spaceportAllowed(t,pad)&&(!t.mission||['done','lost','ready'].includes(t.mission.phase))){
+if(pad>=0&&!E.spaceportAllowed(t,pad)){
 if(E.act(s,uid,{op:'relocate_pad',id:tid})==='')movedPad=true}}
 if(movedPad){try{localStorage.setItem(key,JSON.stringify(s))}catch{}note('🚀 Космоцентр перенесён за город на окраину')}}
 // Compose the opening from the live ephemeris and the viewport.

@@ -634,8 +634,8 @@ let x=j*.32;b(j%2?gold:red,x,.64,.54,.30,.08,.54).rotation.x=.22
 b(j%2?lamp2:lamp,x,.31,.43,.26,.40,.05)
 b(['#e89740','#86b341','#e14d43'][Math.abs(j)],x,.16,.74,.24,.20,.24)}
 b(trimC,0,1.06,-.12,.96,.38,.12);b(lamp,0,1.06,-.04,.68,.22,.05)
-if(l>=2){b(lampCool,-.60,.14,.72,.32,.08,.32,cyl);b(white,.60,.20,.72,.14,.32,.14,cyl)}
-if(l>=3){b(lampCool,0,1.08,-.16,1.18,.46,.74,sphere);b(gold,0,1.42,-.16,.18,.28,.18,cone)}
+if(l>=2){b('#7ebfd6',-.60,.14,.72,.32,.08,.32,cyl);b(white,.60,.20,.72,.14,.32,.14,cyl)}
+if(l>=3){b('#7ebfd6',0,1.08,-.16,1.18,.46,.74,sphere);b(lamp2,0,1.02,-.16,.58,.24,.44,sphere);b(gold,0,1.42,-.16,.18,.28,.18,cone)}
 if(l>=4){b('#52c9b8',0,1.22,-.16,1.40,.10,.94);for(let x of [-.64,.64])b(lamp2,x,.38,.76,.09,.44,.09,cyl)}
 h=1.2+.24*l
 }else if(k===12){
@@ -3009,7 +3009,7 @@ amb.color.setRGB(.18+.74*light,.25+.72*light,.48+.52*light)
 amb.groundColor.setRGB(.10+.46*light,.14+.44*light,.28+.42*light)
 if(materials[lamp])materials[lamp].emissiveIntensity=.08+night*1.95
 if(materials[lamp2])materials[lamp2].emissiveIntensity=.08+night*1.85
-if(materials[lampCool])materials[lampCool].emissiveIntensity=.08+night*1.55
+if(materials[lampCool])materials[lampCool].emissiveIntensity=.05+night*.48
 for(let d of cache.values())if(d.root.visible){
 let opacity=smooth(32,64,zoom)*smooth(0,235,ms-d.born)
 d.fringe[0].material.opacity=.39*opacity;d.fringe[1].material.opacity=.94*opacity;d.range.material.opacity=opacity;d.pavement.material.opacity=opacity;d.hint.material.opacity=opacity
@@ -3062,7 +3062,7 @@ finally{renderer.setScissorTest(false);g.removeFromParent();clear(g);geo.dispose
 async function start(){
 if(online){if(!token){let a=new Uint8Array(24);crypto.getRandomValues(a);token=Array.from(a,x=>x.toString(16).padStart(2,'0')).join('');localStorage.setItem(location.pathname,token)}
 if(!await send())return
-if(me()&&E.spaceportAllowed){for(let tid of me().ids||[]){let t=s.towns[tid],pad=t?.lots.findIndex(b=>b[0]===29);if(pad>=0&&!E.spaceportAllowed(t,pad)&&(!t.mission||['done','lost','ready'].includes(t.mission.phase))){await act('relocate_pad');break}}}
+if(me()&&E.spaceportAllowed){for(let tid of me().ids||[]){let t=s.towns[tid],pad=t?.lots.findIndex(b=>b[0]===29);if(pad>=0&&!E.spaceportAllowed(t,pad)){await send({op:'relocate_pad',id:tid});break}}}
 setInterval(async()=>{if(!lock&&await send()){
 for(let d of cache.values())if(d.signature!==signature(townOf(d.c.id)))drop(d)
 if(current()&&currentCell.r>=0&&current().lastDay!==cur().day){current().lastDay=cur().day;crowdTileId=-1;if(zoom>105)spawnPeople()}syncRoutes();dirty=true;panel()}},4000)}
@@ -3071,7 +3071,7 @@ let movedPad=false
 for(let tid of me().ids||[]){
 let t=s.towns[tid];if(!t)continue
 let pad=t.lots.findIndex(b=>b[0]===29)
-if(pad>=0&&!E.spaceportAllowed(t,pad)&&(!t.mission||['done','lost','ready'].includes(t.mission.phase))){
+if(pad>=0&&!E.spaceportAllowed(t,pad)){
 if(E.act(s,uid,{op:'relocate_pad',id:tid})==='')movedPad=true}}
 if(movedPad){try{localStorage.setItem(key,JSON.stringify(s))}catch{}note('🚀 Космоцентр перенесён за город на окраину')}}
 // Compose the opening from the live ephemeris and the viewport.

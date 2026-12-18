@@ -55,7 +55,7 @@ disposeFxGroup(tile)
 if(!tile||!tile.root)return
 ensureGlow()
 let fxGroup=group(tile.root),step=tile.step||.4
-let roadPts=[],minSep=(step*.85)**2,segIdx=0
+let roadPts=[],lampLocalPts=[],minSep=(step*.92)**2,segIdx=0
 if(tile.edges&&tile._streets){
 for(let [a,b,main] of tile.edges){
 if(main)continue
@@ -72,7 +72,7 @@ let px=mx+nx*side*verge,pz=mz+nz*side*verge
 if(tile.clearSpace&&!tile.clearSpace(px,pz,.045))continue
 if(roadPts.some(q=>(q.x-px)**2+(q.z-pz)**2<minSep))continue
 chosen={x:px,z:pz,ux:-nx*side,uz:-nz*side};break}
-if(chosen){roadPts.push(chosen);if(roadPts.length>=52)break}}}
+if(chosen){roadPts.push(chosen);if(roadPts.length>=260)break}}}
 let lampPole=null,lampArm=null,lampGlow=null,lampPool=null
 if(roadPts.length){
 lampPole=new T.InstancedMesh(cyl,new T.MeshLambertMaterial({color:0x24303c}),roadPts.length)
@@ -84,6 +84,7 @@ if(lampPool)lampPool.frustumCulled=false
 for(let [i,v] of roadPts.entries()){
 let {ux,uz}=v,armAng=Math.atan2(ux,uz)
 let p=surface(V(v.x,0,v.z),.045)
+lampLocalPts.push({x:p.x+ux*.06,y:p.y+.42,z:p.z+uz*.06})
 _q.identity()
 _p.set(p.x,p.y+.18,p.z);_s.set(.022,.36,.022);_m.compose(_p,_q,_s);lampPole.setMatrixAt(i,_m)
 _q.setFromAxisAngle(up,armAng)
@@ -97,7 +98,7 @@ if(lampPool){lampPool.instanceMatrix.needsUpdate=true;fxGroup.add(lampPool)}}
 let winLots=[]
 for(let [i,lot] of tile.ps.entries()){
 let k=town.lots[i]?.[0]||0
-if(k>0&&![3,6,15,19,29,30,31].includes(k)){winLots.push(lot._spot||lot.v);if(winLots.length>=56)break}}
+if(k>0&&![3,6,15,19,29,30,31].includes(k)){winLots.push(lot._spot||lot.v);if(winLots.length>=240)break}}
 let winPool=null
 if(winLots.length&&sharedGlowGeo){
 winPool=new T.InstancedMesh(sharedGlowGeo,sharedGlowMat,winLots.length)
@@ -128,7 +129,7 @@ if(shipMesh.instanceColor)shipMesh.instanceColor.needsUpdate=true
 fxGroup.add(shipMesh,cabinMesh)}
 let beaconMat=new T.MeshBasicMaterial({color:0xffd35a,transparent:true,opacity:.75})
 let beacon=new T.Mesh(sphere,beaconMat);beacon.visible=false;fxGroup.add(beacon)
-tile._fx={group:fxGroup,sig:tile.signature,lampPole,lampArm,lampGlow,lampPool,winPool,stacks,smokeMesh,ships,shipMesh,cabinMesh,beacon,beaconMat}}
+tile._fx={group:fxGroup,sig:tile.signature,lampLocalPts,lampPole,lampArm,lampGlow,lampPool,winPool,stacks,smokeMesh,ships,shipMesh,cabinMesh,beacon,beaconMat}}
 function updateWeather(dt,zoom,hour,day,cell,skyVis,dlgOpen){
 if(!fxCtx||!fxCanvas)return
 if(zoom<62||skyVis||dlgOpen||!cell||cell.r<0){if(!fxCanvas.hidden){fxCtx.clearRect(0,0,fxCanvas.width,fxCanvas.height);fxCanvas.hidden=true}return}
@@ -173,12 +174,24 @@ let fade=smooth(1.5,4.8,zoom)*(1-smooth(85,195,zoom))
 cloudMesh.material.opacity=.36*fade
 cloudMesh.rotation.y+=dt*.009}}
 let nightStrength=smooth(.56,.08,light)*smooth(115,200,zoom)
-const plOffsets=[[-2.6,-1.6],[2.6,-1.6],[-2.2,2.0],[2.2,2.0]]
+let lps=tile?._fx?.lampLocalPts
+if(nightStrength<.01||skyVis||cell?.r<0||!tile?.root||!lps?.length){
+for(let pl of pointLights)pl.intensity=0
+}else{
+let loc=localPoint(cell,center),step=tile.step||2.5,maxDist=Math.max(12,step*4.5),maxD2=maxDist*maxDist,minSep2=(step*1.4)**2
+let near=[]
+for(let lp of lps){let d2=(lp.x-loc.x)**2+(lp.z-loc.z)**2;if(d2<=maxD2)near.push({x:lp.x,y:lp.y,z:lp.z,d2})}
+near.sort((a,b)=>a.d2-b.d2)
+let picked=[]
+for(let lp of near){
+if(!picked.some(q=>(q.x-lp.x)**2+(q.z-lp.z)**2<minSep2)){picked.push(lp);if(picked.length>=4)break}}
+tile.root.updateWorldMatrix(true,false)
 for(let [pi,pl] of pointLights.entries()){
-if(nightStrength<.01||skyVis||cell?.r<0){pl.intensity=0;continue}
-let [ox,oy]=plOffsets[pi%4]
-pl.position.copy(target).addScaledVector(center,1.75).addScaledVector(right,ox).addScaledVector(north,oy)
-pl.intensity=nightStrength*2.85}
+let lp=picked[pi]
+if(!lp){pl.intensity=0;continue}
+_p.set(lp.x,lp.y+.9,lp.z).applyMatrix4(tile.root.matrixWorld)
+pl.position.copy(_p)
+pl.intensity=nightStrength*2.85*(1-smooth(.35,1,Math.sqrt(lp.d2)/maxDist))}}
 let day=town?.day||1
 updateWeather(dt,zoom,hour,day,cell,skyVis,dlgOpen)
 if(!tile||!town||cell.r<0||zoom<50){return}

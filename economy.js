@@ -734,11 +734,11 @@ power+=d.solar?Math.round(d.power*solarFactor):d.power
 crew+=d.crew||0;o2+=d.o2||0;mineRate+=d.mine||0;fuelRate+=d.fuel||0
 if(d.ship)hasPort=true}
 return {power,crew,o2,mineRate,fuelRate,hasPort,solarFactor:+solarFactor.toFixed(2)}}
-function spaceportAllowed(t,n){
-let tile=groundMap(t),p=tile.lots[n];if(!p)return false
-let minResD=tile.step*3.5,minAnyD=tile.step*1.9,maxR=0
+function spaceportAllowed(t,n,tile=null,maxR=-1){
+tile=tile||groundMap(t);let p=tile.lots[n];if(!p)return false
+let minResD=tile.step*3.5,minAnyD=tile.step*1.9
+if(maxR<0){maxR=0;for(let j=0;j<tile.lots.length;j++){let r=tile.lots[j].v.length();if(r>maxR)maxR=r}}
 for(let j=0;j<tile.lots.length;j++){
-let r=tile.lots[j].v.length();if(r>maxR)maxR=r
 if(j===n)continue
 let lk=t.lots[j]?.[0]||0,zk=t.zones?.[j]||0
 let d=p.v.distanceTo(tile.lots[j].v)
@@ -747,12 +747,12 @@ else if(lk>0&&d<minAnyD)return false}
 return p.v.length()>=Math.min(maxR*.88,Math.max(maxR*.58,tile.step*3.8))}
 function findBestOutskirtsPad(t){
 let tile=groundMap(t),g=graph(t),net=network(t),conn=-1,connR=-1,unconn=-1,unconnScore=-1e9
-let gate=net.gates.find(x=>x>=0)??g.lots[0][0]
+let maxR=0;for(let j=0;j<tile.lots.length;j++){let r=tile.lots[j].v.length();if(r>maxR)maxR=r}
 for(let j=0;j<tile.lots.length;j++){
-if(t.lots[j]?.[0]||t.zones?.[j]||g.fit[j]<.35||!spaceportAllowed(t,j))continue
+if(t.lots[j]?.[0]||t.zones?.[j]||g.fit[j]<.35||!spaceportAllowed(t,j,tile,maxR))continue
 let r=tile.lots[j].v.length()
 if(net.access[j]){if(r>connR){connR=r;conn=j}}
-else{let sc=r-plan(t,gate,g.lots[j][0]).length*tile.step*.15;if(sc>unconnScore){unconnScore=sc;unconn=j}}}
+else{let sc=r-tile.lots[j].v.distanceTo(tile.lots[0].v)*.1;if(sc>unconnScore){unconnScore=sc;unconn=j}}}
 return conn>=0?conn:unconn}
 function colonyOp(s,u,p,t,n,k){
 s.colonies??={}
@@ -934,7 +934,6 @@ if(op==='expedition')return expedition(t,a,n,k,s.chain?.activePolicy==='space'&&
 if(op==='relocate_pad'){
 let pad=t.lots.findIndex(b=>b[0]===29)
 if(pad<0)return 'Космоцентр не найден'
-if(t.mission&&!['done','lost','ready'].includes(t.mission.phase))return 'Сначала заверши полёт'
 let dst=findBestOutskirtsPad(t)
 if(dst<0)return 'Нет подходящего места на окраине'
 let net=network(t),g=graph(t)
@@ -944,6 +943,13 @@ if(path.length>1)pave(t,path,2)
 if(vs.length>1)pave(t,[vs[0],vs[1]],2)}
 t.lots[dst]=t.lots[pad];t.lots[pad]=[0,0];delete t.zones[dst]
 return ''}
+if(op==='convert_park'){
+if(!Number.isInteger(n)||!t.lots[n]||t.lots[n][0]!==6||![30,31].includes(k))return 'Выбери малый парк'
+let cost=Math.max(40,price(t,k,0)-35)
+if(t.cash<cost)return 'Недостаточно монет'
+t.cash-=cost;logTx(t,'build',-cost,'Парк: '+types[k][0])
+t.lots[n]=[k,Math.min(4,Math.max(1,t.lots[n][1]||1))]
+delete t.zones[n];points(t,6);return ''}
 if(op==='colony')return colonyOp(s,u,p,t,n,k)
 if(op==='launch'){
 let list=s.satellites??=[]
