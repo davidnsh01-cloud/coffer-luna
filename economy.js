@@ -716,6 +716,62 @@ if(prop.votes>=35){chain.activePolicy=prop.id;chain.mempool.push({type:'gov_exec
 return ''}
 return 'Неизвестная команда сети'}
 
+const COLONY_MODULES={
+hab:{name:'Жилой купол',cost:80,power:-2,crew:6,o2:10,desc:'Жильё и кислород для колонистов'},
+solar:{name:'Солнечная ферма',cost:55,power:6,crew:0,o2:0,solar:true,desc:'Энергия от Соляриса (зависит от орбиты)'},
+reactor:{name:'Термоядерный реактор',cost:180,power:16,crew:0,o2:0,desc:'Стабильная энергия на далёких планетах'},
+drill:{name:'Буровая станция',cost:110,power:-4,crew:0,o2:0,mine:4,desc:'Добывает реголит, металлы и Гелий-3'},
+isru:{name:'Завод топлива ISRU',cost:140,power:-5,crew:0,o2:0,fuel:5,desc:'Синтез топлива и заправка на орбите'},
+port:{name:'Космопорт аванпоста',cost:160,power:-3,crew:0,o2:0,ship:true,desc:'Авто-доставка ресурсов и науки на Селену'}}
+function colonyStats(col,bodyId){
+let b=S.BODY_BY_ID?.[bodyId||col?.body]
+let solarFactor=(!b||b.id==='moon')?1:Math.max(.2,Math.min(2.2,1/Math.max(.25,(b.au||1)**2)))
+let power=0,crew=0,o2=0,mineRate=0,fuelRate=0,hasPort=false
+for(let m of col?.modules||[]){
+let d=COLONY_MODULES[m.kind];if(!d)continue
+power+=d.solar?Math.round(d.power*solarFactor):d.power
+crew+=d.crew||0;o2+=d.o2||0;mineRate+=d.mine||0;fuelRate+=d.fuel||0
+if(d.ship)hasPort=true}
+return {power,crew,o2,mineRate,fuelRate,hasPort,solarFactor:+solarFactor.toFixed(2)}}
+function colonyOp(s,u,p,t,n,k){
+s.colonies??={}
+if(n==='found'){
+let bodyId=String(k||'moon'),b=S.BODY_BY_ID?.[bodyId]
+if(!b||b.star||b.gas||b.id==='earth')return 'Планета непригодна для колонии'
+if(s.colonies[bodyId])return ''
+let landedHere=t.mission&&['landed','loaded'].includes(t.mission.phase)&&(t.mission.body||'moon')===bodyId
+let cost=landedHere&&bodyId==='moon'?0:180
+if(t.cash<cost)return 'Нужно '+cost+' ◈ для запуска модуля'
+if(cost>0){t.cash-=cost;logTx(t,'space',-cost,'Колония: '+b.name)}
+points(t,15)
+s.colonies[bodyId]={body:bodyId,owner:u,homeId:t.id,modules:[{gx:0,gz:0,kind:'hab'},{gx:1,gz:0,kind:'solar'}],storage:{ore:0,he3:0,fuel:0},totalShipped:0,day:t.day||1}
+return ''}
+let bodyId=String(k?.body||k||'moon'),col=s.colonies[bodyId]
+if(!col)return 'Сначала основай колонию'
+if(col.owner!==u)return 'Колонией управляет другой игрок'
+if(n==='build'){
+let {gx,gz,kind}=k||{},def=COLONY_MODULES[kind]
+if(!def||!Number.isInteger(gx)||!Number.isInteger(gz)||gx<-3||gx>3||gz<-3||gz>3)return 'Выбери клетку 7×7'
+if(col.modules.some(m=>m.gx===gx&&m.gz===gz))return 'Клетка уже занята'
+if(t.cash<def.cost)return 'Недостаточно монет'
+t.cash-=def.cost;logTx(t,'space',-def.cost,'Аванпост: '+def.name)
+col.modules.push({gx,gz,kind});points(t,8);return ''}
+if(n==='remove'){
+let {gx,gz}=k||{},idx=col.modules.findIndex(m=>m.gx===gx&&m.gz===gz)
+if(idx<0)return 'Модуль не найден'
+if(col.modules.length<=1)return 'Нельзя разобрать последний модуль'
+let mod=col.modules.splice(idx,1)[0],ref=Math.floor((COLONY_MODULES[mod.kind]?.cost||0)*.5)
+if(ref>0){t.cash+=ref;logTx(t,'space',ref,'Разбор: '+(COLONY_MODULES[mod.kind]?.name||mod.kind))}
+return ''}
+if(n==='ship'){
+let ore=Math.floor(col.storage.ore||0),he3=Math.floor(col.storage.he3||0)
+if(ore+he3<1)return 'Склад пуст'
+let cash=ore*12+he3*35,sci=he3*5+Math.ceil(ore*.5)
+t.cash+=cash;t.science=(t.science||0)+sci
+logTx(t,'space',cash,'Груз колонии '+bodyId)
+col.storage.ore=0;col.storage.he3=0;col.totalShipped=(col.totalShipped||0)+ore+he3
+points(t,10);return ''}
+return 'Команда колонии недоступна'}
 function advance(s){
 s.epoch=(s.epoch||0)+1
 let mk=initMarket(s),ch=C.initChain(s),ep=s.epoch
@@ -726,6 +782,20 @@ mk.sel=Math.max(10,Math.min(120,+(mk.sel*(1+.035*hsh(3))+(s.satellites?.length||
 for(let k of ['btc','eth','sel']){mk.hist[k].push(mk[k]);if(mk.hist[k].length>30)mk.hist[k].shift()}
 s.satellites=(s.satellites||[]).filter(v=>{let t=s.towns[v.id];t.cash+=25;t.science=(t.science||0)+2;logTx(t,'space',25,'Доход спутника');return --v.left>0})
 let all=Object.values(s.towns),before=new Map(all.map(t=>[t,stats(t,s)]))
+for(let [bodyId,col] of Object.entries(s.colonies||{})){
+let st=colonyStats(col,bodyId)
+if(st.power>=0){
+col.storage.ore=(col.storage.ore||0)+st.mineRate
+col.storage.he3=(col.storage.he3||0)+Math.ceil(st.mineRate*.35)
+col.storage.fuel=(col.storage.fuel||0)+st.fuelRate
+let home=s.towns[col.homeId]
+if(home&&st.crew>0){home.science=(home.science||0)+2}
+if(home&&st.hasPort&&(col.storage.ore>=6||col.storage.he3>=2)){
+let sOre=Math.floor(col.storage.ore*.5),sHe3=Math.floor(col.storage.he3*.5)
+if(sOre+sHe3>0){
+let cash=sOre*12+sHe3*35,sci=sHe3*5+Math.ceil(sOre*.5)
+col.storage.ore-=sOre;col.storage.he3-=sHe3;col.totalShipped=(col.totalShipped||0)+sOre+sHe3
+home.cash+=cash;home.science=(home.science||0)+sci;logTx(home,'space',cash,'Авто-рейс: '+bodyId)}}}}
 for(let t of all){
 simulate(t,before.get(t))
 let sn=cofferSnapshot(s,null,t.id)
@@ -840,6 +910,7 @@ if(op==='avenue')return avenue(t,n,k)
 if(op==='coffer')return cofferOp(s,p,t,a,n,k)
 if(op==='chain')return chainOp(s,u,p,t,a,n,k)
 if(op==='expedition')return expedition(t,a,n,k,s.chain?.activePolicy==='space'&&s.chain?.validators?.[C.addressOf(u)]?.active?.8:1)
+if(op==='colony')return colonyOp(s,u,p,t,n,k)
 if(op==='launch'){
 let list=s.satellites??=[]
 if(list.some(v=>v.owner===u))return 'У тебя уже есть спутник'
@@ -880,6 +951,6 @@ if(t.cash>24||a.income>0||t.relief===t.day)return 'Резерв доступен
 t.relief=t.day;t.cash+=60;logTx(t,'tax',60,'Резерв бюджета')
 }else return advanced(s,p,t,op,n,k)
 return ''}
-return {cityOrder,survey,groundMap,navigatorFor,commute,streetGraph,starter,proposal,impact,layout,design,previewFlight,runFlights,flightLive,lunarBody,earthBody,rocketParts:S.PARTS,sfsParts:S.SFS_PARTS,partById:S.PART_BY_ID,compileBlueprint:S.compileBlueprint,rocketPresets:S.PRESETS,orbitInfo:S.orbitInfo,predictEncounter:S.predictEncounter,conicPoints:S.conicPoints,normalizeConfig:S.normalizeConfig,G0:S.G0,AU_M:S.AU_M,SUN:S.SUN,PLANETS:S.PLANETS,BODY_BY_ID:S.BODY_BY_ID,MOON:S.MOON,MARS:S.MARS,EARTH:S.EARTH,CELL_M:S.CELL_M,marsBody:S.marsBody,planetPos:S.planetPos,targetBody:S.targetBody,bodyOf:S.bodyOf,qRot:S.qRot,qConj:S.qConj,computeInertia:S.computeInertia,CofferChain:C,cofferSnapshot,initMarket,extent,zoneReason,configure,advance,network,link,plan,population,locks,locked,demand,resources,recipe,peopleOf,scales,hiring,tier,capacity,kindOf,districts,medals,price,laneCost,goods,quote,rate,bonus,town,resident,rawPower,act,fresh,cities,stats,tasks,ready,types,owner,governor,count}
+return {cityOrder,survey,groundMap,navigatorFor,commute,streetGraph,starter,proposal,impact,layout,design,previewFlight,runFlights,flightLive,lunarBody,earthBody,rocketParts:S.PARTS,sfsParts:S.SFS_PARTS,partById:S.PART_BY_ID,compileBlueprint:S.compileBlueprint,rocketPresets:S.PRESETS,orbitInfo:S.orbitInfo,predictEncounter:S.predictEncounter,conicPoints:S.conicPoints,normalizeConfig:S.normalizeConfig,G0:S.G0,AU_M:S.AU_M,SUN:S.SUN,PLANETS:S.PLANETS,BODY_BY_ID:S.BODY_BY_ID,MOON:S.MOON,MARS:S.MARS,EARTH:S.EARTH,CELL_M:S.CELL_M,marsBody:S.marsBody,planetPos:S.planetPos,targetBody:S.targetBody,bodyOf:S.bodyOf,qRot:S.qRot,qConj:S.qConj,computeInertia:S.computeInertia,CofferChain:C,cofferSnapshot,COLONY_MODULES,colonyStats,initMarket,extent,zoneReason,configure,advance,network,link,plan,population,locks,locked,demand,resources,recipe,peopleOf,scales,hiring,tier,capacity,kindOf,districts,medals,price,laneCost,goods,quote,rate,bonus,town,resident,rawPower,act,fresh,cities,stats,tasks,ready,types,owner,governor,count}
 })()
 if(typeof module!=='undefined')module.exports=Engine

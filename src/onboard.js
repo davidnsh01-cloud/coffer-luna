@@ -1,0 +1,62 @@
+const MayorOnboarding=(()=>{
+const STORE_KEY='cw-onboard-done'
+let dismissed=false,flags={space:false},lastSig=''
+try{dismissed=localStorage.getItem(STORE_KEY)==='1'}catch{}
+function saveDismiss(){try{localStorage.setItem(STORE_KEY,'1')}catch{}}
+function mark(key){if(key)flags[key]=true;update()}
+function reset(){
+dismissed=false;flags={space:false}
+try{localStorage.removeItem(STORE_KEY)}catch{}
+if(typeof dlg!=='undefined'&&dlg.open)dlg.close()
+update()}
+function state(){
+let hasCity=typeof me==='function'&&!!me()
+let built=false,hasSpace=!!flags.space
+if(hasCity){
+for(let tid of me().ids){
+let t=typeof townOf==='function'?townOf(tid):null
+if(!t)continue
+if(t.xp>0||t.done?.length||Object.keys(t.roads||{}).length>14||t.lots?.some((a,idx)=>a[0]&&idx>8)){built=true}
+if(t.lots?.some(a=>a[0]===29)||t.mission)hasSpace=true}}
+if(typeof s!=='undefined'&&s.colonies&&Object.keys(s.colonies).length>0)hasSpace=true
+let zoomed=typeof zoom!=='undefined'&&(zoom>=165||flags.zoomed)
+if(typeof zoom!=='undefined'&&zoom>=165)flags.zoomed=true
+if(!hasCity)return {step:1,total:4,title:'Шаг 1/4 · Стань мэром',text:'Приблизь любой город на карте или нажми кнопку ниже, чтобы взять управление.',cta:'Найти город и возглавить',run:()=>{
+let free=typeof land!=='undefined'&&land.find(c=>typeof E!=='undefined'&&!E.owner(s,c.id))
+if(free&&typeof travel==='function')travel(free.id,165)}}
+if(!built)return {step:2,total:4,title:'Шаг 2/4 · Первая стройка',text:'Построй дорогу, жилой квартал или ферму, чтобы город начал расти.',cta:'Открыть план города',run:()=>{
+let myId=me()?.ids?.[0]
+if(myId!=null&&typeof id!=='undefined'&&id!==myId&&typeof travel==='function'){travel(myId,195);setTimeout(()=>{if(typeof planMenu==='function')planMenu()},350)}
+else if(typeof planMenu==='function')planMenu()}}
+if(!zoomed)return {step:3,total:4,title:'Шаг 3/4 · Улицы вблизи',text:'Приблизь город до уровня улиц, чтобы увидеть транспорт, фонари и жителей.',cta:'Приблизить к улицам',run:()=>{
+let myId=me()?.ids?.[0]
+if(myId!=null&&typeof travel==='function')travel(myId,240)}}
+if(!hasSpace)return {step:4,total:4,title:'Шаг 4/4 · Космос и колония',text:'Открой космическую программу или построй свой 3D-аванпост на Лунаре.',cta:'Открыть 3D-колонию',run:()=>{
+mark('space');if(typeof openColony==='function')openColony('moon')}}
+return {step:4,total:4,done:true}}
+function update(){
+let el=typeof document!=='undefined'&&document.querySelector('#onboardCard')
+if(!el)return
+if(dismissed){el.hidden=true;return}
+let st=state()
+if(st.done){
+if(lastSig!=='done'){
+lastSig='done';el.hidden=true;saveDismiss();dismissed=true
+if(typeof note==='function')note('🎉 Обучение пройдено! Все инструменты открыты.')
+if(typeof WorldAudio!=='undefined')WorldAudio.play('level')}
+return}
+let sig=st.step+'|'+st.title
+if(sig===lastSig&&!el.hidden)return
+lastSig=sig
+el.hidden=false
+el.innerHTML=`<div class=obHead><span>${st.title}</span><button type=button class=obClose aria-label="Скрыть подсказку" title="Скрыть обучение">×</button></div><div class=obTrack><div class=obFill style="width:${st.step*25}%"></div></div><p class=obText>${st.text}</p><button type=button class=obAct>${st.cta} →</button>`
+el.querySelector('.obClose').onclick=()=>{dismissed=true;saveDismiss();el.hidden=true}
+el.querySelector('.obAct').onclick=()=>{if(typeof WorldAudio!=='undefined')WorldAudio.play('click');st.run()}}
+let lastTickMs=0
+function tick(curZoom){
+if(dismissed)return
+if(curZoom>=165&&!flags.zoomed)flags.zoomed=true
+let now=performance.now();if(now-lastTickMs<450)return;lastTickMs=now
+update()}
+function init(){lastSig='';update()}
+return {init,update,tick,mark,reset}})()

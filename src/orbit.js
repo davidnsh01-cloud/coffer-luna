@@ -1307,6 +1307,7 @@ d._needsSync=true;d.addPavement(start,end,width*.5+.06)
 if(d.woodsGroup)buildWoods(d)}
 trafficRevision++}}
 function drop(tile){
+if(typeof CityAtmosphere!=='undefined')CityAtmosphere.onDrop(tile)
 for(let k of tile.shortcuts?.keys()||[]){
 let n=cache.get(tile.c.near[k].id),j=n?.c.near.indexOf(tile.c),road=n?.shortcuts?.get(j)
 if(road){dispose(road);n.shortcuts.delete(j);n.exits[j]=null;n.smoothHighways[j]=[]}}
@@ -1326,6 +1327,7 @@ return false})
 dispose(tile.root);cache.delete(tile.c.id)}
 function rebuild(){if(current())drop(current());if(zoom>30){let d=district(byId.get(id));if(zoom>62)buildModels(d);crowdTileId=-1;if(zoom>105)spawnPeople()}dirty=true}
 
+let streetCam=false
 let crowdTileId=-1,crowd=null,vehicles=[],avatar=null,carBodyMesh=null,carLightMesh=null,mark=null,simTime=0
 let worldCrowd=null,worldCarBody=null,worldCarLight=null,worldVehicles=[],worldLinkSeeded=new Set()
 const MAX_WORLD_V=512
@@ -1902,6 +1904,7 @@ const drawBlocks=blockWorld()
 function resize(){
 let w=innerWidth,h=innerHeight;mobile=w<=980||h<=590
 renderer.setPixelRatio(Math.min(devicePixelRatio,1.55));renderer.setSize(w,h,false)
+if(typeof CityAtmosphere!=='undefined')CityAtmosphere.resize(w,h)
 let sky=$('#sky'),g=sky.getContext('2d');sky.width=w;sky.height=h;seed=76
 cosmos(g,w,h);for(let i=0;i<0;i++){g.fillStyle='rgba(220,230,255,'+rand()*.8+')';g.beginPath();g.arc(rand()*w,rand()*h,rand()*1.2,0,7);g.fill()}
 dirty=true}
@@ -1911,7 +1914,7 @@ dx=mobile?w*.49:(w+(side.hidden?0:264))/2;dy=mobile&&!side.hidden?h*.39:h*.49
 let inset=smooth(.14,.42,zoom)
 dx=w/2+(dx-w/2)*inset;dy=h/2+(dy-h/2)*inset
 scale=Math.min((mobile?w:w-260)*.414,h*(mobile?.295:.365))*zoom/R
-tilt=.43*smooth(70,220,zoom)+.36*smooth(200,470,zoom)
+tilt=.43*smooth(70,220,zoom)+.36*smooth(200,470,zoom)+(following>=0&&streetCam?.33:0)
 basis()
 cam.position.copy(center).multiplyScalar(R+9000*Math.cos(tilt)).addScaledVector(north,-9000*Math.sin(tilt))
 cam.up.copy(north);cam.lookAt(target.copy(center).multiplyScalar(R))
@@ -2129,9 +2132,10 @@ let rciHtml=`<div class=rciRow><div class=rciBars title="Спрос RCI: Жил�
 side.innerHTML='<div class=asideHead><div><small>'+nation(region)+' · '+(isOwn?p.region===null?'Мэр':'Губернатор':E.owner(s,id)?'Гость · 🔒':'Свободен')+'</small><h1>'+nameOf(id)+'</h1></div><button type=button class=asideClose aria-label="Закрыть панель" title="Скрыть панель">✕</button></div><span class=muted>'+E.population(t).toLocaleString('ru')+' жителей · '+(currentCell.high?'Горы':currentCell.near.some(v=>v.r<0)?'Побережье':'Равнина')+' · '+t.lots.filter(a=>!a[0]).length+' из '+t.lots.length+' свободно</span><div class=tagline><span>'+urbanStyle(id)+'</span><span>'+['Весна','Лето','Осень','Зима'][Math.floor((t.day-1)/6)%4]+'</span><span>Ур. '+E.tier(t)+'</span></div><div class=bar><div style="width:'+Math.min(100,t.xp/220*100)+'%"></div></div>'+rciHtml+'<div class=grid>'+info.map(([k,v,c])=>'<div class=cell>'+k+'<b class="'+c+'">'+v+'</b></div>').join('')+'</div><p>'+(zoom<20?'Приближай колёсиком или двумя пальцами. Двойной щелчок приближает точку на карте.':a.water<=0?'Недостаточно воды. Построй водоочистку.':a.power<0?'Нужны новые ветрогенераторы.':a.fed<0?a.food<t.pop?'Расширь фермы.':'Проверь пекарню, терминал и доставку на рынок.':'Белый пунктир разделяет города. Золотые линии показывают границы стран.')+'</p>'
 bindAsideClose()
 let tfB=$('#tfBtn');if(tfB)tfB.onclick=()=>{if(isOwn)edit('map','traffic','Трафик');else note('Поток транспорта в городе: '+tf+'%')}
-if(isOwn){side.querySelector('p')?.remove();cityGuide(t,a);btn(side,'План города',planMenu,'slim action');btn(side,'Космоцентр',spaceProgram,'slim');if(snap)btn(side,'✦ Coffer · Порядок '+snap.orderScore+'%'+(!snap.todayAttested?' ●':''),()=>openCoffer('overview'),'slim');btn(side,'Службы и логистика',dashboard,'slim');btn(side,'Бюджет и налоги',budget,'slim');btn(side,'Задания · '+t.done.length+' / '+E.tasks.length,quests,'slim action')}
+if(isOwn){side.querySelector('p')?.remove();cityGuide(t,a);btn(side,'План города',planMenu,'slim action');btn(side,'Космоцентр',spaceProgram,'slim');let colN=Object.keys(s.colonies||{}).length;if(colN>0||t.lots.some(b=>b[0]===29))btn(side,'🏗 Колонии'+(colN?' ('+colN+')':''),()=>openColony('moon'),'slim');if(snap)btn(side,'✦ Coffer · Порядок '+snap.orderScore+'%'+(!snap.todayAttested?' ●':''),()=>openCoffer('overview'),'slim');btn(side,'Службы и логистика',dashboard,'slim');btn(side,'Бюджет и налоги',budget,'slim');btn(side,'Задания · '+t.done.length+' / '+E.tasks.length,quests,'slim action')}
 else if(!E.owner(s,id))btn(side,'Взять управление',claim,'slim action')
 else btn(side,'Мои города',mine,'slim')
+let evInfo=typeof CityAtmosphere!=='undefined'&&CityAtmosphere.activeEvent();if(evInfo&&evInfo.id===id){let eb=document.createElement('div');eb.className='muted';eb.style.marginTop='4px';eb.textContent=evInfo.label;side.append(eb)}
 btn(side,'Соседи · '+currentCell.near.filter(n=>n.r>=0).length,neighborsMenu,'slim')}
 function neighborsMenu(){box('За границей города','<p>Пунктир обозначает границу муниципалитетов. Переезжай в соседний город простым движением карты.</p>')
 for(let n of currentCell.near)if(n.r>=0)btn(dlg,'<div>'+title(n.id)+'<br><span class=muted>'+E.districts[E.kindOf(n.id)]+' · еда '+E.stats(townOf(n.id),s).fed+'</span></div> ↗',()=>travel(n.id,110))}
@@ -2197,7 +2201,7 @@ if(cursor>=limit)more()
 let el=list.children[cursor];el.classList.add('selectedPlace');el.scrollIntoView({block:'nearest'})}
 filter();input.focus()}
 
-function info(){box('Одна планета','<p>Начни с «Плана города». Жёлтые точки — перекрёстки. Выбери «С сетями» и соедини действующую улицу со свободным участком. Затем выбери «Жильё» и закрась землю у дороги. Бирюзовые участки подключены к трубам. Для перемещения удерживай Shift, для выхода нажми Esc.</p><p>Службы и логистика открывают финансирование, склады и повышение плотности. При новом масштабе один житель представляет группу.</p><p>Колесо, жест двумя пальцами или ползунок приближают карту. Потяни за землю, чтобы перейти границу. Нажми на название через поиск, чтобы пролететь к месту.</p><p>На близком масштабе нажми на здание или свободную землю. Для изменений возьми управление городом. В городе от 145 до 820 участков. Нажми «Рост», чтобы выбрать постоянное улучшение. В «Торговле» ежедневная помощь в три разных дня за неделю открывает прямой авиарейс. Нажми на жителя или выбери его из списка, чтобы узнать маршрут.</p><p>Губернатор может развивать множество городов одной страны, мэр выбирает до двух в любых странах. Через «Союз» открой общую энергосеть и торговые линии.</p><p>Все названия и контуры в этой модели вымышлены. Сутки длятся 48 секунд. Клавиши + и − меняют масштаб, пробел ставит время на паузу только в соло. Сетевое время задаёт сервер.</p>')}
+function info(){box('Одна планета','<p>Начни с «Плана города». Жёлтые точки — перекрёстки. Выбери «С сетями» и соедини действующую улицу со свободным участком. Затем выбери «Жильё» и закрась землю у дороги. Бирюзовые участки подключены к трубам. Для перемещения удерживай Shift, для выхода нажми Esc.</p><p>Службы и логистика открывают финансирование, склады и повышение плотности. При новом масштабе один житель представляет группу.</p><p>Колесо, жест двумя пальцами или ползунок приближают карту. Потяни за землю, чтобы перейти границу. Нажми на название через поиск, чтобы пролететь к месту.</p><p>На близком масштабе нажми на здание или свободную землю. Для изменений возьми управление городом. В городе от 145 до 820 участков. Нажми «Рост», чтобы выбрать постоянное улучшение. В «Торговле» ежедневная помощь в три разных дня за неделю открывает прямой авиарейс. Нажми на жителя или выбери его из списка, чтобы узнать маршрут или включить вид с улицы (клавиша V).</p><p>Губернатор может развивать множество городов одной страны, мэр выбирает до двух в любых странах. Через «Союз» открой общую энергосеть и торговые линии.</p><p>Клавиши: +, − масштаб · Пробел пауза (в соло) · M звук · V вид с улицы при следовании.</p>');if(typeof MayorOnboarding!=='undefined')btn(dlg,'🧭 Показать обучение («Первый день мэра»)',()=>MayorOnboarding.reset(),'action')}
 function timeButtons(){
 let bar=$('#clock');bar.innerHTML='<span id=time></span>'
 if(online){bar.insertAdjacentHTML('beforeend','<span class=shared>Общее время</span>');return}for(let x of [0,1,4])btn(bar,x?x+'×':'Ⅱ',()=>{rate=x;timeButtons()},x===rate?'active':'')}
@@ -2545,6 +2549,7 @@ if(!a)return
 let b=a.b
 box(b.name,'<p>'+ (b.star?'Звезда':b.id==='moon'?'Спутник Селены':b.gas?'Газовый гигант':b.atm?'Каменистая планета с атмосферой':'Каменистая планета без атмосферы')+'</p><p>Радиус '+Math.round(b.r/1000)+' км · '+(b.mu/b.r**2).toFixed(2)+' м/с²</p>'+(b.au?'<p>Орбита '+b.au+' а.е.</p>':''))
 if(targets.some(t=>t.id===b.id))btn(dlg,'Открыть телескоп',()=>telescope(targets.find(t=>t.id===b.id)),'action')
+if(!b.star&&!b.gas&&b.id!=='earth')btn(dlg,'🏗 3D-колония на '+b.name,()=>{dlg.close();openColony(b.id)},'action')
 btn(dlg,'Вернуться к Селене',()=>{dlg.close();fly(center,1)},'action')}
 // Local orrery clock. Never mutate a mission, city tick or server time.
 let systemTime=0,orbitRate=1
@@ -2635,7 +2640,7 @@ hintSatellite();$('#orbit').textContent='◉ Орбита · '+(n-1)+'/3'}
 function spaceMenu(){
 let list=s.satellites||[],owned=list.find(a=>a.owner===uid)
 box('Низкая орбита','<p>Над планетой летает научный спутник «Рассвет». Для игроков есть три места. Один аппарат на игрока. Спутник приносит городу запуска 25 ◈ и 2 очка за сутки в течение 60 дней.</p>')
-btn(dlg,'Лунная программа →',spaceProgram,'action');btn(dlg,'🧪 Тестовый полёт и сборка (бесплатно)',()=>spaceProgram(true),'action');btn(dlg,'Рассвет · научный спутник ↗',()=>satelliteInfo(null))
+btn(dlg,'Лунная программа →',spaceProgram,'action');btn(dlg,'🏗 Планетарные колонии (3D)',()=>{dlg.close();openColony('moon')},'action');btn(dlg,'🧪 Тестовый полёт и сборка (бесплатно)',()=>spaceProgram(true),'action');btn(dlg,'Рассвет · научный спутник ↗',()=>satelliteInfo(null))
 for(let i=0;i<3;i++){
 let a=list[i]
 if(a)btn(dlg,'Орбита 0'+(i+1)+' · '+playerName(a.owner)+' · '+nameOf(a.id)+' · '+a.left+' дн.',()=>satelliteInfo(a.owner))
@@ -2748,6 +2753,12 @@ planMenu()})
 btn(nav,'Жители',()=>{if(currentCell.r<0)return note('Здесь океан')
 if(!current())district(currentCell);if(!people.length)spawnPeople();residents()})
 addUI();skyTools()
+if(typeof WorldAudio!=='undefined'){
+let sb=btn($('header'),'🔊',()=>WorldAudio.toggleMute());sb.id='soundBtn';WorldAudio.syncBtn()
+let unlockOnce=()=>WorldAudio.unlock()
+window.addEventListener('pointerdown',unlockOnce,{once:true,passive:true})
+window.addEventListener('keydown',unlockOnce,{once:true,passive:true})}
+if(typeof MayorOnboarding!=='undefined')MayorOnboarding.init()
 ft.innerHTML='<span id=distance></span><button id=less>−</button><input id=depth type=range step=.001 min="-8.3" max="8.188" value=0 aria-label="Масштаб"><button id=more>+</button><b id=factor></b><button id=rotate title="Поворот">↻</button><button id=all title="Планета / система">Система</button>'
 $('#more').onclick=()=>wheel(1.85,dx,dy);$('#less').onclick=()=>wheel(.54,dx,dy)
 $('#all').onclick=()=>fly(center,zoom>=.14&&zoom<2?Math.exp(-8.3):1);$('#rotate').onclick=()=>{bearing+=pi/6;dirty=true}
@@ -2791,7 +2802,7 @@ if(p.k){let mid=surface(p.v,(p.h||0)*.55).applyMatrix4(d.root.matrixWorld);m=Mat
 if(m<dist){dist=m;idx=i}})
 if(tool?.op==='map'){let h=E.network(cur()),a=E.stats(cur(),s);$('#hint').textContent='№ '+(idx+1)+' · '+(lens==='traffic'?'Перегружено сегментов '+a.jam:lens==='value'?h.value[idx]+'/100':lens==='smog'?h.smog[idx]?'Загрязнение':'Чисто':lens==='access'?h.access[idx]&&a.power>=0?'Есть свет':'Нет света':lens==='wet'?h.wet[idx]&&a.water>=0&&a.sewer>=0?'Сети работают':'Нет воды или стоков':h[lens]?.[idx]?'В зоне обслуживания':'Вне охвата');return}if(!own()){inspectLot(idx);return}
 lot(idx)}
-onkeydown=e=>{if(dlg.open)return;if(e.code==='Home'){e.preventDefault();fly(center,1);return}if(e.code==='Escape'){endTool();following=-1;return}if(e.code==='Slash'||e.key==='/'){e.preventDefault();find();return}if(e.key==='+'||e.key==='=')wheel(1.7,dx,dy);if(e.key==='-')wheel(.58,dx,dy);if(!online&&e.code==='Space'){e.preventDefault();rate=rate?0:1;timeButtons()}}
+onkeydown=e=>{if(dlg.open)return;if(e.code==='Home'){e.preventDefault();streetCam=false;fly(center,1);return}if(e.code==='Escape'){endTool();following=-1;streetCam=false;dirty=true;return}if(e.code==='KeyV'&&following>=0){e.preventDefault();streetCam=!streetCam;goal=streetCam?Math.max(zoom,1900):Math.min(zoom,1200);dirty=true;return}if(e.code==='KeyM'&&typeof WorldAudio!=='undefined'){e.preventDefault();WorldAudio.toggleMute();return}if(e.code==='Slash'||e.key==='/'){e.preventDefault();find();return}if(e.key==='+'||e.key==='=')wheel(1.7,dx,dy);if(e.key==='-')wheel(.58,dx,dy);if(!online&&e.code==='Space'){e.preventDefault();rate=rate?0:1;timeButtons()}}
 let previous=0,prevStage=0,frameTick=0
 function frame(ms){
 requestAnimationFrame(frame);if(ms-previous<8)return
@@ -2820,7 +2831,10 @@ if(d.buildings)d.buildings.scale.y=Math.max(.01,bFade*(lens||tool?.op==='road'||
 if(d.woodsGroup)d.woodsGroup.scale.y=Math.max(.01,bFade)}
 if(zoom>60)for(let d of cache.values())if(d.root.visible)for(let f of d.rotors)f.rotation.z=ticker*1.55
 animatePeople(dt)
-$('#badge').textContent=zoom<.14?speedLabel()+'  ↻':following>=0&&people[following]?people[following].name+' · '+people[following].status:currentCell.r<0?'Океан':zoom<12?'216 стран · 23 754 города':zoom<125?title(id):'◉ '+nameOf(id)+' · '+nation(region)
+if(typeof CityAtmosphere!=='undefined')CityAtmosphere.update(dt,zoom,hour,light,currentCell.r>=0?cur():null,currentCell,current(),skyVisible(),!!dlg?.open,simTime)
+if(typeof WorldAudio!=='undefined')WorldAudio.update(zoom,light,currentCell.r<0,rate===0)
+if(typeof MayorOnboarding!=='undefined')MayorOnboarding.tick(zoom)
+$('#badge').textContent=zoom<.14?speedLabel()+'  ↻':following>=0&&people[following]?(streetCam?'🚗 '+people[following].name+' · Вид с улицы (V)':people[following].name+' · '+people[following].status):currentCell.r<0?'Океан':zoom<12?'216 стран · 23 754 города':zoom<125?title(id):'◉ '+nameOf(id)+' · '+nation(region)
 orbitals();renderNetwork()
 if(zoom>=135)renderer.shadowMap.needsUpdate=true
 if(!skyVisible())renderer.render(scene,cam)

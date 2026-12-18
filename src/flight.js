@@ -750,12 +750,14 @@ if(phase==='landed'){
 hudRight.hidden=hudBC.hidden=true;surfDock.hidden=false
 btn(surfDock,'⛏ Добыть руду · 55 ◈/ед.',()=>cmd('mine',0),'pillBtn action')
 btn(surfDock,'💎 Добыть кристаллы · 14 очк/ед.',()=>cmd('mine',1),'pillBtn')
+if(typeof openColony==='function')btn(surfDock,'🏗 3D-колония',()=>openColony(m.body||'moon',sandbox),'pillBtn')
 }else if(phase==='drill'){
 hudRight.hidden=hudBC.hidden=true;surfDock.hidden=false
 surfDock.innerHTML='<div style="min-width:220px"><div id=drillStat style="font-size:12px;margin-bottom:4px;text-align:center">Бурение…</div><div class=fuelTrack><div id=drillBar></div></div></div>'
 }else if(phase==='loaded'){
 hudRight.hidden=hudBC.hidden=true;surfDock.hidden=false
 btn(surfDock,'🚀 Старт с '+(E.bodyOf?E.bodyOf(m.body).name:'Лунары')+' к Селене · '+m.cargo+' ед.',()=>cmd('return'),'pillBtn action')
+if(typeof openColony==='function')btn(surfDock,'🏗 3D-колония',()=>openColony(m.body||'moon',sandbox),'pillBtn')
 }else{
 surfDock.hidden=true;hudRight.hidden=hudBC.hidden=false
 let trk=$('#thrTrack'),dragThr=false

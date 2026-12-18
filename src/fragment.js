@@ -91,9 +91,10 @@ dlg.insertAdjacentHTML('beforeend','<p>Возраст '+person.age+' · семь
 let relatives=E.peopleOf(cur()).map((v,j)=>v.house===person.house&&i!==j?j:-1).filter(j=>j>=0&&people[j])
 for(let j of relatives)btn(dlg,'Семья · '+people[j].name,()=>profile(j))
 btn(dlg,'Следовать за жителем →',()=>follow(i),'action')
+btn(dlg,'🚗 Прогулка · вид с улицы (3D)',()=>{follow(i,true);note('Вид с улицы · нажми V или Esc для выхода')},'action')
 btn(dlg,'Открыть дом',()=>lot(p.home))
 if(p.job!==undefined)btn(dlg,'Открыть работу',()=>lot(p.job))}
-function follow(i){following=i;selected=-1;hideMark();goal=1600;dlg.close()}
+function follow(i,street=false){following=i;streetCam=!!street;selected=-1;hideMark();goal=street?1950:1600;dirty=true;dlg.close()}
 function quests(){let t=cur(),p=me();if(!own())return note('Задания доступны в своём городе')
 let ready=E.ready(t,p,s,uid)
 box('Задания','<p>'+(p.region===null?'Мэр · развивай кварталы и связывай города.':'Губернатор · развивай сеть городов своей страны.')+' За каждое задание +45 ◈.</p>')

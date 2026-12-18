@@ -248,7 +248,7 @@ aside button:not(.action,.active):hover,dialog:not([class]):not(:has(#spaceDeck,
 @media(min-width:981px) and (min-height:591px){
 body>aside{max-height:calc(100dvh - 250px);width:clamp(275px,22vw,336px);left:3%;padding:20px}
 body>aside .cell{padding:10px}
-body>dialog:not([class]):not(:has(#spaceDeck,#cofferApp,#sfsWrap)){width:min(520px,94vw);border-radius:26px;padding:26px}
+body>dialog:not([class]):not(:has(#spaceDeck,#cofferApp,#sfsWrap,#colonyDeck)){width:min(520px,94vw);border-radius:26px;padding:26px}
 }
 @media(max-width:1220px) and (min-width:981px) and (min-height:591px){
 body>nav{width:calc(94vw - 293px);gap:2px;padding:6px}
@@ -319,8 +319,38 @@ dialog:has(#roads){padding:14px}
 #scopeLabel{position:absolute;bottom:12%;left:50%;transform:translateX(-50%);font:10px monospace;letter-spacing:2px;white-space:nowrap;color:#a5e3d3;text-shadow:0 1px 4px #000}
 dialog .scopeRow button{flex:none;width:42px;justify-content:center}dialog .scopeRow select{width:100%;border:1px solid #384964;background:#152236;color:white;padding:10px;border-radius:12px;font-size:15px}.scopeRow select,#scopeZoom{flex:1;min-width:0;text-align:center;accent-color:#90e3ca}
 @media(max-width:530px){#scopeBtn{padding:6px}header>span:first-child{display:none}header div:first-of-type{font-size:13px}#realClock{font-size:9px}header #home svg{display:none}}
-@media(min-width:901px){#clock{right:440px}}
-</style><div id=bg></div><canvas id=sky></canvas><canvas id=view></canvas><div id=labels></div><header><span style="color:#c8b5ff;font-size:28px">◉</span><div>Coffer <span style="color:#c8b5ff">Worlds</span></div><div id=mode></div><button id=home>Страны</button><button id=help>?</button></header><div id=clock hidden></div><aside></aside><button id=mobile>Скрыть</button><nav></nav><footer></footer><div id=badge></div><div id=note hidden></div><dialog></dialog>
+@media(min-width:901px){#clock{right:505px}}
+#weatherFx{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:1}
+#soundBtn{font-size:15px;padding:8px 9px;line-height:1.15}
+#onboardCard{position:fixed;left:16px;top:68px;width:min(286px,calc(100vw - 32px));padding:11px 13px;border-radius:16px;background:#0d1a2ee8;backdrop-filter:blur(14px);border:1px solid #8ae0bd4a;box-shadow:0 12px 32px #0008;z-index:4;color:#eaf4ff;font-size:12.5px;line-height:1.38;display:flex;flex-direction:column;gap:7px}
+#onboardCard[hidden]{display:none}
+#onboardCard .obHead{display:flex;align-items:center;justify-content:space-between;gap:8px;font-weight:700;font-size:13px;color:#97f0cd}
+#onboardCard .obClose{background:#ffffff14;border:1px solid #b9d8ff2c;color:#dbeaff;border-radius:8px;width:24px;height:24px;padding:0;margin:0;cursor:pointer;font-size:13px;line-height:1}
+#onboardCard .obTrack{height:4px;border-radius:99px;background:#ffffff18;overflow:hidden}
+#onboardCard .obFill{height:100%;background:linear-gradient(90deg,#62e5b4,#79c4ff);transition:width .25s}
+#onboardCard .obText{color:#d3e4f5;margin:0}
+#onboardCard .obAct{margin:0;padding:8px 11px;border-radius:10px;border:0;background:#8ae0bd;color:#0a2224;font-weight:700;font-size:12.5px;cursor:pointer}
+.atlas #onboardCard,body:has(dialog[open]) #onboardCard,body:has(#editor) #onboardCard{display:none!important}
+@media(max-width:640px){#onboardCard{top:auto;bottom:calc(168px + env(safe-area-inset-bottom));left:10px;width:calc(100vw - 20px)}}
+dialog[open]:has(#colonyDeck){width:min(1160px,96vw);max-width:none;height:min(760px,90dvh);max-height:92dvh;padding:12px;display:flex;flex-direction:column;gap:8px}
+dialog[open]:has(#colonyDeck)>div.row{margin:0;flex:0 0 auto}
+#colonyDeck{display:flex;flex-direction:column;gap:8px;flex:1 1 auto;min-height:0}
+#colonyTop{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px}
+#colonyBodies,#colonyStats{display:flex;flex-wrap:wrap;gap:5px;align-items:center}
+#colonyStage{position:relative;flex:1 1 auto;min-height:220px;border-radius:14px;overflow:hidden;border:1px solid #6ec2f038;background:#040812}
+#colonyCanvas{position:relative;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+#colonyCanvas:active{cursor:grabbing}
+#colonyHint{position:absolute;left:10px;bottom:10px;padding:6px 10px;border-radius:10px;background:#081222d0;border:1px solid #8fc7f42a;font-size:12px;color:#dbeaf8;pointer-events:none;max-width:85%}
+#colonyDock{display:flex;flex-wrap:wrap;gap:6px;align-items:stretch}
+.colModBtn{flex:1 1 130px;min-width:118px;margin:0!important;padding:8px 9px!important;border-radius:11px!important;background:#101c31!important;border:1px solid #7fc9f22c!important;color:#e6f1fc!important;display:flex!important;flex-direction:column;align-items:flex-start!important;gap:2px;text-align:left;font-size:11.5px;cursor:pointer}
+.colModBtn.on{border-color:#8ae0bd!important;background:#17383a!important}
+.colModBtn b{font-size:12px;color:#ffffff;white-space:normal;line-height:1.25}
+.colModBtn span{font-size:10.5px;color:#9fc2dc;white-space:normal;line-height:1.25}
+#colonyDeck .pillBtn{margin:0;width:auto;padding:6px 10px;font-size:12px;border-radius:9px;background:#0d1c33e0;border:1px solid #7fc9f230;color:#eaf4ff;cursor:pointer}
+#colonyDeck .pillBtn.on{background:#1b434b;border-color:#8ae0bd;color:#b8ffe3}
+#colonyDeck .pillBtn.action{background:#8ae0bd;color:#0b272c;border-color:#8ae0bd;font-weight:700}
+@media(max-width:760px){dialog[open]:has(#colonyDeck){width:100vw;max-width:100vw;height:100dvh;max-height:100dvh;border-radius:0;border:none;padding:8px}.colModBtn{flex:1 1 44%}}
+</style><div id=bg></div><canvas id=sky></canvas><canvas id=view></canvas><canvas id=weatherFx></canvas><div id=labels></div><header><span style="color:#c8b5ff;font-size:28px">◉</span><div>Coffer <span style="color:#c8b5ff">Worlds</span></div><div id=mode></div><button id=home>Страны</button><button id=help>?</button></header><div id=clock hidden></div><aside></aside><button id=mobile>Скрыть</button><nav></nav><footer></footer><div id=badge></div><div id=note hidden></div><div id=onboardCard hidden></div><dialog></dialog>
 <script data-sim>/*The MIT License
 
 Copyright © 2010-2023 three.js authors
@@ -2147,6 +2177,62 @@ if(prop.votes>=35){chain.activePolicy=prop.id;chain.mempool.push({type:'gov_exec
 return ''}
 return 'Неизвестная команда сети'}
 
+const COLONY_MODULES={
+hab:{name:'Жилой купол',cost:80,power:-2,crew:6,o2:10,desc:'Жильё и кислород для колонистов'},
+solar:{name:'Солнечная ферма',cost:55,power:6,crew:0,o2:0,solar:true,desc:'Энергия от Соляриса (зависит от орбиты)'},
+reactor:{name:'Термоядерный реактор',cost:180,power:16,crew:0,o2:0,desc:'Стабильная энергия на далёких планетах'},
+drill:{name:'Буровая станция',cost:110,power:-4,crew:0,o2:0,mine:4,desc:'Добывает реголит, металлы и Гелий-3'},
+isru:{name:'Завод топлива ISRU',cost:140,power:-5,crew:0,o2:0,fuel:5,desc:'Синтез топлива и заправка на орбите'},
+port:{name:'Космопорт аванпоста',cost:160,power:-3,crew:0,o2:0,ship:true,desc:'Авто-доставка ресурсов и науки на Селену'}}
+function colonyStats(col,bodyId){
+let b=S.BODY_BY_ID?.[bodyId||col?.body]
+let solarFactor=(!b||b.id==='moon')?1:Math.max(.2,Math.min(2.2,1/Math.max(.25,(b.au||1)**2)))
+let power=0,crew=0,o2=0,mineRate=0,fuelRate=0,hasPort=false
+for(let m of col?.modules||[]){
+let d=COLONY_MODULES[m.kind];if(!d)continue
+power+=d.solar?Math.round(d.power*solarFactor):d.power
+crew+=d.crew||0;o2+=d.o2||0;mineRate+=d.mine||0;fuelRate+=d.fuel||0
+if(d.ship)hasPort=true}
+return {power,crew,o2,mineRate,fuelRate,hasPort,solarFactor:+solarFactor.toFixed(2)}}
+function colonyOp(s,u,p,t,n,k){
+s.colonies??={}
+if(n==='found'){
+let bodyId=String(k||'moon'),b=S.BODY_BY_ID?.[bodyId]
+if(!b||b.star||b.gas||b.id==='earth')return 'Планета непригодна для колонии'
+if(s.colonies[bodyId])return ''
+let landedHere=t.mission&&['landed','loaded'].includes(t.mission.phase)&&(t.mission.body||'moon')===bodyId
+let cost=landedHere&&bodyId==='moon'?0:180
+if(t.cash<cost)return 'Нужно '+cost+' ◈ для запуска модуля'
+if(cost>0){t.cash-=cost;logTx(t,'space',-cost,'Колония: '+b.name)}
+points(t,15)
+s.colonies[bodyId]={body:bodyId,owner:u,homeId:t.id,modules:[{gx:0,gz:0,kind:'hab'},{gx:1,gz:0,kind:'solar'}],storage:{ore:0,he3:0,fuel:0},totalShipped:0,day:t.day||1}
+return ''}
+let bodyId=String(k?.body||k||'moon'),col=s.colonies[bodyId]
+if(!col)return 'Сначала основай колонию'
+if(col.owner!==u)return 'Колонией управляет другой игрок'
+if(n==='build'){
+let {gx,gz,kind}=k||{},def=COLONY_MODULES[kind]
+if(!def||!Number.isInteger(gx)||!Number.isInteger(gz)||gx<-3||gx>3||gz<-3||gz>3)return 'Выбери клетку 7×7'
+if(col.modules.some(m=>m.gx===gx&&m.gz===gz))return 'Клетка уже занята'
+if(t.cash<def.cost)return 'Недостаточно монет'
+t.cash-=def.cost;logTx(t,'space',-def.cost,'Аванпост: '+def.name)
+col.modules.push({gx,gz,kind});points(t,8);return ''}
+if(n==='remove'){
+let {gx,gz}=k||{},idx=col.modules.findIndex(m=>m.gx===gx&&m.gz===gz)
+if(idx<0)return 'Модуль не найден'
+if(col.modules.length<=1)return 'Нельзя разобрать последний модуль'
+let mod=col.modules.splice(idx,1)[0],ref=Math.floor((COLONY_MODULES[mod.kind]?.cost||0)*.5)
+if(ref>0){t.cash+=ref;logTx(t,'space',ref,'Разбор: '+(COLONY_MODULES[mod.kind]?.name||mod.kind))}
+return ''}
+if(n==='ship'){
+let ore=Math.floor(col.storage.ore||0),he3=Math.floor(col.storage.he3||0)
+if(ore+he3<1)return 'Склад пуст'
+let cash=ore*12+he3*35,sci=he3*5+Math.ceil(ore*.5)
+t.cash+=cash;t.science=(t.science||0)+sci
+logTx(t,'space',cash,'Груз колонии '+bodyId)
+col.storage.ore=0;col.storage.he3=0;col.totalShipped=(col.totalShipped||0)+ore+he3
+points(t,10);return ''}
+return 'Команда колонии недоступна'}
 function advance(s){
 s.epoch=(s.epoch||0)+1
 let mk=initMarket(s),ch=C.initChain(s),ep=s.epoch
@@ -2157,6 +2243,20 @@ mk.sel=Math.max(10,Math.min(120,+(mk.sel*(1+.035*hsh(3))+(s.satellites?.length||
 for(let k of ['btc','eth','sel']){mk.hist[k].push(mk[k]);if(mk.hist[k].length>30)mk.hist[k].shift()}
 s.satellites=(s.satellites||[]).filter(v=>{let t=s.towns[v.id];t.cash+=25;t.science=(t.science||0)+2;logTx(t,'space',25,'Доход спутника');return --v.left>0})
 let all=Object.values(s.towns),before=new Map(all.map(t=>[t,stats(t,s)]))
+for(let [bodyId,col] of Object.entries(s.colonies||{})){
+let st=colonyStats(col,bodyId)
+if(st.power>=0){
+col.storage.ore=(col.storage.ore||0)+st.mineRate
+col.storage.he3=(col.storage.he3||0)+Math.ceil(st.mineRate*.35)
+col.storage.fuel=(col.storage.fuel||0)+st.fuelRate
+let home=s.towns[col.homeId]
+if(home&&st.crew>0){home.science=(home.science||0)+2}
+if(home&&st.hasPort&&(col.storage.ore>=6||col.storage.he3>=2)){
+let sOre=Math.floor(col.storage.ore*.5),sHe3=Math.floor(col.storage.he3*.5)
+if(sOre+sHe3>0){
+let cash=sOre*12+sHe3*35,sci=sHe3*5+Math.ceil(sOre*.5)
+col.storage.ore-=sOre;col.storage.he3-=sHe3;col.totalShipped=(col.totalShipped||0)+sOre+sHe3
+home.cash+=cash;home.science=(home.science||0)+sci;logTx(home,'space',cash,'Авто-рейс: '+bodyId)}}}}
 for(let t of all){
 simulate(t,before.get(t))
 let sn=cofferSnapshot(s,null,t.id)
@@ -2271,6 +2371,7 @@ if(op==='avenue')return avenue(t,n,k)
 if(op==='coffer')return cofferOp(s,p,t,a,n,k)
 if(op==='chain')return chainOp(s,u,p,t,a,n,k)
 if(op==='expedition')return expedition(t,a,n,k,s.chain?.activePolicy==='space'&&s.chain?.validators?.[C.addressOf(u)]?.active?.8:1)
+if(op==='colony')return colonyOp(s,u,p,t,n,k)
 if(op==='launch'){
 let list=s.satellites??=[]
 if(list.some(v=>v.owner===u))return 'У тебя уже есть спутник'
@@ -2311,7 +2412,7 @@ if(t.cash>24||a.income>0||t.relief===t.day)return 'Резерв доступен
 t.relief=t.day;t.cash+=60;logTx(t,'tax',60,'Резерв бюджета')
 }else return advanced(s,p,t,op,n,k)
 return ''}
-return {cityOrder,survey,groundMap,navigatorFor,commute,streetGraph,starter,proposal,impact,layout,design,previewFlight,runFlights,flightLive,lunarBody,earthBody,rocketParts:S.PARTS,sfsParts:S.SFS_PARTS,partById:S.PART_BY_ID,compileBlueprint:S.compileBlueprint,rocketPresets:S.PRESETS,orbitInfo:S.orbitInfo,predictEncounter:S.predictEncounter,conicPoints:S.conicPoints,normalizeConfig:S.normalizeConfig,G0:S.G0,AU_M:S.AU_M,SUN:S.SUN,PLANETS:S.PLANETS,BODY_BY_ID:S.BODY_BY_ID,MOON:S.MOON,MARS:S.MARS,EARTH:S.EARTH,CELL_M:S.CELL_M,marsBody:S.marsBody,planetPos:S.planetPos,targetBody:S.targetBody,bodyOf:S.bodyOf,qRot:S.qRot,qConj:S.qConj,computeInertia:S.computeInertia,CofferChain:C,cofferSnapshot,initMarket,extent,zoneReason,configure,advance,network,link,plan,population,locks,locked,demand,resources,recipe,peopleOf,scales,hiring,tier,capacity,kindOf,districts,medals,price,laneCost,goods,quote,rate,bonus,town,resident,rawPower,act,fresh,cities,stats,tasks,ready,types,owner,governor,count}
+return {cityOrder,survey,groundMap,navigatorFor,commute,streetGraph,starter,proposal,impact,layout,design,previewFlight,runFlights,flightLive,lunarBody,earthBody,rocketParts:S.PARTS,sfsParts:S.SFS_PARTS,partById:S.PART_BY_ID,compileBlueprint:S.compileBlueprint,rocketPresets:S.PRESETS,orbitInfo:S.orbitInfo,predictEncounter:S.predictEncounter,conicPoints:S.conicPoints,normalizeConfig:S.normalizeConfig,G0:S.G0,AU_M:S.AU_M,SUN:S.SUN,PLANETS:S.PLANETS,BODY_BY_ID:S.BODY_BY_ID,MOON:S.MOON,MARS:S.MARS,EARTH:S.EARTH,CELL_M:S.CELL_M,marsBody:S.marsBody,planetPos:S.planetPos,targetBody:S.targetBody,bodyOf:S.bodyOf,qRot:S.qRot,qConj:S.qConj,computeInertia:S.computeInertia,CofferChain:C,cofferSnapshot,COLONY_MODULES,colonyStats,initMarket,extent,zoneReason,configure,advance,network,link,plan,population,locks,locked,demand,resources,recipe,peopleOf,scales,hiring,tier,capacity,kindOf,districts,medals,price,laneCost,goods,quote,rate,bonus,town,resident,rawPower,act,fresh,cities,stats,tasks,ready,types,owner,governor,count}
 })()
 if(typeof module!=='undefined')module.exports=Engine
 
@@ -2510,7 +2611,7 @@ if(!res.ok)throw Error();let d=await res.json();uid=d.uid;serverHour=hour=d.hour
 catch{error='Нет связи с сервером'}finally{lock=false}}
 else if(x.op){error=E.act(s,uid,x);try{localStorage.setItem(key,JSON.stringify(s))}catch{note('Сохранение недоступно')}}
 if(error){if(dlg.open){dlg.querySelector('.warning')?.remove();let msg=document.createElement('p');msg.className='warning';msg.style.color='#ffd389';msg.textContent=error;dlg.prepend(msg);dlg.scrollTop=0}else note(error);return false}return true}
-async function act(op,n,k){let target=id;if(await send({op,n,k,id:target})&&id===target){if(op==='build'||op==='remove'){rebuild();note(op==='build'?'Строительство завершено':'Участок освобождён')}panel();return true}return false}
+async function act(op,n,k){let target=id;if(await send({op,n,k,id:target})&&id===target){if(op==='build'||op==='remove'){rebuild();note(op==='build'?'Строительство завершено':'Участок освобождён')}if(typeof WorldAudio!=='undefined')WorldAudio.play(op==='remove'?'remove':op==='build'?'build':op==='road'||op==='avenue'?'road':op==='colony'?'build':'click');if(typeof MayorOnboarding!=='undefined')MayorOnboarding.update();panel();return true}return false}
 const stems='Авре Нор Соль Аст Эв Лир Кал Вель Ор Рив Мар Сел Тал Оке Фьор Ив Лун Эль Кас Вей Ам Сар Нео Ар'.split(' '),ends='лия ия она ена ория идия аль ис вия'.split(' ')
 function nation(i){return stems[i%24]+ends[Math.floor(i/24)]}
 const townStems='Астер Берри Остер Айр Розен Хейвен Брайт Соль Вест Бело Норд Миро Фрост Лейк Гранд Авре Валь Глен Каль Лир Мар Нео Оке Ривер Селе Тал Фьорд Эль Янтар Злат Сереб Изум Рубин Крист Винд Шторм Сапфир Аква Терра Корал Лазур Альп Верт Голд Кинг Квин Монт Каст Грин Сноу Стар Скай Клир Фэйр Амур Аркт Балт Волг Гард Даль Дарк Долин Ель Зелен Ивол Камен Кедр Кир Клен Коло Крас Крут Лан Лесн Луго Малин Мед Мор Нарв Нев Озер Ольх Орл Осин Пальм Перл Плес Поле Радуг Рассвет Рейн Родн Руч Сад Свет Сибир Слав Снег Сокол Сосн Степ Струй Тайг Тепл Тигр Тих Топол Туман Урал Утро Флор Хвой Холм Цвет Чайк Шелк Эдем Эхо Южн Ясн'.split(' ')
@@ -2611,9 +2712,10 @@ dlg.insertAdjacentHTML('beforeend','<p>Возраст '+person.age+' · семь
 let relatives=E.peopleOf(cur()).map((v,j)=>v.house===person.house&&i!==j?j:-1).filter(j=>j>=0&&people[j])
 for(let j of relatives)btn(dlg,'Семья · '+people[j].name,()=>profile(j))
 btn(dlg,'Следовать за жителем →',()=>follow(i),'action')
+btn(dlg,'🚗 Прогулка · вид с улицы (3D)',()=>{follow(i,true);note('Вид с улицы · нажми V или Esc для выхода')},'action')
 btn(dlg,'Открыть дом',()=>lot(p.home))
 if(p.job!==undefined)btn(dlg,'Открыть работу',()=>lot(p.job))}
-function follow(i){following=i;selected=-1;hideMark();goal=1600;dlg.close()}
+function follow(i,street=false){following=i;streetCam=!!street;selected=-1;hideMark();goal=street?1950:1600;dirty=true;dlg.close()}
 function quests(){let t=cur(),p=me();if(!own())return note('Задания доступны в своём городе')
 let ready=E.ready(t,p,s,uid)
 box('Задания','<p>'+(p.region===null?'Мэр · развивай кварталы и связывай города.':'Губернатор · развивай сеть городов своей страны.')+' За каждое задание +45 ◈.</p>')
@@ -2629,6 +2731,267 @@ for(let i of Object.keys(s.towns).map(Number))if(i!==id&&own())btn(dlg,title(i)+
 dlg.insertAdjacentHTML('beforeend','<p>Анонимные переводы идут через Shielded Relay Pool без раскрытия отправителя и получателя. История пересылается обезличенно.</p>')
 if(typeof openCoffer==='function')btn(dlg,'⛓ Открыть Shielded Pool →',()=>openCoffer('chain'),'action')
 for(let _entry of s.log)dlg.insertAdjacentHTML('beforeend','<p>🔒 Анонимный релей сети · транш подтверждён</p>')}
+const WorldAudio=(()=>{
+const STORE_KEY='cw-sound-mute'
+let ctx=null,master=null,ambGain=null,ambFilter=null,ambSrc=null,muted=false
+try{muted=localStorage.getItem(STORE_KEY)==='1'}catch{}
+function syncBtn(){
+let b=typeof document!=='undefined'&&document.querySelector('#soundBtn')
+if(!b)return
+b.textContent=muted?'🔇':'🔊'
+b.title=muted?'Звук выключен (M)':'Звук включён (M)'
+b.setAttribute('aria-label',b.title)
+b.classList.toggle('muted',muted)}
+function unlock(){
+if(ctx||typeof window==='undefined')return
+let AC=window.AudioContext||window.webkitAudioContext
+if(!AC)return
+try{
+ctx=new AC()
+if(ctx.state==='suspended')ctx.resume().catch(()=>{})
+master=ctx.createGain();master.gain.value=muted?0:.8;master.connect(ctx.destination)
+let len=ctx.sampleRate*2,buf=ctx.createBuffer(1,len,ctx.sampleRate),ch=buf.getChannelData(0),last=0
+for(let i=0;i<len;i++){let w=Math.random()*2-1;last=(last+.028*w)/1.028;ch[i]=last*2.2}
+ambSrc=ctx.createBufferSource();ambSrc.buffer=buf;ambSrc.loop=true
+ambFilter=ctx.createBiquadFilter();ambFilter.type='lowpass';ambFilter.frequency.value=260;ambFilter.Q.value=.65
+ambGain=ctx.createGain();ambGain.gain.value=0
+ambSrc.connect(ambFilter);ambFilter.connect(ambGain);ambGain.connect(master)
+ambSrc.start(0)
+}catch{ctx=null}}
+function update(zoom,light,isOcean,paused){
+if(!ctx||!ambGain||!ambFilter)return
+let now=ctx.currentTime
+let inFlight=typeof dlg!=='undefined'&&dlg?.open&&typeof flightPage!=='undefined'&&flightPage
+if(muted||document.hidden||inFlight){
+ambGain.gain.setTargetAtTime(0,now,.18);return}
+if(ctx.state==='suspended')ctx.resume().catch(()=>{})
+let targetGain=0,targetFreq=220
+if(zoom<8){targetFreq=165;targetGain=.014}
+else if(zoom<95){targetFreq=isOcean?255:340;targetGain=isOcean?.024:.018}
+else{targetFreq=isOcean?295:420+light*190;targetGain=(paused?.009:.026)*(.55+.45*light)}
+ambFilter.frequency.setTargetAtTime(targetFreq,now,.35)
+ambGain.gain.setTargetAtTime(targetGain,now,.3)}
+function play(kind='click'){
+if(muted)return
+if(!ctx)unlock()
+if(!ctx||!master)return
+try{
+if(ctx.state==='suspended')ctx.resume().catch(()=>{})
+let now=ctx.currentTime
+const tone=(f0,f1,dur,type='sine',vol=.06,delay=0)=>{
+let o=ctx.createOscillator(),g=ctx.createGain()
+o.type=type;o.frequency.setValueAtTime(f0,now+delay)
+if(f1!==f0)o.frequency.exponentialRampToValueAtTime(Math.max(30,f1),now+delay+dur)
+g.gain.setValueAtTime(.0001,now+delay)
+g.gain.exponentialRampToValueAtTime(vol,now+delay+.012)
+g.gain.exponentialRampToValueAtTime(.0001,now+delay+dur)
+o.connect(g);g.connect(master);o.start(now+delay);o.stop(now+delay+dur+.02)}
+if(kind==='build'){tone(240,380,.09,'triangle',.065,0);tone(480,520,.12,'sine',.05,.05)}
+else if(kind==='upgrade'){tone(360,540,.11,'triangle',.06,0);tone(540,760,.14,'sine',.05,.07)}
+else if(kind==='remove'){tone(220,95,.14,'sawtooth',.045,0)}
+else if(kind==='road'){tone(180,260,.07,'triangle',.045,0)}
+else if(kind==='coin'){tone(740,980,.08,'sine',.05,0);tone(980,1320,.11,'sine',.04,.06)}
+else if(kind==='level'){tone(440,554,.12,'triangle',.06,0);tone(554,659,.12,'triangle',.05,.08);tone(659,880,.2,'sine',.055,.16)}
+else if(kind==='launch'){tone(95,38,.45,'sawtooth',.075,0);tone(220,520,.32,'triangle',.05,.06)}
+else if(kind==='alert'){tone(520,420,.1,'square',.03,0);tone(520,420,.1,'square',.03,.14)}
+else{tone(440,510,.045,'sine',.03,0)}
+}catch{}}
+function isMuted(){return muted}
+function toggleMute(){
+muted=!muted
+try{localStorage.setItem(STORE_KEY,muted?'1':'0')}catch{}
+if(!muted)unlock()
+if(master&&ctx)master.gain.setTargetAtTime(muted?0:.8,ctx.currentTime,.05)
+syncBtn()
+return muted}
+return {unlock,update,play,isMuted,toggleMute,syncBtn}})()
+const CityAtmosphere=(()=>{
+let fxCanvas=null,fxCtx=null,w=0,h=0,dpr=1,drops=[],cloudMesh=null,cloudData=[]
+let lastEvTry=0,evState=null
+function initDrops(){
+drops=[]
+for(let i=0;i<96;i++)drops.push({x:Math.random(),y:Math.random(),s:.55+Math.random()*.85,p:Math.random()*tau})}
+function resize(width,height){
+fxCanvas=typeof document!=='undefined'?document.querySelector('#weatherFx'):null
+if(!fxCanvas)return
+w=width;h=height;dpr=Math.min(devicePixelRatio||1,1.5)
+fxCanvas.width=Math.max(1,Math.round(w*dpr));fxCanvas.height=Math.max(1,Math.round(h*dpr))
+fxCtx=fxCanvas.getContext('2d')}
+function ensureClouds(sceneObj){
+if(cloudMesh||!sceneObj)return
+let N=140,mat=new T.MeshLambertMaterial({color:0xffffff,transparent:true,opacity:.38,depthWrite:false})
+cloudMesh=new T.InstancedMesh(sphere,mat,N);cloudMesh.frustumCulled=false;cloudMesh.castShadow=false;cloudMesh.receiveShadow=false
+sceneObj.add(cloudMesh)
+let _m=new T.Matrix4(),_q=new T.Quaternion(),_p=new T.Vector3(),_s=new T.Vector3(),_u=new T.Vector3()
+cloudData=[]
+for(let c=0;c<28;c++){
+let y=1-2*(c+.5)/28,r=Math.sqrt(1-y*y),lon=c*2.39996
+let base=new T.Vector3(r*Math.cos(lon),y,r*Math.sin(lon)).normalize()
+let east=new T.Vector3(base.z,0,-base.x);if(east.lengthSq()<1e-4)east.set(1,0,0);east.normalize()
+let north=new T.Vector3().crossVectors(base,east).normalize()
+let spd=(.004+(c%5)*.0015)*(c%2?1:-1)
+for(let k=0;k<5;k++){
+let ang=k*1.256+(c*.3),dist=(k?18+((c+k)%4)*10:0),sx=26+((c+k*3)%4)*11,sy=6+((c+k)%3)*2,sz=18+((c*2+k)%4)*8
+let pos=base.clone().multiplyScalar(R+22+(k%2)*3).addScaledVector(east,Math.cos(ang)*dist).addScaledVector(north,Math.sin(ang)*dist)
+_u.copy(pos).normalize();_q.setFromUnitVectors(up,_u);_s.set(sx,sy,sz);_m.compose(pos,_q,_s)
+cloudMesh.setMatrixAt(c*5+k,_m)
+cloudData.push({pos,east,spd,q:_q.clone(),s:_s.clone()})}}
+cloudMesh.instanceMatrix.needsUpdate=true}
+function disposeFxGroup(tile){
+if(!tile||!tile._fx)return
+let g=tile._fx.group
+if(g){
+g.removeFromParent()
+g.traverse(o=>{if(o.isInstancedMesh){o.material?.dispose?.();o.dispose?.()}else if(o.geometry&&![cube,cone,cyl,sphere].includes(o.geometry)){o.geometry.dispose();o.material?.dispose?.()}else if(o.material&&typeof o.material.dispose==='function'){o.material.dispose()}})}
+tile._fx=null}
+function onDrop(tile){disposeFxGroup(tile)}
+function buildTileFx(tile,town){
+disposeFxGroup(tile)
+if(!tile||!tile.root)return
+let fxGroup=group(tile.root),step=tile.step||.4
+let roadPts=[]
+if(tile._roadAdj){
+let idx=0
+for(let [n,adj] of tile._roadAdj.entries()){
+if(adj.length>=2&&idx++%2===0){roadPts.push(n);if(roadPts.length>=72)break}}}
+let lampPole=null,lampGlow=null
+if(roadPts.length){
+lampPole=new T.InstancedMesh(cyl,new T.MeshLambertMaterial({color:0x2e3946}),roadPts.length)
+lampGlow=new T.InstancedMesh(sphere,new T.MeshBasicMaterial({color:0xffe49e}),roadPts.length)
+lampPole.frustumCulled=false;lampGlow.frustumCulled=false
+let _m=new T.Matrix4(),_q=new T.Quaternion(),_p=new T.Vector3(),_s=new T.Vector3()
+for(let [i,v] of roadPts.entries()){
+let adj=tile._roadAdj.get(v),nb=adj[0]?.[0],ox=.09*step,oz=.09*step
+if(nb){let dx=nb.x-v.x,dz=nb.z-v.z,ln=Math.hypot(dx,dz)||1;ox=-dz/ln*step*.13;oz=dx/ln*step*.13}
+let p=surface(V(v.x+ox,0,v.z+oz),.045)
+_p.set(p.x,p.y+.17,p.z);_s.set(.026,.34,.026);_m.compose(_p,_q,_s);lampPole.setMatrixAt(i,_m)
+_p.set(p.x,p.y+.35,p.z);_s.set(.055,.055,.055);_m.compose(_p,_q,_s);lampGlow.setMatrixAt(i,_m)}
+lampPole.instanceMatrix.needsUpdate=true;lampGlow.instanceMatrix.needsUpdate=true
+fxGroup.add(lampPole,lampGlow)}
+let stacks=[]
+for(let [i,lot] of tile.ps.entries()){
+let [k,l]=town.lots[i]||[0,0]
+if(k===10||k===20||k===24){
+let sp=surface(lot.v,.42+(l*.14));stacks.push({x:sp.x,y:sp.y,z:sp.z,off:i*.73})
+if(stacks.length>=12)break}}
+let smokeMesh=null,smokeCount=stacks.length*4
+if(smokeCount){
+smokeMesh=new T.InstancedMesh(sphere,new T.MeshBasicMaterial({color:0xdce5ef,transparent:true,opacity:.36,depthWrite:false}),smokeCount)
+smokeMesh.frustumCulled=false;fxGroup.add(smokeMesh)}
+let seaNeighbors=tile.c.near.filter(n=>n.r<0),ships=[],shipMesh=null,cabinMesh=null
+if(seaNeighbors.length){
+let sc=seaNeighbors[0],centerSea=localPoint(tile.c,sc.v),nShips=Math.min(4,1+seaNeighbors.length)
+let colList=['#e05f4a','#4d8bc7','#e8c55a','#69b89c']
+shipMesh=new T.InstancedMesh(cube,new T.MeshLambertMaterial(),nShips);shipMesh.frustumCulled=false
+cabinMesh=new T.InstancedMesh(cube,new T.MeshLambertMaterial({color:0xf6fbff}),nShips);cabinMesh.frustumCulled=false
+for(let i=0;i<nShips;i++){
+shipMesh.setColorAt(i,new T.Color(colList[i%colList.length]))
+ships.push({cx:centerSea.x*(.75+.08*i),cz:centerSea.z*(.75+.08*i),rx:step*(2.2+i*.85),rz:step*(1.6+i*.7),ang:i*1.7,spd:.16+(i%3)*.05})}
+if(shipMesh.instanceColor)shipMesh.instanceColor.needsUpdate=true
+fxGroup.add(shipMesh,cabinMesh)}
+let beaconMat=new T.MeshBasicMaterial({color:0xffd35a,transparent:true,opacity:.75})
+let beacon=new T.Mesh(sphere,beaconMat);beacon.visible=false;fxGroup.add(beacon)
+tile._fx={group:fxGroup,sig:tile.signature,lampPole,lampGlow,stacks,smokeMesh,ships,shipMesh,cabinMesh,beacon,beaconMat}}
+function updateWeather(dt,zoom,hour,day,cell,skyVis,dlgOpen){
+if(!fxCtx||!fxCanvas)return
+fxCtx.clearRect(0,0,fxCanvas.width,fxCanvas.height)
+if(zoom<62||skyVis||dlgOpen||!cell||cell.r<0)return
+let season=Math.floor((Math.max(1,day)-1)/6)%4
+let mode=season===3||cell.snow?'snow':(season===2||(season===0&&(day+cell.id)%3===0))?'rain':(hour>=19.5||hour<5)?'firefly':''
+if(!mode)return
+if(!drops.length)initDrops()
+let alpha=smooth(62,145,zoom)*(mode==='firefly'?.72:.62)
+fxCtx.save();fxCtx.scale(dpr,dpr)
+if(mode==='snow'){
+fxCtx.fillStyle=`rgba(242,249,255,${alpha*.78})`
+for(let d of drops){
+d.y+=dt*(.08+.06*d.s);d.x+=dt*.018*Math.sin(d.p+d.y*12)
+if(d.y>1){d.y=0;d.x=Math.random()}
+if(d.x<0)d.x+=1;if(d.x>1)d.x-=1
+fxCtx.beginPath();fxCtx.arc(d.x*w,d.y*h,1.2+d.s*1.2,0,tau);fxCtx.fill()}}
+else if(mode==='rain'){
+fxCtx.strokeStyle=`rgba(182,216,255,${alpha*.44})`;fxCtx.lineWidth=1.1
+fxCtx.beginPath()
+for(let d of drops){
+d.y+=dt*(.65+.35*d.s);d.x-=dt*.12
+if(d.y>1){d.y=0;d.x=Math.random()}
+if(d.x<0)d.x+=1
+let px=d.x*w,py=d.y*h
+fxCtx.moveTo(px,py);fxCtx.lineTo(px-4,py+14)}
+fxCtx.stroke()}
+else if(mode==='firefly'){
+for(let [i,d] of drops.slice(0,26).entries()){
+d.p+=dt*2.4;d.y-=dt*.015*d.s;d.x+=dt*.015*Math.cos(d.p)
+if(d.y<0){d.y=1;d.x=Math.random()}
+let pulse=.35+.65*Math.abs(Math.sin(d.p+i))
+fxCtx.fillStyle=`rgba(255,228,125,${alpha*pulse*.75})`
+fxCtx.beginPath();fxCtx.arc(d.x*w,d.y*h,1.8,0,tau);fxCtx.fill()}}
+fxCtx.restore()}
+function update(dt,zoom,hour,light,town,cell,tile,skyVis,dlgOpen,simTime){
+if(typeof scene!=='undefined')ensureClouds(scene)
+if(cloudMesh){
+let cVis=!skyVis&&zoom>=1.5&&zoom<=200
+cloudMesh.visible=cVis
+if(cVis){
+let fade=smooth(1.5,4.8,zoom)*(1-smooth(85,195,zoom))
+cloudMesh.material.opacity=.36*fade
+cloudMesh.rotation.y+=dt*.0045}}
+let day=town?.day||1
+updateWeather(dt,zoom,hour,day,cell,skyVis,dlgOpen)
+if(!tile||!town||cell.r<0||zoom<50){return}
+if(!tile._fx||tile._fx.sig!==tile.signature)buildTileFx(tile,town)
+let fx=tile._fx;if(!fx||!fx.group)return
+fx.group.visible=zoom>55
+let _m=new T.Matrix4(),_q=new T.Quaternion(),_p=new T.Vector3(),_s=new T.Vector3()
+if(fx.lampPole&&fx.lampGlow){
+let lVis=zoom>120
+fx.lampPole.visible=lVis
+fx.lampGlow.visible=lVis&&light<.48}
+if(fx.smokeMesh&&fx.stacks.length){
+fx.smokeMesh.visible=zoom>110
+if(fx.smokeMesh.visible){
+let idx=0,tRun=simTime||0
+for(let st of fx.stacks){
+for(let k=0;k<4;k++){
+let age=((tRun*.35+st.off+k*.25)%1),r=.048+.12*age
+_p.set(st.x+age*.26,st.y+age*.72,st.z+Math.sin(age*5+st.off)*.07)
+_s.set(r,r*.78,r);_m.compose(_p,_q,_s);fx.smokeMesh.setMatrixAt(idx++,_m)}}
+fx.smokeMesh.instanceMatrix.needsUpdate=true}}
+if(fx.shipMesh&&fx.cabinMesh&&fx.ships.length){
+let sVis=zoom>52&&zoom<440
+fx.shipMesh.visible=fx.cabinMesh.visible=sVis
+if(sVis){
+for(let [i,sh] of fx.ships.entries()){
+sh.ang+=dt*sh.spd*(typeof rate!=='undefined'&&rate===0?0:1)
+let x=sh.cx+Math.cos(sh.ang)*sh.rx,z=sh.cz+Math.sin(sh.ang)*sh.rz
+let tx=-Math.sin(sh.ang)*sh.rx,tz=Math.cos(sh.ang)*sh.rz
+let p=surface(V(x,0,z),.055)
+_q.setFromAxisAngle(up,Math.atan2(tx,tz))
+_p.set(p.x,p.y+.05,p.z);_s.set(.24,.09,.56);_m.compose(_p,_q,_s);fx.shipMesh.setMatrixAt(i,_m)
+_p.set(p.x,p.y+.115,p.z);_s.set(.16,.075,.24);_m.compose(_p,_q,_s);fx.cabinMesh.setMatrixAt(i,_m)}
+fx.shipMesh.instanceMatrix.needsUpdate=true;fx.cabinMesh.instanceMatrix.needsUpdate=true}}
+if(fx.beacon){
+let now=performance.now()
+if(zoom>125&&now-lastEvTry>38000&&(!evState||now>evState.end||evState.id!==tile.c.id)){
+lastEvTry=now
+let festLots=[],anyLots=[]
+town.lots.forEach(([k],i)=>{if(k===5||k===6||k===11)festLots.push(i);if(k)anyLots.push(i)})
+if(festLots.length&&Math.random()<.65){
+let idx=festLots[Math.floor(Math.random()*festLots.length)]
+evState={id:tile.c.id,kind:'festival',lot:idx,label:'🎉 Фестиваль в городе',col:0xffe26b,end:now+16000}}
+else if(anyLots.length){
+let idx=anyLots[Math.floor(Math.random()*anyLots.length)]
+evState={id:tile.c.id,kind:'service',lot:idx,label:'🚨 Выезд городских служб',col:0xff6d5a,end:now+14000}}}
+if(evState&&evState.id===tile.c.id&&now<evState.end&&zoom>115){
+let p=tile.ps[evState.lot]
+if(p){
+let sp=surface(p.v,.45+Math.sin(now*.007)*.14)
+fx.beacon.visible=true;fx.beacon.position.copy(sp)
+fx.beacon.scale.setScalar(.18+.06*Math.sin(now*.01))
+fx.beaconMat.color.setHex(evState.col)}
+}else{fx.beacon.visible=false;if(evState&&now>=evState.end)evState=null}}}
+function activeEvent(){return evState&&performance.now()<evState.end?evState:null}
+return {resize,update,onDrop,activeEvent}})()
 function geology(cells,T){
 let V=(x,y,z)=>new T.Vector3(x,y,z),plates=[]
 for(let i=0;i<31;i++){
@@ -3938,6 +4301,7 @@ d._needsSync=true;d.addPavement(start,end,width*.5+.06)
 if(d.woodsGroup)buildWoods(d)}
 trafficRevision++}}
 function drop(tile){
+if(typeof CityAtmosphere!=='undefined')CityAtmosphere.onDrop(tile)
 for(let k of tile.shortcuts?.keys()||[]){
 let n=cache.get(tile.c.near[k].id),j=n?.c.near.indexOf(tile.c),road=n?.shortcuts?.get(j)
 if(road){dispose(road);n.shortcuts.delete(j);n.exits[j]=null;n.smoothHighways[j]=[]}}
@@ -3957,6 +4321,7 @@ return false})
 dispose(tile.root);cache.delete(tile.c.id)}
 function rebuild(){if(current())drop(current());if(zoom>30){let d=district(byId.get(id));if(zoom>62)buildModels(d);crowdTileId=-1;if(zoom>105)spawnPeople()}dirty=true}
 
+let streetCam=false
 let crowdTileId=-1,crowd=null,vehicles=[],avatar=null,carBodyMesh=null,carLightMesh=null,mark=null,simTime=0
 let worldCrowd=null,worldCarBody=null,worldCarLight=null,worldVehicles=[],worldLinkSeeded=new Set()
 const MAX_WORLD_V=512
@@ -4533,6 +4898,7 @@ const drawBlocks=blockWorld()
 function resize(){
 let w=innerWidth,h=innerHeight;mobile=w<=980||h<=590
 renderer.setPixelRatio(Math.min(devicePixelRatio,1.55));renderer.setSize(w,h,false)
+if(typeof CityAtmosphere!=='undefined')CityAtmosphere.resize(w,h)
 let sky=$('#sky'),g=sky.getContext('2d');sky.width=w;sky.height=h;seed=76
 cosmos(g,w,h);for(let i=0;i<0;i++){g.fillStyle='rgba(220,230,255,'+rand()*.8+')';g.beginPath();g.arc(rand()*w,rand()*h,rand()*1.2,0,7);g.fill()}
 dirty=true}
@@ -4542,7 +4908,7 @@ dx=mobile?w*.49:(w+(side.hidden?0:264))/2;dy=mobile&&!side.hidden?h*.39:h*.49
 let inset=smooth(.14,.42,zoom)
 dx=w/2+(dx-w/2)*inset;dy=h/2+(dy-h/2)*inset
 scale=Math.min((mobile?w:w-260)*.414,h*(mobile?.295:.365))*zoom/R
-tilt=.43*smooth(70,220,zoom)+.36*smooth(200,470,zoom)
+tilt=.43*smooth(70,220,zoom)+.36*smooth(200,470,zoom)+(following>=0&&streetCam?.33:0)
 basis()
 cam.position.copy(center).multiplyScalar(R+9000*Math.cos(tilt)).addScaledVector(north,-9000*Math.sin(tilt))
 cam.up.copy(north);cam.lookAt(target.copy(center).multiplyScalar(R))
@@ -4760,9 +5126,10 @@ let rciHtml=`<div class=rciRow><div class=rciBars title="Спрос RCI: Жил�
 side.innerHTML='<div class=asideHead><div><small>'+nation(region)+' · '+(isOwn?p.region===null?'Мэр':'Губернатор':E.owner(s,id)?'Гость · 🔒':'Свободен')+'</small><h1>'+nameOf(id)+'</h1></div><button type=button class=asideClose aria-label="Закрыть панель" title="Скрыть панель">✕</button></div><span class=muted>'+E.population(t).toLocaleString('ru')+' жителей · '+(currentCell.high?'Горы':currentCell.near.some(v=>v.r<0)?'Побережье':'Равнина')+' · '+t.lots.filter(a=>!a[0]).length+' из '+t.lots.length+' свободно</span><div class=tagline><span>'+urbanStyle(id)+'</span><span>'+['Весна','Лето','Осень','Зима'][Math.floor((t.day-1)/6)%4]+'</span><span>Ур. '+E.tier(t)+'</span></div><div class=bar><div style="width:'+Math.min(100,t.xp/220*100)+'%"></div></div>'+rciHtml+'<div class=grid>'+info.map(([k,v,c])=>'<div class=cell>'+k+'<b class="'+c+'">'+v+'</b></div>').join('')+'</div><p>'+(zoom<20?'Приближай колёсиком или двумя пальцами. Двойной щелчок приближает точку на карте.':a.water<=0?'Недостаточно воды. Построй водоочистку.':a.power<0?'Нужны новые ветрогенераторы.':a.fed<0?a.food<t.pop?'Расширь фермы.':'Проверь пекарню, терминал и доставку на рынок.':'Белый пунктир разделяет города. Золотые линии показывают границы стран.')+'</p>'
 bindAsideClose()
 let tfB=$('#tfBtn');if(tfB)tfB.onclick=()=>{if(isOwn)edit('map','traffic','Трафик');else note('Поток транспорта в городе: '+tf+'%')}
-if(isOwn){side.querySelector('p')?.remove();cityGuide(t,a);btn(side,'План города',planMenu,'slim action');btn(side,'Космоцентр',spaceProgram,'slim');if(snap)btn(side,'✦ Coffer · Порядок '+snap.orderScore+'%'+(!snap.todayAttested?' ●':''),()=>openCoffer('overview'),'slim');btn(side,'Службы и логистика',dashboard,'slim');btn(side,'Бюджет и налоги',budget,'slim');btn(side,'Задания · '+t.done.length+' / '+E.tasks.length,quests,'slim action')}
+if(isOwn){side.querySelector('p')?.remove();cityGuide(t,a);btn(side,'План города',planMenu,'slim action');btn(side,'Космоцентр',spaceProgram,'slim');let colN=Object.keys(s.colonies||{}).length;if(colN>0||t.lots.some(b=>b[0]===29))btn(side,'🏗 Колонии'+(colN?' ('+colN+')':''),()=>openColony('moon'),'slim');if(snap)btn(side,'✦ Coffer · Порядок '+snap.orderScore+'%'+(!snap.todayAttested?' ●':''),()=>openCoffer('overview'),'slim');btn(side,'Службы и логистика',dashboard,'slim');btn(side,'Бюджет и налоги',budget,'slim');btn(side,'Задания · '+t.done.length+' / '+E.tasks.length,quests,'slim action')}
 else if(!E.owner(s,id))btn(side,'Взять управление',claim,'slim action')
 else btn(side,'Мои города',mine,'slim')
+let evInfo=typeof CityAtmosphere!=='undefined'&&CityAtmosphere.activeEvent();if(evInfo&&evInfo.id===id){let eb=document.createElement('div');eb.className='muted';eb.style.marginTop='4px';eb.textContent=evInfo.label;side.append(eb)}
 btn(side,'Соседи · '+currentCell.near.filter(n=>n.r>=0).length,neighborsMenu,'slim')}
 function neighborsMenu(){box('За границей города','<p>Пунктир обозначает границу муниципалитетов. Переезжай в соседний город простым движением карты.</p>')
 for(let n of currentCell.near)if(n.r>=0)btn(dlg,'<div>'+title(n.id)+'<br><span class=muted>'+E.districts[E.kindOf(n.id)]+' · еда '+E.stats(townOf(n.id),s).fed+'</span></div> ↗',()=>travel(n.id,110))}
@@ -4828,7 +5195,7 @@ if(cursor>=limit)more()
 let el=list.children[cursor];el.classList.add('selectedPlace');el.scrollIntoView({block:'nearest'})}
 filter();input.focus()}
 
-function info(){box('Одна планета','<p>Начни с «Плана города». Жёлтые точки — перекрёстки. Выбери «С сетями» и соедини действующую улицу со свободным участком. Затем выбери «Жильё» и закрась землю у дороги. Бирюзовые участки подключены к трубам. Для перемещения удерживай Shift, для выхода нажми Esc.</p><p>Службы и логистика открывают финансирование, склады и повышение плотности. При новом масштабе один житель представляет группу.</p><p>Колесо, жест двумя пальцами или ползунок приближают карту. Потяни за землю, чтобы перейти границу. Нажми на название через поиск, чтобы пролететь к месту.</p><p>На близком масштабе нажми на здание или свободную землю. Для изменений возьми управление городом. В городе от 145 до 820 участков. Нажми «Рост», чтобы выбрать постоянное улучшение. В «Торговле» ежедневная помощь в три разных дня за неделю открывает прямой авиарейс. Нажми на жителя или выбери его из списка, чтобы узнать маршрут.</p><p>Губернатор может развивать множество городов одной страны, мэр выбирает до двух в любых странах. Через «Союз» открой общую энергосеть и торговые линии.</p><p>Все названия и контуры в этой модели вымышлены. Сутки длятся 48 секунд. Клавиши + и − меняют масштаб, пробел ставит время на паузу только в соло. Сетевое время задаёт сервер.</p>')}
+function info(){box('Одна планета','<p>Начни с «Плана города». Жёлтые точки — перекрёстки. Выбери «С сетями» и соедини действующую улицу со свободным участком. Затем выбери «Жильё» и закрась землю у дороги. Бирюзовые участки подключены к трубам. Для перемещения удерживай Shift, для выхода нажми Esc.</p><p>Службы и логистика открывают финансирование, склады и повышение плотности. При новом масштабе один житель представляет группу.</p><p>Колесо, жест двумя пальцами или ползунок приближают карту. Потяни за землю, чтобы перейти границу. Нажми на название через поиск, чтобы пролететь к месту.</p><p>На близком масштабе нажми на здание или свободную землю. Для изменений возьми управление городом. В городе от 145 до 820 участков. Нажми «Рост», чтобы выбрать постоянное улучшение. В «Торговле» ежедневная помощь в три разных дня за неделю открывает прямой авиарейс. Нажми на жителя или выбери его из списка, чтобы узнать маршрут или включить вид с улицы (клавиша V).</p><p>Губернатор может развивать множество городов одной страны, мэр выбирает до двух в любых странах. Через «Союз» открой общую энергосеть и торговые линии.</p><p>Клавиши: +, − масштаб · Пробел пауза (в соло) · M звук · V вид с улицы при следовании.</p>');if(typeof MayorOnboarding!=='undefined')btn(dlg,'🧭 Показать обучение («Первый день мэра»)',()=>MayorOnboarding.reset(),'action')}
 function timeButtons(){
 let bar=$('#clock');bar.innerHTML='<span id=time></span>'
 if(online){bar.insertAdjacentHTML('beforeend','<span class=shared>Общее время</span>');return}for(let x of [0,1,4])btn(bar,x?x+'×':'Ⅱ',()=>{rate=x;timeButtons()},x===rate?'active':'')}
@@ -5176,6 +5543,7 @@ if(!a)return
 let b=a.b
 box(b.name,'<p>'+ (b.star?'Звезда':b.id==='moon'?'Спутник Селены':b.gas?'Газовый гигант':b.atm?'Каменистая планета с атмосферой':'Каменистая планета без атмосферы')+'</p><p>Радиус '+Math.round(b.r/1000)+' км · '+(b.mu/b.r**2).toFixed(2)+' м/с²</p>'+(b.au?'<p>Орбита '+b.au+' а.е.</p>':''))
 if(targets.some(t=>t.id===b.id))btn(dlg,'Открыть телескоп',()=>telescope(targets.find(t=>t.id===b.id)),'action')
+if(!b.star&&!b.gas&&b.id!=='earth')btn(dlg,'🏗 3D-колония на '+b.name,()=>{dlg.close();openColony(b.id)},'action')
 btn(dlg,'Вернуться к Селене',()=>{dlg.close();fly(center,1)},'action')}
 // Local orrery clock. Never mutate a mission, city tick or server time.
 let systemTime=0,orbitRate=1
@@ -5266,7 +5634,7 @@ hintSatellite();$('#orbit').textContent='◉ Орбита · '+(n-1)+'/3'}
 function spaceMenu(){
 let list=s.satellites||[],owned=list.find(a=>a.owner===uid)
 box('Низкая орбита','<p>Над планетой летает научный спутник «Рассвет». Для игроков есть три места. Один аппарат на игрока. Спутник приносит городу запуска 25 ◈ и 2 очка за сутки в течение 60 дней.</p>')
-btn(dlg,'Лунная программа →',spaceProgram,'action');btn(dlg,'🧪 Тестовый полёт и сборка (бесплатно)',()=>spaceProgram(true),'action');btn(dlg,'Рассвет · научный спутник ↗',()=>satelliteInfo(null))
+btn(dlg,'Лунная программа →',spaceProgram,'action');btn(dlg,'🏗 Планетарные колонии (3D)',()=>{dlg.close();openColony('moon')},'action');btn(dlg,'🧪 Тестовый полёт и сборка (бесплатно)',()=>spaceProgram(true),'action');btn(dlg,'Рассвет · научный спутник ↗',()=>satelliteInfo(null))
 for(let i=0;i<3;i++){
 let a=list[i]
 if(a)btn(dlg,'Орбита 0'+(i+1)+' · '+playerName(a.owner)+' · '+nameOf(a.id)+' · '+a.left+' дн.',()=>satelliteInfo(a.owner))
@@ -5379,6 +5747,12 @@ planMenu()})
 btn(nav,'Жители',()=>{if(currentCell.r<0)return note('Здесь океан')
 if(!current())district(currentCell);if(!people.length)spawnPeople();residents()})
 addUI();skyTools()
+if(typeof WorldAudio!=='undefined'){
+let sb=btn($('header'),'🔊',()=>WorldAudio.toggleMute());sb.id='soundBtn';WorldAudio.syncBtn()
+let unlockOnce=()=>WorldAudio.unlock()
+window.addEventListener('pointerdown',unlockOnce,{once:true,passive:true})
+window.addEventListener('keydown',unlockOnce,{once:true,passive:true})}
+if(typeof MayorOnboarding!=='undefined')MayorOnboarding.init()
 ft.innerHTML='<span id=distance></span><button id=less>−</button><input id=depth type=range step=.001 min="-8.3" max="8.188" value=0 aria-label="Масштаб"><button id=more>+</button><b id=factor></b><button id=rotate title="Поворот">↻</button><button id=all title="Планета / система">Система</button>'
 $('#more').onclick=()=>wheel(1.85,dx,dy);$('#less').onclick=()=>wheel(.54,dx,dy)
 $('#all').onclick=()=>fly(center,zoom>=.14&&zoom<2?Math.exp(-8.3):1);$('#rotate').onclick=()=>{bearing+=pi/6;dirty=true}
@@ -5422,7 +5796,7 @@ if(p.k){let mid=surface(p.v,(p.h||0)*.55).applyMatrix4(d.root.matrixWorld);m=Mat
 if(m<dist){dist=m;idx=i}})
 if(tool?.op==='map'){let h=E.network(cur()),a=E.stats(cur(),s);$('#hint').textContent='№ '+(idx+1)+' · '+(lens==='traffic'?'Перегружено сегментов '+a.jam:lens==='value'?h.value[idx]+'/100':lens==='smog'?h.smog[idx]?'Загрязнение':'Чисто':lens==='access'?h.access[idx]&&a.power>=0?'Есть свет':'Нет света':lens==='wet'?h.wet[idx]&&a.water>=0&&a.sewer>=0?'Сети работают':'Нет воды или стоков':h[lens]?.[idx]?'В зоне обслуживания':'Вне охвата');return}if(!own()){inspectLot(idx);return}
 lot(idx)}
-onkeydown=e=>{if(dlg.open)return;if(e.code==='Home'){e.preventDefault();fly(center,1);return}if(e.code==='Escape'){endTool();following=-1;return}if(e.code==='Slash'||e.key==='/'){e.preventDefault();find();return}if(e.key==='+'||e.key==='=')wheel(1.7,dx,dy);if(e.key==='-')wheel(.58,dx,dy);if(!online&&e.code==='Space'){e.preventDefault();rate=rate?0:1;timeButtons()}}
+onkeydown=e=>{if(dlg.open)return;if(e.code==='Home'){e.preventDefault();streetCam=false;fly(center,1);return}if(e.code==='Escape'){endTool();following=-1;streetCam=false;dirty=true;return}if(e.code==='KeyV'&&following>=0){e.preventDefault();streetCam=!streetCam;goal=streetCam?Math.max(zoom,1900):Math.min(zoom,1200);dirty=true;return}if(e.code==='KeyM'&&typeof WorldAudio!=='undefined'){e.preventDefault();WorldAudio.toggleMute();return}if(e.code==='Slash'||e.key==='/'){e.preventDefault();find();return}if(e.key==='+'||e.key==='=')wheel(1.7,dx,dy);if(e.key==='-')wheel(.58,dx,dy);if(!online&&e.code==='Space'){e.preventDefault();rate=rate?0:1;timeButtons()}}
 let previous=0,prevStage=0,frameTick=0
 function frame(ms){
 requestAnimationFrame(frame);if(ms-previous<8)return
@@ -5451,7 +5825,10 @@ if(d.buildings)d.buildings.scale.y=Math.max(.01,bFade*(lens||tool?.op==='road'||
 if(d.woodsGroup)d.woodsGroup.scale.y=Math.max(.01,bFade)}
 if(zoom>60)for(let d of cache.values())if(d.root.visible)for(let f of d.rotors)f.rotation.z=ticker*1.55
 animatePeople(dt)
-$('#badge').textContent=zoom<.14?speedLabel()+'  ↻':following>=0&&people[following]?people[following].name+' · '+people[following].status:currentCell.r<0?'Океан':zoom<12?'216 стран · 23 754 города':zoom<125?title(id):'◉ '+nameOf(id)+' · '+nation(region)
+if(typeof CityAtmosphere!=='undefined')CityAtmosphere.update(dt,zoom,hour,light,currentCell.r>=0?cur():null,currentCell,current(),skyVisible(),!!dlg?.open,simTime)
+if(typeof WorldAudio!=='undefined')WorldAudio.update(zoom,light,currentCell.r<0,rate===0)
+if(typeof MayorOnboarding!=='undefined')MayorOnboarding.tick(zoom)
+$('#badge').textContent=zoom<.14?speedLabel()+'  ↻':following>=0&&people[following]?(streetCam?'🚗 '+people[following].name+' · Вид с улицы (V)':people[following].name+' · '+people[following].status):currentCell.r<0?'Океан':zoom<12?'216 стран · 23 754 города':zoom<125?title(id):'◉ '+nameOf(id)+' · '+nation(region)
 orbitals();renderNetwork()
 if(zoom>=135)renderer.shadowMap.needsUpdate=true
 if(!skyVisible())renderer.render(scene,cam)
@@ -8144,12 +8521,14 @@ if(phase==='landed'){
 hudRight.hidden=hudBC.hidden=true;surfDock.hidden=false
 btn(surfDock,'⛏ Добыть руду · 55 ◈/ед.',()=>cmd('mine',0),'pillBtn action')
 btn(surfDock,'💎 Добыть кристаллы · 14 очк/ед.',()=>cmd('mine',1),'pillBtn')
+if(typeof openColony==='function')btn(surfDock,'🏗 3D-колония',()=>openColony(m.body||'moon',sandbox),'pillBtn')
 }else if(phase==='drill'){
 hudRight.hidden=hudBC.hidden=true;surfDock.hidden=false
 surfDock.innerHTML='<div style="min-width:220px"><div id=drillStat style="font-size:12px;margin-bottom:4px;text-align:center">Бурение…</div><div class=fuelTrack><div id=drillBar></div></div></div>'
 }else if(phase==='loaded'){
 hudRight.hidden=hudBC.hidden=true;surfDock.hidden=false
 btn(surfDock,'🚀 Старт с '+(E.bodyOf?E.bodyOf(m.body).name:'Лунары')+' к Селене · '+m.cargo+' ед.',()=>cmd('return'),'pillBtn action')
+if(typeof openColony==='function')btn(surfDock,'🏗 3D-колония',()=>openColony(m.body||'moon',sandbox),'pillBtn')
 }else{
 surfDock.hidden=true;hudRight.hidden=hudBC.hidden=false
 let trk=$('#thrTrack'),dragThr=false
@@ -9139,6 +9518,290 @@ for(let blk of ch.blocks.slice(-5).reverse()){
 let txsHtml=blk.txs.map(tx=>`<span class=cfTxPill><b>${CF_TX_LABELS[tx.type]||tx.type}</b></span>`).join('')
 blkWrap.insertAdjacentHTML('beforeend',`<div class=cfBlockCard><div class=cfRow><b>Блок #${blk.height} · Д${blk.day}</b><span class=cfHash title="${blk.hash}">${blk.hash.slice(0,12)}… · merkle ${blk.merkleRoot.slice(0,8)}…</span></div><div class=cfSub>Валидатор: <b>${blk.validator}</b> · Награда: +${blk.rewardInf} влияния, +${blk.rewardCof} COF</div><div class=cfPills style="margin-top:3px">${txsHtml}</div></div>`)}
 }
+const Colony3D=(()=>{
+const BODIES=['moon','p1','p2','mars']
+const PALETTE={
+moon:{sky:0x050914,g1:'#7d8694',g2:'#545c68',sunCol:0xfff5db,orb:'#4e91c4'},
+p1:{sky:0x1a0806,g1:'#8e5a4a',g2:'#4f2b22',sunCol:0xffd2a6,orb:null},
+p2:{sky:0x1a1308,g1:'#c99c5b',g2:'#8f6232',sunCol:0xfff1c9,orb:null},
+mars:{sky:0x170908,g1:'#b86545',g2:'#7d3c28',sunCol:0xffe2c2,orb:null}}
+let sandboxCols={},activeBody='moon',selectedMod='hab',removeMode=false
+let ren=null,sc=null,cam3=null,ray3=null,animId=0,rootGroup=null,modGroup=null,hoverMesh=null,hoverMat=null
+let spinParts=[],shuttleRef=null,shuttleAnim=0,yaw=.65,pitch=.58,dist=17.5,hoverCell=null,ptrs=new Map(),dragMoved=0
+
+function terHeight(x,z,seedNum){
+let r=Math.hypot(x,z)
+let flat=Math.max(0,Math.min(1,(r-7.2)/5.5))
+let h=Math.sin(x*.33+seedNum)*Math.cos(z*.31-seedNum)*.55+.25*Math.sin(x*.75-z*.65)
+let c1=Math.hypot(x-9,z+7),c2=Math.hypot(x+10,z-8),c3=Math.hypot(x+8,z+9)
+let crater=(Math.exp(-c1*c1*.12)-.7*Math.exp(-c1*c1*.32))+(Math.exp(-c2*c2*.1)-.6*Math.exp(-c2*c2*.28))+.8*(Math.exp(-c3*c3*.14)-.6*Math.exp(-c3*c3*.4))
+return flat*(h+crater*1.15)}
+
+function disposeRenderer(){
+if(animId){cancelAnimationFrame(animId);animId=0}
+if(sc){sc.traverse(o=>{if(o.geometry)o.geometry.dispose();if(o.material){if(Array.isArray(o.material))o.material.forEach(m=>m.dispose());else o.material.dispose()}})}
+if(ren){ren.dispose();ren=null}
+sc=cam3=ray3=rootGroup=modGroup=hoverMesh=hoverMat=shuttleRef=null;spinParts=[];ptrs.clear()}
+
+function buildModuleMesh(mod,accentHex){
+let g=new T.Group(),kind=mod.kind
+const box=(w,h,l,c,x=0,y=0,z=0)=>{let m=new T.Mesh(new T.BoxGeometry(w,h,l),new T.MeshLambertMaterial({color:c}));m.position.set(x,y,z);g.add(m);return m}
+const cylM=(r1,r2,h,c,x=0,y=0,z=0,segN=12)=>{let m=new T.Mesh(new T.CylinderGeometry(r1,r2,h,segN),new T.MeshLambertMaterial({color:c}));m.position.set(x,y,z);g.add(m);return m}
+const sph=(r,c,x=0,y=0,z=0,op=1)=>{let mat=op<1?new T.MeshLambertMaterial({color:c,transparent:true,opacity:op}):new T.MeshLambertMaterial({color:c});let m=new T.Mesh(new T.SphereGeometry(r,14,10),mat);m.position.set(x,y,z);g.add(m);return m}
+box(1.56,.12,1.56,'#4d5a6b',0,.06,0)
+if(kind==='hab'){
+cylM(.62,.68,.2,accentHex||'#d6e4f0',0,.22,0,12)
+sph(.56,'#8de5f7',0,.34,0,.48)
+sph(.32,'#ffe7a8',0,.32,0,1)
+box(.34,.22,.46,'#b7c7d9',0,.22,.62)
+}else if(kind==='solar'){
+cylM(.09,.12,.68,'#9cb0c4',0,.46,0,8)
+let wing1=box(1.38,.05,.62,'#2157a8',0,.82,0);wing1.rotation.x=.38
+let frame=box(1.42,.03,.66,'#dce8f5',0,.80,0);frame.rotation.x=.38
+}else if(kind==='reactor'){
+cylM(.55,.64,.36,'#3f4c5e',0,.30,0,8)
+for(let a=0;a<4;a++){let fin=box(.14,.58,.86,'#7d90a6',0,.46,0);fin.rotation.y=a*Math.PI/4}
+let core=new T.Mesh(new T.OctahedronGeometry(.26,0),new T.MeshBasicMaterial({color:'#62f5d2'}))
+core.position.set(0,.78,0);g.add(core);spinParts.push({m:core,spd:1.6,axis:'y'})
+}else if(kind==='drill'){
+box(.95,.18,.95,'#5e6b7c',0,.21,0)
+for(let [px,pz] of [[-.36,-.36],[.36,-.36],[0,.4]]){let leg=box(.08,.96,.08,'#d4a24c',px,.58,pz);leg.rotation.z=px*.35;leg.rotation.x=-pz*.35}
+let aug=cylM(.09,.03,.82,'#cfdce8',0,.52,0,8);spinParts.push({m:aug,spd:4.8,axis:'y'})
+let lampM=new T.Mesh(new T.SphereGeometry(.07,8,6),new T.MeshBasicMaterial({color:'#ffba42'}));lampM.position.set(0,1.08,0);g.add(lampM)
+}else if(kind==='isru'){
+for(let sx of [-.34,.34]){
+cylM(.22,.22,.72,'#e2ebf5',sx,.54,0,12)
+sph(.22,'#e2ebf5',sx,.90,0)
+cylM(.24,.24,.06,'#e88b45',sx,.38,0,12)}
+box(.86,.26,.32,'#627892',0,.25,-.36)
+}else if(kind==='port'){
+cylM(.72,.78,.14,'#344354',0,.19,0,8)
+cylM(.54,.54,.03,'#f5c451',0,.27,0,8)
+for(let [bx,bz] of [[-.52,-.52],[.52,-.52],[-.52,.52],[.52,.52]]){
+let bc=new T.Mesh(new T.SphereGeometry(.06,8,6),new T.MeshBasicMaterial({color:'#62f5c0'}));bc.position.set(bx,.28,bz);g.add(bc)}
+let sh=new T.Group()
+let b1=new T.Mesh(new T.ConeGeometry(.20,.65,8),new T.MeshLambertMaterial({color:'#eef5fc'}));b1.position.y=.62;sh.add(b1)
+let b2=new T.Mesh(new T.CylinderGeometry(.20,.22,.24,8),new T.MeshLambertMaterial({color:'#43556b'}));b2.position.y=.22;sh.add(b2)
+for(let sx of [-.22,.22]){let fin=new T.Mesh(new T.BoxGeometry(.05,.24,.18),new T.MeshLambertMaterial({color:'#e8684b'}));fin.position.set(sx,.20,0);sh.add(fin)}
+sh.position.set(0,.28,0);g.add(sh);shuttleRef=sh}
+g.position.set(mod.gx*2,0,mod.gz*2)
+return g}
+
+function initScene(canvas,bodyId){
+disposeRenderer()
+let pal=PALETTE[bodyId]||PALETTE.moon
+ren=new T.WebGLRenderer({canvas,antialias:true})
+ren.setPixelRatio(Math.min(devicePixelRatio||1,2))
+ren.setClearColor(pal.sky,1)
+sc=new T.Scene()
+cam3=new T.PerspectiveCamera(44,Math.max(1,canvas.clientWidth)/Math.max(1,canvas.clientHeight),.2,180)
+ray3=new T.Raycaster()
+sc.add(new T.HemisphereLight(0xd9ecff,0x2a2433,.95))
+let sunL=new T.DirectionalLight(pal.sunCol,1.55);sunL.position.set(16,22,12);sc.add(sunL)
+let bIdx=BODIES.indexOf(bodyId);let seedNum=(bIdx>=0?bIdx+1:1)*3.17
+let geo=new T.PlaneGeometry(38,38,52,52);geo.rotateX(-Math.PI/2)
+let pos=geo.attributes.position,cols=[],c1=new T.Color(pal.g1),c2=new T.Color(pal.g2)
+for(let i=0;i<pos.count;i++){
+let x=pos.getX(i),z=pos.getZ(i),h=terHeight(x,z,seedNum)
+pos.setY(i,h)
+let col=c1.clone().lerp(c2,Math.min(1,Math.max(0,.45-h*.35+((i*17)%11)*.02)))
+cols.push(col.r,col.g,col.b)}
+geo.setAttribute('color',new T.Float32BufferAttribute(cols,3));geo.computeVertexNormals()
+let ter=new T.Mesh(geo,new T.MeshLambertMaterial({vertexColors:true}))
+sc.add(ter)
+let grid=new T.GridHelper(14,7,0x6dc7e8,0x345170);grid.position.y=.02;sc.add(grid)
+hoverMat=new T.MeshBasicMaterial({color:0x62f5c0,transparent:true,opacity:.35,side:T.DoubleSide})
+hoverMesh=new T.Mesh(new T.PlaneGeometry(1.88,1.88),hoverMat);hoverMesh.rotation.x=-Math.PI/2;hoverMesh.position.y=.04;hoverMesh.visible=false;sc.add(hoverMesh)
+let stArr=[]
+for(let i=0;i<360;i++){
+let th=((i*7919)%3600)/3600*Math.PI*2,ph=Math.acos(2*((i*104729)%1000)/1000-1),rr=85
+stArr.push(rr*Math.sin(ph)*Math.cos(th),Math.abs(rr*Math.cos(ph))+4,rr*Math.sin(ph)*Math.sin(th))}
+let stGeo=new T.BufferGeometry();stGeo.setAttribute('position',new T.Float32BufferAttribute(stArr,3))
+sc.add(new T.Points(stGeo,new T.PointsMaterial({color:0xeaf4ff,size:.55})))
+if(pal.orb){
+let orb=new T.Mesh(new T.SphereGeometry(5.6,24,18),new T.MeshLambertMaterial({color:pal.orb,emissive:'#1d5885',emissiveIntensity:.65}))
+orb.position.set(-18,12,-48);sc.add(orb)}
+rootGroup=new T.Group();sc.add(rootGroup)
+modGroup=new T.Group();rootGroup.add(modGroup)}
+
+function rebuildModules(col,bodyId){
+if(!modGroup||!rootGroup)return
+rootGroup.remove(modGroup)
+modGroup.traverse(o=>{if(o.geometry)o.geometry.dispose();if(o.material){if(Array.isArray(o.material))o.material.forEach(m=>m.dispose());else o.material.dispose()}})
+modGroup=new T.Group();rootGroup.add(modGroup);spinParts=[];shuttleRef=null
+if(!col)return
+let pal=PALETTE[bodyId]||PALETTE.moon
+for(let m of col.modules||[])modGroup.add(buildModuleMesh(m,pal.g1))}
+
+function getColony(bodyId,isSandbox){
+if(isSandbox)return sandboxCols[bodyId]||null
+return typeof s!=='undefined'&&s.colonies?s.colonies[bodyId]||null:null}
+
+function syncCamera(){
+if(!cam3||!ren)return
+let cvEl=ren.domElement,w=Math.max(240,cvEl.clientWidth),h=Math.max(180,cvEl.clientHeight)
+if(cvEl.width!==Math.round(w*ren.getPixelRatio())||cvEl.height!==Math.round(h*ren.getPixelRatio()))ren.setSize(w,h,false)
+cam3.aspect=w/h;cam3.updateProjectionMatrix()
+cam3.position.set(dist*Math.cos(pitch)*Math.sin(yaw),dist*Math.sin(pitch),dist*Math.cos(pitch)*Math.cos(yaw))
+cam3.lookAt(0,.4,0)}
+
+function open(initialBody='moon',forceSandbox=false){
+activeBody=BODIES.includes(initialBody)?initialBody:'moon'
+let canOwn=typeof own==='function'&&own()&&!forceSandbox
+let isSandbox=!canOwn
+if(typeof MayorOnboarding!=='undefined')MayorOnboarding.mark('space')
+box('Космические колонии (3D)','<div id=colonyDeck></div>')
+let deck=document.querySelector('#colonyDeck')
+let renderDeck=()=>{
+let col=getColony(activeBody,isSandbox)
+let st=col?E.colonyStats(col,activeBody):null
+let bodyDef=Space.BODY_BY_ID?.[activeBody]||{name:activeBody,au:1}
+let cashTxt=isSandbox?'Песочница (бесплатно)':((typeof cur==='function'?cur().cash:0)+' ◈')
+let bHtml=BODIES.map(bid=>{
+let b=Space.BODY_BY_ID?.[bid],has=!!getColony(bid,isSandbox)
+return `<button type=button class="pillBtn colBodyBtn ${bid===activeBody?'on':''}" data-body="${bid}">${has?'● ':'○ '}${b?.name||bid}</button>`}).join('')
+let stHtml=col?`<span>⚡ ${st.power>=0?'+':''}${st.power}</span><span>👩‍🚀 ${st.crew}</span><span>⛏ ${col.storage.ore||0} руды · ${col.storage.he3||0} He-3 · ${col.storage.fuel||0} топл.</span><span>💧 ${cashTxt}</span>`:`<span>${bodyDef.name} · орбита ${bodyDef.au||1} а.е. · ${cashTxt}</span>`
+let dockHtml=''
+if(!col){
+let tNow=!isSandbox&&typeof cur==='function'?cur():null
+let landedHere=tNow?.mission&&['landed','loaded'].includes(tNow.mission.phase)&&(tNow.mission.body||'moon')===activeBody
+let fCost=isSandbox||landedHere&&activeBody==='moon'?0:180
+dockHtml=`<button type=button id=colFoundBtn class="pillBtn action" style="flex:1 1 auto;padding:11px">🚀 Основать аванпост на ${bodyDef.name} (${fCost?fCost+' ◈':'бесплатно'})</button>`
+}else{
+dockHtml=Object.entries(E.COLONY_MODULES).map(([mk,md])=>`<button type=button class="colModBtn ${!removeMode&&selectedMod===mk?'on':''}" data-mod="${mk}"><b>${md.name} · ${isSandbox?0:md.cost} ◈</b><span>⚡ ${md.solar?Math.round(md.power*st.solarFactor):md.power} · ${md.desc}</span></button>`).join('')
++`<button type=button class="colModBtn ${removeMode?'on':''}" id=colRemoveMode><b>🧹 Снос / осмотр</b><span>Вернуть 50% стоимости модуля</span></button>`}
+deck.innerHTML=`<div id=colonyTop><div id=colonyBodies>${bHtml}</div><div id=colonyStats class=sfsReadout>${stHtml}${col?` <button type=button id=colShipBtn class="pillBtn action" style="margin-left:6px">🚀 Отправить груз</button>`:''}</div></div><div id=colonyStage><canvas id=colonyCanvas></canvas><div id=colonyHint>${col?(removeMode?'Нажми на построенный модуль, чтобы разобрать':'Выбери модуль внизу и нажми на свободную клетку сетки 7×7'):'Основай первый жилой купол и солнечную ферму на поверхности'}</div></div><div id=colonyDock>${dockHtml}</div>`
+let cvEl=document.querySelector('#colonyCanvas')
+initScene(cvEl,activeBody)
+rebuildModules(col,activeBody)
+deck.querySelectorAll('.colBodyBtn').forEach(b=>{b.onclick=()=>{activeBody=b.dataset.body;renderDeck()}})
+deck.querySelectorAll('[data-mod]').forEach(b=>{b.onclick=()=>{removeMode=false;selectedMod=b.dataset.mod;renderDeck()}})
+let rmB=document.querySelector('#colRemoveMode');if(rmB)rmB.onclick=()=>{removeMode=!removeMode;renderDeck()}
+let fBtn=document.querySelector('#colFoundBtn')
+if(fBtn)fBtn.onclick=async()=>{
+if(isSandbox){sandboxCols[activeBody]={body:activeBody,owner:'sandbox',modules:[{gx:0,gz:0,kind:'hab'},{gx:1,gz:0,kind:'solar'}],storage:{ore:8,he3:3,fuel:5},totalShipped:0};if(typeof WorldAudio!=='undefined')WorldAudio.play('build');renderDeck();return}
+if(await act('colony','found',activeBody)){note('Аванпост основан на '+bodyDef.name);renderDeck()}}
+let shBtn=document.querySelector('#colShipBtn')
+if(shBtn)shBtn.onclick=async()=>{
+if(isSandbox){let c0=sandboxCols[activeBody];if(c0){c0.storage.ore=0;c0.storage.he3=0;shuttleAnim=1;if(typeof WorldAudio!=='undefined')WorldAudio.play('launch');note('Грузовой челнок отправлен на Селену!');setTimeout(renderDeck,450)}return}
+if(await act('colony','ship',activeBody)){shuttleAnim=1;if(typeof WorldAudio!=='undefined')WorldAudio.play('launch');note('Груз колонии доставлен на Селену!');renderDeck()}}
+const pickCell=(clientX,clientY)=>{
+if(!cam3||!ray3||!cvEl)return null
+let r=cvEl.getBoundingClientRect()
+ray3.setFromCamera({x:((clientX-r.left)/r.width)*2-1,y:1-((clientY-r.top)/r.height)*2},cam3)
+let hit=new T.Vector3()
+if(!ray3.ray.intersectPlane(new T.Plane(new T.Vector3(0,1,0),0),hit))return null
+let gx=Math.round(hit.x/2),gz=Math.round(hit.z/2)
+if(gx<-3||gx>3||gz<-3||gz>3)return null
+return {gx,gz}}
+cvEl.onpointerdown=e=>{cvEl.setPointerCapture(e.pointerId);ptrs.set(e.pointerId,[e.clientX,e.clientY]);dragMoved=0}
+cvEl.onpointermove=e=>{
+if(ptrs.has(e.pointerId)){
+let [px,py]=ptrs.get(e.pointerId);ptrs.set(e.pointerId,[e.clientX,e.clientY])
+let dx=e.clientX-px,dy=e.clientY-py;dragMoved+=Math.hypot(dx,dy)
+if(dragMoved>4){yaw-=dx*.008;pitch=Math.max(.22,Math.min(1.42,pitch+dy*.007));return}}
+let cell=pickCell(e.clientX,e.clientY),cNow=getColony(activeBody,isSandbox)
+hoverCell=cell
+if(hoverMesh&&cell&&cNow){
+let occ=cNow.modules.some(m=>m.gx===cell.gx&&m.gz===cell.gz)
+hoverMesh.visible=true;hoverMesh.position.set(cell.gx*2,.04,cell.gz*2)
+hoverMat.color.setHex(removeMode?(occ?0xff6d5a:0x4a5b70):(occ?0xff6d5a:0x62f5c0))
+}else if(hoverMesh)hoverMesh.visible=false}
+cvEl.onpointerup=async e=>{
+if(!ptrs.has(e.pointerId))return;ptrs.delete(e.pointerId)
+if(dragMoved>6)return
+let cell=pickCell(e.clientX,e.clientY),cNow=getColony(activeBody,isSandbox)
+if(!cell||!cNow)return
+let occ=cNow.modules.some(m=>m.gx===cell.gx&&m.gz===cell.gz)
+if(removeMode){
+if(!occ)return
+if(isSandbox){if(cNow.modules.length<=1)return note('Нельзя удалить последний модуль');cNow.modules=cNow.modules.filter(m=>!(m.gx===cell.gx&&m.gz===cell.gz));if(typeof WorldAudio!=='undefined')WorldAudio.play('remove');renderDeck();return}
+if(await act('colony','remove',{body:activeBody,gx:cell.gx,gz:cell.gz}))renderDeck()
+}else{
+if(occ)return note('Клетка уже занята')
+if(isSandbox){cNow.modules.push({gx:cell.gx,gz:cell.gz,kind:selectedMod});cNow.storage.ore+=4;cNow.storage.he3+=1;if(typeof WorldAudio!=='undefined')WorldAudio.play('build');renderDeck();return}
+if(await act('colony','build',{body:activeBody,gx:cell.gx,gz:cell.gz,kind:selectedMod}))renderDeck()}}
+cvEl.onwheel=e=>{e.preventDefault();dist=Math.max(8,Math.min(28,dist*Math.exp(e.deltaY*.001)))}
+let prevT=performance.now()
+const loop=now=>{
+if(!document.querySelector('#colonyCanvas')){disposeRenderer();return}
+animId=requestAnimationFrame(loop)
+let dt=Math.min(.08,(now-prevT)/1000);prevT=now
+for(let sp of spinParts)sp.m.rotation[sp.axis]+=dt*sp.spd
+if(shuttleRef){
+if(shuttleAnim>0){shuttleAnim=Math.max(0,shuttleAnim-dt*.32);let lift=Math.sin((1-shuttleAnim)*Math.PI)*9;shuttleRef.position.y=.28+lift}
+else shuttleRef.position.y=.28}
+syncCamera()
+ren.render(sc,cam3)}
+animId=requestAnimationFrame(loop)}
+renderDeck()}
+
+if(typeof dlg!=='undefined'){
+dlg.addEventListener('close',()=>{if(!document.querySelector('#colonyCanvas'))disposeRenderer()})}
+return {open,dispose:disposeRenderer,BODIES}})()
+function openColony(bodyId='moon',sandbox=false){Colony3D.open(bodyId,sandbox)}
+const MayorOnboarding=(()=>{
+const STORE_KEY='cw-onboard-done'
+let dismissed=false,flags={space:false},lastSig=''
+try{dismissed=localStorage.getItem(STORE_KEY)==='1'}catch{}
+function saveDismiss(){try{localStorage.setItem(STORE_KEY,'1')}catch{}}
+function mark(key){if(key)flags[key]=true;update()}
+function reset(){
+dismissed=false;flags={space:false}
+try{localStorage.removeItem(STORE_KEY)}catch{}
+if(typeof dlg!=='undefined'&&dlg.open)dlg.close()
+update()}
+function state(){
+let hasCity=typeof me==='function'&&!!me()
+let built=false,hasSpace=!!flags.space
+if(hasCity){
+for(let tid of me().ids){
+let t=typeof townOf==='function'?townOf(tid):null
+if(!t)continue
+if(t.xp>0||t.done?.length||Object.keys(t.roads||{}).length>14||t.lots?.some((a,idx)=>a[0]&&idx>8)){built=true}
+if(t.lots?.some(a=>a[0]===29)||t.mission)hasSpace=true}}
+if(typeof s!=='undefined'&&s.colonies&&Object.keys(s.colonies).length>0)hasSpace=true
+let zoomed=typeof zoom!=='undefined'&&(zoom>=165||flags.zoomed)
+if(typeof zoom!=='undefined'&&zoom>=165)flags.zoomed=true
+if(!hasCity)return {step:1,total:4,title:'Шаг 1/4 · Стань мэром',text:'Приблизь любой город на карте или нажми кнопку ниже, чтобы взять управление.',cta:'Найти город и возглавить',run:()=>{
+let free=typeof land!=='undefined'&&land.find(c=>typeof E!=='undefined'&&!E.owner(s,c.id))
+if(free&&typeof travel==='function')travel(free.id,165)}}
+if(!built)return {step:2,total:4,title:'Шаг 2/4 · Первая стройка',text:'Построй дорогу, жилой квартал или ферму, чтобы город начал расти.',cta:'Открыть план города',run:()=>{
+let myId=me()?.ids?.[0]
+if(myId!=null&&typeof id!=='undefined'&&id!==myId&&typeof travel==='function'){travel(myId,195);setTimeout(()=>{if(typeof planMenu==='function')planMenu()},350)}
+else if(typeof planMenu==='function')planMenu()}}
+if(!zoomed)return {step:3,total:4,title:'Шаг 3/4 · Улицы вблизи',text:'Приблизь город до уровня улиц, чтобы увидеть транспорт, фонари и жителей.',cta:'Приблизить к улицам',run:()=>{
+let myId=me()?.ids?.[0]
+if(myId!=null&&typeof travel==='function')travel(myId,240)}}
+if(!hasSpace)return {step:4,total:4,title:'Шаг 4/4 · Космос и колония',text:'Открой космическую программу или построй свой 3D-аванпост на Лунаре.',cta:'Открыть 3D-колонию',run:()=>{
+mark('space');if(typeof openColony==='function')openColony('moon')}}
+return {step:4,total:4,done:true}}
+function update(){
+let el=typeof document!=='undefined'&&document.querySelector('#onboardCard')
+if(!el)return
+if(dismissed){el.hidden=true;return}
+let st=state()
+if(st.done){
+if(lastSig!=='done'){
+lastSig='done';el.hidden=true;saveDismiss();dismissed=true
+if(typeof note==='function')note('🎉 Обучение пройдено! Все инструменты открыты.')
+if(typeof WorldAudio!=='undefined')WorldAudio.play('level')}
+return}
+let sig=st.step+'|'+st.title
+if(sig===lastSig&&!el.hidden)return
+lastSig=sig
+el.hidden=false
+el.innerHTML=`<div class=obHead><span>${st.title}</span><button type=button class=obClose aria-label="Скрыть подсказку" title="Скрыть обучение">×</button></div><div class=obTrack><div class=obFill style="width:${st.step*25}%"></div></div><p class=obText>${st.text}</p><button type=button class=obAct>${st.cta} →</button>`
+el.querySelector('.obClose').onclick=()=>{dismissed=true;saveDismiss();el.hidden=true}
+el.querySelector('.obAct').onclick=()=>{if(typeof WorldAudio!=='undefined')WorldAudio.play('click');st.run()}}
+let lastTickMs=0
+function tick(curZoom){
+if(dismissed)return
+if(curZoom>=165&&!flags.zoomed)flags.zoomed=true
+let now=performance.now();if(now-lastTickMs<450)return;lastTickMs=now
+update()}
+function init(){lastSig='';update()}
+return {init,update,tick,mark,reset}})()
 
 onresize=resize;start()
 </script></html>

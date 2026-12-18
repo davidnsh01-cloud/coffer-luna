@@ -248,7 +248,7 @@ aside button:not(.action,.active):hover,dialog:not([class]):not(:has(#spaceDeck,
 @media(min-width:981px) and (min-height:591px){
 body>aside{max-height:calc(100dvh - 250px);width:clamp(275px,22vw,336px);left:3%;padding:20px}
 body>aside .cell{padding:10px}
-body>dialog:not([class]):not(:has(#spaceDeck,#cofferApp,#sfsWrap)){width:min(520px,94vw);border-radius:26px;padding:26px}
+body>dialog:not([class]):not(:has(#spaceDeck,#cofferApp,#sfsWrap,#colonyDeck)){width:min(520px,94vw);border-radius:26px;padding:26px}
 }
 @media(max-width:1220px) and (min-width:981px) and (min-height:591px){
 body>nav{width:calc(94vw - 293px);gap:2px;padding:6px}
@@ -319,8 +319,38 @@ dialog:has(#roads){padding:14px}
 #scopeLabel{position:absolute;bottom:12%;left:50%;transform:translateX(-50%);font:10px monospace;letter-spacing:2px;white-space:nowrap;color:#a5e3d3;text-shadow:0 1px 4px #000}
 dialog .scopeRow button{flex:none;width:42px;justify-content:center}dialog .scopeRow select{width:100%;border:1px solid #384964;background:#152236;color:white;padding:10px;border-radius:12px;font-size:15px}.scopeRow select,#scopeZoom{flex:1;min-width:0;text-align:center;accent-color:#90e3ca}
 @media(max-width:530px){#scopeBtn{padding:6px}header>span:first-child{display:none}header div:first-of-type{font-size:13px}#realClock{font-size:9px}header #home svg{display:none}}
-@media(min-width:901px){#clock{right:440px}}
-</style><div id=bg></div><canvas id=sky></canvas><canvas id=view></canvas><div id=labels></div><header><span style="color:#c8b5ff;font-size:28px">◉</span><div>Coffer <span style="color:#c8b5ff">Worlds</span></div><div id=mode></div><button id=home>Страны</button><button id=help>?</button></header><div id=clock hidden></div><aside></aside><button id=mobile>Скрыть</button><nav></nav><footer></footer><div id=badge></div><div id=note hidden></div><dialog></dialog>
+@media(min-width:901px){#clock{right:505px}}
+#weatherFx{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:1}
+#soundBtn{font-size:15px;padding:8px 9px;line-height:1.15}
+#onboardCard{position:fixed;left:16px;top:68px;width:min(286px,calc(100vw - 32px));padding:11px 13px;border-radius:16px;background:#0d1a2ee8;backdrop-filter:blur(14px);border:1px solid #8ae0bd4a;box-shadow:0 12px 32px #0008;z-index:4;color:#eaf4ff;font-size:12.5px;line-height:1.38;display:flex;flex-direction:column;gap:7px}
+#onboardCard[hidden]{display:none}
+#onboardCard .obHead{display:flex;align-items:center;justify-content:space-between;gap:8px;font-weight:700;font-size:13px;color:#97f0cd}
+#onboardCard .obClose{background:#ffffff14;border:1px solid #b9d8ff2c;color:#dbeaff;border-radius:8px;width:24px;height:24px;padding:0;margin:0;cursor:pointer;font-size:13px;line-height:1}
+#onboardCard .obTrack{height:4px;border-radius:99px;background:#ffffff18;overflow:hidden}
+#onboardCard .obFill{height:100%;background:linear-gradient(90deg,#62e5b4,#79c4ff);transition:width .25s}
+#onboardCard .obText{color:#d3e4f5;margin:0}
+#onboardCard .obAct{margin:0;padding:8px 11px;border-radius:10px;border:0;background:#8ae0bd;color:#0a2224;font-weight:700;font-size:12.5px;cursor:pointer}
+.atlas #onboardCard,body:has(dialog[open]) #onboardCard,body:has(#editor) #onboardCard{display:none!important}
+@media(max-width:640px){#onboardCard{top:auto;bottom:calc(168px + env(safe-area-inset-bottom));left:10px;width:calc(100vw - 20px)}}
+dialog[open]:has(#colonyDeck){width:min(1160px,96vw);max-width:none;height:min(760px,90dvh);max-height:92dvh;padding:12px;display:flex;flex-direction:column;gap:8px}
+dialog[open]:has(#colonyDeck)>div.row{margin:0;flex:0 0 auto}
+#colonyDeck{display:flex;flex-direction:column;gap:8px;flex:1 1 auto;min-height:0}
+#colonyTop{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px}
+#colonyBodies,#colonyStats{display:flex;flex-wrap:wrap;gap:5px;align-items:center}
+#colonyStage{position:relative;flex:1 1 auto;min-height:220px;border-radius:14px;overflow:hidden;border:1px solid #6ec2f038;background:#040812}
+#colonyCanvas{position:relative;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+#colonyCanvas:active{cursor:grabbing}
+#colonyHint{position:absolute;left:10px;bottom:10px;padding:6px 10px;border-radius:10px;background:#081222d0;border:1px solid #8fc7f42a;font-size:12px;color:#dbeaf8;pointer-events:none;max-width:85%}
+#colonyDock{display:flex;flex-wrap:wrap;gap:6px;align-items:stretch}
+.colModBtn{flex:1 1 130px;min-width:118px;margin:0!important;padding:8px 9px!important;border-radius:11px!important;background:#101c31!important;border:1px solid #7fc9f22c!important;color:#e6f1fc!important;display:flex!important;flex-direction:column;align-items:flex-start!important;gap:2px;text-align:left;font-size:11.5px;cursor:pointer}
+.colModBtn.on{border-color:#8ae0bd!important;background:#17383a!important}
+.colModBtn b{font-size:12px;color:#ffffff;white-space:normal;line-height:1.25}
+.colModBtn span{font-size:10.5px;color:#9fc2dc;white-space:normal;line-height:1.25}
+#colonyDeck .pillBtn{margin:0;width:auto;padding:6px 10px;font-size:12px;border-radius:9px;background:#0d1c33e0;border:1px solid #7fc9f230;color:#eaf4ff;cursor:pointer}
+#colonyDeck .pillBtn.on{background:#1b434b;border-color:#8ae0bd;color:#b8ffe3}
+#colonyDeck .pillBtn.action{background:#8ae0bd;color:#0b272c;border-color:#8ae0bd;font-weight:700}
+@media(max-width:760px){dialog[open]:has(#colonyDeck){width:100vw;max-width:100vw;height:100dvh;max-height:100dvh;border-radius:0;border:none;padding:8px}.colModBtn{flex:1 1 44%}}
+</style><div id=bg></div><canvas id=sky></canvas><canvas id=view></canvas><canvas id=weatherFx></canvas><div id=labels></div><header><span style="color:#c8b5ff;font-size:28px">◉</span><div>Coffer <span style="color:#c8b5ff">Worlds</span></div><div id=mode></div><button id=home>Страны</button><button id=help>?</button></header><div id=clock hidden></div><aside></aside><button id=mobile>Скрыть</button><nav></nav><footer></footer><div id=badge></div><div id=note hidden></div><div id=onboardCard hidden></div><dialog></dialog>
 <script data-sim>/*THREE*/</script><script data-sim>/*SPACE*/</script><script data-sim>/*CHAIN*/</script><script data-sim>/*ECONOMY*/
 /*GEO*/</script><script>
 const $=s=>document.querySelector(s),E=Engine,T=THREE,V=(...a)=>new T.Vector3(...a),pi=Math.PI,tau=pi*2,dlg=$('dialog'),side=$('aside'),cv=$('#view')
@@ -339,7 +369,7 @@ if(!res.ok)throw Error();let d=await res.json();uid=d.uid;serverHour=hour=d.hour
 catch{error='Нет связи с сервером'}finally{lock=false}}
 else if(x.op){error=E.act(s,uid,x);try{localStorage.setItem(key,JSON.stringify(s))}catch{note('Сохранение недоступно')}}
 if(error){if(dlg.open){dlg.querySelector('.warning')?.remove();let msg=document.createElement('p');msg.className='warning';msg.style.color='#ffd389';msg.textContent=error;dlg.prepend(msg);dlg.scrollTop=0}else note(error);return false}return true}
-async function act(op,n,k){let target=id;if(await send({op,n,k,id:target})&&id===target){if(op==='build'||op==='remove'){rebuild();note(op==='build'?'Строительство завершено':'Участок освобождён')}panel();return true}return false}
+async function act(op,n,k){let target=id;if(await send({op,n,k,id:target})&&id===target){if(op==='build'||op==='remove'){rebuild();note(op==='build'?'Строительство завершено':'Участок освобождён')}if(typeof WorldAudio!=='undefined')WorldAudio.play(op==='remove'?'remove':op==='build'?'build':op==='road'||op==='avenue'?'road':op==='colony'?'build':'click');if(typeof MayorOnboarding!=='undefined')MayorOnboarding.update();panel();return true}return false}
 const stems='Авре Нор Соль Аст Эв Лир Кал Вель Ор Рив Мар Сел Тал Оке Фьор Ив Лун Эль Кас Вей Ам Сар Нео Ар'.split(' '),ends='лия ия она ена ория идия аль ис вия'.split(' ')
 function nation(i){return stems[i%24]+ends[Math.floor(i/24)]}
 const townStems='Астер Берри Остер Айр Розен Хейвен Брайт Соль Вест Бело Норд Миро Фрост Лейк Гранд Авре Валь Глен Каль Лир Мар Нео Оке Ривер Селе Тал Фьорд Эль Янтар Злат Сереб Изум Рубин Крист Винд Шторм Сапфир Аква Терра Корал Лазур Альп Верт Голд Кинг Квин Монт Каст Грин Сноу Стар Скай Клир Фэйр Амур Аркт Балт Волг Гард Даль Дарк Долин Ель Зелен Ивол Камен Кедр Кир Клен Коло Крас Крут Лан Лесн Луго Малин Мед Мор Нарв Нев Озер Ольх Орл Осин Пальм Перл Плес Поле Радуг Рассвет Рейн Родн Руч Сад Свет Сибир Слав Снег Сокол Сосн Степ Струй Тайг Тепл Тигр Тих Топол Туман Урал Утро Флор Хвой Холм Цвет Чайк Шелк Эдем Эхо Южн Ясн'.split(' ')
@@ -347,6 +377,6 @@ const townEnds='порт град виль бург таун дель хольм
 const townPref=['','Ново-','Старо-','Верхне-','Нижне-','Северо-','Южно-','Усть-','Мало-','Велико-','Горно-','При-','За-','Дальне-']
 function nameOf(i){if(i===0)return "Люксембург";if(i===1)return "Люменпорт";let N=(i%1000)*216+Math.floor(i/1000),tier=Math.floor(N/7200),k=((N%7200)*2089+137)%7200;return townPref[tier]+townStems[k%120]+townEnds[Math.floor(k/120)]}
 const title=i=>nameOf(i)+' · '+nation(rOf(i))
-/*MODELS*//*ORBIT*//*FLIGHT3D*//*FLIGHT*//*COFFER*/
+/*MODELS*//*AUDIO*//*ATMOSPHERE*//*ORBIT*//*FLIGHT3D*//*FLIGHT*//*COFFER*//*COLONY*//*ONBOARD*/
 onresize=resize;start()
 </script></html>
