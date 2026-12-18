@@ -362,6 +362,37 @@ dialog button,nav button{min-height:42px;touch-action:manipulation}
 nav,aside,#onboardCard{backdrop-filter:none}
 }
 @media(max-height:500px){#onboardCard{top:62px;bottom:auto;max-width:300px}}
+@media(max-width:640px){
+#sfsHudTL,#sfsHudTR{max-width:48%;top:calc(6px + env(safe-area-inset-top))}
+#sfsHudTL{left:5px}#sfsHudTR{right:5px}
+#sfsTopLeftBtns{width:calc(100vw - 26px);flex-wrap:nowrap;gap:4px}
+#sfsTopLeftBtns time{display:none}
+#sfsHudTR{top:calc(54px + env(safe-area-inset-top))}
+#sfsMetaTL,#sfsMetaTR{font-size:10.5px;line-height:1.4;padding:6px}
+#sfsMapFocus{position:absolute;top:166px;max-width:calc(100vw - 28px);padding-bottom:3px}
+#sfsHudBC{bottom:calc(6px + env(safe-area-inset-bottom));left:45%}
+#sfsHudBL{bottom:calc(154px + env(safe-area-inset-bottom));left:6px;max-width:calc(100vw - 95px)}
+#sfsActBtns{gap:4px}
+#sfsFuelList{max-height:55px;overflow:auto;pointer-events:auto}
+#sfsHudRight{right:6px}
+#thrTrack{width:38px;height:clamp(100px,22dvh,178px);touch-action:none}
+#sfsHudBC .sfsAxisBtn{width:38px!important;height:36px!important;min-height:36px!important}
+#sfsHudBC .sfsDpad{grid-template-columns:repeat(3,38px);grid-template-rows:repeat(2,36px)}
+#sfsHudBC #navballCanvas{width:68px;height:68px}
+#sfsHudBC #navballMeta{font-size:8px;max-width:90px}
+#sfsVabBR{max-width:54%;max-height:25dvh;overflow:auto}
+#sfsVabBL{flex-wrap:wrap;max-width:40%}
+#sfsHudTL button,#sfsHudTR button,#sfsHudBL button{min-height:38px;padding:5px 8px}
+}
+@media(max-height:480px) and (orientation:landscape){
+#sfsHudBC{bottom:4px}#sfsHudBC #navballCanvas{width:64px;height:64px}
+#sfsHudBL{left:5px;max-width:26%}#sfsFuelList{max-height:48px;overflow:auto;pointer-events:auto}
+#thrTrack{height:100px;width:36px}#sfsTopLeftBtns time{display:none}
+#sfsMapFocus{max-width:60vw}
+}
+#quickDock:not([hidden]){position:absolute;z-index:5;left:50%;transform:translateX(-50%);bottom:calc(94px + env(safe-area-inset-bottom));display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:5px;padding:6px 9px;max-width:96%;width:max-content;background:#0b172df2;border:1px solid #92c8de55;border-radius:15px;font-size:12px;color:#a4ead4}
+#quickDock span{max-width:104px;line-height:1.25}
+@media(max-height:480px){#quickDock:not([hidden]){bottom:8px}}
 </style><div id=bg></div><canvas id=sky></canvas><canvas id=view></canvas><canvas id=weatherFx></canvas><div id=labels></div><header><span style="color:#c8b5ff;font-size:28px">◉</span><div>Coffer <span style="color:#c8b5ff">Worlds</span></div><div id=mode></div><button id=home>Страны</button><button id=help>?</button></header><div id=clock hidden></div><aside></aside><button id=mobile>Скрыть</button><nav></nav><footer></footer><div id=badge></div><div id=note hidden></div><div id=onboardCard hidden></div><dialog></dialog>
 <script data-sim>/*The MIT License
 
@@ -905,7 +936,7 @@ m.warp=1
 if(m.stageIdx<m.stages.length-1&&st.fuel<2.2&&h>4000){stageRocket(m);st=m.stages[m.stageIdx];mass=massOf(m);aMax=st.thrust/mass}
 let ux=m.x/orb.r,uy=m.y/orb.r,tx=-uy,ty=ux
 let nextSt=m.stages[m.stageIdx+1],effAMax=nextSt&&st.fuel<3?Math.min(aMax,nextSt.thrust/mass):aMax
-let aNet=Math.max(.5,.48*(effAMax-gSurf)),vSafe=h<45?2.4:Math.min(260,Math.sqrt(2*aNet*Math.max(0,h-25))+2.4)
+let aNet=Math.max(.5,.48*(effAMax-gSurf)),vSafe=h<55?1.25+Math.max(0,h)*.085:Math.min(260,Math.sqrt(2*aNet*Math.max(0,h-55))+5.925)
 let vrTarget=-vSafe,axCmd=(vrTarget-orb.vr)*1.8+gSurf,atCmd=-orb.vt*1.35
 if(h>600&&orb.vr>vrTarget*.96&&Math.abs(orb.vt)<8){axCmd=0;atCmd=-orb.vt*.9;m.throttle=0;aimAngle(m,radAngle,dt,4);return}
 let cx=ux*axCmd+tx*atCmd,cy=uy*axCmd+ty*atCmd,cMag=Math.hypot(cx,cy)
@@ -1147,8 +1178,8 @@ if(b.atm>0&&h<b.atm){
 let rho=b.rho0*Math.exp(-Math.max(0,h)/b.scaleH)
 v=airSpeed(m);m.heat=clamp((rho*v*v-12000)/140000,0,1)
 if(m.body==='earth'){
-if(m.hasChute&&m.chute===1&&h<2600&&v<420&&m.milestones.liftoff&&(m.phase==='back'||m.milestones.leo||m.age>15)){m.chute=2;setSub(m,'chute')}
-if(m.hasChute&&m.chute===2&&h<550){m.chute=3;setSub(m,'chute')}
+if(m.hasChute&&m.chute===1&&m.x*m.vx+m.y*m.vy+(m.z||0)*(m.vz||0)<0&&h<2600&&v<420&&m.milestones.liftoff&&(m.phase==='back'||m.milestones.leo||m.age>15)){m.chute=2;m.milestones.drogue=h;setSub(m,'chute')}
+if(m.hasChute&&m.chute===2&&h<550){m.chute=3;m.milestones.canopy=h;setSub(m,'chute')}
 if(m.warp>1&&m.phase==='back'&&h<32000)m.warp=1}
 }else m.heat=0
 if(m.body==='earth'){
@@ -1188,6 +1219,7 @@ m.path.push([m.x,m.y]);if(m.path.length>160)m.path.shift()}
 if(m.spin&&m.body==='earth'&&r<=b.r)v=Math.hypot(m.vx-m.spin*m.y,m.vy+m.spin*m.x,m.vz||0)
 let maxLandV=(m.hasLegs&&(m.legsOpen||m.auto))?15:8
 if(r<=b.r){
+m.impactSpeed=v
 if(m.body==='sun'){
 m.phase='lost';m.sub='lost';m.burn=0;m.reason='Корабль сгорел в фотосфере '+(b.name||'Соляриса')
 }else if(b.gas){
@@ -1235,7 +1267,7 @@ if(m.phase==='landed'){m.phase='drill';m.ore=ore;m.age=0;for(let i=0;i<40&&m.pha
 if(m.phase==='loaded'){launchReturn(m);for(let i=0;i<2400&&m.phase==='back';i++)runFlights(s,1.5)}
 return m}
 
-return {G0,AU_M,SUN,PLANETS,BODY_BY_ID,EARTH,MOON,MARS,CELL_M,PARTS,SFS_PARTS,PART_BY_ID,PRESETS,earthBody,lunarBody,marsBody,planetPos,bodyOf,targetBody,qRot,qConj,normalizeConfig,compileBlueprint,design,orbitInfo,conicPoints,predictEncounter,massOf,dvRemaining,computeInertia,stageRocket,createMission,launchReturn,motion,runFlights,flightLive,previewFlight}
+return {partsTouch,G0,AU_M,SUN,PLANETS,BODY_BY_ID,EARTH,MOON,MARS,CELL_M,PARTS,SFS_PARTS,PART_BY_ID,PRESETS,earthBody,lunarBody,marsBody,planetPos,bodyOf,targetBody,qRot,qConj,normalizeConfig,compileBlueprint,design,orbitInfo,conicPoints,predictEncounter,massOf,dvRemaining,computeInertia,stageRocket,createMission,launchReturn,motion,runFlights,flightLive,previewFlight}
 })()
 if(typeof module!=='undefined')module.exports=Space
 </script><script data-sim>const CofferChain=(()=>{
@@ -1705,6 +1737,33 @@ function groundMap(t,d=generator(t.id)){
 if(!t.cuts?.length)return d
 for(let cut of t.cuts)subdivide(d,cut)
 return reconnect(d)}
+// Preview through the same road planner and subdivision validator used by act.
+function expansion(t){
+let d=groundMap(t),net=network(t),best=null
+let empty=i=>!t.lots[i][0]&&!t.sites?.[i]&&!t.zones?.[i]
+let free=d.lots.map((p,i)=>i).filter(i=>empty(i)&&(d.lots[i].fit??1)>.5)
+let gates=net.gates.filter(g=>g>=0)
+for(let i of free.filter(i=>!net.access[i]).slice(-10)){
+let p=d.lots[i],end=p.cell[0],start=gates.reduce((a,b)=>a==null||d.nodes[b].distanceTo(end)<d.nodes[a].distanceTo(end)?b:a,null)
+if(start==null)break
+let road=proposal(t,start,end.num,2),{gain,lost}=impact(t,road)
+gain=gain.filter(j=>empty(j)&&(d.lots[j].fit??1)>.5)
+if(!gain.length||lost.length)continue
+let score=gain.length/(1+road.cost)
+if(!best||score>best.score)best={op:'road',line:[start,end.num],lot:gain[0],gain:gain.length,cost:road.cost,score}}
+if(best)return best
+for(let i of free.reverse()){
+let p=d.lots[i]
+if(!net.access[i])continue
+for(let [j,a] of p.cell.entries()){
+let b=p.cell[(j+1)%p.cell.length];if(!t.roads[link(a.num,b.num)])continue
+let x=(a.x+b.x)/2,z=(a.z+b.z)/2
+let line=[x,z,1.25*p.v.x-.25*x,1.25*p.v.z-.25*z],plan=survey(d,t,line,2)
+if(!plan.connected||plan.cut.jobs.length!==1||plan.cut.jobs[0][0]!==i)continue
+let copy=groundMap(t);subdivide(copy,plan.cut)
+if(Math.min(copy.lots[i].fit,copy.lots.at(-1).fit)<.5)continue
+return {op:'avenue',line,lot:i,gain:1,cost:plan.cost}}}
+return null}
 function avenue(t,n,k){
 let d=groundMap(t),p=survey(d,t,n,k)
 if(p.error)return p.error
@@ -2472,7 +2531,7 @@ if(t.cash>24||a.income>0||t.relief===t.day)return 'Резерв доступен
 t.relief=t.day;t.cash+=60;logTx(t,'tax',60,'Резерв бюджета')
 }else return advanced(s,p,t,op,n,k)
 return ''}
-return {cityOrder,survey,groundMap,navigatorFor,commute,streetGraph,starter,proposal,impact,layout,design,previewFlight,runFlights,flightLive,lunarBody,earthBody,rocketParts:S.PARTS,sfsParts:S.SFS_PARTS,partById:S.PART_BY_ID,compileBlueprint:S.compileBlueprint,rocketPresets:S.PRESETS,orbitInfo:S.orbitInfo,predictEncounter:S.predictEncounter,conicPoints:S.conicPoints,normalizeConfig:S.normalizeConfig,G0:S.G0,AU_M:S.AU_M,SUN:S.SUN,PLANETS:S.PLANETS,BODY_BY_ID:S.BODY_BY_ID,MOON:S.MOON,MARS:S.MARS,EARTH:S.EARTH,CELL_M:S.CELL_M,marsBody:S.marsBody,planetPos:S.planetPos,targetBody:S.targetBody,bodyOf:S.bodyOf,qRot:S.qRot,qConj:S.qConj,computeInertia:S.computeInertia,CofferChain:C,cofferSnapshot,COLONY_MODULES,colonyStats,spaceportAllowed,initMarket,extent,zoneReason,configure,advance,network,link,plan,population,locks,locked,demand,resources,recipe,peopleOf,scales,hiring,tier,capacity,kindOf,districts,medals,price,laneCost,goods,quote,rate,bonus,town,resident,rawPower,act,fresh,cities,stats,tasks,ready,types,owner,governor,count}
+return {cityOrder,expansion,survey,groundMap,navigatorFor,commute,streetGraph,starter,proposal,impact,layout,design,previewFlight,runFlights,flightLive,lunarBody,earthBody,rocketParts:S.PARTS,sfsParts:S.SFS_PARTS,partById:S.PART_BY_ID,compileBlueprint:S.compileBlueprint,rocketPresets:S.PRESETS,orbitInfo:S.orbitInfo,predictEncounter:S.predictEncounter,conicPoints:S.conicPoints,normalizeConfig:S.normalizeConfig,G0:S.G0,AU_M:S.AU_M,SUN:S.SUN,PLANETS:S.PLANETS,BODY_BY_ID:S.BODY_BY_ID,MOON:S.MOON,MARS:S.MARS,EARTH:S.EARTH,CELL_M:S.CELL_M,marsBody:S.marsBody,planetPos:S.planetPos,targetBody:S.targetBody,bodyOf:S.bodyOf,qRot:S.qRot,qConj:S.qConj,computeInertia:S.computeInertia,CofferChain:C,cofferSnapshot,COLONY_MODULES,colonyStats,spaceportAllowed,initMarket,extent,zoneReason,configure,advance,network,link,plan,population,locks,locked,demand,resources,recipe,peopleOf,scales,hiring,tier,capacity,kindOf,districts,medals,price,laneCost,goods,quote,rate,bonus,town,resident,rawPower,act,fresh,cities,stats,tasks,ready,types,owner,governor,count}
 })()
 if(typeof module!=='undefined')module.exports=Engine
 
@@ -2705,6 +2764,7 @@ if(rand()<.48){shape(p,'#245c4b',0,.52,0,.40,.58,.40,cone);shape(p,treegreen,0,.
 else{let topC=['#76a64f','#539957','#8fbf61','#42865c'][Math.floor(rand()*4)],hlC=rand()<.25?'#d89f4e':'#9ad171'
 shape(p,topC,0,.64,0,.37,.44,.37,sphere);shape(p,hlC,.11,.74,-.07,.23,.27,.23,sphere)}}
 
+const parkDisc=new T.CylinderGeometry(1,1,1,32)
 function building(p,k,l,i,rotors){if(k>=17&&k!==30&&k!==31)return civicModel(p,k,l,i);if(k>=9&&k!==30&&k!==31)return urban(p,k,l,i);let h=.1,b=(...a)=>shape(p,...a)
 if(k===2){
 let groundC=['#a87c45','#967542','#7d653d','#6d5b39'][l-1]||'#a87c45'
@@ -2747,72 +2807,54 @@ b('#b8c0c8',0,.04,0,1.65,.08,1.65)
 for(let j=0;j<Math.min(l+1,4);j++){let x=j%2?.5:-.5,z=j<2?-.46:.55,y=1.35+(j%2)*.55
 b(cream,x,y/2,z,.065,y,.065,cyl);let f=group(p,x,y,z+.09);rotors.push(f)
 for(let a=0;a<3;a++){let arm=group(f);arm.rotation.z=a*tau/3;shape(arm,'#fffcf3',0,.34,0,.075,.64,.04)}b(roof,x,y,z+.11,.09,.09,.09,sphere)}
+if(l>=4)for(let x of [-.68,0,.68])b(lampCool,x,.18,.75,.082,.18,.082,cyl)
 if(l>=3)b('#3b6e94',0,.14,0,.64,.16,.52);h=2.5}
-else if(k===6){
-b('#4c8f58',0,.016,0,1.96,.032,1.96);b('#6db874',0,.032,0,1.82,.024,1.82)
-b(walk,0,.048,0,.22,.026,1.84);b(walk,0,.048,0,1.84,.026,.22);b(walk,0,.052,0,.74,.028,.74,cyl)
-b('#e5dccb',0,.09,0,.48,.08,.48,cyl);b('#4dd5ef',0,.135,0,.38,.03,.38,cyl);b('#a8f4fa',0,.24,0,.07,.24,.07,cyl)
-if(l>=2){b('#e5dccb',0,.24,0,.26,.05,.26,cyl);b('#5ce2fa',0,.27,0,.21,.025,.21,cyl);b('#b8f8ff',0,.36,0,.055,.18,.055,cyl)}
-for(let side of [-1,1]){
-b('#865d45',side*.54,.125,.32,.38,.07,.12)
-b('#965e3e',side*.54,.225,.39,.38,.14,.04)
-if(l>=2){b('#284344',side*.78,.28,.12,.032,.54,.032,cyl);b(lamp,side*.78,.58,.12,.088,.112,.088,sphere)}}
-if(l>=4)b(lamp,0,.47,0,.095,.095,.095,sphere)
-if(l===1)tree(p,-.56,-.56,.88)
-else if(l<=3){
-b('#d9ceb9',-.54,.056,-.54,.54,.03,.54)
-for(let gx of [-.74,-.34])for(let gz of [-.74,-.34])b('#8c5636',gx,.21,gz,.05,.30,.05,cyl)
-b(lamp2,-.54,.33,-.54,.10,.08,.10,sphere);b('#d46a4e',-.54,.44,-.54,.64,.16,.64,cone)}
-else{
-b('#e8eff5',-.54,.11,-.54,.58,.14,.58);b(lampCool,-.54,.24,-.54,.48,.36,.48,sphere);b(lamp,-.54,.46,-.54,.12,.09,.12,cone)}
-if(l<=2)tree(p,.56,-.56,.82+l*.08)
-else{
-b('#cbbba3',.54,.048,-.54,.64,.026,.58);b('#3cc4de',.54,.064,-.54,.54,.02,.48)
-b('#9c663f',.54,.095,-.54,.22,.035,.60);b('#62b850',.38,.078,-.42,.08,.01,.08,cyl);b('#62b850',.68,.078,-.64,.08,.01,.08,cyl)}
-tree(p,-.58,.58,.78+l*.10);tree(p,.58,.58,.76+l*.10)
-for(let sx of [-.28,.28])for(let sz of [-.26,.26])if(sz>0||l>=2)b('#8c5636',sx,.08,sz,.18,.05,.08)
-let flC=['#f27da8','#ffd95e','#c296f5','#ff7b63']
-for(let m=0;m<4+l*2;m++){let a=m*tau/(4+l*2)+.35,rx=.38+((m+1)%2)*.36,rz=.42;if(rz<0)continue
-let fx=(m%2?1:-1)*rx,fz=.30+(m%3)*.22
-b('#418753',fx,.06,fz,.14,.05,.14);b(flC[m%4],fx,.095,fz,.065,.055,.065,sphere)}
-let lampPts=l>=2?[[-.82,-.82],[.82,-.82],[-.82,.82],[.82,.82]]:[[-.82,.82],[.82,-.82]]
-for(let [lx,lz] of lampPts){b('#2f3c4a',lx,.18,lz,.045,.30,.045,cyl);b(lamp,lx,.35,lz,.085,.085,.085,sphere)}
-h=1.4+l*.15}
-else if(k===30){
-b('#468c52',0,.016,0,2.16,.032,2.16);b('#62b36a',0,.032,0,2.02,.024,2.02)
-b(walk,0,.046,0,.22,.024,2.06);b(walk,0,.046,0,2.06,.024,.22)
-b(walk,0,.050,0,1.22,.026,1.22,cyl);b('#5da864',0,.056,0,.92,.028,.92,cyl)
-b('#c8baa3',.16,.060,.16,.76,.024,.66,cyl);b('#38bddb',.16,.076,.16,.66,.022,.56,cyl)
-b('#8a5838',.16,.115,.16,.20,.032,.66);b('#5eb852',-.02,.092,.26,.10,.012,.10,cyl);b('#5eb852',.34,.092,.04,.09,.012,.09,cyl)
-if(l>=2){b('#d9ceb9',-.56,.062,-.54,.58,.032,.58);for(let gx of [-.78,-.34])for(let gz of [-.76,-.32])b('#8c5636',gx,.22,gz,.05,.32,.05,cyl)
-if(l<=2){b(lamp2,-.56,.34,-.54,.10,.08,.10,sphere);b('#d46a4e',-.56,.46,-.54,.68,.18,.68,cone)}
-else{b(lampCool,-.56,.26,-.54,.52,.36,.52,sphere);b(lamp,-.56,.48,-.54,.14,.10,.14,cone);b('#2c587a',-.56,.58,-.54,.08,.18,.08,cone)}}
-else tree(p,-.58,-.58,.92)
-b('#f2ead8',-.54,.07,.52,.26,.022,.22);b('#d96854',-.54,.086,.52,.10,.02,.10)
-if(l>=3){b('#9e6840',-.78,.09,.36,.16,.06,.10);b('#9e6840',-.32,.09,.70,.16,.06,.10)}
-for(let [bx,bz] of [[-.52,-.18],[.54,-.18],[-.18,.58],[.58,.52]])b('#8c5636',bx,.082,bz,.20,.05,.08)
-let flC=['#f27da8','#ffd95e','#c296f5','#ff7b63']
-for(let [fx,fz,ci] of [[-.32,-.78,0],[.34,-.78,1],[.78,-.28,2],[.78,.28,3],[-.78,.18,0],[.28,.78,1]]){b('#3d8551',fx,.06,fz,.16,.05,.16);b(flC[ci],fx,.098,fz,.075,.06,.075,sphere)}
-tree(p,-.80,-.80,.82);tree(p,.82,-.76,.88+l*.06);tree(p,.80,.80,.80+l*.06);tree(p,-.82,.78,.78)
-if(l>=2){tree(p,.48,-.78,.68);tree(p,-.82,.26,.64)}
-for(let [lx,lz] of [[-.90,-.90],[.90,-.90],[-.90,.90],[.90,.90],[0,-.92],[0,.92]]){b('#2b3844',lx,.18,lz,.04,.30,.04,cyl);b(lamp,lx,.35,lz,.082,.082,.082,sphere)}
-h=1.65+l*.15}
-else if(k===31){
-b('#458657',0,.016,0,2.12,.032,2.12);b('#64ab70',0,.032,0,1.98,.024,1.98)
-b(walk,0,.048,0,.22,.026,1.98);b(walk,0,.048,0,1.98,.026,.22);b(walk,0,.052,0,.94,.028,.94,cyl)
-for(let sx of [-.60,.60])for(let sz of [-.60,.60])b('#2f6d46',sx,.075,sz,.48,.07,.48)
-b('#edf3f7',0,.11,-.04,.74,.10,.74,cyl)
-let domeS=.62+l*.05
-b(lampCool,0,.26+l*.04,-.04,domeS,.42+l*.08,domeS,sphere)
-b(lamp,0,.22+l*.03,-.04,domeS*.54,.24+l*.05,domeS*.54,sphere)
-b('#325c7a',0,.48+l*.08,-.04,.16,.14,.16,cone)
-if(l>=2)for(let sx of [-1,1]){b('#e5eef5',sx*.46,.11,-.04,.30,.12,.36);b(lampCool,sx*.46,.22,-.04,.24,.22,.28,sphere)}
-b('#cbbba3',.58,.055,.58,.54,.026,.50);b('#38c2db',.58,.070,.58,.46,.022,.42);b('#9c663f',.58,.098,.58,.18,.03,.52)
-if(l>=3){b('#e6e2d4',-.58,.09,.58,.24,.08,.24);b(lamp2,-.58,.20,.58,.14,.18,.14,sphere)}
-for(let [fx,fz,ci] of [[-.60,-.60,0],[.60,-.60,1],[-.60,.60,2],[.36,-.60,3]]){b('#f095b8',fx,.13,fz,.18,.08,.18,sphere);b('#ffe070',fx,.14,fz,.09,.09,.09,sphere)}
-tree(p,-.84,-.24,.70);tree(p,.84,.24,.70);if(l>=2){tree(p,-.24,-.84,.68);tree(p,.24,.84,.68)}
-for(let [lx,lz] of [[-.88,-.88],[.88,-.88],[-.88,.88],[.88,.88]]){b('#2b3844',lx,.18,lz,.04,.30,.04,cyl);b(lamp2,lx,.35,lz,.082,.082,.082,sphere)}
-h=1.55+l*.16}
+else if(isPark(k)){
+// Dimensions are in plot space, shared with parkPoint.
+let botanical=k===31,garden=k===30,stone=botanical?'#eedbbb':'#ebd8b5'
+b('#42794a',0,.026,0,1.98,.052,1.98)
+b('#7bb958',0,.054,0,1.92,.028,1.92)
+b(stone,0,.079,0,.86,.024,.86,parkDisc)
+b(stone,0,.078,.84,.24,.022,.31)
+b('#489761',0,.098,0,.568,.025,.568,parkDisc)
+for(let j=0;j<4;j++){
+let x=j%2?.76:-.76,z=j<2?-.76:.76
+// Compact trees sit entirely within the reserved square.
+let crown=j===1&&botanical?'#f0a7c0':['#3f9064','#75ab50','#519656','#458462'][(i+j)%4]
+let top=.52+.035*l+.07*((i+j)%3)
+b('#8b583b',x,top*.48,z,.047,top,.047,cyl)
+b(crown,x,top,z,.213,.27,.213,sphere)
+b(j===1&&botanical?'#f7cbdd':'#99c765',x-.045,top+.125,z+.032,.155,.165,.157,sphere)
+if(l>=2){b('#486c48',x*.86,.132,z*.94,.26,.15,.147)
+b(j%2?'#ffe364':'#ec98aa',x*.86,.235,z*.94,.084,.066,.075,sphere)}
+for(let n=0;n<2+l;n++){
+let a=(j+.27+n*.085)*pi/2
+b(['#fff4b1','#ff8e99','#bc95ff','#ffb55a'][(j+i)%4],Math.sin(a)*.49,.16,Math.cos(a)*.49,.058,.068,.058,sphere)}
+let a=j*pi/2+.40,X=Math.sin(a)*.91,Z=Math.cos(a)*.91
+b('#33494b',X,.29,Z,.021,.46,.021,cyl);b(lamp,X,.55,Z,.056,.095,.056,sphere)
+if(j<2||l>=3){let side=j%2?1:-1
+b('#a55f3b',side*.887,.14,j<2?0:-.28,.108,.085,.23)
+b('#754b34',side*.946,.23,j<2?0:-.28,.032,.17,.23)}}
+if(botanical){
+b(cream,0,.17,0,.405,.13,.405,parkDisc)
+for(let a=0;a<3;a++){let x=Math.sin(a*2.094)*.17,z=Math.cos(a*2.094)*.17
+b('#79cfc8',x,.25,z,.215,.26+.06*l,.215,sphere)
+b(cream,x,.49+.06*l,z,.045,.065,.045,cone)}
+if(l>=3)b(lamp,0,.82,0,.085,.13,.085,sphere)
+}else{
+let r=garden?.445:.365
+b('#fff0ca',0,.16,0,r,.12,r,parkDisc)
+b('#46c8dc',0,.224,0,r-.045,.024,r-.045,parkDisc)
+if(garden){for(let j=-2;j<=2;j++)b('#a56e46',0,.255,j*.085,.22,.023,.074)
+for(let x of [-.12,.12])b('#734f37',x,.34,0,.025,.032,.48)}
+if(garden)for(let x of [-.24,.22])b('#64a55b',x,.245,.12,.08,.015,.065,cyl)
+for(let j=0;j<l;j++){
+let y=.30+.155*j,R=.19-j*.036
+b(cream,0,y,0,R*.36,.17,R*.36,cyl)
+b(j===l-1?lamp:'#a0edf6',0,y+.076,0,R,.036,R,parkDisc)}
+if(l>=2)for(let j=0;j<6;j++){let a=j*pi/3
+b('#afeaf5',.21*Math.sin(a),.33,.21*Math.cos(a),.017,.21,.017,cyl)}}
+h=1.3+.12*l}
 else{
 b(walk,0,.022,0,1.94,.044,1.94)
 let pal1=['#ffd486','#ffb599','#a8d5de','#f7e7c8'],pal2=['#e8b878','#e8987c','#7eb8cc','#dce6ed'],pal3=['#d88c68','#5b8aa8','#88ad8f','#b892c4'],pal4=['#f8fafc','#dcebf7','#f4e6c8','#e6f5ee']
@@ -2986,7 +3028,7 @@ let o=ctx.createOscillator(),g=ctx.createGain()
 o.type='triangle';o.frequency.setValueAtTime(f,now)
 g.gain.setValueAtTime(.0001,now);g.gain.exponentialRampToValueAtTime(.009,now+.02);g.gain.exponentialRampToValueAtTime(.0001,now+.14)
 o.connect(g);g.connect(flt);o.start(now);o.stop(now+.15)}}
-function update(zoom,light,isOcean,paused){
+function update(zoom,light,isOcean,paused,weather=''){
 if(!ctx||!ambGain||!ambFilter)return
 let now=ctx.currentTime,ms=performance.now()
 let inFlight=typeof dlg!=='undefined'&&dlg?.open&&typeof flightPage!=='undefined'&&flightPage
@@ -2997,12 +3039,18 @@ let targetGain=0,targetFreq=210
 if(zoom<8){targetFreq=155;targetGain=.007}
 else if(zoom<95){targetFreq=isOcean?245:310;targetGain=isOcean?.011:.006}
 else{targetFreq=isOcean?275:370+light*145;targetGain=(paused?.0025:.007)*(.55+.45*light)}
+if(weather==='rain'){targetFreq=1450+Math.sin(now*.37)*190;targetGain=.014+.002*Math.sin(now*.82)}
+if(weather==='snow'){targetFreq=215;targetGain=.004+.0015*Math.sin(now*.67)}
+if(weather==='firefly'&&ms>nextBirdMs&&!paused){nextBirdMs=ms+4200+Math.random()*6400
+for(let i=0;i<4;i++){let o=ctx.createOscillator(),g=ctx.createGain(),at=now+i*.093
+o.frequency.value=3350+i*13;g.gain.setValueAtTime(0,at);g.gain.linearRampToValueAtTime(.003,at+.012);g.gain.linearRampToValueAtTime(0,at+.055)
+o.connect(g);g.connect(master);o.start(at);o.stop(at+.06)}}
 ambFilter.frequency.setTargetAtTime(targetFreq,now,.35)
 ambGain.gain.setTargetAtTime(targetGain,now,.3)
 if(zoom>=115&&!paused&&!isOcean){
 if(!nextBirdMs)nextBirdMs=ms+4000+Math.random()*5000
 if(!nextHornMs)nextHornMs=ms+9000+Math.random()*8000
-if(light>.42&&ms>nextBirdMs){chirp();nextBirdMs=ms+7500+Math.random()*8500}
+if(!weather&&light>.42&&ms>nextBirdMs){chirp();nextBirdMs=ms+7500+Math.random()*8500}
 if(zoom>=145&&light>.25&&ms>nextHornMs){softHorn();nextHornMs=ms+16000+Math.random()*16000}}}
 function play(kind='click'){
 if(muted)return
@@ -3039,7 +3087,7 @@ syncBtn()
 return muted}
 return {unlock,update,play,isMuted,toggleMute,syncBtn}})()
 const CityAtmosphere=(()=>{
-let fxCanvas=null,fxCtx=null,w=0,h=0,dpr=1,drops=[],cloudMesh=null,cloudTick=0
+let weatherMode='',windClock=0,fxCanvas=null,fxCtx=null,w=0,h=0,dpr=1,drops=[],cloudMesh=null,cloudTick=0
 let lastEvTry=0,evState=null,sharedGlowGeo=null,sharedGlowMat=null
 const _m=new T.Matrix4(),_q=new T.Quaternion(),_p=new T.Vector3(),_s=new T.Vector3(),_u=new T.Vector3(),_c=new T.Color()
 
@@ -3056,7 +3104,7 @@ function ensureGlow(){
 if(sharedGlowGeo||typeof document==='undefined')return
 let cv=document.createElement('canvas');cv.width=128;cv.height=128
 let g=cv.getContext('2d'),grd=g.createRadialGradient(64,64,2,64,64,64)
-grd.addColorStop(0,'rgba(255,198,92,.48)');grd.addColorStop(.38,'rgba(255,148,42,.24)');grd.addColorStop(.74,'rgba(216,102,20,.08)');grd.addColorStop(1,'rgba(170,68,10,0)')
+grd.addColorStop(0,'rgba(255,221,158,.81)');grd.addColorStop(.38,'rgba(255,172,81,.36)');grd.addColorStop(.74,'rgba(216,102,20,.08)');grd.addColorStop(1,'rgba(170,68,10,0)')
 g.fillStyle=grd;g.fillRect(0,0,128,128)
 let tex=new T.CanvasTexture(cv)
 sharedGlowGeo=new T.PlaneGeometry(1,1);sharedGlowGeo.rotateX(-Math.PI/2)
@@ -3126,10 +3174,15 @@ _q.setFromAxisAngle(up,armAng)
 _p.set(p.x+ux*.04,p.y+.36,p.z+uz*.04);_s.set(.018,.018,.09);_m.compose(_p,_q,_s);lampArm.setMatrixAt(i,_m)
 _q.identity()
 _p.set(p.x+ux*.075,p.y+.34,p.z+uz*.075);_s.set(.055,.048,.055);_m.compose(_p,_q,_s);lampGlow.setMatrixAt(i,_m)
-if(lampPool){_p.copy(surface(V(v.x+ux*step*.09,0,v.z+uz*step*.09),.067));_q.setFromUnitVectors(up,_u.set(_p.x,R,_p.z).normalize());_s.set(step*1.08,1,step*1.08);_m.compose(_p,_q,_s);lampPool.setMatrixAt(i,_m)}}
+if(lampPool){_p.copy(surface(V(v.x+ux*step*.09,0,v.z+uz*step*.09),.067));_q.setFromUnitVectors(up,_u.set(_p.x,R,_p.z).normalize());_s.set(step*1.26,1,step*1.26);_m.compose(_p,_q,_s);lampPool.setMatrixAt(i,_m)}}
 lampPole.instanceMatrix.needsUpdate=true;lampArm.instanceMatrix.needsUpdate=true;lampGlow.instanceMatrix.needsUpdate=true
 fxGroup.add(lampPole,lampArm,lampGlow)
-if(lampPool){lampPool.instanceMatrix.needsUpdate=true;fxGroup.add(lampPool)}}
+if(lampPool){lampPool.instanceMatrix.needsUpdate=true;fxGroup.add(lampPool)
+let halos=new T.InstancedMesh(sharedGlowGeo,sharedGlowMat,roadPts.length)
+halos.frustumCulled=false
+for(let [j,p] of lampLocalPts.entries()){
+_p.set(p.x,p.y+.015,p.z);_q.identity();_s.set(.61,1,.61);_m.compose(_p,_q,_s);halos.setMatrixAt(j,_m)}
+fxGroup.add(halos);lampPool.userData.halos=halos}}
 let winLots=[]
 for(let [i,lot] of tile.ps.entries()){
 let k=town.lots[i]?.[0]||0
@@ -3166,10 +3219,12 @@ let beaconMat=new T.MeshBasicMaterial({color:0xffd35a,transparent:true,opacity:.
 let beacon=new T.Mesh(sphere,beaconMat);beacon.visible=false;fxGroup.add(beacon)
 tile._fx={group:fxGroup,sig:tile.signature,lampLocalPts,lampPole,lampArm,lampGlow,lampPool,winPool,stacks,smokeMesh,ships,shipMesh,cabinMesh,beacon,beaconMat}}
 function updateWeather(dt,zoom,hour,day,cell,skyVis,dlgOpen){
-if(!fxCtx||!fxCanvas)return
+weatherMode='';windClock+=dt;if(!fxCtx||!fxCanvas)return
 if(zoom<62||skyVis||dlgOpen||!cell||cell.r<0){if(!fxCanvas.hidden){fxCtx.clearRect(0,0,fxCanvas.width,fxCanvas.height);fxCanvas.hidden=true}return}
 let season=Math.floor((Math.max(1,day)-1)/6)%4
 let mode=season===3||cell.snow?'snow':(season===2||(season===0&&(day+cell.id)%3===0))?'rain':(hour>=19.5||hour<5)?'firefly':''
+weatherMode=mode
+let wind=Math.sin(windClock*.36+cell.id)*.034+Math.sin(windClock*.85)*.012
 if(!mode){if(!fxCanvas.hidden){fxCtx.clearRect(0,0,fxCanvas.width,fxCanvas.height);fxCanvas.hidden=true}return}
 fxCanvas.hidden=false
 fxCtx.clearRect(0,0,fxCanvas.width,fxCanvas.height)
@@ -3178,7 +3233,7 @@ let alpha=smooth(62,145,zoom)*(mode==='firefly'?.72:.62)
 if(mode==='snow'){
 fxCtx.fillStyle=`rgba(242,249,255,${alpha*.78})`
 for(let d of drops){
-d.y+=dt*(.08+.06*d.s);d.x+=dt*.018*Math.sin(d.p+d.y*12)
+d.y+=dt*(.08+.06*d.s);d.x+=dt*(wind+.018*Math.sin(d.p+d.y*12))
 if(d.y>1){d.y=0;d.x=Math.random()}
 if(d.x<0)d.x+=1;if(d.x>1)d.x-=1
 fxCtx.beginPath();fxCtx.arc(d.x*w,d.y*h,1.2+d.s*1.2,0,tau);fxCtx.fill()}}
@@ -3186,11 +3241,11 @@ else if(mode==='rain'){
 fxCtx.strokeStyle=`rgba(182,216,255,${alpha*.44})`;fxCtx.lineWidth=1.1
 fxCtx.beginPath()
 for(let d of drops){
-d.y+=dt*(.65+.35*d.s);d.x-=dt*.12
+d.y+=dt*(.65+.35*d.s);d.x-=dt*(.095-wind)
 if(d.y>1){d.y=0;d.x=Math.random()}
 if(d.x<0)d.x+=1
 let px=d.x*w,py=d.y*h
-fxCtx.moveTo(px,py);fxCtx.lineTo(px-4,py+14)}
+fxCtx.moveTo(px,py);fxCtx.lineTo(px-3+wind*28,py+10*d.s)}
 fxCtx.stroke()}
 else if(mode==='firefly'){
 for(let [i,d] of drops.slice(0,22).entries()){
@@ -3220,7 +3275,7 @@ buildTileFx(d,d===tile&&town?town:townOf(d.c.id));budget--}
 let fx=d._fx;if(!fx)continue
 fx.group.visible=zoom>88&&!!d.buildings?.visible
 if(fx.lampGlow){fx.lampGlow.visible=nightStrength>.01;fx.lampGlow.material.color.setRGB(1,.73,.36).multiplyScalar(nightStrength)}
-if(fx.lampPool)fx.lampPool.visible=nightStrength>.01
+if(fx.lampPool)fx.lampPool.userData.halos.visible=fx.lampPool.visible=nightStrength>.01
 if(fx.winPool)fx.winPool.visible=nightStrength>.01
 if(d!==tile)for(let m of [fx.smokeMesh,fx.shipMesh,fx.cabinMesh,fx.beacon])if(m)m.visible=false}
 if(sharedGlowMat)sharedGlowMat.opacity=nightStrength*.95
@@ -3270,7 +3325,7 @@ fx.beacon.scale.setScalar(.18+.06*Math.sin(now*.01))
 fx.beaconMat.color.setHex(evState.col)}
 }else{fx.beacon.visible=false;if(evState&&now>=evState.end)evState=null}}}
 function activeEvent(){return evState&&performance.now()<evState.end?evState:null}
-return {resize,update,onDrop,activeEvent}})()
+return {resize,update,onDrop,activeEvent,weather:()=>weatherMode}})()
 const isPark=k=>k===6||k===30||k===31
 function geology(cells,T){
 let V=(x,y,z)=>new T.Vector3(x,y,z),plates=[]
@@ -3310,6 +3365,27 @@ let alpine=c.high,k=alpine?6:i%5===0?(style+2)%6:style,h=.72+l*.33+(i%3)*.07
 let b=(...a)=>shape(p,...a),wood='#754831',linen='#ffeed4',ink='#33455b'
 b('#aba592',0,.05,0,1.80,.10,1.70)
 if(l>=2)b('#7b8693',0,.10,0,1.44,.12,1.24)
+// Entry steps, recessed balcony fronts, planters and roof accents.
+for(let j=0;j<3;j++)b(linen,0,.065+j*.045,.91-j*.096,.46-j*.046,.082,.11)
+for(let side of [-1,1]){
+b(wood,.59*side,.24,.65,.052,.43,.055)
+b(lamp,.59*side,.48,.65,.055,.086,.055,sphere)
+if(l>=2){b(wood,side*.42,.51,.69,.30,.10,.145)
+for(let n=-1;n<=1;n++)b(n===0?'#ffc95a':'#e97586',side*.42+n*.083,.607,.69,.056,.067,.056,sphere)}}
+if(l>=3)for(let j=2;j<=l;j++){
+let y=j*.30+.16,x=j%2?.30:-.30
+b(linen,x,y,.71,.66,.05,.26);b(ink,x,y+.14,.826,.66,.028,.034)
+for(let q=-2;q<=2;q++)b(ink,x+.147*q,y+.07,.826,.018,.14,.02)}
+if(l===4)for(let j=-1;j<=1;j++)b('#3d6385',-.24,h+.48,j*.14-.12,.52,.028,.119)
+let roofTrim=i%3===0?'#485966':'#f8dbb4'
+for(let side of [-1,1]){
+b(roofTrim,side*.63,h*.50,.57,.065,h,.067)
+b(roofTrim,side*.63,h*.50,-.57,.065,h,.067)
+for(let j=0;j<=l;j++){
+b(linen,side*.38,.166+j*.30,.60,.28,.031,.09)
+b(wood,side*.38,.28+j*.30,.60,.018,.19,.014)}
+if(l>=2)b(ink,.66*side,h*.5,-.43,.047,h,.065)}
+b(linen,0,h-.03,0,1.44,.083,1.27)
 let bodyW=l>=4?1.36:1.30,bodyD=l>=4?1.18:1.14
 b(l>=4?(i%2?'#f3f7fb':'#e8eef4'):(alpine?i%2?wood:'#c79563':wall),0,h/2,0,bodyW,h,bodyD)
 if(l===3){
@@ -3341,7 +3417,9 @@ b(alpine?wood:wall,0,h+.03,0,1.02,.14,1.12)
 if(l>=3){b(wood,0,h+.28,0,.56,.38,1.08);b(linen,0,.56,.68,1.16,.06,.24);for(let j=-2;j<=2;j++)b(wood,j*.22,.66,.78,.04,.20,.04);b(wood,0,.76,.78,1.02,.04,.04)}
 b(ink,.40,h+.38,-.28,.16,.76,.16);h+=.72
 }else if(k===1){b(trim,0,h+.20,0,1.14,.58,1.08,cone);b(wall,-.52,h*.60,-.42,.24,h*1.18,.24,cyl);h+=.62}
-else if(k===2){b(tile,0,h+.04,.02,1.52,.11,1.30);b(wall,.18,h+.24,0,.80,.38,.86);b(trim,.18,h+.46,0,.92,.09,.98);h+=.56}
+else if(k===2){b(tile,0,h+.04,.02,1.52,.11,1.30);b(wall,.18,h+.24,0,.80,.38,.86)
+b(glass,.18,h+.26,.435,.64,.20,.031);b(lamp2,-.223,h+.24,0,.032,.18,.43)
+for(let x of [-.58,-.39])b('#6b9f58',x,h+.17,-.28,.109,.142,.106,sphere);b(trim,.18,h+.46,0,.92,.09,.98);h+=.56}
 else if(k===3){b(linen,0,h+.04,0,1.42,.12,1.20);b(trim,0,h+.10,0,1.06,.72,1.02,sphere);h+=.48}
 else{b(tile,0,h+.04,0,1.42,.10,1.30);for(let x of [-.28,.28])b('#335984',x,h+.14,0,.50,.05,.84).rotation.x=.22;h+=.30}
 tree(p,-.80,-.65,.72);if(l>=2)tree(p,.80,.62,.62);return h}
@@ -3671,7 +3749,7 @@ p._spotSetback=Math.min((p.k===30||p.k===31)?1.24:p.k===29?1.32:1.15,Math.max(.2
 for(let p of d.lots)if(p.k&&p.front)add(p.v,p.front,d.step*.07)
 d.addPavement=add;d.clearSpace=(x,z,r)=>!(grid.get(key(cell(x),cell(z)))||[]).some(([a,b,w])=>segPointDist(a.x,a.z,b.x,b.z,x,z)<=w+r)
 d.safeTree=(g,x,z,r)=>{
-let a=g.rotation.y,s=g.scale.x,X=g.position.x+s*(x*Math.cos(a)+z*Math.sin(a)),Z=g.position.z+s*(z*Math.cos(a)-x*Math.sin(a))
+let a=g.rotation.y,s=g.scale.x,X=(g.plotOrigin||g.position).x+s*(x*Math.cos(a)+z*Math.sin(a)),Z=(g.plotOrigin||g.position).z+s*(z*Math.cos(a)-x*Math.sin(a))
 return d.clearSpace(X,Z,s*r*.47+.055)}}
 function continuousRidge(pass,step,pos,idx,heights,original){
 let {axis,mid,half}=pass,reach=Math.max(14,half*2.1,step*4.5)
@@ -3933,6 +4011,7 @@ b('#96aebe',0,.40,-.30,1.72,.76,1.0)
 if(l>=2)b('#728ea3',0,.96,-.30,1.44,.38,.86)
 for(let j=-1;j<=1;j++){b(steel,j*.54,.38,.19,.46,.56,.04);b(gold,j*.54,.74,.20,.48,.09,.07)}
 for(let s of [-1,1]){b(s<0?aqua:red,s*.49,.22,.56,.58,.30,.48);b(white,s*.49,.22,.83,.54,.27,.1)}
+if(l>=4)for(let j=-1;j<=1;j++)b(lampCool,.54*j,1.05,.147,.42,.12,.042)
 if(l>=3)b('#335b87',0,1.22,-.30,1.18,.06,.66).rotation.x=.16
 h=1.1+.22*l
 }else if(k===13){
@@ -3941,16 +4020,21 @@ b(white,0,.54,-.30,1.20,1.00,.98);b('#528888',0,1.12+l*.06,-.28,.62,.60,.62,sphe
 for(let j=-2;j<=2;j++)b(white,j*.155,.52,.39,.058,.92,.058,cyl)
 b(red,0,1.05,.39,.60,.48,.38,cone)
 if(l>=3){b(aqua,0,1.48,-.28,.10,.38,.10,cyl);b(lamp,0,1.72,-.28,.16,.16,.16,sphere)}
+if(l>=4)for(let a of [-1,1]){b(steel,a*.62,1.74,0,.54,.10,1.49);b(lamp,a*.62,1.88,0,.082,.19,.082,sphere)}
 h=1.78+.15*l
 }else if(k===14){
 b('#d44635',0,.45,0,1.56,.84,1.40);b(white,0,.90,0,1.64,.12,1.47)
 for(let j of [-1,0,1]){b(steel,j*.46,.38,.73,.38,.54,.05);b(gold,j*.46,.61,.76,.28,.08,.02)}
+if(l>=2){b(red,.34,1.04,.08,.67,.16,.55);b(lampCool,.34,1.16,.08,.25,.11,.13)}
+if(l>=4)for(let x of [-.46,0,.46])b(lamp,x,.80,.776,.24,.06,.04)
 b(white,-.48,1.05,-.39,.46,1.78+.16*l,.46);b(red,-.48,1.98+.16*l,-.39,.40,.34,.40,cone)
 if(l>=3){b('#e8eff5',.44,.98,-.22,.64,.14,.64);b(lamp,.44,1.10,-.22,.22,.08,.22,cyl)}
 h=2.2
 }else if(k===15){
 for(let j of [-1,1]){
 b('#bcd5d9',j*.42,.66,0,.38,1.22+.12*l,.38,cyl)
+if(l>=2)b(steel,j*.42,.92,0,.395,.065,.395,cyl)
+if(l>=4)b(lampCool,j*.42,1.94,0,.12,.22,.12,sphere)
 b(aqua,j*.42,1.28+.12*l,0,.40,.17,.40,cyl)
 b(steel,j*.42,.35,0,.40,.09,.40,cyl)}
 if(l>=3)b('#51cde9',0,.26,-.48,.92,.26,.46)
@@ -4118,7 +4202,7 @@ let c=$('header div');if(c)c.innerHTML='Coffer <span style="color:#95e7cf">Selen
 
 const {cells,land,groups,byId,sea}=planet(T),R=4000,up=V(0,1,0),seaColor=0x0e4067
 const handheld=navigator.maxTouchPoints>0||window.matchMedia?.("(pointer:coarse)")?.matches
-const renderer=new T.WebGLRenderer({canvas:cv,alpha:true,antialias:!handheld}),scene=new T.Scene(),cam=new T.OrthographicCamera(-1,1,1,-1,1,18000),ray=new T.Raycaster()
+const renderer=new T.WebGLRenderer({canvas:cv,alpha:true,antialias:true}),scene=new T.Scene(),cam=new T.OrthographicCamera(-1,1,1,-1,1,18000),ray=new T.Raycaster()
 renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFShadowMap
 const sun=new T.DirectionalLight(0xfff3ce,2),amb=new T.HemisphereLight(0xfbfdff,0xb7bffa,1.8)
 sun.castShadow=true;Object.assign(sun.shadow.camera,{left:-37,right:37,top:37,bottom:-37,near:1,far:170});sun.shadow.normalBias=.026;sun.shadow.mapSize.setScalar(handheld?512:1024)
@@ -4184,9 +4268,10 @@ return atlas}
 const cragMap=terrainAtlas()
 globe.geometry.setAttribute('uplift',new T.Float32BufferAttribute(heights,1))
 globe.material.onBeforeCompile=sh=>{
+sh.uniforms.solarRay={value:solarRay}
 sh.uniforms.tide=tide;sh.uniforms.lightSpot=lightSpot;sh.uniforms.fadeMap=fadeMap;sh.uniforms.crags={value:cragMap}
 sh.vertexShader='attribute float settlement,uplift; varying float zone,alt; varying vec3 loc;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nzone=settlement;alt=uplift;loc=position;')
-sh.fragmentShader='varying float zone,alt; varying vec3 loc;uniform float fadeMap,tide;uniform vec3 lightSpot;uniform sampler2D crags;\n'+sh.fragmentShader.replace('#include <color_fragment>',`
+sh.fragmentShader='uniform vec3 solarRay;varying float zone,alt; varying vec3 loc;uniform float fadeMap,tide;uniform vec3 lightSpot;uniform sampler2D crags;\n'+sh.fragmentShader.replace('#include <color_fragment>',`
 #include <color_fragment>
 if(zone>=0.){
 vec3 n=normalize(loc);
@@ -4229,6 +4314,9 @@ vec3 beach=mix(vec3(.94,.77,.48),vec3(.63,.53,.33),smoothstep(-.038,.0,d));
 beach*=.95+.11*curl.b;
 diffuseColor.rgb=mix(beach,water,smoothstep(-.007,.006,d));
 }
+float incidence=dot(normalize(loc),solarRay);
+vec3 twilight=mix(vec3(.19,.24,.39),vec3(1.),smoothstep(-.2,.24,incidence));
+diffuseColor.rgb*=mix(twilight,vec3(1.),fadeMap);
 `)}
 function mountainRange(){
 let L=[]
@@ -4620,14 +4708,14 @@ if(i%40===39){let saved=seed;yield;seed=saved}
 let [k,l]=town.lots[i]||[0,0],v=k?(parcel._spot||parcel.v):parcel.v
 let isPop=k>0&&tile._focusLot===i
 let sFactor=parcel._spotSetback??parcel.setback??parcel.fit??1
-let size=step*(k===1?.28:k===29?.38:(k===30||k===31||k===11||k===9)?.365:.325)*sFactor
+let size=step*(k===1?.294:isPark(k)?.378:k===29?.38:(k===11||k===9)?.38:.36)*sFactor
 // Keep the roofline legible even when the kerb forces a narrow footprint.
-let rise=k===9?Math.max(size*1.15,step*.34):k===11?Math.max(size*1.12,step*.305):k===29?Math.max(size*1.18,step*.42):size
+let rise=k===9?Math.max(size*1.15,step*.34):k===11?Math.max(size*1.12,step*.305):k===29?Math.max(size*1.18,step*.50):size*(k===1?1.17:1.08)
 let surf=surface(v,.038)
 let p
 if(isPop){tile.popGroup=group(tile.root,surf.x,surf.y,surf.z);p=group(tile.popGroup,0,0,0)}
 else p=group(m,surf.x,surf.y,surf.z)
-p.safeTree=tile.safeTree;p.scale.set(size,rise,size);p.rotation.y=parcel.front?Math.atan2(parcel.front.x-v.x,parcel.front.z-v.z):-tile.c.i*2.4
+p.plotOrigin=surf;p.safeTree=tile.safeTree;p.scale.set(size,rise,size);p.rotation.y=parcel.front?Math.atan2(parcel.front.x-v.x,parcel.front.z-v.z):-tile.c.i*2.4
 if(isPop){
 tile.popBorn=-1
 let rg=new T.RingGeometry(size*.72,size*1.08,28);rg.rotateX(-Math.PI/2)
@@ -4966,7 +5054,7 @@ if(roadPathCache.has(k))return roadPathCache.get(k)
 let out=garage(d,d.lots[a],d.lots[b])
 if(out)out._meta=buildPathMeta(out,streets)
 roadPathCache.set(k,out);return out}
-function parkEntry(lot){return lot?.v}
+function parkEntry(lot){return isPark(lot.k)?parkPoint(d,lot,0):lot.v}
 function pedTrip(a,b){
 let k=a+'/'+b
 if(walkPathCache.has(k))return walkPathCache.get(k)
@@ -5240,7 +5328,7 @@ let bodyCount=0,lightCount=0
 for(let i=0;i<vehicles.length;i++){
 let v=vehicles[i];if(v.parked)continue;if(v.wait>0){v.wait-=simDt;continue}
 if(!v.pose&&!v.s&&v.ownerIdx>=0){
-let p=d.fleet.people[v.ownerIdx],ht=(hour+p.shiftOff+24)%24
+let p=d.fleet.people[v.ownerIdx],ht=(solarHour(d.c.v)+p.shiftOff+24)%24
 let slot=ht<6?-1:ht<14.5?0:ht<19?1:2
 let window=v.leg===1&&v.loops.length===2?2:v.leg
 if(v.leg===0?slot!==0:slot>=0&&slot<window)continue}
@@ -5302,7 +5390,7 @@ carLightMesh.visible=lightCount>0;carLightMesh.count=lightCount;carLightMesh.ins
 function animatePeople(dt=.033){
 let simDt=dt*(rate===0?0:rate===1?1.0:2.0)
 simTime+=simDt
-let lightLvl=Math.min(1,Math.max(0,Math.sin((hour-6)*pi/12)*3)),nightLights=lightLvl<.48
+let lightLvl=sunlight(center),nightLights=lightLvl<.48
 if(zoom>55)animateWorldTraffic(simDt,nightLights)
 else if(worldCrowd)worldCrowd.visible=false
 for(let tile of cache.values())if(tile.fleet){
@@ -5316,10 +5404,14 @@ if(zoom>105&&crowdTileId!==d.c.id)spawnPeople(!d.fleet)
 if(!crowd)return
 crowd.visible=zoom>115;if(!crowd.visible&&following<0)return
 walkCity(d,people,avatar,vehicles,following)}
+function parkPoint(d,lot,angle){
+let c=lot._spot||lot.v,yaw=lot.front?Math.atan2(lot.front.x-c.x,lot.front.z-c.z):-d.c.i*2.4
+let size=d.step*.378*(lot._spotSetback??lot.setback??lot.fit??1)
+return surface(V(c.x+.715*size*Math.sin(yaw+angle),0,c.z+.715*size*Math.cos(yaw+angle)),.041+.10*size)}
 function walkCity(d,people,avatar,vehicles,following){
-let count=0,idleSlot=new Map()
+let count=0,idleSlot=new Map(),districtHour=solarHour(d.c.v)
 for(let [i,p] of people.entries()){
-let ht=(hour+24+p.shiftOff)%24,phaseId=ht<6?-1:ht<14.5?0:ht<19?1:2
+let ht=(districtHour+24+p.shiftOff)%24,phaseId=ht<6?-1:ht<14.5?0:ht<19?1:2
 // Keep a walker on the same leg through schedule changes and day rollovers.
 let pedDt=Math.max(0,Math.min(.1,simTime-(p.lastSeen??simTime)))
 p.lastSeen=simTime
@@ -5346,6 +5438,12 @@ p.visible=canWalk||canIdle||i===following
 p.initialized=true
 if(!p.visible){p.v.copy(d.lots[k].v);continue}
 if(moving){
+if(!p.enRoute&&isPark(d.lots[from]?.k)&&p.stroll){
+let a=Math.atan2(Math.sin(p.stroll),Math.cos(p.stroll))
+p.stroll=Math.sign(a)*Math.max(0,Math.abs(a)-pedDt*.86)
+p.v.copy(parkPoint(d,d.lots[from],p.stroll));p.phaseId=phaseId-1
+if(p.stroll){let back=parkPoint(d,d.lots[from],0).sub(p.v).normalize();tx=back.x;tz=back.z;v=p.v}}
+if(!v){
 if(!p.enRoute)p.simS=due?0:meta.totalLen*elapsed/duration
 else p.simS=Math.min(meta.totalLen,p.simS+pedDt*p.walkSpeed)
 p.enRoute=p.simS<meta.totalLen
@@ -5353,31 +5451,21 @@ if(!p.enRoute)p.finished=phaseId
 let sp=samplePath(meta,p.simS),a=samplePath(meta,p.simS-.32),b=samplePath(meta,p.simS+.32)
 let angle=Math.atan2(b.x-a.x,b.z-a.z);tx=Math.sin(angle);tz=Math.cos(angle)
 let sw=d.step*.113*p.sideSign*smooth(0,d.step*.36,Math.min(p.simS,meta.totalLen-p.simS))
-v=surface(V(sp.x-tz*sw,0,sp.z+tx*sw),.065)
+v=surface(V(sp.x-tz*sw,0,sp.z+tx*sw),.065)}
 }else{
 let lot=d.lots[k],slot=idleSlot.get(k)||0;idleSlot.set(k,slot+1)
 let sv=lot._spot||lot.v
 if(inPark){
-let parkR=Math.min(lotK===6?.46:.64,d.step*(lotK===6?.22:.30)),mode=[2,2,1,0,1,0][slot%6]
-if(mode===0){
-p.status="Гуляет по парку"
-let dir=i%2?1:-1,ang=(i*1.93+simTime*.14*dir)%tau,r=parkR*(.76+.10*Math.sin(ang*2))
-v=surface(V(sv.x+Math.cos(ang)*r,0,sv.z+Math.sin(ang)*r),.065)
-tx=-Math.sin(ang)*dir;tz=Math.cos(ang)*dir
-parkLeg=.016*Math.sin(simTime*2.8+i)
-}else if(mode===1){
-let bA=(Math.floor(slot/2)*1.57+.78)%tau,r=parkR*.48
-v=surface(V(sv.x+Math.cos(bA)*r,0,sv.z+Math.sin(bA)*r),.065)
-sitDrop=-.028;p.status="Отдыхает на скамейке"
-let look=bA+pi+Math.sin(simTime*.75+i)*.22
-tx=Math.sin(look);tz=Math.cos(look)
-}else{
-p.status=(idleSlot.get(k)>1||slot%6===0)?"Беседует в парке":"Отдыхает в парке"
-let pairIdx=Math.floor(slot/6),side=slot&1,pairA=(k*1.7+pairIdx*2.3)%tau,r=parkR*.58
-let cx=sv.x+Math.cos(pairA)*r,cz=sv.z+Math.sin(pairA)*r,sep=side?-.095:.095,faceA=pairA+pi*.5
-v=surface(V(cx+Math.cos(faceA)*sep,0,cz+Math.sin(faceA)*sep),.065)
-let lookA=side===0?faceA+pi:faceA
-tx=Math.cos(lookA+Math.sin(simTime*1.1+i)*.14);tz=Math.sin(lookA+Math.sin(simTime*1.1+i)*.14)}
+let mode=slot%6,dir=slot%2?1:-1
+let angle=mode<2?(.80+Math.floor(slot/6)*2.8+(mode?-.14:.14)):mode===2?pi/2:mode===4?-pi/2:(simTime*.24*dir+i)
+let delta=Math.atan2(Math.sin(angle-(p.stroll||0)),Math.cos(angle-(p.stroll||0)))
+p.stroll=(p.stroll||0)+Math.sign(delta)*Math.min(Math.abs(delta),pedDt*.72)
+v=parkPoint(d,lot,p.stroll)
+let tangent=parkPoint(d,lot,p.stroll+(Math.abs(delta)>.05?Math.sign(delta):dir)*.02).sub(v).normalize()
+tx=tangent.x;tz=tangent.z
+if(Math.abs(delta)>.05||mode===3||mode===5){p.status='Гуляет по аллее';parkLeg=.015*Math.sin(simTime*3+i)}
+else if(mode<2)p.status='Беседует в парке'
+else{p.status='Отдыхает у скамейки';let facing=sv.clone().sub(v).normalize();tx=facing.x;tz=facing.z}
 }else{
 let pairIdx=slot>>1,side=slot&1,pairA=(k*1.7+pairIdx*2.3)%tau,ringR=Math.min(.48,d.step*.24)*(1+(pairIdx%2)*.45)
 let cx=sv.x+Math.cos(pairA)*ringR,cz=sv.z+Math.sin(pairA)*ringR
@@ -5399,7 +5487,7 @@ avatar.visible=count>0;avatar.count=count;avatar.instanceMatrix.needsUpdate=true
 const drawBlocks=blockWorld()
 function resize(){
 let w=innerWidth,h=innerHeight;mobile=w<=980||h<=590
-renderer.setPixelRatio(Math.min(devicePixelRatio,handheld?1.12:1.35));renderer.setSize(w,h,false)
+renderer.setPixelRatio(Math.min(devicePixelRatio,handheld?1.65:1.35));renderer.setSize(w,h,false)
 if(typeof CityAtmosphere!=='undefined')CityAtmosphere.resize(w,h)
 let sky=$('#sky'),g=sky.getContext('2d');sky.width=w;sky.height=h;seed=76
 cosmos(g,w,h);for(let i=0;i<0;i++){g.fillStyle='rgba(220,230,255,'+rand()*.8+')';g.beginPath();g.arc(rand()*w,rand()*h,rand()*1.2,0,7);g.fill()}
@@ -5604,7 +5692,7 @@ camera();activate(hitCell(center));lod();labels(!zoomingFast);dirty=false}
 else if(!zoomingFast&&wasZoomingFast)labels(true)
 wasZoomingFast=zoomingFast
 if(handheld){
-let quality=(touches.size>1||zoomingFast||touches.size&&renderer.getPixelRatio()<1)?.84:1.12
+let quality=(touches.size>1||zoomingFast||touches.size&&renderer.getPixelRatio()<1.4)?1.25:1.65
 if(renderer.getPixelRatio()!==Math.min(devicePixelRatio,quality))renderer.setPixelRatio(Math.min(devicePixelRatio,quality))}
 processJob(dt,zoomingFast)}
 
@@ -5736,6 +5824,16 @@ if(!h||i>=t.lots.length)return
 let v=lens==='value'?h.value[i]/100:lens==='smog'?+!h.smog[i]:lens==='access'?+(h.access[i]&&h.power>=0):lens==='wet'?+(h.wet[i]&&h.water>=0&&h.sewer>=0):+h[lens]?.[i]
 return new T.Color('#e16158').lerp(new T.Color('#49ddbf'),v)}
 const wardColors=['#99acaa','#95d7ad','#e8ac5f','#aab1ff'],wardNames=['Без правил','Садовый','Производственный','Торговый']
+function expandDistrict(){
+let t=cur(),plan=E.expansion(t)
+if(!plan){note('Нет подходящей свободной земли. Можно повысить плотность или освоить соседний город.');return}
+let {op,line,gain,cost,lot}=plan
+box('Новый квартал','<p>'+(op==='avenue'?'Новая улица разделит свободную землю на участки.':'Дорога подключит свободные участки на окраине.')+'</p><p>Участок № '+(lot+1)+' · +'+gain+' участков · '+cost+' ◈</p>')
+btn(dlg,'Проложить улицу',async()=>{
+if(await act(op,line,2)){dlg.close();rebuild();setAsideHidden(true)
+let p=current()?.lots[lot];if(p)fly(globalPoint(currentCell,p.v),425)
+note('Квартал подключён. Выбери участок для строительства.')}},'action').disabled=t.cash<cost
+btn(dlg,'Вернуться к плану',planMenu)}
 function planMenu(){
 if(!own())return note('Сначала возьми город под управление')
 let t=cur(),a=E.stats(t,s),need=E.demand(t,a)
@@ -5743,6 +5841,7 @@ box('Городской план','<div id="choices"></div><div class="grid" id=
 let tabs=['roads','zones','civic','maps','wards'],tips=['Протяни улицу через пустую землю. Концы дойдут до границ участков. Для изменения уже существующих дорог используй узлы.','Выше число — больше спрос. Проведи кистью по подключённым участкам.','Укажи место на карте. Жёлтая обводка показывает прирост охвата. Подтверди стройку отдельной кнопкой.','Красный отмечает проблемные районы. Нажми на участок, чтобы узнать подробности.','Проведи кистью по земле и зданиям. Новое правило заменяет предыдущее. Число справа показывает площадь в участках.']
 function selectTab(i){tabs.forEach((name,j)=>{$('#'+name).style.display=i===j?'grid':'none';$('#choices').children[j].classList.toggle('active',i===j)});$('#explain').textContent=tips[i]}
 ;['Улицы','Зоны','Службы','Карта','Районы'].forEach((label,i)=>btn($('#choices'),label,()=>selectTab(i)))
+btn($('#roads'),'Освоить новый квартал',expandDistrict,'action')
 for(let k of [6,30,31,8,7]){let locked=E.locked(t,k);btn($('#civic'),E.types[k][0]+(locked?' · от '+E.locks[k]+' жителей':' · '+E.price(t,k,0)+' ◈'),()=>services(k)).disabled=locked}
 selectTab(0)
 for(let k of [1,2,3,0]){
@@ -5872,18 +5971,73 @@ for(let b of Object.values(s.towns))if(t!==b){let el=document.createElement('div
 ;['Поезд','Рейс','Судно'].forEach((label,i)=>btn(el.lastChild,label,async()=>{if(await act('freight',b.id,i)){dlg.close();syncRoutes();fly(center,1)}}))}}
 function civicModel(p,k,l,i){
 let b=(...args)=>shape(p,...args),ink='#344f63',wall='#ffe7bb',mint='#3bc6b2',brick='#d65b39'
-if(k===29)return padModel(p,l);if(k===27){let h=4+l*.8;b(ink,0,h/2,0,1,h,1);for(let j=.3;j<h;j+=.28)b('#80cce0',0,j,0,1.05,.115,1.05);b(wall,0,h+.32,0,.055,.7,.055);return h+.7}
-if(k===19){for(let j=-1;j<=1;j++)for(let a of [-1,1])tree(p,j*.55,a*.38,.92);return 1.6}
-if(k===17){for(let x of [-.45,.45]){b(ink,x,.22,0,.83,.45,.83,cyl);b(mint,x,.46,0,.75,.02,.75,cyl)}return .5}
+if(k===29)return padModel(p,l);if(k===27){let h=4+l*.8
+for(let side of [-1,1]){
+b(l>=3?mint:wall,.49*side,h/2,.49,.066,h,.066)
+if(l>=2)b(ink,side*.59,h*.26,0,.24,h*.52,.72)
+if(l>=3)for(let j=0;j<3;j++)b(lampCool,side*.59,h*.52-j*.22,0,.265,.08,.74)}
+if(l>=4){b(glass,0,h+.13,0,.83,.27,.83);b(mint,0,h+.29,0,.88,.065,.88);b(lamp2,0,h+.7,0,.068,.091,.068,sphere)}
+b(ink,0,h/2,0,1,h,1);for(let j=.3;j<h;j+=.28)b('#80cce0',0,j,0,1.05,.115,1.05);b(wall,0,h+.32,0,.055,.7,.055);return h+.7}
+if(k===19){
+b('#659757',0,.035,0,1.96,.07,1.96)
+for(let j=-1;j<=1;j++)tree(p,j*.58,-.59,.93)
+b('#a36c42',-.36,.34,.23,.85,.6,.62)
+for(let a of [-1,1])b('#364b50',-.36+a*.236,.72,.23,.55,.07,.79).rotation.z=-a*.42
+b(lamp,-.5,.4,.55,.19,.20,.04);b(ink,-.19,.25,.55,.18,.40,.04)
+for(let j=0;j<l;j++)b('#b47d4c',.56,.15+j*.128,.38,.074,.56,.074,cyl).rotation.z=pi/2
+if(l>=2)for(let a of [-1,1])b(ink,.51+a*.18,.71,-.24,.056,1.42,.056)
+if(l>=3){b(wall,.51,1.38,-.24,.57,.34,.48);b(glass,.51,1.42,.012,.48,.18,.025);b('#385849',.51,1.62,-.24,.67,.14,.60)}
+if(l>=4)b(lamp,.51,1.78,-.24,.066,.11,.066,sphere)
+return 1.85}
+if(k===17){
+b(ink,0,.06,0,1.96,.12,1.94)
+for(let x of [-.45,.45]){
+b('#aabdc0',x,.26,.12,.43,.32,.43,parkDisc)
+b(mint,x,.425,.12,.37,.02,.37,parkDisc)
+b(ink,x,.46,.12,.055,.07,.83)
+b(wall,x,.55,.12,.084,.16,.084,cyl)
+if(l>=2)b('#ecc768',x,.46,.12,.81,.05,.047)
+if(l>=3)b(lampCool,x,.66,.12,.067,.08,.067,sphere)}
+b(wall,0,.36,-.61,1.45,.5,.48);b(ink,0,.64,-.61,1.53,.09,.57)
+if(l>=4)for(let j=-1;j<=1;j++)b('#497eaf',j*.46,.75,-.61,.42,.046,.48).rotation.x=.26
+return .93}
 b(ink,0,.08,0,1.94,.16,1.94)
 let c=[mint,brick,wall,'#b68754','#875482','#929bad',brick,'#5294af',mint,'#3d96b1',ink,'#df892f'][k-17]
-b(wall,0,.45,-.23,1.62,.67,1);b(c,0,.83,-.23,1.75,.15,1.1)
-for(let a of [-1,0,1])b(ink,.5*a,.47,.28,.39,.41,.03)
-if(k===25){for(let a of [.5,.8])b(wall,0,.19,a,1.92,.04,.06)}
-else if(k===26){b(ink,.54,1.25,0,.21,1.2,.21);b(mint,.54,1.86,0,.52,.32,.52)}
-else if(k===28){b(c,-.6,1,.6,.1,2,.1);b(c,0,2,.6,1.5,.1,.1)}
-else for(let a=0;a<1+(k%3);a++)b(c,-.57+a*.49,1.12,-.4,.28,.6+l*.11,.28,cyl)
-return 2.1}
+let skin=[wall,'#ddad80','#96b7bf','#eef0de'][l-1],top=.84+.13*l
+b(skin,0,top/2,-.23,1.62,top,1)
+b(c,0,top,-.23,1.74,.12,1.10)
+for(let a of [-1,0,1]){
+b(ink,.5*a,.47,.28,.39,.55,.04)
+b(a===0?lamp:glass,a*.5,.77,.292,.36,.12,.044)
+if(l>=2)b(cream,a*.5,.66,.36,.41,.04,.15)}
+for(let side of [-1,1])for(let z of [-.55,-.26,.03])b(l>=3?lampCool:glass,.812*side,.62,z,.028,.25,.19)
+if(l>=3){b(ink,0,top+.18,-.50,1.25,.28,.34);b(lampCool,0,top+.19,-.32,1.08,.13,.03)}
+if(l===4)for(let j=-1;j<=1;j++)b('#315980',j*.45,top+.14,.057,.41,.048,.42).rotation.x=.27
+if(k===18){
+for(let j=-4;j<=4;j++)b(j%2?cream:brick,j*.168,.87,.49,.17,.052,.44).rotation.x=.26
+for(let j=0;j<l+2;j++)b('#e6a24a',j*.185-.51,.315,.70,.085,.07,.12,sphere)
+b('#8f5535',0,.22,.70,1.37,.136,.33);b(brick,-.57,top+.38,-.12,.17,.82,.17)}
+if(k===20||k===21){
+for(let j=0;j<l+2;j++)b(j%2?'#bd8658':'#8d593a',-.34,.245+.13*j,.64,k===20?.075:.76,k===20?.94:.10,k===20?.075:.36,k===20?cyl:cube).rotation.z=k===20?pi/2:0
+b('#edbc56',.55,.43,.66,.36,.56,.41);b(ink,.55,.62,.87,.26,.15,.04)}
+if(k===22||k===23){
+for(let x of [-.52,.52]){
+b(ink,x,top+.40,-.16,.145,1.02,.145,cyl)
+b(k===22?'#e6ae44':brick,x,top+.87,-.16,.16,.18,.16,cyl)}
+for(let j=0;j<l+3;j++)b(k===22?'#71717c':'#bd6542',-.6+j*.20,.24,.68,.12,.14+.07*(j%2),.18,sphere)}
+if(k===24||k===25){
+for(let a of [-1,1])b('#a4b1bc',0,.18,.66+a*.15,1.9,.04,.04)
+for(let j=0;j<(k===25?3:2);j++){
+let x=k===25?(j-1)*.59:j*.86-.43
+b(j===1?brick:c,x,.30,.66,.55,.20,.29);b(lampCool,x,.45,.66,.38,.12,.26)
+for(let a of [-1,1])b('#23343c',x+a*.17,.24,.806,.092,.12,.043)}}
+if(k===26){
+b(ink,.54,1.25,0,.21,1.2,.21);b(mint,.54,1.86,0,.52,.32,.52);b(cream,.54,2.06,0,.61,.08,.61)
+b(cream,0,.26,.63,1.06,.14,.11);b(cream,0,.32,.63,.19,.05,.58);b(brick,.43,.37,.63,.13,.26,.06)}
+if(k===28){
+b(c,-.6,1,.6,.1,2,.1);b(c,0,2,.6,1.5,.1,.1);b(ink,.38,1.54,.6,.04,.91,.04)
+for(let j=0;j<l;j++)b(j%2?brick:mint,.2,.29+j*.22,.63,.73,.20,.36)}
+return Math.max(2.1,top+1)}
 
 
 let lastActivity=performance.now(),previousNormal=null,lastBearing=0,moonClock=0
@@ -5982,7 +6136,7 @@ let skyDistance=dist*Math.max(1,zoom/.30)
 let bodies=Flight3D.overview(renderer,t,skyDistance,chartAngle,chartPitch,w/h,fade,zoom<.15?null:id=>{
 if(id==='earth')return {x:2*dx/w-1,y:1-2*dy/h,r:2*scale*R/h}
 let p=luna.position.clone().project(cam)
-return {x:p.x,y:p.y,r:luna.visible?2*luna.scale.x*scale/h:0}},lunarTime())
+return {x:p.x,y:p.y,r:luna.visible?2*luna.scale.x*scale/h:0}},lunarTime(),mapFrame)
 let earth=bodies.find(p=>p.b.id==='earth'),moon=bodies.find(p=>p.b.id==='moon')
 let cx=dx+(earth.x-dx)*fade,cy=dy+(earth.y-dy)*fade
 let unit=scale+(earth.r/R-scale)*fade
@@ -6083,22 +6237,49 @@ btn(dlg,'Вернуться к Селене',()=>{dlg.close();fly(center,1)},'ac
 let systemTime=0,orbitRate=1
 function speedLabel(){return 'Орбиты · '+(orbitRate?orbitRate+'×':'пауза')}
 function lunarTime(){return moonClock*260}
+// Fixed transform from the rotating planet to the orbital map.
+const solarAxis=V(),solarRay=V(),globeToMap=new T.Quaternion(),mapFrame=new T.Quaternion()
+let solarBase=null,localSunHour=12
+function solarHour(v){
+return (36+12*Math.atan2(v.x*solarRay.z-v.z*solarRay.x,v.x*solarRay.x+v.z*solarRay.z)/pi)%24}
+function sunlight(v){return smooth(-.19,.32,v.dot(solarRay))}
+function updateSun(){
+if(!solarBase){
+let normal=byId.get(47084).v,east=V().crossVectors(up,normal).normalize().applyAxisAngle(normal,-.96)
+let basis0=new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(east,V().crossVectors(normal,east),normal))
+solarBase=new T.Quaternion().setFromEuler(new T.Euler(-.144,pi/2+Space.EARTH.phase0+.26,0,'YXZ')).multiply(basis0.invert())
+solarAxis.copy(up).applyQuaternion(solarBase)}
+let time=online?ticker:(s.solarSeconds??ticker)
+globeToMap.setFromAxisAngle(solarAxis,time*tau/720).multiply(solarBase)
+let e=Space.planetPos('earth',systemTime)
+// Atlas playback speed is local. Counter its orbital angle so every player
+// sees the same terminator at the same world time.
+let orbitalAngle=Math.atan2(e.y,e.x)-Space.EARTH.phase0
+globeToMap.premultiply(new T.Quaternion().setFromAxisAngle(up,orbitalAngle))
+solarRay.set(-e.x,0,e.y).normalize().applyQuaternion(globeToMap.clone().invert())
+localSunHour=solarHour(currentCell.v)
+mapFrame.copy(globeToMap).multiply(cam.quaternion)
+if(zoom<.14){
+let weight=1-smooth(.045,.14,zoom)
+mapFrame.slerp(new T.Quaternion().setFromEuler(new T.Euler(-chartPitch,chartAngle,0,'YXZ')),weight)}
+let lightDir=solarRay.clone().addScaledVector(center,Math.max(0,.25-center.dot(solarRay))).normalize()
+sun.position.copy(target).addScaledVector(lightDir,82)
+lightSpot.value.copy(center).add(solarRay).normalize()}
 function turnMoon(dt){
 if(skyVisible()&&!document.hidden&&!(dlg.open&&flightPage)){
 let elapsed=dt*orbitRate
 moonClock+=elapsed
 systemTime+=elapsed*(12+132*(1-smooth(.035,.16,zoom)))
 }
-luna.visible=zoom<2.55
+updateSun();luna.visible=zoom<2.55
 if(!luna.visible)return
 let lp=Space.lunarBody(lunarTime())
-let a=lp.x*Math.cos(chartAngle)+lp.y*Math.sin(chartAngle)
-let b=lp.y*Math.cos(chartAngle)-lp.x*Math.sin(chartAngle)
+let moonView=V(lp.x,0,-lp.y).applyQuaternion(mapFrame.clone().invert()),a=moonView.x,b=-moonView.z
 // Limit apparent orbital extent as the camera approaches the surface.
 let rad=R*scale,focal=innerHeight/(2*Math.tan(22*pi/180))
 let angular=Math.min(rad/Space.EARTH.r,Math.max(rad/zoom*1.15,Math.min(innerWidth*.44,innerHeight*.53))/Space.MOON.orbitR)
-let projected=angular/(1+b*Math.cos(chartPitch)*angular/focal)
-let x=a*projected,y=b*Math.sin(chartPitch)*projected
+let projected=angular/(1+b*angular/focal)
+let x=a*projected,y=moonView.y*projected
 let approach=smooth(.16,1.8,zoom)
 let span=Math.min(1,innerWidth*.373/Math.max(1,Math.abs(x)*(1+approach*.78)))
 let framing=1+(span-1)*smooth(.15,.23,zoom)*(1-smooth(.7,1.9,zoom))
@@ -6222,8 +6403,15 @@ function urbanStyle(i){return ['Радиальный центр','Длинные
 function padModel(p,l){
 let steel='#39526a',white='#faf8e8',orange='#ff694a',dark='#253546',aqua='#54b9d6'
 shape(p,steel,0,.12,0,1.86,.24,1.86)
-shape(p,dark,0,.25,0,1.32,.08,1.32,cyl)
-shape(p,white,0,.31,0,.86,.10,.86,cyl)
+shape(p,dark,0,.25,0,.91,.08,.91,parkDisc)
+shape(p,white,0,.31,0,.74,.10,.74,parkDisc)
+for(let a of [-1,1]){
+for(let j=0;j<6;j++)shape(p,j%2?orange:white,a*.86,.25,j*.235-.59,.09,.034,.18)
+shape(p,steel,-.68,1.4,.11*a,.055,2.48,.055)
+for(let j=0;j<5;j++)shape(p,white,-.60,.54+j*.45,a*.11,.045,.46,.045).rotation.z=(j%2?1:-1)*.35}
+for(let j=0;j<4;j++)shape(p,j%2?steel:orange,0,1.4+j*.23,0,.254,.056,.254,cyl)
+for(let j=0;j<3;j++)shape(p,lampCool,.58,.34+j*.18,-.207,.43,.064,.023)
+shape(p,white,.58,1.05,-.48,.16,.17,.16,sphere)
 shape(p,steel,-.54,1.35,0,.22,2.6,.24)
 for(let j=0;j<5;j++)shape(p,orange,-.54,.52+j*.45,0,.26,.13,.28)
 shape(p,cream,-.36,1.88,0,.40,.08,.10);shape(p,cream,-.36,1.32,0,.40,.08,.10)
@@ -6357,18 +6545,19 @@ function frame(ms){
 requestAnimationFrame(frame);if(ms-previous<15)return
 frameTick++
 let dt=Math.min(.16,(ms-previous)/1000);previous=ms
-if(online){hour=Math.min(23.999,serverHour+(performance.now()-received)/2000);ticker=(s.epoch||0)*48+hour*2}else ticker+=dt*rate
+if(online){hour=Math.min(23.999,serverHour+(performance.now()-received)/2000);ticker=(s.epoch||0)*48+hour*2}else {ticker+=dt*rate;s.solarSeconds=((s.solarSeconds||0)+dt*rate)%720}
 if(!online&&!ticking&&!lock&&!gesture){hour+=dt*rate/2;if(hour>=24){hour=0
 if(me()&&!online){ticking=true;let mid=me().ids[0],prevPop=E.population(s.towns[mid]);send({op:'tick',id:mid}).then(ok=>{if(ok){let newPop=E.population(s.towns[mid]);let ms=[150,300,500,1000,5000,10000,25000,50000].find(v=>prevPop<v&&newPop>=v);if(ms)note('🏆 Новый уровень города: '+ms.toLocaleString('ru')+' жит.!');for(let d of cache.values())if(d.signature!==signature(townOf(d.c.id)))drop(d);dirty=true;crowdTileId=-1;if(currentCell.r>=0&&current()&&zoom>105)spawnPeople();panel()}}).finally(()=>ticking=false)}}}
 let _tmEl=$('#time'),_tmTxt=(me()?'День '+(online?(s.epoch||0)+1:s.towns[me().ids[0]].day)+' · ':'')+String(Math.floor(hour)).padStart(2,'0')+':'+String(Math.floor(hour%1*60)).padStart(2,'0')
+if(zoom>0.14)_tmTxt=(me()?'День '+(online?(s.epoch||0)+1:s.towns[me().ids[0]].day)+' · ':'')+(sunlight(currentCell.v)>.4?'☼ ':'☾ ')+String(Math.floor(localSunHour)).padStart(2,'0')+':'+String(Math.floor(localSunHour%1*60)).padStart(2,'0')
 if(_tmEl.textContent!==_tmTxt)_tmEl.textContent=_tmTxt
-idleOrbit(ms,dt);animateCamera(ms,dt);turnMoon(dt);drawAtlas();tide.value=ticker;lightSpot.value.copy(center).addScaledVector(right,-.5).addScaledVector(north,.28).normalize();missionFrame(ms,dt);logEncounters(ms)
+idleOrbit(ms,dt);animateCamera(ms,dt);turnMoon(dt);drawAtlas();tide.value=ticker;missionFrame(ms,dt);logEncounters(ms)
 if(dlg?.open&&typeof flightPage!=='undefined'&&flightPage)return
 if(tool&&(tool.id!==id||currentCell.r<0))endTool()
 if((zoom>20)!==prevStage){prevStage=zoom>20;panel()}
-let light=Math.min(1,Math.max(0,Math.sin((hour-6)*pi/12)*3))
+let light=sunlight(center)
 let night=1-light
-let golden=light*(1-smooth(.6,3.2,Math.min(Math.abs(hour-7),Math.abs(hour-17))))
+let golden=4*light*(1-light)
 sun.color.setRGB(.46+.54*light,.54+.38*light-.26*golden,.78-.03*light-.40*golden)
 sun.intensity=.26+1.94*light;amb.intensity=.78+.84*light
 amb.color.setRGB(.26+.66*light,.36+.61*light,.59+.41*light)
@@ -6392,8 +6581,8 @@ if(d.popRing&&d.popRingMat){d.popRing.scale.setScalar(1+pt*.55);d.popRingMat.opa
 if(pt>=1)d.popBorn=0}}
 if(zoom>60)for(let d of cache.values())if(d.root.visible)for(let f of d.rotors)f.rotation.z=ticker*1.55
 animatePeople(dt)
-if(typeof CityAtmosphere!=='undefined')CityAtmosphere.update(dt,zoom,hour,light,currentCell.r>=0?cur():null,currentCell,current(),skyVisible(),!!dlg?.open,simTime)
-if(typeof WorldAudio!=='undefined')WorldAudio.update(zoom,light,currentCell.r<0,rate===0)
+if(typeof CityAtmosphere!=='undefined')CityAtmosphere.update(dt,zoom,localSunHour,light,currentCell.r>=0?cur():null,currentCell,current(),skyVisible(),!!dlg?.open,simTime)
+if(typeof WorldAudio!=='undefined')WorldAudio.update(zoom,light,currentCell.r<0,rate===0,CityAtmosphere.weather())
 if(typeof MayorOnboarding!=='undefined')MayorOnboarding.tick(zoom)
 let _bgEl=$('#badge'),_bgTxt=zoom<.14?speedLabel()+'  ↻':following>=0&&people[following]?(streetCam?'🚗 '+people[following].name+' · Вид с улицы (V)':people[following].name+' · '+people[following].status):currentCell.r<0?'Океан':zoom<12?'216 стран · 23 754 города':zoom<125?title(id):'◉ '+nameOf(id)+' · '+nation(region)
 if(_bgEl.textContent!==_bgTxt)_bgEl.textContent=_bgTxt
@@ -7192,6 +7381,9 @@ let bar=new T.Mesh(new T.BoxGeometry(w*.72,h*.28,CELL*.36),M.amber);pn.add(bar)
 }else if(id==='legs'){
 let outYaw=Math.hypot(px,pz)>.01?Math.atan2(-pz,px):((gx+def.w*.5-cx)<0?Math.PI:0)
 pn.rotation.y=outYaw
+for(let sign of [-1,1]){
+let bracket=new T.Mesh(new T.BoxGeometry(w*.47,h*.105,w*.29),M.amber)
+bracket.position.set(-w*.32,h*.29*sign,0);pn.add(bracket)}
 let hinge=new T.Group();hinge.position.set(-w*.22,-h*.42,0)
 let legBox=new T.Mesh(new T.BoxGeometry(w*.34,h*.88,w*.34),M.metalDark);pn.add(legBox)
 let strut=new T.Mesh(new T.CylinderGeometry(CELL*.08,CELL*.06,h*1.12,8),M.metal);strut.position.set(0,h*.48,0);hinge.add(strut)
@@ -7200,6 +7392,11 @@ pn.add(hinge);legs.push({pivot:hinge,left:false,h})
 }else if(id==='drill_s'||id==='drill_l'){
 let boxM=new T.Mesh(new T.CylinderGeometry(r*.92,r*.92,h*.74,16),M.metalDark);boxM.position.set(0,h*.12,0);pn.add(boxM)
 let stripe=new T.Mesh(new T.CylinderGeometry(r*.95,r*.95,h*.2,16),id==='drill_l'?M.drillOff:M.drillOn);stripe.position.set(0,h*.22,0);pn.add(stripe)
+let adapter=new T.Mesh(new T.CylinderGeometry(r*.92,r*.82,h*.27,24),M.shroud)
+adapter.position.y=-h*.37;pn.add(adapter)
+for(let j=0;j<8;j++){
+let rib=new T.Mesh(new T.BoxGeometry(.062,h*.26,.062),M.amber)
+rib.position.set(Math.cos(j*Math.PI/4)*r*.88,-h*.37,Math.sin(j*Math.PI/4)*r*.88);pn.add(rib)}
 let aug=new T.Mesh(new T.ConeGeometry(CELL*.28,h*.45,10),M.metal);aug.rotation.x=Math.PI;aug.position.set(0,-h*.45,0);pn.add(aug)
 }else if(def.cat==='engines'){
 let topY=h*.35,pivot=new T.Group();pivot.position.set(0,topY,0)
@@ -7234,13 +7431,13 @@ let sleeve=new T.Mesh(new T.CylinderGeometry(sDef.w*CELL*.5*1.015,sDef.w*CELL*.5
 sleeve.position.set(px,py,pz);grp.add(sleeve)}
 
 let chuteGrp=new T.Group(),chZ=chutePt?(getGz(chutePt,P[chutePt[0]]||{w:2})+1-cz)*CELL:0
-let chY=-(chutePt?chutePt[2]:minY-cy)*CELL+CELL*.2
-chuteGrp.position.set(0,chY,chZ);chuteGrp.visible=false
+let chY=(cy-(chutePt?chutePt[2]:minY))*CELL
+chuteGrp.position.set(chutePt?(chutePt[1]+1-cx)*CELL:0,chY,chZ);chuteGrp.visible=false
 let dome=new T.Mesh(new T.SphereGeometry(3.2,16,10,0,tau,0,Math.PI*.52),M.chuteRed)
 dome.position.y=7;chuteGrp.add(dome)
 let band=new T.Mesh(new T.SphereGeometry(3.22,16,8,0,tau,0,Math.PI*.24),M.chuteWhite);band.position.y=7;chuteGrp.add(band)
 for(let [lx,lz] of [[-2.5,0],[2.5,0],[0,-2.5],[0,2.5]]){
-let lg=new T.BufferGeometry().setFromPoints([new T.Vector3(0,0,0),new T.Vector3(lx,7,lz)])
+let lg=new T.BufferGeometry().setFromPoints([new T.Vector3(0,0,0),new T.Vector3(lx*1.28,7,lz*1.28)])
 chuteGrp.add(new T.Line(lg,M.cord))}
 grp.add(chuteGrp)
 
@@ -7418,6 +7615,19 @@ for(let i=0;i<9;i++)beam(glassMat,152+5*i,31,19.1*side,4,1.6,.4)
 if(side===1)for(let i=0;i<16;i++)beam(steelDark,149.34,2*i+1,0,.18,.085,20)
 for(let y of [11.6,18.7])beam(hazMat,-7,y,side*.55,7.5,.1,.1)
 for(let i=0;i<8;i++)beam(hazMat,-10+i,18.52,side*.55,.08,.65,.08)}
+// Pad service rails, floodlights and equipment cabinets.
+for(let side of [-1,1]){
+for(let z of [-15,15]){
+beam(steelDark,side*13,2.35,z,.18,4.7,.18)
+beam(steelDark,side*13,4.76,z,1.62,.48,.28)
+for(let j=-1;j<=1;j++)beam(twMatWht,side*13+j*.48,4.78,z-Math.sign(z)*.18,.36,.33,.11)
+beam(twMatRed,side*13,.62,z,.73,1.24,.73)}
+for(let j=0;j<=9;j++)beam(hazMat,side*8,.41,j*1.3+2,.075,.86,.075)
+beam(twMatWht,side*8,.84,7.85,.09,.09,11.8)
+beam(steelDark,side*8,.46,7.85,.06,.06,11.8)
+for(let j=0;j<4;j++){
+beam(twMatWht,side*10,.57,-j*1.2-5,1,1.14,1)
+beam(steelDark,side*10,1.17,-j*1.2-5,1.06,.10,1.06)}}
 for(let z of [-26,-40])for(let y of [5.6,8.8]){
 let belt=new T.Mesh(new T.TorusGeometry(6.65,.16,6,32),steelDark);belt.rotation.x=Math.PI/2;belt.position.set(-48,y,z);padGroup.add(belt)}
 for(let i=0;i<16;i++)beam(steelDark,-48+i*2.5,.25,-30,.3,1,2.3)
@@ -8070,7 +8280,7 @@ model.rotation.set(pitch,angle+ms*(body.id==="moon"?.00017:.00009),0,'YXZ')
 eye.position.z=(body.ring?9.2:5.4)/magnification
 out.render(stage,eye)},move(x,y){if(unlocked){angle+=x*.012;pitch=cl(pitch+y*.01,-1.46,1.46)}},zoom(v){magnification=v}}}
 
-function overview(output,time,distance,yaw,pitch,ratio,fade=1,local,lunarTime=time){
+function overview(output,time,distance,yaw,pitch,ratio,fade=1,local,lunarTime=time,frameQ){
 initMapScene()
 let earth=E.planetPos('earth',time),moon=E.lunarBody(lunarTime)
 let focus=toMapVec(earth.x,earth.y,0,new T.Vector3()).multiplyScalar(1-cl((distance-420)/1800,0,1))
@@ -8089,7 +8299,9 @@ mapMoon.rotation.y=moon.angle;mapMoonOrbit.position.copy(mapEarth.position);mapM
 for(let m of [mapTrajLine,mapEncSoi,mapEncDot,mapApDot,mapPeDot,mapTliRing])if(m)m.visible=false
 mapCam.aspect=ratio;mapCam.near=Math.max(.1,distance*.001);mapCam.far=140000;mapCam.updateProjectionMatrix()
 mapCam.position.set(Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch)).multiplyScalar(distance).add(focus)
-mapCam.lookAt(focus);mapCam.updateMatrixWorld()
+mapCam.lookAt(focus)
+if(frameQ){mapCam.quaternion.copy(frameQ);mapCam.position.set(0,0,distance).applyQuaternion(frameQ).add(focus)}
+mapCam.updateMatrixWorld()
 // The main view supplies its own live planet and moon in a second pass.
 let restore=[]
 function temporarily(obj,key,value){restore.push([obj,key,obj[key]]);obj[key]=value}
@@ -8597,6 +8809,7 @@ deck.innerHTML=`<div id=sfsStage>
   <button id=sfsZoomOut class=pillBtn title="Отдалить">−</button>
   <button id=sfsZoomIn class=pillBtn title="Приблизить">+</button>
 </div>
+<div id=quickDock hidden><span></span><button class=pillBtn id=dockAbove>↑ Сверху</button><button class=pillBtn id=dockBelow>↓ Снизу</button><button class=pillBtn id=dockUndo aria-label="Отменить">↶</button></div>
 <div id=sfsTrash hidden>🗑 Перетащите сюда для удаления</div>
 <div id=sfsVabBR></div>
 </div>`
@@ -8606,6 +8819,22 @@ let stageEl=$('#sfsStage'),drawerEl=$('#sfsDrawer'),catsEl=$('#sfsCats'),listEl=
 let presetPop=$('#sfsPresetPop'),drawerBtn=$('#sfsDrawerBtn'),presetBtn=$('#sfsPresetBtn'),targetBtn=$('#sfsTargetBtn'),symBtn=$('#sfsSymBtn'),vab3dBtn=$('#sfsVab3dBtn'),comBtn=$('#sfsComBtn'),launchBtn=$('#sfsLaunchBtn'),trashEl=$('#sfsTrash')
 let P=E.partById,bp=vabCfg.bp.map(p=>{let d=P[p[0]];return [p[0],p[1],p[2],p.length>=4&&p[3]!=null?p[3]:-((d?.w||2)*.5)]}),selectedIdx=-1,vabPointers=new Map(),lastLaunchCost=0,lastValid=true
 if(typeof Vab3D!=='undefined'&&vabMode==='3d')Vab3D.resetView(bp)
+let dock=$('#quickDock')
+function quickJoin(above){
+let def=P[sfsSel]
+if(!def||!bp.length)return
+let core=bp.filter(([id,x,y,z])=>Math.abs(x+P[id].w/2)<.01&&Math.abs((z??-P[id].w/2)+P[id].w/2)<.01)
+if(!core.length)return note('Выбери место стыковки на чертеже')
+let gy=above?Math.min(...core.map(it=>it[2]))-def.h:Math.max(...core.map(it=>it[2]+P[it[0]].h))
+let item=[sfsSel,-def.w/2,gy,-def.w/2]
+if(gy< -10||gy+def.h>28||!canPlaceList(bp,[item]))return note('Недостаточно места для стыковки')
+if(sfsSel==='pod'&&bp.some(p=>p[0]==='pod'))return note('Капсула уже установлена')
+if(def.isLegs||sfsSel==='legs'||sfsSel==='sep_r')return note('Для бокового крепления нажми на корпус')
+bp.push(item);selectedIdx=bp.length-1;syncAll()
+if(vabMode==='3d'&&typeof Vab3D!=='undefined')Vab3D.resetView(bp)}
+$('#dockAbove').onclick=()=>quickJoin(true)
+$('#dockBelow').onclick=()=>quickJoin(false)
+$('#dockUndo').onclick=()=>restore(cursor-1)
 let snapHalf=v=>Math.round(v*2)*.5
 let symPlacements=(id,gx,gy,gz)=>{
 let def=P[id]||{w:2,h:2},w=def.w,cz0=gz!=null?gz:-w*.5
@@ -8627,7 +8856,7 @@ let wideDrawer=sfsDrawerOpen&&w>=860,leftOff=wideDrawer?264:0,availW=Math.max(22
 let spanX=Math.max(8,maxX-minX+6),spanY=Math.max(14,maxY-minY+8)
 let cell=Math.round(clamp(Math.min(availW/spanX,h/spanY),10,26)*sfsZoom)
 return {cell,ox:leftOff+availW*.5+sfsPan.x,oy:h*.5-((minY+maxY)*.5)*cell+sfsPan.y}}
-let pxToGrid=(clientX,clientY,id)=>{
+let rawGrid=(clientX,clientY,id)=>{
 if(vabMode==='3d'&&typeof Vab3D!=='undefined'&&v3dCanvas)return Vab3D.screenToGrid(clientX,clientY,v3dCanvas,id,bp)
 let r=vCanvas.getBoundingClientRect(),def=P[id]||{w:2,h:2}
 let {cell,ox,oy}=gridOrigin(r.width,r.height)
@@ -8638,7 +8867,28 @@ let overlaps3d=(a,b)=>{
 let ad=P[a[0]],bd=P[b[0]];if(!ad||!bd)return true
 let az=a[3]??-ad.w*.5,bz=b[3]??-bd.w*.5
 return a[1]<b[1]+bd.w-1e-4&&a[1]+ad.w>b[1]+1e-4&&a[2]<b[2]+bd.h-1e-4&&a[2]+ad.h>b[2]+1e-4&&az<bz+bd.w-1e-4&&az+ad.w>bz+1e-4}
+function packed([id,gx,gy,gz]){let def=P[id];return {def,gx,gy,gz:gz??-def.w/2}}
+function canAttach(arr,list){
+if(!arr.length)return list.length===1&&list[0][0]==='pod'
+return list.every(item=>arr.some(p=>Space.partsTouch(packed(item),packed(p))))}
+function pxToGrid(x,y,id){
+let pos=rawGrid(x,y,id),d=P[id]
+if(!pos.inside||!bp.length||!d)return pos
+let score=2.56,best=pos
+function candidate(gx,gy,gz,bias){
+let cost=(gx-pos.gx)**2+(gy-pos.gy)**2+(gz-(pos.gz??-d.w/2))**2+bias
+if(cost>=score||gx< -10||gx+d.w>10||gz< -10||gz+d.w>10||gy< -10||gy+d.h>28)return
+if(!canPlaceList(bp,symPlacements(id,gx,gy,gz)))return
+score=cost;best={gx,gy,gz,inside:true}}
+for(let item of bp){
+let {gx,gy,gz,def}=packed(item),a=gx+(def.w-d.w)/2,b=gz+(def.w-d.w)/2
+for(let yy of [gy-d.h,gy+def.h])candidate(a,yy,b,0)
+for(let yy of [gy,gy+def.h-d.h,Math.max(gy-d.h+1,Math.min(gy+def.h-1,pos.gy))]){
+for(let xx of [gx-d.w,gx+def.w])candidate(xx,yy,b,.1)
+if(vabMode==='3d')for(let zz of [gz-d.w,gz+def.w])candidate(a,yy,zz,.1)}}
+return best}
 let canPlaceList=(arr,list)=>{
+if(!canAttach(arr,list))return false
 for(let i=0;i<list.length;i++){
 for(let item of arr)if(overlaps3d(list[i],item))return false
 for(let j=i+1;j<list.length;j++)if(overlaps3d(list[i],list[j]))return false}
@@ -8709,6 +8959,7 @@ g.strokeStyle=hvState.bad?'#ff6565':'#62e5b4';g.lineWidth=2;g.setLineDash([4,3])
 g.strokeRect(ox+tx*cell,oy+ty*cell,def.w*cell,def.h*cell);g.setLineDash([])}}}
 
 function syncChrome(){
+if(sfsDrawerOpen||sfsPresetOpen)dock.hidden=true
 drawerEl.classList.toggle('open',sfsDrawerOpen)
 drawerBtn.textContent=sfsDrawerOpen?'✕ Детали':'☰ Детали'
 drawerBtn.classList.toggle('action',sfsDrawerOpen)
@@ -8843,7 +9094,7 @@ bp=bp.filter((_,i)=>!rm.has(i))}
 vCanvas.onpointerdown=ev=>{
 sfsPresetOpen=false;syncChrome()
 vabPointers.set(ev.pointerId,{x:ev.clientX,y:ev.clientY})
-if(vabPointers.size===2){sfsDrag=null;sfsHover=null;trashEl.hidden=true;return}
+if(vabPointers.size===2){if(sfsDrag?.backup)bp=sfsDrag.backup;sfsDrag=null;sfsHover=null;trashEl.hidden=true;return}
 if(ev.button===2){
 ev.preventDefault();let hit=hitPartAt(ev.clientX,ev.clientY)
 if(hit>=0&&!(bp[hit][0]==='pod'&&bp.filter(x=>x[0]==='pod').length===1)){removeWithSym(hit);selectedIdx=-1;syncAll()}
@@ -8924,9 +9175,10 @@ paintVabGrid()}}
 let onUp=ev=>{
 vabPointers.delete(ev.pointerId)
 drawerEl.classList.remove('dragging')
-trashEl.hidden=true
+let discarded=overTrash(ev.clientX,ev.clientY);trashEl.hidden=true
 if(!sfsDrag)return
 let dr=sfsDrag;sfsDrag=null
+if(ev.type==='pointercancel'){if(dr.backup)bp=dr.backup;sfsHover=null;syncAll();return}
 if(dr.mode==='pendingPick'){
 let pos=dr.pos||pxToGrid(ev.clientX,ev.clientY,sfsSel)
 if(pos.inside){
@@ -8934,25 +9186,27 @@ let list=symPlacements(sfsSel,pos.gx,pos.gy,pos.gz)
 if(canPlaceList(bp,list)){bp.push(...list);selectedIdx=bp.length-1;sfsHover=null;syncAll();return}}
 selectedIdx=dr.hit;sfsHover=null;paintVabGrid();return}
 if(dr.mode==='pendingNew'){
+dock.hidden=false;dock.querySelector('span').textContent=P[sfsSel].name
 if(innerWidth<860){sfsDrawerOpen=false;syncChrome();paintVabGrid()}
 return}
 if(dr.mode==='new'||dr.mode==='move'){
 let dRect=sfsDrawerOpen&&!drawerEl.classList.contains('dragging')?drawerEl.getBoundingClientRect():null
 let onDrawer=dr.mode==='new'&&dRect&&ev.clientX>=dRect.left&&ev.clientX<=dRect.right&&ev.clientY>=dRect.top&&ev.clientY<=dRect.bottom
 let pos=pxToGrid(ev.clientX,ev.clientY,dr.id)
-if(!pos.inside||onDrawer||overTrash(ev.clientX,ev.clientY)){
+if(!pos.inside||onDrawer||discarded){
+if(dr.mode==='move'&&!discarded)bp=dr.backup
 if(dr.mode==='move'&&dr.orig[0]==='pod'&&bp.every(x=>x[0]!=='pod'))bp=dr.backup
 sfsHover=null;syncAll();return}
 if(dr.mode==='new'&&!dr.moved){sfsHover=null;paintVabGrid();return}
 let list=symPlacements(dr.id,pos.gx,pos.gy,pos.gz)
 if(canPlaceList(bp,list)){bp.push(...list)}
-else if(dr.mode==='move'){bp=dr.backup}
+else {if(dr.mode==='move')bp=dr.backup;note('Совмести торцы деталей или прикрепи модуль сбоку')}
 sfsHover=null;selectedIdx=bp.length-1;syncAll()
 }else if(!dr.moved){
 let pos=pxToGrid(ev.clientX,ev.clientY,sfsSel)
 if(pos.inside){
 let list=symPlacements(sfsSel,pos.gx,pos.gy,pos.gz)
-if(canPlaceList(bp,list)){bp.push(...list);selectedIdx=bp.length-1;syncAll()}}}}
+if(canPlaceList(bp,list)){bp.push(...list);selectedIdx=bp.length-1;syncAll()}else note('Подведи деталь к свободной грани ракеты')}}}
 
 window.addEventListener('pointermove',onMove)
 window.addEventListener('pointerup',onUp)
@@ -9025,7 +9279,8 @@ mapFoc.innerHTML='';if(spaceView==='map')btn(mapFoc,'↺ Вид',()=>{mapFocus='
 if(spaceView==='map'){
 let focList=[['ship','Корабль'],['sun','☀ Солярис'],['p1','Пирон'],['p2','Веспера'],['earth','🌍 Селена'],['moon','🌙 Лунара'],['mars','Охрия'],['p5','Барион'],['p6','Орбея'],['p7','Криос'],['p8','Борея']]
 for(let [k,lbl] of focList){
-btn(mapFoc,lbl,()=>{mapFocus=k;mapPan={x:0,y:0};if(typeof Flight3D!=='undefined'&&Flight3D.setMapFocus)Flight3D.setMapFocus(k);drawHudButtons()},'pillBtn'+(mapFocus===k?' action':''))}}
+btn(mapFoc,lbl,()=>{mapFocus=k;mapPan={x:0,y:0};if(typeof Flight3D!=='undefined'&&Flight3D.setMapFocus)Flight3D.setMapFocus(k);drawHudButtons()},'pillBtn'+(mapFocus===k?' action':''))}
+let chosen=mapFoc.querySelector('.action');if(chosen)mapFoc.scrollLeft=chosen.offsetLeft-mapFoc.clientWidth/2+chosen.clientWidth/2}
 
 warpCtrl.innerHTML=''
 btn(warpCtrl,'◄◄',()=>{let cm=activeMission(),wi=WARP_STEPS.indexOf(cm?.warp||1);if(wi>0)pilotCmd({warp:WARP_STEPS[wi-1]})},'pillBtn')
@@ -9157,7 +9412,7 @@ fl.innerHTML=html}
 let stBtn=$('#stageBtn');if(stBtn)stBtn.disabled=m.sub==='pad'||m.stageIdx>=m.stages.length-1
 let lgBtn=$('#legsBtn');if(lgBtn)lgBtn.classList.toggle('action',!!m.legsOpen)
 let chBtn=$('#chuteBtn');if(chBtn){
-chBtn.textContent=m.chute>=3?'☂ Раскрыт':m.chute===2?'☂ Тормоз':m.chute===1?'☂ Готов':'☂'
+chBtn.disabled=m.body!=='earth'||m.chute>=2;chBtn.textContent=m.body!=='earth'?'☂ Вакуум':m.chute>=3?'☂ Раскрыт':m.chute===2?'☂ Тормоз':m.chute===1?'☂ Готов':'☂'
 chBtn.classList.toggle('action',m.chute>0)}
 let sr=$('#sfsSasRow');if(sr)for(let ch of sr.children){let k=ch.dataset?.sas;if(k)ch.classList.toggle('action',!m.auto&&m.sas===k)}}
 
@@ -9280,6 +9535,9 @@ let bIcon=b.star?'☀':b.id==='moon'?'🌙':b.id==='earth'?'🌍':b.id==='mars'?
 let bodyLbl=bIcon+' '+(b.name||'Селена')
 let fuelPct=Math.round(((m.fuel||0)/Math.max(.001,m.maxFuel||1))*100)
 let vEscTxt=m.vEsc?(' · Vосв '+(m.vEsc/1000).toFixed(2)+' км/с'):'',twrTxt=(m.twrNow>0?' · TWR '+m.twrNow.toFixed(2):'')
+if(m.body==='moon'&&alt<12000&&m.phase==='out'){
+let drift=Math.sqrt(Math.max(0,m.speed*m.speed-orb.vr*orb.vr))
+vEscTxt='<br>↕ '+orb.vr.toFixed(1)+' м/с · ↔ '+drift.toFixed(1)+' м/с'+(alt<2500?(m.legsOpen&&m.hasLegs?' · Опоры ✓':' · Без опор'):'')}
 if($('#sfsMetaTL'))$('#sfsMetaTL').innerHTML=`<b>${bodyLbl}</b> · ${(m.auto?'🤖 ':'')+subLabelFor(m)}<br>Высота: <b>${fmtAlt(alt)}</b> · Масса <b>${(m.massNow||0).toFixed(1)} т</b><br>Скорость: <b>${velTxt}</b>${vEscTxt}`
 if($('#sfsMetaTR'))$('#sfsMetaTR').innerHTML=`Топливо: <b>${fuelPct}%</b> · Δv <b>${Math.round(m.dvLeft||0)}</b>${twrTxt}<br>Ap <b>${fmtAlt(orb.ap)}</b> · Pe <b>${fmtAlt(orb.pe)}</b><br>${fmtTime(m.time)}`
 if(m.phase==='drill'){

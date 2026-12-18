@@ -46,7 +46,7 @@ let o=ctx.createOscillator(),g=ctx.createGain()
 o.type='triangle';o.frequency.setValueAtTime(f,now)
 g.gain.setValueAtTime(.0001,now);g.gain.exponentialRampToValueAtTime(.009,now+.02);g.gain.exponentialRampToValueAtTime(.0001,now+.14)
 o.connect(g);g.connect(flt);o.start(now);o.stop(now+.15)}}
-function update(zoom,light,isOcean,paused){
+function update(zoom,light,isOcean,paused,weather=''){
 if(!ctx||!ambGain||!ambFilter)return
 let now=ctx.currentTime,ms=performance.now()
 let inFlight=typeof dlg!=='undefined'&&dlg?.open&&typeof flightPage!=='undefined'&&flightPage
@@ -57,12 +57,18 @@ let targetGain=0,targetFreq=210
 if(zoom<8){targetFreq=155;targetGain=.007}
 else if(zoom<95){targetFreq=isOcean?245:310;targetGain=isOcean?.011:.006}
 else{targetFreq=isOcean?275:370+light*145;targetGain=(paused?.0025:.007)*(.55+.45*light)}
+if(weather==='rain'){targetFreq=1450+Math.sin(now*.37)*190;targetGain=.014+.002*Math.sin(now*.82)}
+if(weather==='snow'){targetFreq=215;targetGain=.004+.0015*Math.sin(now*.67)}
+if(weather==='firefly'&&ms>nextBirdMs&&!paused){nextBirdMs=ms+4200+Math.random()*6400
+for(let i=0;i<4;i++){let o=ctx.createOscillator(),g=ctx.createGain(),at=now+i*.093
+o.frequency.value=3350+i*13;g.gain.setValueAtTime(0,at);g.gain.linearRampToValueAtTime(.003,at+.012);g.gain.linearRampToValueAtTime(0,at+.055)
+o.connect(g);g.connect(master);o.start(at);o.stop(at+.06)}}
 ambFilter.frequency.setTargetAtTime(targetFreq,now,.35)
 ambGain.gain.setTargetAtTime(targetGain,now,.3)
 if(zoom>=115&&!paused&&!isOcean){
 if(!nextBirdMs)nextBirdMs=ms+4000+Math.random()*5000
 if(!nextHornMs)nextHornMs=ms+9000+Math.random()*8000
-if(light>.42&&ms>nextBirdMs){chirp();nextBirdMs=ms+7500+Math.random()*8500}
+if(!weather&&light>.42&&ms>nextBirdMs){chirp();nextBirdMs=ms+7500+Math.random()*8500}
 if(zoom>=145&&light>.25&&ms>nextHornMs){softHorn();nextHornMs=ms+16000+Math.random()*16000}}}
 function play(kind='click'){
 if(muted)return

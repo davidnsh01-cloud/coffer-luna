@@ -249,6 +249,7 @@ deck.innerHTML=`<div id=sfsStage>
   <button id=sfsZoomOut class=pillBtn title="Отдалить">−</button>
   <button id=sfsZoomIn class=pillBtn title="Приблизить">+</button>
 </div>
+<div id=quickDock hidden><span></span><button class=pillBtn id=dockAbove>↑ Сверху</button><button class=pillBtn id=dockBelow>↓ Снизу</button><button class=pillBtn id=dockUndo aria-label="Отменить">↶</button></div>
 <div id=sfsTrash hidden>🗑 Перетащите сюда для удаления</div>
 <div id=sfsVabBR></div>
 </div>`
@@ -258,6 +259,22 @@ let stageEl=$('#sfsStage'),drawerEl=$('#sfsDrawer'),catsEl=$('#sfsCats'),listEl=
 let presetPop=$('#sfsPresetPop'),drawerBtn=$('#sfsDrawerBtn'),presetBtn=$('#sfsPresetBtn'),targetBtn=$('#sfsTargetBtn'),symBtn=$('#sfsSymBtn'),vab3dBtn=$('#sfsVab3dBtn'),comBtn=$('#sfsComBtn'),launchBtn=$('#sfsLaunchBtn'),trashEl=$('#sfsTrash')
 let P=E.partById,bp=vabCfg.bp.map(p=>{let d=P[p[0]];return [p[0],p[1],p[2],p.length>=4&&p[3]!=null?p[3]:-((d?.w||2)*.5)]}),selectedIdx=-1,vabPointers=new Map(),lastLaunchCost=0,lastValid=true
 if(typeof Vab3D!=='undefined'&&vabMode==='3d')Vab3D.resetView(bp)
+let dock=$('#quickDock')
+function quickJoin(above){
+let def=P[sfsSel]
+if(!def||!bp.length)return
+let core=bp.filter(([id,x,y,z])=>Math.abs(x+P[id].w/2)<.01&&Math.abs((z??-P[id].w/2)+P[id].w/2)<.01)
+if(!core.length)return note('Выбери место стыковки на чертеже')
+let gy=above?Math.min(...core.map(it=>it[2]))-def.h:Math.max(...core.map(it=>it[2]+P[it[0]].h))
+let item=[sfsSel,-def.w/2,gy,-def.w/2]
+if(gy< -10||gy+def.h>28||!canPlaceList(bp,[item]))return note('Недостаточно места для стыковки')
+if(sfsSel==='pod'&&bp.some(p=>p[0]==='pod'))return note('Капсула уже установлена')
+if(def.isLegs||sfsSel==='legs'||sfsSel==='sep_r')return note('Для бокового крепления нажми на корпус')
+bp.push(item);selectedIdx=bp.length-1;syncAll()
+if(vabMode==='3d'&&typeof Vab3D!=='undefined')Vab3D.resetView(bp)}
+$('#dockAbove').onclick=()=>quickJoin(true)
+$('#dockBelow').onclick=()=>quickJoin(false)
+$('#dockUndo').onclick=()=>restore(cursor-1)
 let snapHalf=v=>Math.round(v*2)*.5
 let symPlacements=(id,gx,gy,gz)=>{
 let def=P[id]||{w:2,h:2},w=def.w,cz0=gz!=null?gz:-w*.5
@@ -279,7 +296,7 @@ let wideDrawer=sfsDrawerOpen&&w>=860,leftOff=wideDrawer?264:0,availW=Math.max(22
 let spanX=Math.max(8,maxX-minX+6),spanY=Math.max(14,maxY-minY+8)
 let cell=Math.round(clamp(Math.min(availW/spanX,h/spanY),10,26)*sfsZoom)
 return {cell,ox:leftOff+availW*.5+sfsPan.x,oy:h*.5-((minY+maxY)*.5)*cell+sfsPan.y}}
-let pxToGrid=(clientX,clientY,id)=>{
+let rawGrid=(clientX,clientY,id)=>{
 if(vabMode==='3d'&&typeof Vab3D!=='undefined'&&v3dCanvas)return Vab3D.screenToGrid(clientX,clientY,v3dCanvas,id,bp)
 let r=vCanvas.getBoundingClientRect(),def=P[id]||{w:2,h:2}
 let {cell,ox,oy}=gridOrigin(r.width,r.height)
@@ -290,7 +307,28 @@ let overlaps3d=(a,b)=>{
 let ad=P[a[0]],bd=P[b[0]];if(!ad||!bd)return true
 let az=a[3]??-ad.w*.5,bz=b[3]??-bd.w*.5
 return a[1]<b[1]+bd.w-1e-4&&a[1]+ad.w>b[1]+1e-4&&a[2]<b[2]+bd.h-1e-4&&a[2]+ad.h>b[2]+1e-4&&az<bz+bd.w-1e-4&&az+ad.w>bz+1e-4}
+function packed([id,gx,gy,gz]){let def=P[id];return {def,gx,gy,gz:gz??-def.w/2}}
+function canAttach(arr,list){
+if(!arr.length)return list.length===1&&list[0][0]==='pod'
+return list.every(item=>arr.some(p=>Space.partsTouch(packed(item),packed(p))))}
+function pxToGrid(x,y,id){
+let pos=rawGrid(x,y,id),d=P[id]
+if(!pos.inside||!bp.length||!d)return pos
+let score=2.56,best=pos
+function candidate(gx,gy,gz,bias){
+let cost=(gx-pos.gx)**2+(gy-pos.gy)**2+(gz-(pos.gz??-d.w/2))**2+bias
+if(cost>=score||gx< -10||gx+d.w>10||gz< -10||gz+d.w>10||gy< -10||gy+d.h>28)return
+if(!canPlaceList(bp,symPlacements(id,gx,gy,gz)))return
+score=cost;best={gx,gy,gz,inside:true}}
+for(let item of bp){
+let {gx,gy,gz,def}=packed(item),a=gx+(def.w-d.w)/2,b=gz+(def.w-d.w)/2
+for(let yy of [gy-d.h,gy+def.h])candidate(a,yy,b,0)
+for(let yy of [gy,gy+def.h-d.h,Math.max(gy-d.h+1,Math.min(gy+def.h-1,pos.gy))]){
+for(let xx of [gx-d.w,gx+def.w])candidate(xx,yy,b,.1)
+if(vabMode==='3d')for(let zz of [gz-d.w,gz+def.w])candidate(a,yy,zz,.1)}}
+return best}
 let canPlaceList=(arr,list)=>{
+if(!canAttach(arr,list))return false
 for(let i=0;i<list.length;i++){
 for(let item of arr)if(overlaps3d(list[i],item))return false
 for(let j=i+1;j<list.length;j++)if(overlaps3d(list[i],list[j]))return false}
@@ -361,6 +399,7 @@ g.strokeStyle=hvState.bad?'#ff6565':'#62e5b4';g.lineWidth=2;g.setLineDash([4,3])
 g.strokeRect(ox+tx*cell,oy+ty*cell,def.w*cell,def.h*cell);g.setLineDash([])}}}
 
 function syncChrome(){
+if(sfsDrawerOpen||sfsPresetOpen)dock.hidden=true
 drawerEl.classList.toggle('open',sfsDrawerOpen)
 drawerBtn.textContent=sfsDrawerOpen?'✕ Детали':'☰ Детали'
 drawerBtn.classList.toggle('action',sfsDrawerOpen)
@@ -495,7 +534,7 @@ bp=bp.filter((_,i)=>!rm.has(i))}
 vCanvas.onpointerdown=ev=>{
 sfsPresetOpen=false;syncChrome()
 vabPointers.set(ev.pointerId,{x:ev.clientX,y:ev.clientY})
-if(vabPointers.size===2){sfsDrag=null;sfsHover=null;trashEl.hidden=true;return}
+if(vabPointers.size===2){if(sfsDrag?.backup)bp=sfsDrag.backup;sfsDrag=null;sfsHover=null;trashEl.hidden=true;return}
 if(ev.button===2){
 ev.preventDefault();let hit=hitPartAt(ev.clientX,ev.clientY)
 if(hit>=0&&!(bp[hit][0]==='pod'&&bp.filter(x=>x[0]==='pod').length===1)){removeWithSym(hit);selectedIdx=-1;syncAll()}
@@ -576,9 +615,10 @@ paintVabGrid()}}
 let onUp=ev=>{
 vabPointers.delete(ev.pointerId)
 drawerEl.classList.remove('dragging')
-trashEl.hidden=true
+let discarded=overTrash(ev.clientX,ev.clientY);trashEl.hidden=true
 if(!sfsDrag)return
 let dr=sfsDrag;sfsDrag=null
+if(ev.type==='pointercancel'){if(dr.backup)bp=dr.backup;sfsHover=null;syncAll();return}
 if(dr.mode==='pendingPick'){
 let pos=dr.pos||pxToGrid(ev.clientX,ev.clientY,sfsSel)
 if(pos.inside){
@@ -586,25 +626,27 @@ let list=symPlacements(sfsSel,pos.gx,pos.gy,pos.gz)
 if(canPlaceList(bp,list)){bp.push(...list);selectedIdx=bp.length-1;sfsHover=null;syncAll();return}}
 selectedIdx=dr.hit;sfsHover=null;paintVabGrid();return}
 if(dr.mode==='pendingNew'){
+dock.hidden=false;dock.querySelector('span').textContent=P[sfsSel].name
 if(innerWidth<860){sfsDrawerOpen=false;syncChrome();paintVabGrid()}
 return}
 if(dr.mode==='new'||dr.mode==='move'){
 let dRect=sfsDrawerOpen&&!drawerEl.classList.contains('dragging')?drawerEl.getBoundingClientRect():null
 let onDrawer=dr.mode==='new'&&dRect&&ev.clientX>=dRect.left&&ev.clientX<=dRect.right&&ev.clientY>=dRect.top&&ev.clientY<=dRect.bottom
 let pos=pxToGrid(ev.clientX,ev.clientY,dr.id)
-if(!pos.inside||onDrawer||overTrash(ev.clientX,ev.clientY)){
+if(!pos.inside||onDrawer||discarded){
+if(dr.mode==='move'&&!discarded)bp=dr.backup
 if(dr.mode==='move'&&dr.orig[0]==='pod'&&bp.every(x=>x[0]!=='pod'))bp=dr.backup
 sfsHover=null;syncAll();return}
 if(dr.mode==='new'&&!dr.moved){sfsHover=null;paintVabGrid();return}
 let list=symPlacements(dr.id,pos.gx,pos.gy,pos.gz)
 if(canPlaceList(bp,list)){bp.push(...list)}
-else if(dr.mode==='move'){bp=dr.backup}
+else {if(dr.mode==='move')bp=dr.backup;note('Совмести торцы деталей или прикрепи модуль сбоку')}
 sfsHover=null;selectedIdx=bp.length-1;syncAll()
 }else if(!dr.moved){
 let pos=pxToGrid(ev.clientX,ev.clientY,sfsSel)
 if(pos.inside){
 let list=symPlacements(sfsSel,pos.gx,pos.gy,pos.gz)
-if(canPlaceList(bp,list)){bp.push(...list);selectedIdx=bp.length-1;syncAll()}}}}
+if(canPlaceList(bp,list)){bp.push(...list);selectedIdx=bp.length-1;syncAll()}else note('Подведи деталь к свободной грани ракеты')}}}
 
 window.addEventListener('pointermove',onMove)
 window.addEventListener('pointerup',onUp)
@@ -677,7 +719,8 @@ mapFoc.innerHTML='';if(spaceView==='map')btn(mapFoc,'↺ Вид',()=>{mapFocus='
 if(spaceView==='map'){
 let focList=[['ship','Корабль'],['sun','☀ Солярис'],['p1','Пирон'],['p2','Веспера'],['earth','🌍 Селена'],['moon','🌙 Лунара'],['mars','Охрия'],['p5','Барион'],['p6','Орбея'],['p7','Криос'],['p8','Борея']]
 for(let [k,lbl] of focList){
-btn(mapFoc,lbl,()=>{mapFocus=k;mapPan={x:0,y:0};if(typeof Flight3D!=='undefined'&&Flight3D.setMapFocus)Flight3D.setMapFocus(k);drawHudButtons()},'pillBtn'+(mapFocus===k?' action':''))}}
+btn(mapFoc,lbl,()=>{mapFocus=k;mapPan={x:0,y:0};if(typeof Flight3D!=='undefined'&&Flight3D.setMapFocus)Flight3D.setMapFocus(k);drawHudButtons()},'pillBtn'+(mapFocus===k?' action':''))}
+let chosen=mapFoc.querySelector('.action');if(chosen)mapFoc.scrollLeft=chosen.offsetLeft-mapFoc.clientWidth/2+chosen.clientWidth/2}
 
 warpCtrl.innerHTML=''
 btn(warpCtrl,'◄◄',()=>{let cm=activeMission(),wi=WARP_STEPS.indexOf(cm?.warp||1);if(wi>0)pilotCmd({warp:WARP_STEPS[wi-1]})},'pillBtn')
@@ -809,7 +852,7 @@ fl.innerHTML=html}
 let stBtn=$('#stageBtn');if(stBtn)stBtn.disabled=m.sub==='pad'||m.stageIdx>=m.stages.length-1
 let lgBtn=$('#legsBtn');if(lgBtn)lgBtn.classList.toggle('action',!!m.legsOpen)
 let chBtn=$('#chuteBtn');if(chBtn){
-chBtn.textContent=m.chute>=3?'☂ Раскрыт':m.chute===2?'☂ Тормоз':m.chute===1?'☂ Готов':'☂'
+chBtn.disabled=m.body!=='earth'||m.chute>=2;chBtn.textContent=m.body!=='earth'?'☂ Вакуум':m.chute>=3?'☂ Раскрыт':m.chute===2?'☂ Тормоз':m.chute===1?'☂ Готов':'☂'
 chBtn.classList.toggle('action',m.chute>0)}
 let sr=$('#sfsSasRow');if(sr)for(let ch of sr.children){let k=ch.dataset?.sas;if(k)ch.classList.toggle('action',!m.auto&&m.sas===k)}}
 
@@ -932,6 +975,9 @@ let bIcon=b.star?'☀':b.id==='moon'?'🌙':b.id==='earth'?'🌍':b.id==='mars'?
 let bodyLbl=bIcon+' '+(b.name||'Селена')
 let fuelPct=Math.round(((m.fuel||0)/Math.max(.001,m.maxFuel||1))*100)
 let vEscTxt=m.vEsc?(' · Vосв '+(m.vEsc/1000).toFixed(2)+' км/с'):'',twrTxt=(m.twrNow>0?' · TWR '+m.twrNow.toFixed(2):'')
+if(m.body==='moon'&&alt<12000&&m.phase==='out'){
+let drift=Math.sqrt(Math.max(0,m.speed*m.speed-orb.vr*orb.vr))
+vEscTxt='<br>↕ '+orb.vr.toFixed(1)+' м/с · ↔ '+drift.toFixed(1)+' м/с'+(alt<2500?(m.legsOpen&&m.hasLegs?' · Опоры ✓':' · Без опор'):'')}
 if($('#sfsMetaTL'))$('#sfsMetaTL').innerHTML=`<b>${bodyLbl}</b> · ${(m.auto?'🤖 ':'')+subLabelFor(m)}<br>Высота: <b>${fmtAlt(alt)}</b> · Масса <b>${(m.massNow||0).toFixed(1)} т</b><br>Скорость: <b>${velTxt}</b>${vEscTxt}`
 if($('#sfsMetaTR'))$('#sfsMetaTR').innerHTML=`Топливо: <b>${fuelPct}%</b> · Δv <b>${Math.round(m.dvLeft||0)}</b>${twrTxt}<br>Ap <b>${fmtAlt(orb.ap)}</b> · Pe <b>${fmtAlt(orb.pe)}</b><br>${fmtTime(m.time)}`
 if(m.phase==='drill'){

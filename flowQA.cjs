@@ -30,7 +30,7 @@ if(length>size*1.42+d.step*.15)continue
 let projection=(Math.abs(x*Math.cos(angle)-z*Math.sin(angle))+Math.abs(x*Math.sin(angle)+z*Math.cos(angle)))/(length||1)
 if(length<projection*size+d.step*[0,.083,.124,.1465][lv])report.clipped++}}
 for(let i=0;i<800;i++){
-simTime+=.1;hour=(hour+.05)%24;animateWorldTraffic(.1,false);driveFleet(d,.1,false)
+simTime+=.1;hour=(hour+.05)%24;solarRay.copy(city.v).applyAxisAngle(up,(12-hour)*pi/12);animateWorldTraffic(.1,false);driveFleet(d,.1,false)
 walkCity(d,people,avatar,vehicles,-1)
 for(let p of people){
 if(p.carIdx>=0)continue

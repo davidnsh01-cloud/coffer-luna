@@ -511,7 +511,7 @@ m.warp=1
 if(m.stageIdx<m.stages.length-1&&st.fuel<2.2&&h>4000){stageRocket(m);st=m.stages[m.stageIdx];mass=massOf(m);aMax=st.thrust/mass}
 let ux=m.x/orb.r,uy=m.y/orb.r,tx=-uy,ty=ux
 let nextSt=m.stages[m.stageIdx+1],effAMax=nextSt&&st.fuel<3?Math.min(aMax,nextSt.thrust/mass):aMax
-let aNet=Math.max(.5,.48*(effAMax-gSurf)),vSafe=h<45?2.4:Math.min(260,Math.sqrt(2*aNet*Math.max(0,h-25))+2.4)
+let aNet=Math.max(.5,.48*(effAMax-gSurf)),vSafe=h<55?1.25+Math.max(0,h)*.085:Math.min(260,Math.sqrt(2*aNet*Math.max(0,h-55))+5.925)
 let vrTarget=-vSafe,axCmd=(vrTarget-orb.vr)*1.8+gSurf,atCmd=-orb.vt*1.35
 if(h>600&&orb.vr>vrTarget*.96&&Math.abs(orb.vt)<8){axCmd=0;atCmd=-orb.vt*.9;m.throttle=0;aimAngle(m,radAngle,dt,4);return}
 let cx=ux*axCmd+tx*atCmd,cy=uy*axCmd+ty*atCmd,cMag=Math.hypot(cx,cy)
@@ -753,8 +753,8 @@ if(b.atm>0&&h<b.atm){
 let rho=b.rho0*Math.exp(-Math.max(0,h)/b.scaleH)
 v=airSpeed(m);m.heat=clamp((rho*v*v-12000)/140000,0,1)
 if(m.body==='earth'){
-if(m.hasChute&&m.chute===1&&h<2600&&v<420&&m.milestones.liftoff&&(m.phase==='back'||m.milestones.leo||m.age>15)){m.chute=2;setSub(m,'chute')}
-if(m.hasChute&&m.chute===2&&h<550){m.chute=3;setSub(m,'chute')}
+if(m.hasChute&&m.chute===1&&m.x*m.vx+m.y*m.vy+(m.z||0)*(m.vz||0)<0&&h<2600&&v<420&&m.milestones.liftoff&&(m.phase==='back'||m.milestones.leo||m.age>15)){m.chute=2;m.milestones.drogue=h;setSub(m,'chute')}
+if(m.hasChute&&m.chute===2&&h<550){m.chute=3;m.milestones.canopy=h;setSub(m,'chute')}
 if(m.warp>1&&m.phase==='back'&&h<32000)m.warp=1}
 }else m.heat=0
 if(m.body==='earth'){
@@ -794,6 +794,7 @@ m.path.push([m.x,m.y]);if(m.path.length>160)m.path.shift()}
 if(m.spin&&m.body==='earth'&&r<=b.r)v=Math.hypot(m.vx-m.spin*m.y,m.vy+m.spin*m.x,m.vz||0)
 let maxLandV=(m.hasLegs&&(m.legsOpen||m.auto))?15:8
 if(r<=b.r){
+m.impactSpeed=v
 if(m.body==='sun'){
 m.phase='lost';m.sub='lost';m.burn=0;m.reason='Корабль сгорел в фотосфере '+(b.name||'Соляриса')
 }else if(b.gas){
@@ -841,6 +842,6 @@ if(m.phase==='landed'){m.phase='drill';m.ore=ore;m.age=0;for(let i=0;i<40&&m.pha
 if(m.phase==='loaded'){launchReturn(m);for(let i=0;i<2400&&m.phase==='back';i++)runFlights(s,1.5)}
 return m}
 
-return {G0,AU_M,SUN,PLANETS,BODY_BY_ID,EARTH,MOON,MARS,CELL_M,PARTS,SFS_PARTS,PART_BY_ID,PRESETS,earthBody,lunarBody,marsBody,planetPos,bodyOf,targetBody,qRot,qConj,normalizeConfig,compileBlueprint,design,orbitInfo,conicPoints,predictEncounter,massOf,dvRemaining,computeInertia,stageRocket,createMission,launchReturn,motion,runFlights,flightLive,previewFlight}
+return {partsTouch,G0,AU_M,SUN,PLANETS,BODY_BY_ID,EARTH,MOON,MARS,CELL_M,PARTS,SFS_PARTS,PART_BY_ID,PRESETS,earthBody,lunarBody,marsBody,planetPos,bodyOf,targetBody,qRot,qConj,normalizeConfig,compileBlueprint,design,orbitInfo,conicPoints,predictEncounter,massOf,dvRemaining,computeInertia,stageRocket,createMission,launchReturn,motion,runFlights,flightLive,previewFlight}
 })()
 if(typeof module!=='undefined')module.exports=Space

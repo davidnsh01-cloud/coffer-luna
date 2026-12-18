@@ -232,6 +232,33 @@ function groundMap(t,d=generator(t.id)){
 if(!t.cuts?.length)return d
 for(let cut of t.cuts)subdivide(d,cut)
 return reconnect(d)}
+// Preview through the same road planner and subdivision validator used by act.
+function expansion(t){
+let d=groundMap(t),net=network(t),best=null
+let empty=i=>!t.lots[i][0]&&!t.sites?.[i]&&!t.zones?.[i]
+let free=d.lots.map((p,i)=>i).filter(i=>empty(i)&&(d.lots[i].fit??1)>.5)
+let gates=net.gates.filter(g=>g>=0)
+for(let i of free.filter(i=>!net.access[i]).slice(-10)){
+let p=d.lots[i],end=p.cell[0],start=gates.reduce((a,b)=>a==null||d.nodes[b].distanceTo(end)<d.nodes[a].distanceTo(end)?b:a,null)
+if(start==null)break
+let road=proposal(t,start,end.num,2),{gain,lost}=impact(t,road)
+gain=gain.filter(j=>empty(j)&&(d.lots[j].fit??1)>.5)
+if(!gain.length||lost.length)continue
+let score=gain.length/(1+road.cost)
+if(!best||score>best.score)best={op:'road',line:[start,end.num],lot:gain[0],gain:gain.length,cost:road.cost,score}}
+if(best)return best
+for(let i of free.reverse()){
+let p=d.lots[i]
+if(!net.access[i])continue
+for(let [j,a] of p.cell.entries()){
+let b=p.cell[(j+1)%p.cell.length];if(!t.roads[link(a.num,b.num)])continue
+let x=(a.x+b.x)/2,z=(a.z+b.z)/2
+let line=[x,z,1.25*p.v.x-.25*x,1.25*p.v.z-.25*z],plan=survey(d,t,line,2)
+if(!plan.connected||plan.cut.jobs.length!==1||plan.cut.jobs[0][0]!==i)continue
+let copy=groundMap(t);subdivide(copy,plan.cut)
+if(Math.min(copy.lots[i].fit,copy.lots.at(-1).fit)<.5)continue
+return {op:'avenue',line,lot:i,gain:1,cost:plan.cost}}}
+return null}
 function avenue(t,n,k){
 let d=groundMap(t),p=survey(d,t,n,k)
 if(p.error)return p.error
@@ -999,6 +1026,6 @@ if(t.cash>24||a.income>0||t.relief===t.day)return 'Резерв доступен
 t.relief=t.day;t.cash+=60;logTx(t,'tax',60,'Резерв бюджета')
 }else return advanced(s,p,t,op,n,k)
 return ''}
-return {cityOrder,survey,groundMap,navigatorFor,commute,streetGraph,starter,proposal,impact,layout,design,previewFlight,runFlights,flightLive,lunarBody,earthBody,rocketParts:S.PARTS,sfsParts:S.SFS_PARTS,partById:S.PART_BY_ID,compileBlueprint:S.compileBlueprint,rocketPresets:S.PRESETS,orbitInfo:S.orbitInfo,predictEncounter:S.predictEncounter,conicPoints:S.conicPoints,normalizeConfig:S.normalizeConfig,G0:S.G0,AU_M:S.AU_M,SUN:S.SUN,PLANETS:S.PLANETS,BODY_BY_ID:S.BODY_BY_ID,MOON:S.MOON,MARS:S.MARS,EARTH:S.EARTH,CELL_M:S.CELL_M,marsBody:S.marsBody,planetPos:S.planetPos,targetBody:S.targetBody,bodyOf:S.bodyOf,qRot:S.qRot,qConj:S.qConj,computeInertia:S.computeInertia,CofferChain:C,cofferSnapshot,COLONY_MODULES,colonyStats,spaceportAllowed,initMarket,extent,zoneReason,configure,advance,network,link,plan,population,locks,locked,demand,resources,recipe,peopleOf,scales,hiring,tier,capacity,kindOf,districts,medals,price,laneCost,goods,quote,rate,bonus,town,resident,rawPower,act,fresh,cities,stats,tasks,ready,types,owner,governor,count}
+return {cityOrder,expansion,survey,groundMap,navigatorFor,commute,streetGraph,starter,proposal,impact,layout,design,previewFlight,runFlights,flightLive,lunarBody,earthBody,rocketParts:S.PARTS,sfsParts:S.SFS_PARTS,partById:S.PART_BY_ID,compileBlueprint:S.compileBlueprint,rocketPresets:S.PRESETS,orbitInfo:S.orbitInfo,predictEncounter:S.predictEncounter,conicPoints:S.conicPoints,normalizeConfig:S.normalizeConfig,G0:S.G0,AU_M:S.AU_M,SUN:S.SUN,PLANETS:S.PLANETS,BODY_BY_ID:S.BODY_BY_ID,MOON:S.MOON,MARS:S.MARS,EARTH:S.EARTH,CELL_M:S.CELL_M,marsBody:S.marsBody,planetPos:S.planetPos,targetBody:S.targetBody,bodyOf:S.bodyOf,qRot:S.qRot,qConj:S.qConj,computeInertia:S.computeInertia,CofferChain:C,cofferSnapshot,COLONY_MODULES,colonyStats,spaceportAllowed,initMarket,extent,zoneReason,configure,advance,network,link,plan,population,locks,locked,demand,resources,recipe,peopleOf,scales,hiring,tier,capacity,kindOf,districts,medals,price,laneCost,goods,quote,rate,bonus,town,resident,rawPower,act,fresh,cities,stats,tasks,ready,types,owner,governor,count}
 })()
 if(typeof module!=='undefined')module.exports=Engine

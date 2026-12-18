@@ -1,5 +1,5 @@
 const CityAtmosphere=(()=>{
-let fxCanvas=null,fxCtx=null,w=0,h=0,dpr=1,drops=[],cloudMesh=null,cloudTick=0
+let weatherMode='',windClock=0,fxCanvas=null,fxCtx=null,w=0,h=0,dpr=1,drops=[],cloudMesh=null,cloudTick=0
 let lastEvTry=0,evState=null,sharedGlowGeo=null,sharedGlowMat=null
 const _m=new T.Matrix4(),_q=new T.Quaternion(),_p=new T.Vector3(),_s=new T.Vector3(),_u=new T.Vector3(),_c=new T.Color()
 
@@ -16,7 +16,7 @@ function ensureGlow(){
 if(sharedGlowGeo||typeof document==='undefined')return
 let cv=document.createElement('canvas');cv.width=128;cv.height=128
 let g=cv.getContext('2d'),grd=g.createRadialGradient(64,64,2,64,64,64)
-grd.addColorStop(0,'rgba(255,198,92,.48)');grd.addColorStop(.38,'rgba(255,148,42,.24)');grd.addColorStop(.74,'rgba(216,102,20,.08)');grd.addColorStop(1,'rgba(170,68,10,0)')
+grd.addColorStop(0,'rgba(255,221,158,.81)');grd.addColorStop(.38,'rgba(255,172,81,.36)');grd.addColorStop(.74,'rgba(216,102,20,.08)');grd.addColorStop(1,'rgba(170,68,10,0)')
 g.fillStyle=grd;g.fillRect(0,0,128,128)
 let tex=new T.CanvasTexture(cv)
 sharedGlowGeo=new T.PlaneGeometry(1,1);sharedGlowGeo.rotateX(-Math.PI/2)
@@ -86,10 +86,15 @@ _q.setFromAxisAngle(up,armAng)
 _p.set(p.x+ux*.04,p.y+.36,p.z+uz*.04);_s.set(.018,.018,.09);_m.compose(_p,_q,_s);lampArm.setMatrixAt(i,_m)
 _q.identity()
 _p.set(p.x+ux*.075,p.y+.34,p.z+uz*.075);_s.set(.055,.048,.055);_m.compose(_p,_q,_s);lampGlow.setMatrixAt(i,_m)
-if(lampPool){_p.copy(surface(V(v.x+ux*step*.09,0,v.z+uz*step*.09),.067));_q.setFromUnitVectors(up,_u.set(_p.x,R,_p.z).normalize());_s.set(step*1.08,1,step*1.08);_m.compose(_p,_q,_s);lampPool.setMatrixAt(i,_m)}}
+if(lampPool){_p.copy(surface(V(v.x+ux*step*.09,0,v.z+uz*step*.09),.067));_q.setFromUnitVectors(up,_u.set(_p.x,R,_p.z).normalize());_s.set(step*1.26,1,step*1.26);_m.compose(_p,_q,_s);lampPool.setMatrixAt(i,_m)}}
 lampPole.instanceMatrix.needsUpdate=true;lampArm.instanceMatrix.needsUpdate=true;lampGlow.instanceMatrix.needsUpdate=true
 fxGroup.add(lampPole,lampArm,lampGlow)
-if(lampPool){lampPool.instanceMatrix.needsUpdate=true;fxGroup.add(lampPool)}}
+if(lampPool){lampPool.instanceMatrix.needsUpdate=true;fxGroup.add(lampPool)
+let halos=new T.InstancedMesh(sharedGlowGeo,sharedGlowMat,roadPts.length)
+halos.frustumCulled=false
+for(let [j,p] of lampLocalPts.entries()){
+_p.set(p.x,p.y+.015,p.z);_q.identity();_s.set(.61,1,.61);_m.compose(_p,_q,_s);halos.setMatrixAt(j,_m)}
+fxGroup.add(halos);lampPool.userData.halos=halos}}
 let winLots=[]
 for(let [i,lot] of tile.ps.entries()){
 let k=town.lots[i]?.[0]||0
@@ -126,10 +131,12 @@ let beaconMat=new T.MeshBasicMaterial({color:0xffd35a,transparent:true,opacity:.
 let beacon=new T.Mesh(sphere,beaconMat);beacon.visible=false;fxGroup.add(beacon)
 tile._fx={group:fxGroup,sig:tile.signature,lampLocalPts,lampPole,lampArm,lampGlow,lampPool,winPool,stacks,smokeMesh,ships,shipMesh,cabinMesh,beacon,beaconMat}}
 function updateWeather(dt,zoom,hour,day,cell,skyVis,dlgOpen){
-if(!fxCtx||!fxCanvas)return
+weatherMode='';windClock+=dt;if(!fxCtx||!fxCanvas)return
 if(zoom<62||skyVis||dlgOpen||!cell||cell.r<0){if(!fxCanvas.hidden){fxCtx.clearRect(0,0,fxCanvas.width,fxCanvas.height);fxCanvas.hidden=true}return}
 let season=Math.floor((Math.max(1,day)-1)/6)%4
 let mode=season===3||cell.snow?'snow':(season===2||(season===0&&(day+cell.id)%3===0))?'rain':(hour>=19.5||hour<5)?'firefly':''
+weatherMode=mode
+let wind=Math.sin(windClock*.36+cell.id)*.034+Math.sin(windClock*.85)*.012
 if(!mode){if(!fxCanvas.hidden){fxCtx.clearRect(0,0,fxCanvas.width,fxCanvas.height);fxCanvas.hidden=true}return}
 fxCanvas.hidden=false
 fxCtx.clearRect(0,0,fxCanvas.width,fxCanvas.height)
@@ -138,7 +145,7 @@ let alpha=smooth(62,145,zoom)*(mode==='firefly'?.72:.62)
 if(mode==='snow'){
 fxCtx.fillStyle=`rgba(242,249,255,${alpha*.78})`
 for(let d of drops){
-d.y+=dt*(.08+.06*d.s);d.x+=dt*.018*Math.sin(d.p+d.y*12)
+d.y+=dt*(.08+.06*d.s);d.x+=dt*(wind+.018*Math.sin(d.p+d.y*12))
 if(d.y>1){d.y=0;d.x=Math.random()}
 if(d.x<0)d.x+=1;if(d.x>1)d.x-=1
 fxCtx.beginPath();fxCtx.arc(d.x*w,d.y*h,1.2+d.s*1.2,0,tau);fxCtx.fill()}}
@@ -146,11 +153,11 @@ else if(mode==='rain'){
 fxCtx.strokeStyle=`rgba(182,216,255,${alpha*.44})`;fxCtx.lineWidth=1.1
 fxCtx.beginPath()
 for(let d of drops){
-d.y+=dt*(.65+.35*d.s);d.x-=dt*.12
+d.y+=dt*(.65+.35*d.s);d.x-=dt*(.095-wind)
 if(d.y>1){d.y=0;d.x=Math.random()}
 if(d.x<0)d.x+=1
 let px=d.x*w,py=d.y*h
-fxCtx.moveTo(px,py);fxCtx.lineTo(px-4,py+14)}
+fxCtx.moveTo(px,py);fxCtx.lineTo(px-3+wind*28,py+10*d.s)}
 fxCtx.stroke()}
 else if(mode==='firefly'){
 for(let [i,d] of drops.slice(0,22).entries()){
@@ -180,7 +187,7 @@ buildTileFx(d,d===tile&&town?town:townOf(d.c.id));budget--}
 let fx=d._fx;if(!fx)continue
 fx.group.visible=zoom>88&&!!d.buildings?.visible
 if(fx.lampGlow){fx.lampGlow.visible=nightStrength>.01;fx.lampGlow.material.color.setRGB(1,.73,.36).multiplyScalar(nightStrength)}
-if(fx.lampPool)fx.lampPool.visible=nightStrength>.01
+if(fx.lampPool)fx.lampPool.userData.halos.visible=fx.lampPool.visible=nightStrength>.01
 if(fx.winPool)fx.winPool.visible=nightStrength>.01
 if(d!==tile)for(let m of [fx.smokeMesh,fx.shipMesh,fx.cabinMesh,fx.beacon])if(m)m.visible=false}
 if(sharedGlowMat)sharedGlowMat.opacity=nightStrength*.95
@@ -230,4 +237,4 @@ fx.beacon.scale.setScalar(.18+.06*Math.sin(now*.01))
 fx.beaconMat.color.setHex(evState.col)}
 }else{fx.beacon.visible=false;if(evState&&now>=evState.end)evState=null}}}
 function activeEvent(){return evState&&performance.now()<evState.end?evState:null}
-return {resize,update,onDrop,activeEvent}})()
+return {resize,update,onDrop,activeEvent,weather:()=>weatherMode}})()

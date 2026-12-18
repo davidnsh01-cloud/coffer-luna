@@ -736,6 +736,9 @@ let bar=new T.Mesh(new T.BoxGeometry(w*.72,h*.28,CELL*.36),M.amber);pn.add(bar)
 }else if(id==='legs'){
 let outYaw=Math.hypot(px,pz)>.01?Math.atan2(-pz,px):((gx+def.w*.5-cx)<0?Math.PI:0)
 pn.rotation.y=outYaw
+for(let sign of [-1,1]){
+let bracket=new T.Mesh(new T.BoxGeometry(w*.47,h*.105,w*.29),M.amber)
+bracket.position.set(-w*.32,h*.29*sign,0);pn.add(bracket)}
 let hinge=new T.Group();hinge.position.set(-w*.22,-h*.42,0)
 let legBox=new T.Mesh(new T.BoxGeometry(w*.34,h*.88,w*.34),M.metalDark);pn.add(legBox)
 let strut=new T.Mesh(new T.CylinderGeometry(CELL*.08,CELL*.06,h*1.12,8),M.metal);strut.position.set(0,h*.48,0);hinge.add(strut)
@@ -744,6 +747,11 @@ pn.add(hinge);legs.push({pivot:hinge,left:false,h})
 }else if(id==='drill_s'||id==='drill_l'){
 let boxM=new T.Mesh(new T.CylinderGeometry(r*.92,r*.92,h*.74,16),M.metalDark);boxM.position.set(0,h*.12,0);pn.add(boxM)
 let stripe=new T.Mesh(new T.CylinderGeometry(r*.95,r*.95,h*.2,16),id==='drill_l'?M.drillOff:M.drillOn);stripe.position.set(0,h*.22,0);pn.add(stripe)
+let adapter=new T.Mesh(new T.CylinderGeometry(r*.92,r*.82,h*.27,24),M.shroud)
+adapter.position.y=-h*.37;pn.add(adapter)
+for(let j=0;j<8;j++){
+let rib=new T.Mesh(new T.BoxGeometry(.062,h*.26,.062),M.amber)
+rib.position.set(Math.cos(j*Math.PI/4)*r*.88,-h*.37,Math.sin(j*Math.PI/4)*r*.88);pn.add(rib)}
 let aug=new T.Mesh(new T.ConeGeometry(CELL*.28,h*.45,10),M.metal);aug.rotation.x=Math.PI;aug.position.set(0,-h*.45,0);pn.add(aug)
 }else if(def.cat==='engines'){
 let topY=h*.35,pivot=new T.Group();pivot.position.set(0,topY,0)
@@ -778,13 +786,13 @@ let sleeve=new T.Mesh(new T.CylinderGeometry(sDef.w*CELL*.5*1.015,sDef.w*CELL*.5
 sleeve.position.set(px,py,pz);grp.add(sleeve)}
 
 let chuteGrp=new T.Group(),chZ=chutePt?(getGz(chutePt,P[chutePt[0]]||{w:2})+1-cz)*CELL:0
-let chY=-(chutePt?chutePt[2]:minY-cy)*CELL+CELL*.2
-chuteGrp.position.set(0,chY,chZ);chuteGrp.visible=false
+let chY=(cy-(chutePt?chutePt[2]:minY))*CELL
+chuteGrp.position.set(chutePt?(chutePt[1]+1-cx)*CELL:0,chY,chZ);chuteGrp.visible=false
 let dome=new T.Mesh(new T.SphereGeometry(3.2,16,10,0,tau,0,Math.PI*.52),M.chuteRed)
 dome.position.y=7;chuteGrp.add(dome)
 let band=new T.Mesh(new T.SphereGeometry(3.22,16,8,0,tau,0,Math.PI*.24),M.chuteWhite);band.position.y=7;chuteGrp.add(band)
 for(let [lx,lz] of [[-2.5,0],[2.5,0],[0,-2.5],[0,2.5]]){
-let lg=new T.BufferGeometry().setFromPoints([new T.Vector3(0,0,0),new T.Vector3(lx,7,lz)])
+let lg=new T.BufferGeometry().setFromPoints([new T.Vector3(0,0,0),new T.Vector3(lx*1.28,7,lz*1.28)])
 chuteGrp.add(new T.Line(lg,M.cord))}
 grp.add(chuteGrp)
 
@@ -962,6 +970,19 @@ for(let i=0;i<9;i++)beam(glassMat,152+5*i,31,19.1*side,4,1.6,.4)
 if(side===1)for(let i=0;i<16;i++)beam(steelDark,149.34,2*i+1,0,.18,.085,20)
 for(let y of [11.6,18.7])beam(hazMat,-7,y,side*.55,7.5,.1,.1)
 for(let i=0;i<8;i++)beam(hazMat,-10+i,18.52,side*.55,.08,.65,.08)}
+// Pad service rails, floodlights and equipment cabinets.
+for(let side of [-1,1]){
+for(let z of [-15,15]){
+beam(steelDark,side*13,2.35,z,.18,4.7,.18)
+beam(steelDark,side*13,4.76,z,1.62,.48,.28)
+for(let j=-1;j<=1;j++)beam(twMatWht,side*13+j*.48,4.78,z-Math.sign(z)*.18,.36,.33,.11)
+beam(twMatRed,side*13,.62,z,.73,1.24,.73)}
+for(let j=0;j<=9;j++)beam(hazMat,side*8,.41,j*1.3+2,.075,.86,.075)
+beam(twMatWht,side*8,.84,7.85,.09,.09,11.8)
+beam(steelDark,side*8,.46,7.85,.06,.06,11.8)
+for(let j=0;j<4;j++){
+beam(twMatWht,side*10,.57,-j*1.2-5,1,1.14,1)
+beam(steelDark,side*10,1.17,-j*1.2-5,1.06,.10,1.06)}}
 for(let z of [-26,-40])for(let y of [5.6,8.8]){
 let belt=new T.Mesh(new T.TorusGeometry(6.65,.16,6,32),steelDark);belt.rotation.x=Math.PI/2;belt.position.set(-48,y,z);padGroup.add(belt)}
 for(let i=0;i<16;i++)beam(steelDark,-48+i*2.5,.25,-30,.3,1,2.3)
@@ -1614,7 +1635,7 @@ model.rotation.set(pitch,angle+ms*(body.id==="moon"?.00017:.00009),0,'YXZ')
 eye.position.z=(body.ring?9.2:5.4)/magnification
 out.render(stage,eye)},move(x,y){if(unlocked){angle+=x*.012;pitch=cl(pitch+y*.01,-1.46,1.46)}},zoom(v){magnification=v}}}
 
-function overview(output,time,distance,yaw,pitch,ratio,fade=1,local,lunarTime=time){
+function overview(output,time,distance,yaw,pitch,ratio,fade=1,local,lunarTime=time,frameQ){
 initMapScene()
 let earth=E.planetPos('earth',time),moon=E.lunarBody(lunarTime)
 let focus=toMapVec(earth.x,earth.y,0,new T.Vector3()).multiplyScalar(1-cl((distance-420)/1800,0,1))
@@ -1633,7 +1654,9 @@ mapMoon.rotation.y=moon.angle;mapMoonOrbit.position.copy(mapEarth.position);mapM
 for(let m of [mapTrajLine,mapEncSoi,mapEncDot,mapApDot,mapPeDot,mapTliRing])if(m)m.visible=false
 mapCam.aspect=ratio;mapCam.near=Math.max(.1,distance*.001);mapCam.far=140000;mapCam.updateProjectionMatrix()
 mapCam.position.set(Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch)).multiplyScalar(distance).add(focus)
-mapCam.lookAt(focus);mapCam.updateMatrixWorld()
+mapCam.lookAt(focus)
+if(frameQ){mapCam.quaternion.copy(frameQ);mapCam.position.set(0,0,distance).applyQuaternion(frameQ).add(focus)}
+mapCam.updateMatrixWorld()
 // The main view supplies its own live planet and moon in a second pass.
 let restore=[]
 function temporarily(obj,key,value){restore.push([obj,key,obj[key]]);obj[key]=value}

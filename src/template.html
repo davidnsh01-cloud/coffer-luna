@@ -362,6 +362,37 @@ dialog button,nav button{min-height:42px;touch-action:manipulation}
 nav,aside,#onboardCard{backdrop-filter:none}
 }
 @media(max-height:500px){#onboardCard{top:62px;bottom:auto;max-width:300px}}
+@media(max-width:640px){
+#sfsHudTL,#sfsHudTR{max-width:48%;top:calc(6px + env(safe-area-inset-top))}
+#sfsHudTL{left:5px}#sfsHudTR{right:5px}
+#sfsTopLeftBtns{width:calc(100vw - 26px);flex-wrap:nowrap;gap:4px}
+#sfsTopLeftBtns time{display:none}
+#sfsHudTR{top:calc(54px + env(safe-area-inset-top))}
+#sfsMetaTL,#sfsMetaTR{font-size:10.5px;line-height:1.4;padding:6px}
+#sfsMapFocus{position:absolute;top:166px;max-width:calc(100vw - 28px);padding-bottom:3px}
+#sfsHudBC{bottom:calc(6px + env(safe-area-inset-bottom));left:45%}
+#sfsHudBL{bottom:calc(154px + env(safe-area-inset-bottom));left:6px;max-width:calc(100vw - 95px)}
+#sfsActBtns{gap:4px}
+#sfsFuelList{max-height:55px;overflow:auto;pointer-events:auto}
+#sfsHudRight{right:6px}
+#thrTrack{width:38px;height:clamp(100px,22dvh,178px);touch-action:none}
+#sfsHudBC .sfsAxisBtn{width:38px!important;height:36px!important;min-height:36px!important}
+#sfsHudBC .sfsDpad{grid-template-columns:repeat(3,38px);grid-template-rows:repeat(2,36px)}
+#sfsHudBC #navballCanvas{width:68px;height:68px}
+#sfsHudBC #navballMeta{font-size:8px;max-width:90px}
+#sfsVabBR{max-width:54%;max-height:25dvh;overflow:auto}
+#sfsVabBL{flex-wrap:wrap;max-width:40%}
+#sfsHudTL button,#sfsHudTR button,#sfsHudBL button{min-height:38px;padding:5px 8px}
+}
+@media(max-height:480px) and (orientation:landscape){
+#sfsHudBC{bottom:4px}#sfsHudBC #navballCanvas{width:64px;height:64px}
+#sfsHudBL{left:5px;max-width:26%}#sfsFuelList{max-height:48px;overflow:auto;pointer-events:auto}
+#thrTrack{height:100px;width:36px}#sfsTopLeftBtns time{display:none}
+#sfsMapFocus{max-width:60vw}
+}
+#quickDock:not([hidden]){position:absolute;z-index:5;left:50%;transform:translateX(-50%);bottom:calc(94px + env(safe-area-inset-bottom));display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:5px;padding:6px 9px;max-width:96%;width:max-content;background:#0b172df2;border:1px solid #92c8de55;border-radius:15px;font-size:12px;color:#a4ead4}
+#quickDock span{max-width:104px;line-height:1.25}
+@media(max-height:480px){#quickDock:not([hidden]){bottom:8px}}
 </style><div id=bg></div><canvas id=sky></canvas><canvas id=view></canvas><canvas id=weatherFx></canvas><div id=labels></div><header><span style="color:#c8b5ff;font-size:28px">◉</span><div>Coffer <span style="color:#c8b5ff">Worlds</span></div><div id=mode></div><button id=home>Страны</button><button id=help>?</button></header><div id=clock hidden></div><aside></aside><button id=mobile>Скрыть</button><nav></nav><footer></footer><div id=badge></div><div id=note hidden></div><div id=onboardCard hidden></div><dialog></dialog>
 <script data-sim>/*THREE*/</script><script data-sim>/*SPACE*/</script><script data-sim>/*CHAIN*/</script><script data-sim>/*ECONOMY*/
 /*GEO*/</script><script>
