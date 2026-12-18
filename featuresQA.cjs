@@ -20,7 +20,10 @@ const cashBefore=s.towns[0].cash
 for(let d=0;d<4;d++)E.advance(s)
 assert(s.towns[0].cash>cashBefore||s.colonies.moon.totalShipped>0,'expected colony production/autoship')
 assert.equal(E.act(s,'u1',{op:'colony',id:0,n:'remove',k:{body:'moon',gx:-2,gz:2}}),'')
-console.log('Node colony economy OK', {power:st.power, shipped:s.colonies.moon.totalShipped, storage:s.colonies.moon.storage})
+let centralRes=s.towns[0].lots.findIndex(([k],i)=>k===0&&!E.spaceportAllowed(s.towns[0],i))
+assert(centralRes>=0,'expected spaceport rejection near housing')
+assert.match(E.act(s,'u1',{op:'build',id:0,n:centralRes,k:29}),/за городом/)
+console.log('Node colony & suburban spaceport OK', {power:st.power, shipped:s.colonies.moon.totalShipped, storage:s.colonies.moon.storage, blockedLot:centralRes})
 
 if(process.argv.includes('--node-only'))return
 let chromium

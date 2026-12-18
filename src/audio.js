@@ -1,6 +1,7 @@
 const WorldAudio=(()=>{
 const STORE_KEY='cw-sound-mute'
 let ctx=null,master=null,ambGain=null,ambFilter=null,ambSrc=null,muted=false
+let nextBirdMs=0,nextHornMs=0
 try{muted=localStorage.getItem(STORE_KEY)==='1'}catch{}
 function syncBtn(){
 let b=typeof document!=='undefined'&&document.querySelector('#soundBtn')
@@ -20,24 +21,49 @@ master=ctx.createGain();master.gain.value=muted?0:.8;master.connect(ctx.destinat
 let len=ctx.sampleRate*2,buf=ctx.createBuffer(1,len,ctx.sampleRate),ch=buf.getChannelData(0),last=0
 for(let i=0;i<len;i++){let w=Math.random()*2-1;last=(last+.028*w)/1.028;ch[i]=last*2.2}
 ambSrc=ctx.createBufferSource();ambSrc.buffer=buf;ambSrc.loop=true
-ambFilter=ctx.createBiquadFilter();ambFilter.type='lowpass';ambFilter.frequency.value=260;ambFilter.Q.value=.65
+ambFilter=ctx.createBiquadFilter();ambFilter.type='lowpass';ambFilter.frequency.value=240;ambFilter.Q.value=.65
 ambGain=ctx.createGain();ambGain.gain.value=0
 ambSrc.connect(ambFilter);ambFilter.connect(ambGain);ambGain.connect(master)
 ambSrc.start(0)
 }catch{ctx=null}}
+function chirp(){
+if(!ctx||!master)return
+let now=ctx.currentTime
+for(let k=0;k<2;k++){
+let o=ctx.createOscillator(),g=ctx.createGain(),t=now+k*.11
+let f0=2300+Math.random()*550
+o.type='sine';o.frequency.setValueAtTime(f0,t)
+o.frequency.exponentialRampToValueAtTime(f0*1.45,t+.04)
+o.frequency.exponentialRampToValueAtTime(f0*.95,t+.08)
+g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(.014,t+.015);g.gain.exponentialRampToValueAtTime(.0001,t+.085)
+o.connect(g);g.connect(master);o.start(t);o.stop(t+.09)}}
+function softHorn(){
+if(!ctx||!master)return
+let now=ctx.currentTime,flt=ctx.createBiquadFilter()
+flt.type='lowpass';flt.frequency.value=900;flt.connect(master)
+for(let f of [370,466]){
+let o=ctx.createOscillator(),g=ctx.createGain()
+o.type='triangle';o.frequency.setValueAtTime(f,now)
+g.gain.setValueAtTime(.0001,now);g.gain.exponentialRampToValueAtTime(.009,now+.02);g.gain.exponentialRampToValueAtTime(.0001,now+.14)
+o.connect(g);g.connect(flt);o.start(now);o.stop(now+.15)}}
 function update(zoom,light,isOcean,paused){
 if(!ctx||!ambGain||!ambFilter)return
-let now=ctx.currentTime
+let now=ctx.currentTime,ms=performance.now()
 let inFlight=typeof dlg!=='undefined'&&dlg?.open&&typeof flightPage!=='undefined'&&flightPage
 if(muted||document.hidden||inFlight){
 ambGain.gain.setTargetAtTime(0,now,.18);return}
 if(ctx.state==='suspended')ctx.resume().catch(()=>{})
-let targetGain=0,targetFreq=220
-if(zoom<8){targetFreq=165;targetGain=.014}
-else if(zoom<95){targetFreq=isOcean?255:340;targetGain=isOcean?.024:.018}
-else{targetFreq=isOcean?295:420+light*190;targetGain=(paused?.009:.026)*(.55+.45*light)}
+let targetGain=0,targetFreq=210
+if(zoom<8){targetFreq=155;targetGain=.007}
+else if(zoom<95){targetFreq=isOcean?245:310;targetGain=isOcean?.013:.009}
+else{targetFreq=isOcean?275:370+light*145;targetGain=(paused?.004:.011)*(.55+.45*light)}
 ambFilter.frequency.setTargetAtTime(targetFreq,now,.35)
-ambGain.gain.setTargetAtTime(targetGain,now,.3)}
+ambGain.gain.setTargetAtTime(targetGain,now,.3)
+if(zoom>=115&&!paused&&!isOcean){
+if(!nextBirdMs)nextBirdMs=ms+4000+Math.random()*5000
+if(!nextHornMs)nextHornMs=ms+9000+Math.random()*8000
+if(light>.42&&ms>nextBirdMs){chirp();nextBirdMs=ms+7500+Math.random()*8500}
+if(zoom>=145&&light>.25&&ms>nextHornMs){softHorn();nextHornMs=ms+16000+Math.random()*16000}}}
 function play(kind='click'){
 if(muted)return
 if(!ctx)unlock()

@@ -733,6 +733,14 @@ power+=d.solar?Math.round(d.power*solarFactor):d.power
 crew+=d.crew||0;o2+=d.o2||0;mineRate+=d.mine||0;fuelRate+=d.fuel||0
 if(d.ship)hasPort=true}
 return {power,crew,o2,mineRate,fuelRate,hasPort,solarFactor:+solarFactor.toFixed(2)}}
+function spaceportAllowed(t,n){
+let tile=groundMap(t),p=tile.lots[n];if(!p)return false
+let minD=tile.step*2.25
+for(let j=0;j<tile.lots.length;j++){
+if(j===n)continue
+let lk=t.lots[j]?.[0]||0,zk=t.zones?.[j]||0
+if(lk===1||lk===9||zk===1){if(p.v.distanceTo(tile.lots[j].v)<minD)return false}}
+return true}
 function colonyOp(s,u,p,t,n,k){
 s.colonies??={}
 if(n==='found'){
@@ -921,6 +929,7 @@ if(['ward','signal','road','paint','fund','scale','freight'].includes(op))return
 if(op==='build'){
 if(!Number.isInteger(n)||!t.lots[n]||!Number.isInteger(k)||!types[k]||!k)return 'Выбери участок'
 let [old,l]=t.lots[n],cost=price(t,k,l);if(k===29&&!old&&t.lots.some(b=>b[0]===29))return 'Центр уже построен'
+if(!old&&k===29&&!spaceportAllowed(t,n))return 'Космоцентр строят за городом — вдали от жилых домов'
 if(!old&&k===28&&!generator(t.id).c.near.some(c=>c.r<0))return "Порт нужен в прибрежном городе";if(!old&&locked(t,k))return 'Откроется при населении '+locks[k]
 if(!old&&graph(t).fit[n]<.35)return 'Слишком узко для здания. Здесь останется зелёная полоса'
 if(!old&&!network(t).access[n])return 'Проведи дорогу вдоль участка'
@@ -951,6 +960,6 @@ if(t.cash>24||a.income>0||t.relief===t.day)return 'Резерв доступен
 t.relief=t.day;t.cash+=60;logTx(t,'tax',60,'Резерв бюджета')
 }else return advanced(s,p,t,op,n,k)
 return ''}
-return {cityOrder,survey,groundMap,navigatorFor,commute,streetGraph,starter,proposal,impact,layout,design,previewFlight,runFlights,flightLive,lunarBody,earthBody,rocketParts:S.PARTS,sfsParts:S.SFS_PARTS,partById:S.PART_BY_ID,compileBlueprint:S.compileBlueprint,rocketPresets:S.PRESETS,orbitInfo:S.orbitInfo,predictEncounter:S.predictEncounter,conicPoints:S.conicPoints,normalizeConfig:S.normalizeConfig,G0:S.G0,AU_M:S.AU_M,SUN:S.SUN,PLANETS:S.PLANETS,BODY_BY_ID:S.BODY_BY_ID,MOON:S.MOON,MARS:S.MARS,EARTH:S.EARTH,CELL_M:S.CELL_M,marsBody:S.marsBody,planetPos:S.planetPos,targetBody:S.targetBody,bodyOf:S.bodyOf,qRot:S.qRot,qConj:S.qConj,computeInertia:S.computeInertia,CofferChain:C,cofferSnapshot,COLONY_MODULES,colonyStats,initMarket,extent,zoneReason,configure,advance,network,link,plan,population,locks,locked,demand,resources,recipe,peopleOf,scales,hiring,tier,capacity,kindOf,districts,medals,price,laneCost,goods,quote,rate,bonus,town,resident,rawPower,act,fresh,cities,stats,tasks,ready,types,owner,governor,count}
+return {cityOrder,survey,groundMap,navigatorFor,commute,streetGraph,starter,proposal,impact,layout,design,previewFlight,runFlights,flightLive,lunarBody,earthBody,rocketParts:S.PARTS,sfsParts:S.SFS_PARTS,partById:S.PART_BY_ID,compileBlueprint:S.compileBlueprint,rocketPresets:S.PRESETS,orbitInfo:S.orbitInfo,predictEncounter:S.predictEncounter,conicPoints:S.conicPoints,normalizeConfig:S.normalizeConfig,G0:S.G0,AU_M:S.AU_M,SUN:S.SUN,PLANETS:S.PLANETS,BODY_BY_ID:S.BODY_BY_ID,MOON:S.MOON,MARS:S.MARS,EARTH:S.EARTH,CELL_M:S.CELL_M,marsBody:S.marsBody,planetPos:S.planetPos,targetBody:S.targetBody,bodyOf:S.bodyOf,qRot:S.qRot,qConj:S.qConj,computeInertia:S.computeInertia,CofferChain:C,cofferSnapshot,COLONY_MODULES,colonyStats,spaceportAllowed,initMarket,extent,zoneReason,configure,advance,network,link,plan,population,locks,locked,demand,resources,recipe,peopleOf,scales,hiring,tier,capacity,kindOf,districts,medals,price,laneCost,goods,quote,rate,bonus,town,resident,rawPower,act,fresh,cities,stats,tasks,ready,types,owner,governor,count}
 })()
 if(typeof module!=='undefined')module.exports=Engine

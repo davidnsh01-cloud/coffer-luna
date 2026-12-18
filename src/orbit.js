@@ -27,27 +27,36 @@ let paint=(h,s,l)=>'#'+new T.Color().setHSL(h%1,s,l,T.SRGBColorSpace).getHexStri
 return {style,wall:paint(.03+(r%22)*.005,.38+(r%3)*.09,.75+r%5*.033),trim:paint(hue,.50,.39),tile:paint((hue+.14)%1,.45,.44),field:paint(.17+(r%17)*.012,.34,.50+r%4*.05)}
 }
 function customHouse(p,l,i,c){
-let {style,wall,trim,tile}=nationalStyle(c);if(i%3===0)tile=trim;else if(i%3===1)tile=['#b95940','#455e78','#846256','#47877b'][c.r%4];let alpine=c.high,k=alpine?6:i%5===0?(style+2)%6:style,h=.71+l*.31+(i%3)*.09
+let {style,wall,trim,tile}=nationalStyle(c)
+let tiers=['#eedcb9','#d9b68e','#c88664','#f2f6fa']
+if(l>=3)wall=i%2?tiers[l-1]:wall
+if(i%3===0)tile=trim;else if(i%3===1)tile=['#b95940','#455e78','#846256','#47877b'][c.r%4]
+if(l>=4)tile='#335773'
+let alpine=c.high,k=alpine?6:i%5===0?(style+2)%6:style,h=.72+l*.33+(i%3)*.08
 let b=(...a)=>shape(p,...a),wood='#754831',linen='#ffeed4',ink='#33455b'
-b('#bbb39c',0,.055,0,1.77,.11,1.64)
+b('#aba592',0,.055,0,1.82,.11,1.72)
+if(l>=2)b('#7f8a96',0,.11,0,1.46,.12,1.28)
 b(alpine?i%2?wood:'#c79563':wall,0,h/2,0,1.34,h,1.16)
+if(l>=3){b(l>=4?'#dce9f2':linen,.52,h*.42,0,.44,h*.82,.82);b(tile,.52,h*.86,0,.48,.09,.88)}
 for(let j=0;j<l+1;j++){
-for(let x of [-.42,0,.42])for(let sign of [-1,1])b((j+i)%4?glass:lamp,x,.29+j*.31,.59*sign,.225,.19,.034)
-for(let sign of [-1,1])b(glass,.68*sign,.29+j*.31,0,.035,.20,.56)}
-b(ink,0,.25,.615,.23,.48,.06)
-if(i%3===0){for(let j of [-1,1])b(wood,j*.24,.29,.63,.055,.56,.08);b(linen,0,.57,.72,.65,.07,.34)}
+for(let x of [-.42,0,.42])for(let sign of [-1,1])b((j+i+l)%3===0?lamp:glass,x,.29+j*.31,.59*sign,.23,.20,.036)
+for(let sign of [-1,1])b(j%2?glass:lamp,.68*sign,.29+j*.31,0,.038,.20,.56)
+if(l>=2&&j>0)b(linen,0,.19+j*.31,.63,1.12,.04,.16)}
+b(ink,0,.25,.615,.24,.48,.06);b(lamp,0,.52,.64,.14,.06,.05)
+if(i%3===0||l>=2){for(let j of [-1,1])b(wood,j*.24,.29,.63,.055,.56,.08);b(l>=3?tile:linen,0,.57,.72,.70,.08,.36)}
 if(k===6||k===0||k===4){
 let slope=alpine?.81:k===4?.25:.49
 for(let a of [-1,1]){b(alpine?['#463b35','#314757','#805d50'][i%3]:tile,a*.404,h+.405*Math.tan(slope),0,.87/Math.cos(slope),.10,1.55).rotation.z=-a*slope
 if(c.snow)b('#f5fbff',a*.404,h+.405*Math.tan(slope)+.12,0,1.2,.085,1.55).rotation.z=-a*slope}
 b(alpine?wood:wall,0,h+.04,0,1.04,.2,1.14)
-if(alpine){b(wood,0,h+.32,0,.63,.48,1.14);b(linen,0,.56,.72,1.55,.08,.36);for(let j=-3;j<=3;j++)b(wood,j*.21,.69,.88,.05,.27,.06);b(wood,0,.84,.88,1.47,.06,.055)}
+if(alpine||l>=2){b(wood,0,h+.32,0,.63,.48,1.14);b(linen,0,.56,.72,1.55,.08,.36);for(let j=-3;j<=3;j++)b(wood,j*.21,.69,.88,.05,.27,.06);b(wood,0,.84,.88,1.47,.06,.055)}
 b(ink,.44,h+.41,-.3,.17,.9,.16);h+=.78
 }else if(k===1){b(trim,0,h+.2,0,1.19,.61,1.12,cone);b(wall,-.57,h*.62,-.45,.25,h*1.27,.26,cyl);h+=.65}
 else if(k===2){b(tile,0,h,.04,1.63,.13,1.38);b(wall,.21,h+.23,0,.84,.42,.89);b(trim,.21,h+.49,0,.99,.1,1.04);h+=.6}
 else if(k===3){b(linen,0,h,0,1.48,.15,1.25);b(trim,0,h+.07,0,1.11,.77,1.06,sphere);h+=.5}
 else {b(tile,0,h,0,1.47,.12,1.37);for(let x of [-.3,.3])b('#335984',x,h+.14,0,.53,.06,.89).rotation.x=.23;h+=.3}
-tree(p,-.79,-.65,.72);return h}
+if(l>=4){b('#5cb874',-.24,h+.05,0,.78,.08,.78);b('#62c4d9',.25,h+.08,.12,.36,.06,.48);h+=.18}
+tree(p,-.79,-.65,.74);if(l>=2)tree(p,.82,.65,.62);return h}
 // Continuous 3D value field, sampled in planet coordinates.
 function stoneHash(i,j,k){
 let h=Math.imul(i,73856093)^Math.imul(j,19349663)^Math.imul(k,83492791)
@@ -352,7 +361,25 @@ let X=x-u.x-t*dx,Z=z-u.z-t*dz,L=Math.hypot(X,Z)
 let projection=(Math.abs(X*c-Z*s)+Math.abs(X*s+Z*c))/(L||1)
 limit=Math.min(limit,(L-w-.018)/(projection||1))}
 for(let [a,b,w] of grid.get(key(cell(x),cell(z)))||[])test(a,b,w)
-p.setback=Math.min(p.fit??1,Math.max(.01,limit/(d.step*(p.k===1?.32:.38))))}
+p.setback=Math.min(p.fit??1,Math.max(.01,limit/(d.step*(p.k===1?.32:.38))))
+let spot=p.v,spotLim=limit
+if(p.k&&p.cell?.length>=3){
+let cx=0,cz=0;for(let q of p.cell){cx+=q.x;cz+=q.z};cx/=p.cell.length;cz/=p.cell.length
+let cands=[V(cx,0,cz),mix(p.v,V(cx,0,cz),.5)]
+for(let q of p.cell)cands.push(mix(V(cx,0,cz),q,.32))
+for(let cand of cands){
+if(!insideLot(p,cand))continue
+let lim=d.step*.55
+let nearby=grid.get(key(cell(cand.x),cell(cand.z)))||[]
+for(let [u,v,w] of nearby){
+let dx=v.x-u.x,dz=v.z-u.z,len=Math.hypot(dx,dz);if(len<1e-6)continue
+let t2=Math.max(0,Math.min(1,((cand.x-u.x)*dx+(cand.z-u.z)*dz)/(len*len)))
+let X=cand.x-u.x-t2*dx,Z=cand.z-u.z-t2*dz,L=Math.hypot(X,Z)
+let proj=(Math.abs(X*c-Z*s)+Math.abs(X*s+Z*c))/(L||1)
+lim=Math.min(lim,(L-w-.018)/(proj||1))}
+if(lim>spotLim){spotLim=lim;spot=cand}}}
+p._spot=spot
+p._spotSetback=Math.min(p.k===29?1.32:1.15,Math.max(.22,spotLim/(d.step*(p.k===1?.32:.38))))}
 for(let p of d.lots)if(p.k&&p.front)add(p.v,p.front,d.step*.07)
 d.addPavement=add;d.clearSpace=(x,z,r)=>!(grid.get(key(cell(x),cell(z)))||[]).some(([a,b,w])=>segPointDist(a.x,a.z,b.x,b.z,x,z)<=w+r)
 d.safeTree=(g,x,z,r)=>{
@@ -460,21 +487,50 @@ block.rotation.z=a-pi/2}}}batch(root)}
 function buildWoods(tile){
 if(tile.woodsGroup){dispose(tile.woodsGroup);tile.woodsGroup=null}
 let wg=group(tile.root);tile.woodsGroup=wg
-let needles=['#22594b','#30715b','#417c5b'],tips=['#37765e','#50906e','#659769'],oaks=['#4b8a53','#659f56','#3a7652']
-let cylL=[],coneL=[],sphL=[]
+let needles=['#1e5245','#2b6954','#3b7657'],midCones=['#2e6e58','#3d805f','#4c8d64'],tips=['#488a67','#5da074','#72ab74']
+let oaks=['#44824d','#5a9652','#366e4c'],hlOaks=['#79b360','#8bc267','#66a158','#d49a47','#e5adc2']
+let flowerCols=['#f5dc6e','#ec9ec2','#f2f6ff','#9cb7f5']
+let cylL=[],coneL=[],sphL=[],boxL=[]
+let snowTile=!!tile.c.snow,aridTile=(tile.c._arid||0)>.55
 for(let [x,y,z,h,j] of tile.pines){
-if(!tile.clearSpace(x,z,h*.39+.08))continue
-if(j<6&&stoneHash(Math.floor(x*10),Math.floor(z*10),21)>.52){
-let xo=x+.44*h,zo=z+.26*h
-if(tile.clearSpace(xo,zo,h*.24))coneL.push([xo,y+.18*h,zo,.19*h,.42*h,.19*h,0,'#47785b'])}
-cylL.push([x,y+.11*h,z,.052*h,.48*h,.052*h,0,'#684c39'])
-if(j>=3&&j<=5){sphL.push([x,y+.54*h,z,.30*h,.36*h,.30*h,0,oaks[j-3]]);sphL.push([x+.09*h,y+.62*h,z-.06*h,.20*h,.24*h,.20*h,0,'#79b366'])}
-else if(j===6||j===7){coneL.push([x,y+.39*h,z,.318*h,.69*h,.318*h,0,'#264d4b']);coneL.push([x,y+.72*h,z,.23*h,.68*h,.23*h,0,j===6?'#d8eaf4':'#c5deec'])}
-else if(j===8){sphL.push([x,y+.45*h,z,.35*h,.24*h,.32*h,0,'#78894c'])}
-else{coneL.push([x,y+.39*h,z,.318*h,.69*h,.318*h,0,needles[j%3]]);coneL.push([x,y+.72*h,z,.224*h,.68*h,.224*h,0,tips[j%3]])}}
-for(let [x,y,z,r] of tile.rocks)if(tile.clearSpace(x,z,r))sphL.push([x,y,z,r,r*.76,r*.81,x,'#91989a'])
+if(!tile.clearSpace(x,z,h*.41+.08))continue
+let hs=stoneHash(Math.floor(x*13),Math.floor(z*13),37)
+let hs2=stoneHash(Math.floor(x*19),Math.floor(z*19),71)
+if(j<6&&hs>.44){
+let xo=x+.46*h,zo=z+.28*h
+if(tile.clearSpace(xo,zo,h*.28)){
+sphL.push([xo,y+.15*h,zo,.22*h,.17*h,.22*h,0,hs>.78?'#67a158':'#3d7651'])
+if(!snowTile&&!aridTile&&hs2>.68)sphL.push([xo+.12*h,y+.22*h,zo-.08*h,.08*h,.06*h,.08*h,0,flowerCols[(j+Math.floor(hs*10))%4]])}}
+cylL.push([x,y+.12*h,z,.056*h,.50*h,.056*h,0,'#634632'])
+if(j>=3&&j<=5){
+let crownC=oaks[j-3],accentC=(hs>.86&&!snowTile&&!aridTile)?hlOaks[3+(Math.floor(hs2*2))]:hlOaks[j-3]
+sphL.push([x,y+.54*h,z,.34*h,.38*h,.34*h,0,crownC])
+sphL.push([x+.11*h,y+.65*h,z-.08*h,.23*h,.25*h,.23*h,0,accentC])
+sphL.push([x-.10*h,y+.58*h,z+.09*h,.19*h,.21*h,.19*h,0,crownC])
+}else if(j===6||j===7){
+coneL.push([x,y+.34*h,z,.35*h,.56*h,.35*h,0,'#214644'])
+coneL.push([x,y+.60*h,z,.27*h,.50*h,.27*h,0,'#2c5a57'])
+coneL.push([x,y+.84*h,z,.20*h,.46*h,.20*h,0,j===6?'#dcecf6':'#c8dfee'])
+}else if(j===8){
+sphL.push([x,y+.44*h,z,.36*h,.24*h,.33*h,0,'#78894c'])
+sphL.push([x+.09*h,y+.50*h,z-.06*h,.22*h,.16*h,.22*h,0,'#8ea35a'])
+}else{
+coneL.push([x,y+.34*h,z,.35*h,.56*h,.35*h,0,needles[j%3]])
+coneL.push([x,y+.60*h,z,.27*h,.52*h,.27*h,0,midCones[j%3]])
+coneL.push([x,y+.84*h,z,.19*h,.48*h,.19*h,0,tips[j%3]])}
+if(!snowTile&&!aridTile&&hs<.24){
+let fx=x-.32*h,fz=z+.29*h
+if(tile.clearSpace(fx,fz,.18)){
+sphL.push([fx,y+.07*h,fz,.16*h,.08*h,.16*h,0,'#4f8c54'])
+sphL.push([fx,y+.12*h,fz,.07*h,.05*h,.07*h,0,flowerCols[j%4]])}}}
+for(let [x,y,z,r] of tile.rocks){
+if(!tile.clearSpace(x,z,r))continue
+sphL.push([x,y,z,r,r*.76,r*.81,x,'#8c9497'])
+let hs=stoneHash(Math.floor(x*11),Math.floor(z*11),19)
+if(hs>.45)sphL.push([x+r*.72,y-.03,z+r*.42,r*.58,r*.45,r*.55,x+1,'#7a8286'])
+if(!snowTile&&hs>.76)boxL.push([x-r*.85,y+.04,z-.4,r*1.45,.12,.14,hs*3,'#5c4330'])}
 let _m=new T.Matrix4(),_q=new T.Quaternion(),_p=new T.Vector3(),_s=new T.Vector3(),_c=new T.Color(),_y=new T.Vector3(0,1,0)
-for(let [geo,arr] of [[cyl,cylL],[cone,coneL],[sphere,sphL]]){
+for(let [geo,arr] of [[cyl,cylL],[cone,coneL],[sphere,sphL],[cube,boxL]]){
 if(!arr.length)continue
 let im=new T.InstancedMesh(geo,woodMat,arr.length);im.castShadow=false;im.receiveShadow=true
 for(let i=0;i<arr.length;i++){
@@ -526,52 +582,81 @@ if(z<3){national.visible=false;shore.visible=false}}}
 
 function urban(p,k,l,i){
 let b=(...args)=>shape(p,...args),red='#de6043',sand='#f6dba4',white='#f4f6f5',steel='#344c66',aqua='#2d959d',gold='#ffc85b',dark='#4a5765'
-b('#c0b8a7',0,.038,0,1.85,.075,1.85)
+b('#b8b09e',0,.04,0,1.92,.08,1.92)
 let h=1
 if(k===9){
-h=1.95+.49*l
+h=2.25+.72*l
+let t1=l===1?'#e2a274':l===2?'#f0e2ca':l===3?'#7098bd':'#dcecf7'
+let t2=l===1?'#f5ede0':l===2?'#527b9e':l===3?'#edf4fa':'#86c7de'
+b('#607285',0,.14,0,1.68,.24,1.34)
 for(let s of [-1,1]){
-let y=h+(s>0?.38:0);b(s>0?white:'#d79468',s*.387,y/2,0,.71,y,1.16)
-for(let j=.27;j<y;j+=.33){for(let m of [-1,1]){b(steel,s*.387,j,m*.59,.52,.175,.045);b(white,s*.387,j-.087,m*.64,.66,.05,.18)}
-b(aqua,s*.75,j,0,.045,.15,.95)}
-b(steel,s*.387,y,0,.74,.08,1.22)}h+=.4
+let y=h+(s>0?.48:0);b(s>0?t2:t1,s*.42,y/2,0,.76,y,1.18)
+for(let j=.32;j<y-.12;j+=.32){for(let m of [-1,1]){let lit=(Math.round(j*10)+i+l+m)%3===0;b(lit?lamp:steel,s*.42,j,m*.60,.56,.18,.048);b(white,s*.42,j-.09,m*.65,.70,.05,.18)}
+b(aqua,s*.81,j,0,.048,.16,.96)}
+b(steel,s*.42,y+.04,0,.80,.09,1.24)}
+if(l>=2){b('#4fa67a',-.72,.30,.66,.34,.08,.34);b('#4fa67a',.72,.30,-.66,.34,.08,.34)}
+if(l>=3){b('#9ce3f5',0,h*.55,0,.36,.34,.66);b(steel,0,h*.75,0,.40,.06,.70)}
+if(l>=4){b('#5bb872',-.42,h+.12,0,.58,.08,.86);b(lamp,.42,h+.52,0,.64,.10,.88);b(white,.42,h+.95,0,.06,.76,.06,cyl)}
+h+=.55
 }else if(k===10){
-b('#b35b46',0,.48,0,1.52,.85,1.3)
-for(let j=-1;j<2;j++){b(steel,j*.5,.97,0,.54,.12,1.38).rotation.z=.31;b(gold,j*.5,.55,.66,.34,.17,.04)}
-for(let j=0;j<Math.min(3,l+1);j++){
-let x=-.56+.53*j;b('#985341',x,1.21,-.4,.113,1.42,.113,cyl)
-for(let y of [1.53,1.82])b(white,x,y,-.4,.121,.12,.121,cyl)}
-b(steel,0,.27,.69,.47,.39,.037);h=2
+let bodyC=l===1?'#b35b46':l===2?'#994e3f':l===3?'#6b7b8e':'#d9e4ee',roofC=l>=4?'#3d76a6':steel
+b(bodyC,0,.50,0,1.58,.88,1.34)
+for(let j=-1;j<2;j++){b(roofC,j*.52,1.00,0,.56,.13,1.42).rotation.z=.28;b(j%2?lamp:gold,j*.52,.56,.68,.36,.19,.04)}
+for(let j=0;j<Math.min(4,l+1);j++){
+let x=-.58+.42*j;b('#8c4c3c',x,1.26,-.42,.12,1.50,.12,cyl)
+for(let y of [1.58,1.88])b(white,x,y,-.42,.135,.13,.135,cyl)}
+if(l>=2){b(gold,-.72,.26,.54,.36,.44,.32);b('#5a6b7c',.68,.95,.46,.14,1.3,.14);b(gold,.68,1.55,.46,.82,.09,.12)}
+if(l>=3){b('#ccd8e3',-.56,.44,.42,.28,.76,.28,cyl);b(aqua,-.56,.86,.42,.30,.12,.30,cone)}
+if(l>=4){b('#8de0f2',0,1.05,.24,.96,.24,.46);b('#2c5c8a',.42,1.12,0,.54,.05,.72).rotation.z=.28}
+b(steel,0,.28,.70,.50,.42,.04);h=2.05
 }else if(k===11){
-b(white,0,.35,-.2,1.65,.64,1.1);b(aqua,0,.7,-.2,1.78,.11,1.21)
+let mainC=l===1?'#f7edd7':l===2?'#f4d8a4':l===3?'#e6eef7':'#fff5e4',trimC=l>=3?'#3b7899':aqua
+b(trimC,0,.08,0,1.84,.12,1.66)
+b(mainC,0,.44,-.14,1.68,.74,1.18);b(trimC,0,.84,-.14,1.80,.13,1.28)
 for(let j=-2;j<=2;j++){
-let x=j*.31;b(j%2?gold:red,x,.58,.51,.31,.075,.5).rotation.x=.21
-b(steel,x,.27,.395,.27,.37,.05);b(['#e89740','#86b341','#e14d43'][Math.abs(j)],x,.143,.73,.244,.18,.233)}
-b(aqua,0,.91,-.17,.85,.35,.11)
+let x=j*.32;b(j%2?gold:red,x,.64,.55,.32,.08,.56).rotation.x=.22
+b(j%2?lamp:steel,x,.31,.44,.28,.40,.05)
+b(['#e89740','#86b341','#e14d43'][Math.abs(j)],x,.16,.76,.26,.20,.26)}
+b(trimC,0,1.06,-.12,.98,.38,.12);b(lamp,0,1.06,-.04,.70,.22,.05)
+if(l>=2){b('#4ec4de',-.62,.14,.74,.34,.08,.34,cyl);b(white,.62,.20,.74,.14,.32,.14,cyl)}
+if(l>=3){b('#95dcf0',0,1.08,-.16,1.22,.46,.76,sphere);b(gold,0,1.42,-.16,.18,.28,.18,cone)}
+if(l>=4){b('#52c9b8',0,1.22,-.16,1.44,.10,.96);for(let x of [-.66,.66])b(lamp,x,.38,.78,.09,.44,.09,cyl)}
+h=1.2+.24*l
 }else if(k===12){
-b('#96aebe',0,.37,-.32,1.67,.7,.94)
-for(let j=-1;j<=1;j++){b(steel,j*.53,.36,.155,.45,.55,.04);b(gold,j*.53,.72,.16,.47,.085,.07)}
-for(let s of [-1,1]){b(s<0?aqua:red,s*.49,.2,.53,.56,.28,.47);b(white,s*.49,.2,.8,.52,.26,.1)}
+b('#96aebe',0,.40,-.30,1.72,.76,1.0)
+if(l>=2)b('#728ea3',0,.96,-.30,1.44,.38,.86)
+for(let j=-1;j<=1;j++){b(steel,j*.54,.38,.19,.46,.56,.04);b(gold,j*.54,.74,.20,.48,.09,.07)}
+for(let s of [-1,1]){b(s<0?aqua:red,s*.49,.22,.56,.58,.30,.48);b(white,s*.49,.22,.83,.54,.27,.1)}
+if(l>=3)b('#335b87',0,1.22,-.30,1.18,.06,.66).rotation.x=.16
+h=1.1+.22*l
 }else if(k===13){
-for(let j of [-1,1]){b(sand,j*.6,.69,0,.42,1.32,1.38);for(let y of [.3,.72,1.13])b(steel,j*.6,y,.701,.31,.19,.04)}
-b(white,0,.52,-.3,1.17,.96,.94);b('#528888',0,1.07,-.28,.56,.55,.56,sphere)
-for(let j=-2;j<=2;j++)b(white,j*.149,.49,.37,.054,.89,.054,cyl)
-b(red,0,1,.37,.57,.46,.36,cone);h=1.64
+for(let j of [-1,1]){b(sand,j*.62,.72,0,.44,1.38+l*.14,1.42);for(let y of [.32,.74,1.15])b((y>.7&&l>=2)?lamp:steel,j*.62,y,.72,.32,.20,.04)}
+b(white,0,.54,-.30,1.20,1.00,.98);b('#528888',0,1.12+l*.06,-.28,.62,.60,.62,sphere)
+for(let j=-2;j<=2;j++)b(white,j*.155,.52,.39,.058,.92,.058,cyl)
+b(red,0,1.05,.39,.60,.48,.38,cone)
+if(l>=3){b(aqua,0,1.48,-.28,.10,.38,.10,cyl);b(lamp,0,1.72,-.28,.16,.16,.16,sphere)}
+h=1.78+.15*l
 }else if(k===14){
-b('#d44635',0,.43,0,1.52,.8,1.36);b(white,0,.87,0,1.6,.11,1.43)
-for(let j of [-1,0,1]){b(steel,j*.45,.36,.709,.36,.52,.05);b(gold,j*.45,.59,.74,.26,.072,.02)}
-b(white,-.48,1,-.39,.45,1.7,.45);b(red,-.48,1.87,-.39,.38,.32,.38,cone);h=2.1
+b('#d44635',0,.45,0,1.56,.84,1.40);b(white,0,.90,0,1.64,.12,1.47)
+for(let j of [-1,0,1]){b(steel,j*.46,.38,.73,.38,.54,.05);b(gold,j*.46,.61,.76,.28,.08,.02)}
+b(white,-.48,1.05,-.39,.46,1.78+.16*l,.46);b(red,-.48,1.98+.16*l,-.39,.40,.34,.40,cone)
+if(l>=3){b('#e8eff5',.44,.98,-.22,.64,.14,.64);b(lamp,.44,1.10,-.22,.22,.08,.22,cyl)}
+h=2.2
 }else if(k===15){
 for(let j of [-1,1]){
-b('#bcd5d9',j*.42,.63,0,.35,1.14,.35,cyl)
-b(aqua,j*.42,1.22,0,.37,.16,.37,cyl)
-b(steel,j*.42,.33,0,.36,.087,.36,cyl)}
-b(steel,0,.25,.66,1.3,.14,.12);h=1.34
+b('#bcd5d9',j*.42,.66,0,.38,1.22+.12*l,.38,cyl)
+b(aqua,j*.42,1.28+.12*l,0,.40,.17,.40,cyl)
+b(steel,j*.42,.35,0,.40,.09,.40,cyl)}
+if(l>=3)b('#51cde9',0,.26,-.48,.92,.26,.46)
+b(steel,0,.26,.68,1.34,.16,.14);h=1.45
 }else if(k===16){
-h=1.36+.47*l
-b(white,0,h/2,0,1.6,h,.93)
-for(let y=.31;y<h;y+=.31){b(aqua,0,y,.48,1.44,.17,.03);b(steel,0,y,-.48,1.44,.17,.03)}
-b(gold,0,.42,.69,.88,.1,.44);b(red,.46,h+.18,0,.47,.36,.11);tree(p,-.66,.72,.73);h+=.4}
+h=1.48+.54*l
+let wallH=l>=3?'#fff8eb':white,accH=l>=4?'#d49b4b':aqua
+b(wallH,0,h/2,0,1.64,h,.96)
+for(let y=.32;y<h;y+=.32){b(accH,0,y,.50,1.46,.18,.035);b(steel,0,y,-.50,1.46,.18,.035);if(l>=2)b(lamp,0,y,.52,.95,.05,.02)}
+b(gold,0,.44,.70,.92,.11,.46);b(red,.46,h+.20,0,.50,.38,.12)
+if(l>=3){b('#51cde9',-.32,h+.08,0,.64,.08,.56);b(lamp,.46,h+.44,0,.24,.10,.10)}
+tree(p,-.68,.74,.76);h+=.45}
 return h}
 function zoneMenu(n){
 let t=cur()
@@ -1134,11 +1219,13 @@ let a=p.cell[j],b=p.cell[(j+1)%p.cell.length]
 if(!streets[E.link(a.num,b.num)])continue
 let mid=mix(a,b,.5),score=mid.distanceTo(p.v)-.28*a.distanceTo(b)
 if(score<dist){p.front=mid;dist=score}}
+if(!k&&p.front&&false){}
+let sv=p._spot||p.v,sfit=p._spotSetback??p.fit??1
 if(natural&&k&&![1,6].includes(k)){
-let sz=Math.min(step*.32*(p.fit??1),...p.cell.map((v,i)=>Math.max(0,segPointDist(v.x,v.z,p.cell[(i+1)%p.cell.length].x,p.cell[(i+1)%p.cell.length].z,p.v.x,p.v.z)-step*.145)*.7)),axis=p.front?p.front.clone().sub(p.v).normalize():V(1,0,0)
-let a=p.v.clone().addScaledVector(axis,-sz),b=p.v.clone().addScaledVector(axis,sz)
+let sz=Math.min(step*.34*sfit,...p.cell.map((v,i)=>Math.max(0,segPointDist(v.x,v.z,p.cell[(i+1)%p.cell.length].x,p.cell[(i+1)%p.cell.length].z,sv.x,sv.z)-step*.145)*.7)),axis=p.front?p.front.clone().sub(sv).normalize():V(1,0,0)
+let a=sv.clone().addScaledVector(axis,-sz),b=sv.clone().addScaledVector(axis,sz)
 band(a,b,sz*2.02,.011,sidewalk)}
-if(k&&p.front)band(p.v,p.front,step*(k===1?.064:.105),.019,kerb)
+if(k&&p.front)band(sv,p.front,step*(k===1?.064:.105),.019,kerb)
 
 if(h&&!k&&tool?.op==='paint'&&!town.zones[i]&&i<tile.lots.length)color=new T.Color(h.wet[i]?'#8de4d2':'#727f83');if(lens&&lens!=='traffic'&&h)color=tint(town,h,i)||color;p.k=k;let center=surface(p.v)
 for(let h=0;h<p.cell.length;h++){let a=p.cell[h],b=p.cell[(h+1)%p.cell.length]
@@ -1212,6 +1299,8 @@ function buildModels(tile){drain(modelSteps(tile))}
 function* modelSteps(tile){
 let town=townOf(tile.c.id),m=group(tile.root),{step,rotors}=tile;tile.buildings=m;tile.bldBorn=performance.now();seed=tile.c.i+113
 if(!tile.woodsGroup)buildWoods(tile)
+if(tile.popGroup){dispose(tile.popGroup);tile.popGroup=null}
+if(tile.popRing){dispose(tile.popRing);tile.popRing=null;tile.popRingMat=null}
 tile.signalLamps=[]
 for(let [key,mode] of Object.entries(town.signals||{})){
 let v=tile.nodes[+key];if(!v)continue
@@ -1221,9 +1310,18 @@ shape(post,'#303941',.27,.45,0,.045,.91,.045)
 shape(post,'#253042',.27,.84,0,.16,.4,.14)}
 for(let [i,parcel] of tile.ps.entries()){
 if(i%40===39){let saved=seed;yield;seed=saved}
-let [k,l]=town.lots[i]||[0,0],v=parcel.v
-let p=group(m,...surface(v,.038).toArray()),size=step*(k===1?.266:.301)*(parcel.setback??parcel.fit??1)
+let [k,l]=town.lots[i]||[0,0],v=k?(parcel._spot||parcel.v):parcel.v
+let isPop=k>0&&tile._focusLot===i
+let sFactor=parcel._spotSetback??parcel.setback??parcel.fit??1
+let size=step*(k===1?.28:k===29?.44:.325)*(k===29?Math.max(.85,sFactor):sFactor)
+let host=isPop?(tile.popGroup=group(tile.root)):m
+let p=group(host,...surface(v,.038).toArray())
 p.safeTree=tile.safeTree;p.scale.setScalar(size);p.rotation.y=parcel.front?Math.atan2(parcel.front.x-v.x,parcel.front.z-v.z):-tile.c.i*2.4
+if(isPop){
+tile.popBorn=performance.now()
+let rg=new T.RingGeometry(size*.72,size*1.08,28);rg.rotateX(-Math.PI/2)
+tile.popRingMat=new T.MeshBasicMaterial({color:0xffe47a,transparent:true,opacity:.85,side:T.DoubleSide,depthWrite:false})
+tile.popRing=new T.Mesh(rg,tile.popRingMat);tile.popRing.position.copy(surface(v,.08));tile.root.add(tile.popRing)}
 if(k===1){
 let side=i%2?-1:1
 shape(p,'#618656',0,.065,-1.04,1.94,.18,.086)
@@ -1249,7 +1347,7 @@ for(let j=0;j<count;j++){
 let angle=j*2.4+i,r=.3+Math.sqrt(j)*.45
 tree(p,Math.cos(angle)*r,Math.sin(angle)*r,.6+rand()*1.03)}}}}
 let fs=rotors.map(f=>{let mat=new T.Matrix4();f.updateWorldMatrix(true,false);m.updateWorldMatrix(true,false);mat.copy(m.matrixWorld).invert().multiply(f.matrixWorld);f.removeFromParent();return [f,mat]})
-batch(m);fs.forEach(([f,mat])=>{let hub=group(m);mat.decompose(hub.position,hub.quaternion,hub.scale);hub.add(f);f.position.set(0,0,0)})
+batch(m);if(tile.popGroup)batch(tile.popGroup);fs.forEach(([f,mat])=>{let hub=group(m);mat.decompose(hub.position,hub.quaternion,hub.scale);hub.add(f);f.position.set(0,0,0)})
 for(let [key,mode] of Object.entries(town.signals||{})){
 let v=tile.nodes[+key];if(!v)continue
 let sp=surface(v,.061),lp=group(m,sp.x,sp.y,sp.z);lp.scale.setScalar(step*.28)
@@ -1325,7 +1423,7 @@ if(!v.meta.ids.includes(tile.c.id))return true
 remember(savedLinks,v.key,{meta:v.meta,s:v.s,dir:v.dir,speed:v.speed,wait:v.wait},192)
 return false})
 dispose(tile.root);cache.delete(tile.c.id)}
-function rebuild(){if(current())drop(current());if(zoom>30){let d=district(byId.get(id));if(zoom>62)buildModels(d);crowdTileId=-1;if(zoom>105)spawnPeople()}dirty=true}
+function rebuild(focusLot=-1){if(current())drop(current());if(zoom>30){let d=district(byId.get(id));if(focusLot>=0){d.born=0;d._focusLot=focusLot}if(zoom>62)buildModels(d);if(focusLot>=0){d.bldBorn=0;d._focusLot=-1}crowdTileId=-1;if(zoom>105)spawnPeople()}dirty=true}
 
 let streetCam=false
 let crowdTileId=-1,crowd=null,vehicles=[],avatar=null,carBodyMesh=null,carLightMesh=null,mark=null,simTime=0
@@ -1591,7 +1689,7 @@ let visit=shopping?'В магазине':({5:'В кафе',6:'В парке',7:'
 let activity=main===home?'Дома':!rest&&job!=null?'На работе':[8,13].includes(t.lots[main][0])?'На занятиях':'На прогулке'
 
 let paths=[pedTrip(home,j),pedTrip(j,park),pedTrip(park,home)]
-let p={serial,home,job,park,agenda,activity,visit,name:first[(serial+(person?.origin??d.c.id))%16]+' '+last[Math.floor(serial/16)%last.length]+(i>=288?' '+(1+Math.floor(i/288)):''),shopping,role:person?.age>=68?'На пенсии':job==null?'Ищет работу':jobs[t.lots[job][0]],paths,v:V(),walkSpeed:.38+(i%7)*.032,sideSign:i%2?1:-1,shiftOff:((serial*1.73)%5.4)-1.5,simS:-1,phaseId:-9,carIdx:-1,status:'Дома'}
+let p={serial,home,job,park,agenda,activity,visit,name:first[(serial+(person?.origin??d.c.id))%16]+' '+last[Math.floor(serial/16)%last.length]+(i>=288?' '+(1+Math.floor(i/288)):''),shopping,role:person?.age>=68?'На пенсии':job==null?'Ищет работу':jobs[t.lots[job][0]],paths,v:V(),walkSpeed:.26+(i%7)*.022,sideSign:i%2?1:-1,shiftOff:((serial*1.73)%5.4)-1.5,simS:-1,phaseId:-9,carIdx:-1,status:'Дома'}
 let prev=oldPeds.get(serial)
 if(prev?.visible&&prev.simS>=0&&prev.agenda[prev.phaseId+1]!=null){
 let leg=prev.phaseId
@@ -1599,7 +1697,7 @@ if(leg>=0&&leg<=2){
 p.agenda[leg]=prev.agenda[leg];p.agenda[leg+1]=prev.agenda[leg+1]
 p.paths[leg]=prev.paths[leg];p.initialized=true;p.enRoute=prev.enRoute;p.simS=prev.simS;p.phaseId=leg;p.lastSeen=prev.lastSeen
 if(leg<2)p.paths[leg+1]=pedTrip(p.agenda[leg+1],p.agenda[leg+2])}}
-if(!(prev?.visible&&prev.simS>=0)&&paths[0]._meta.totalLen>d.step*3.2&&carDrivers.length<36)carDrivers.push(i)
+if(!(prev?.visible&&prev.simS>=0)&&paths[0]._meta.totalLen>d.step*3.2&&carDrivers.length<Math.min(18,Math.max(6,Math.round(t.pop/14))))carDrivers.push(i)
 people.push(p)}
 if(following>=people.length)following=-1
 for(let [i,run] of (t.runs||[]).entries()){
@@ -1620,7 +1718,7 @@ if(!loops)continue
 p.carIdx=vehicles.length
 let meta=loops[0]
 vehicles.push({kind:'car',identity:'car'+p.serial,loops,leg:0,meta,s:0,wait:ci*.42,dir:1,speed:1.8,col:['#a6d4dc','#e35b4a','#fff2dc','#f0c965','#6ab0d6','#b7a5e8'][ci%6],topCol:glass,w:.14,h:.09,l:.29,braking:false,ownerIdx:pi})}
-for(let [si,[lotIdx,kind]] of serv.slice(0,12).entries()){
+for(let [si,[lotIdx,kind]] of serv.slice(0,6).entries()){
 let dst=beds[(si*7)%Math.max(1,beds.length)]??fun[0]??0
 if(dst===lotIdx)continue
 let cFwd=roadTrip(lotIdx,dst),cRev=roadTrip(dst,lotIdx)
@@ -1679,6 +1777,7 @@ for(let i=x-1;i<=x+1;i++)for(let j=z-1;j<=z+1;j++){
 let set=grid.get(i*65536+j);if(!set)continue
 for(let [u,q] of set){
 if(u===v||grid===occupancy&&u.pose!==q||p.distanceToSquared(q)>.52)continue
+if(grid===priorityGrid&&u.hold!=null&&simTime-u.hold>1.0&&String(u.identity||'')>String(v.identity||''))continue
 let delta=V().subVectors(p,q),clear=false
 for(let axis of [p.f,p.r,q.f,q.r]){
 let span=(v.l*Math.abs(axis.dot(p.f))+v.w*Math.abs(axis.dot(p.r))+u.l*Math.abs(axis.dot(q.f))+u.w*Math.abs(axis.dot(q.r)))*.5
@@ -1713,7 +1812,7 @@ v.pose=start;start.s=v.s;occupy(v,start)}
 if(travel>0){
 if(!v.scan||v.scan.m!==v.meta||v.scan.dir!==sign||Math.abs(v.scan.s-v.s)>.105){
 let scan=v.scan={m:v.meta,s:v.s,dir:sign,pts:[]}
-for(let offset=.22;offset<1.1;offset+=.23)scan.pts.push(lanePose(v,d,v.s+sign*Math.min(offset,remain)))}
+for(let offset=.22;offset<.74;offset+=.22)scan.pts.push(lanePose(v,d,v.s+sign*Math.min(offset,remain)))}
 let path=v.scan.pts
 let busy=path.some(p=>blocked(v,p)||blocked(v,p,priorityGrid))
 if(busy){
@@ -1795,10 +1894,10 @@ if(v.leg===0?slot!==0:slot>=0&&slot<window)continue}
 let sp=samples[i],maxSpd=sp.drive?.85:(v.kind==='truck'?1.75:v.kind==='service'?2.05:[1.45,1.85,2.55][(sp.lv||2)-1])
 let roadLoad=sp.edgeKey?(t.traffic?.[sp.edgeKey]||0)/((sp.lv===3?90:48)*(t.fund?.[2]||100)/100):0
 if(sp.drive)maxSpd=Math.min(maxSpd,.68)
-let desired=maxSpd/(1+.42*Math.min(2,roadLoad)),braking=false
+let desired=maxSpd/(1+.42*Math.min(2,roadLoad)),braking=false,atSignal=false
 if(!sp.drive&&sp.nextNodeNum>=0&&sp.distToNext<.78&&sp.distToNext>.14){
 let sigMode=signals[sp.nextNodeNum]
-if(sigMode){let st=signalState(sp.nextNodeNum,sp.tx,sp.tz,simTime,sigMode);if(st==='red'||st==='amber'){desired=0;braking=true}}
+if(sigMode){let st=signalState(sp.nextNodeNum,sp.tx,sp.tz,simTime,sigMode);if(st==='red'||st==='amber'){desired=0;braking=true;atSignal=true}}
 else if((crossings?.get(d.nodes[sp.nextNodeNum])||0)>=3&&sp.distToNext<.45){desired*=.68}}
 let bk=sp.edgeKey?sp.edgeKey+':'+sp.dirTag:null
 if(bk){
@@ -1812,6 +1911,9 @@ else if(aheadDist<1.15){desired=Math.min(desired,aheadSpd);if(aheadDist<.8)braki
 v.speed+=(desired-v.speed)*Math.min(1,simDt*(desired<v.speed?5.5:2.4))
 if(v.speed<.02&&desired===0)v.speed=0
 v.braking=braking
+if(v.speed<.02&&!atSignal){v.stuck=(v.stuck||0)+simDt
+if(v.stuck>7){v.pose=null;v._pos=null;v.leg=(v.leg+1)%v.loops.length;v.meta=v.loops[v.leg];v.s=0;v.wait=1.4;v.speed=0;v.stuck=0;continue}
+}else v.stuck=0
 if(!advanceLane(v,d,v.speed*simDt))continue
 if(v.s>=v.meta.totalLen-1e-7){v.pose=null;v._pos=null
 if(v.retiring){v.parked=true;continue}
@@ -1853,7 +1955,7 @@ if(!crowd)return
 crowd.visible=zoom>115;if(!crowd.visible&&following<0)return
 walkCity(d,people,avatar,vehicles,following)}
 function walkCity(d,people,avatar,vehicles,following){
-let count=0
+let count=0,idleSlot=new Map()
 for(let [i,p] of people.entries()){
 let ht=(hour+24+p.shiftOff)%24,phaseId=ht<6?-1:ht<14.5?0:ht<19?1:2
 // Keep a walker on the same leg through schedule changes and day rollovers.
@@ -1879,7 +1981,7 @@ p.initialized=true
 if(!p.visible){p.v.copy(d.lots[k].v);continue}
 if(moving){
 if(!p.enRoute)p.simS=due?0:meta.totalLen*elapsed/duration
-else p.simS=Math.min(meta.totalLen,p.simS+dt*Math.min(3.6,meta.totalLen/(duration*2)))
+else p.simS=Math.min(meta.totalLen,p.simS+dt*Math.min(2.8,meta.totalLen/(duration*2)))
 p.enRoute=p.simS<meta.totalLen
 if(!p.enRoute)p.finished=phaseId
 let sp=samplePath(meta,p.simS),a=samplePath(meta,p.simS-.32),b=samplePath(meta,p.simS+.32)
@@ -1887,8 +1989,13 @@ let angle=Math.atan2(b.x-a.x,b.z-a.z);tx=Math.sin(angle);tz=Math.cos(angle)
 let sw=d.step*.113*p.sideSign*smooth(0,d.step*.36,Math.min(p.simS,meta.totalLen-p.simS))
 v=surface(V(sp.x-tz*sw,0,sp.z+tx*sw),.065)
 }else{
-let lot=d.lots[k],a=i*2.4+simTime*.28
-v=surface(mix(lot.front||lot.gate||lot.v,lot.v,.88).add(V(.14*Math.sin(a),0,.14*Math.cos(a))),.065)}
+let lot=d.lots[k],slot=idleSlot.get(k)||0;idleSlot.set(k,slot+1)
+let pairIdx=slot>>1,side=slot&1,pairA=(k*1.7+pairIdx*2.3)%tau,ringR=Math.min(.48,d.step*.24)*(1+(pairIdx%2)*.45)
+let cx=lot.v.x+Math.cos(pairA)*ringR,cz=lot.v.z+Math.sin(pairA)*ringR
+let sep=side===0?-.11:.11,faceA=pairA+pi*.5
+v=surface(V(cx+Math.cos(faceA)*sep,0,cz+Math.sin(faceA)*sep),.065)
+let lookA=side===0?faceA:faceA+pi
+tx=Math.sin(lookA+Math.sin(simTime*1.4+i)*.15);tz=Math.cos(lookA+Math.sin(simTime*1.4+i)*.15)}
 p.v.copy(v)
 let leg=moving?.028*Math.sin(simTime*9+i):0,yaw=Math.atan2(tx,tz)
 qtn.setFromAxisAngle(up,yaw)
@@ -1903,7 +2010,7 @@ avatar.visible=count>0;avatar.count=count;avatar.instanceMatrix.needsUpdate=true
 const drawBlocks=blockWorld()
 function resize(){
 let w=innerWidth,h=innerHeight;mobile=w<=980||h<=590
-renderer.setPixelRatio(Math.min(devicePixelRatio,1.55));renderer.setSize(w,h,false)
+renderer.setPixelRatio(Math.min(devicePixelRatio,1.35));renderer.setSize(w,h,false)
 if(typeof CityAtmosphere!=='undefined')CityAtmosphere.resize(w,h)
 let sky=$('#sky'),g=sky.getContext('2d');sky.width=w;sky.height=h;seed=76
 cosmos(g,w,h);for(let i=0;i<0;i++){g.fillStyle='rgba(220,230,255,'+rand()*.8+')';g.beginPath();g.arc(rand()*w,rand()*h,rand()*1.2,0,7);g.fill()}
@@ -2692,16 +2799,21 @@ b.title='Подсказка на сегодня'}
 
 function urbanStyle(i){return ['Радиальный центр','Длинные кварталы','Два центра','Излучина','Кольцевой город','Перекрёсток','Три посёлка','Линейный город'][E.layout(i)]}
 function padModel(p,l){
-let steel='#39526a',white='#faf8e8',orange='#ff694a'
-shape(p,steel,0,.12,0,2,.22,2)
-shape(p,white,0,.23,0,.79,.1,.79,cyl)
-shape(p,steel,-.6,1.05,0,.2,2,.23)
-for(let j=0;j<4;j++)shape(p,orange,-.6,.5+j*.41,0,.23,.12,.28)
-shape(p,white,0,1.15,0,.22,1.47,.22,cyl)
-shape(p,orange,0,2.13,0,.22,.55,.22,cone)
-for(let x of [-.32,.32])shape(p,orange,x,.81,0,.11,1,.11,cyl)
-shape(p,white,.61,.4,-.58,.55,.57,.55)
-return 2.45}
+let steel='#39526a',white='#faf8e8',orange='#ff694a',dark='#253546',aqua='#54b9d6'
+shape(p,steel,0,.13,0,2.15,.26,2.15)
+shape(p,dark,0,.27,0,1.45,.08,1.45,cyl)
+shape(p,white,0,.33,0,.92,.10,.92,cyl)
+shape(p,steel,-.62,1.35,0,.24,2.6,.26)
+for(let j=0;j<5;j++)shape(p,orange,-.62,.52+j*.45,0,.28,.13,.32)
+shape(p,cream,-.42,1.88,0,.44,.08,.10);shape(p,cream,-.42,1.32,0,.44,.08,.10)
+shape(p,white,0,1.45,0,.26,1.95,.26,cyl)
+shape(p,orange,0,2.68,0,.26,.65,.26,cone)
+for(let x of [-.34,.34]){shape(p,white,x,1.02,0,.13,1.25,.13,cyl);shape(p,orange,x,1.76,0,.13,.28,.13,cone)}
+for(let z of [-.78,.78])shape(p,white,-.68,.38,z,.38,.36,.38,sphere)
+shape(p,'#dde7f0',.68,.50,-.56,.62,.76,.62);shape(p,steel,.68,.92,-.56,.66,.08,.66)
+shape(p,aqua,.70,.48,.66,.06,.52,.06,cyl);shape(p,white,.70,.82,.66,.36,.26,.16,sphere)
+shape(p,lamp,-.62,2.74,0,.14,.14,.14,sphere)
+return 3.0}
 // Lunar mission UI & frame loop are provided by src/flight.js
 
 function initMobileGuards(){
@@ -2798,14 +2910,14 @@ for(let [i,p] of people.entries())if(p.visible){
 let projected=p.v.clone().addScaledVector(up,.16).applyMatrix4(d.root.matrixWorld).project(cam);let x=innerWidth*(projected.x+1)/2,y=innerHeight*(1-projected.y)/2
 if(Math.hypot(x-e.clientX,y-e.clientY)<11)return profile(i)}}
 d.lots.forEach((p,i)=>{let m=insideLot(p,a)?-1:p.v.distanceToSquared(a)
-if(p.k){let mid=surface(p.v,(p.h||0)*.55).applyMatrix4(d.root.matrixWorld);m=Math.min(m,ray.ray.distanceSqToPoint(mid)*.8)}
+if(p.k){let mid=surface(p._spot||p.v,(p.h||0)*.55).applyMatrix4(d.root.matrixWorld);m=Math.min(m,ray.ray.distanceSqToPoint(mid)*.8)}
 if(m<dist){dist=m;idx=i}})
 if(tool?.op==='map'){let h=E.network(cur()),a=E.stats(cur(),s);$('#hint').textContent='№ '+(idx+1)+' · '+(lens==='traffic'?'Перегружено сегментов '+a.jam:lens==='value'?h.value[idx]+'/100':lens==='smog'?h.smog[idx]?'Загрязнение':'Чисто':lens==='access'?h.access[idx]&&a.power>=0?'Есть свет':'Нет света':lens==='wet'?h.wet[idx]&&a.water>=0&&a.sewer>=0?'Сети работают':'Нет воды или стоков':h[lens]?.[idx]?'В зоне обслуживания':'Вне охвата');return}if(!own()){inspectLot(idx);return}
 lot(idx)}
 onkeydown=e=>{if(dlg.open)return;if(e.code==='Home'){e.preventDefault();streetCam=false;fly(center,1);return}if(e.code==='Escape'){endTool();following=-1;streetCam=false;dirty=true;return}if(e.code==='KeyV'&&following>=0){e.preventDefault();streetCam=!streetCam;goal=streetCam?Math.max(zoom,1900):Math.min(zoom,1200);dirty=true;return}if(e.code==='KeyM'&&typeof WorldAudio!=='undefined'){e.preventDefault();WorldAudio.toggleMute();return}if(e.code==='Slash'||e.key==='/'){e.preventDefault();find();return}if(e.key==='+'||e.key==='=')wheel(1.7,dx,dy);if(e.key==='-')wheel(.58,dx,dy);if(!online&&e.code==='Space'){e.preventDefault();rate=rate?0:1;timeButtons()}}
 let previous=0,prevStage=0,frameTick=0
 function frame(ms){
-requestAnimationFrame(frame);if(ms-previous<8)return
+requestAnimationFrame(frame);if(ms-previous<15)return
 frameTick++
 let dt=Math.min(.16,(ms-previous)/1000);previous=ms
 if(online){hour=Math.min(23.999,serverHour+(performance.now()-received)/2000);ticker=(s.epoch||0)*48+hour*2}else ticker+=dt*rate
@@ -2828,7 +2940,12 @@ d.details[0].material.opacity=.14*opacity;d.details[1].material.opacity=.82*opac
 d.signs.visible=zoom>280&&!!ownId(d.c.id)
 let bFade=smooth(66,105,zoom)*smooth(0,180,ms-(d.bldBorn||d.born))
 if(d.buildings)d.buildings.scale.y=Math.max(.01,bFade*(lens||tool?.op==='road'||tool?.op==='avenue'?.24:1))
-if(d.woodsGroup)d.woodsGroup.scale.y=Math.max(.01,bFade)}
+if(d.woodsGroup)d.woodsGroup.scale.y=Math.max(.01,bFade)
+if(d.popGroup&&d.popBorn){
+let pt=Math.min(1,(ms-d.popBorn)/480),ease=pt<1?Math.min(1.08,.18+pt*1.12-(pt>0.7?(pt-.7)*.4:0)):1
+d.popGroup.scale.y=ease
+if(d.popRing&&d.popRingMat){d.popRing.scale.setScalar(1+pt*.55);d.popRingMat.opacity=(1-pt)*.85;if(pt>=1)d.popRing.visible=false}
+if(pt>=1)d.popBorn=0}}
 if(zoom>60)for(let d of cache.values())if(d.root.visible)for(let f of d.rotors)f.rotation.z=ticker*1.55
 animatePeople(dt)
 if(typeof CityAtmosphere!=='undefined')CityAtmosphere.update(dt,zoom,hour,light,currentCell.r>=0?cur():null,currentCell,current(),skyVisible(),!!dlg?.open,simTime)
@@ -2836,7 +2953,7 @@ if(typeof WorldAudio!=='undefined')WorldAudio.update(zoom,light,currentCell.r<0,
 if(typeof MayorOnboarding!=='undefined')MayorOnboarding.tick(zoom)
 $('#badge').textContent=zoom<.14?speedLabel()+'  ↻':following>=0&&people[following]?(streetCam?'🚗 '+people[following].name+' · Вид с улицы (V)':people[following].name+' · '+people[following].status):currentCell.r<0?'Океан':zoom<12?'216 стран · 23 754 города':zoom<125?title(id):'◉ '+nameOf(id)+' · '+nation(region)
 orbitals();renderNetwork()
-if(zoom>=135)renderer.shadowMap.needsUpdate=true
+if(zoom>=135&&(dirty||frameTick%6===0))renderer.shadowMap.needsUpdate=true
 if(!skyVisible())renderer.render(scene,cam)
 else{
 renderer.autoClear=false

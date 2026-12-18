@@ -196,10 +196,10 @@ if(!sandbox&&(!own()||currentCell.r<0)){mine();return}
 let t=sandbox?testFlightTown:cur(),m=t.mission,site=sandbox?0:t.lots.findIndex(b=>b[0]===29)
 flightPage=null
 if(!sandbox&&site<0){
-let net=E.network(t),n=t.lots.findIndex(([k],i)=>!k&&net.access[i]&&!t.zones[i])
-box('Лунная программа','<p>'+nameOf(id)+' · '+t.cash+' ◈</p><p>Построй космоцентр, собери многоступенчатую ракету на сетке чертежа и выведи корабль на орбиту Земли, а затем к Луне. Центру нужны дорога и 5 единиц энергии. Содержание 6 ◈/день.</p>')
-if(n>=0)btn(dlg,'Построить на участке № '+(n+1)+' · '+E.price(t,29,0)+' ◈',async()=>{if(await act('build',n,29))spaceProgram()},'action')
-else btn(dlg,'Провести дорогу',planMenu)
+let net=E.network(t),n=t.lots.findIndex(([k],i)=>!k&&net.access[i]&&!t.zones[i]&&(!E.spaceportAllowed||E.spaceportAllowed(t,i)))
+box('Лунная программа','<p>'+nameOf(id)+' · '+t.cash+' ◈</p><p>Построй космоцентр на окраине города (вдали от жилых кварталов), собери многоступенчатую ракету и выведи корабль к Лунаре. Центру нужны дорога и 5 единиц энергии. Содержание 6 ◈/день.</p>')
+if(n>=0)btn(dlg,'Построить на окраине (участок № '+(n+1)+') · '+E.price(t,29,0)+' ◈',async()=>{if(await act('build',n,29))spaceProgram()},'action')
+else btn(dlg,'Провести дорогу на окраину',planMenu)
 btn(dlg,'🧪 Тестовый полёт и сборка (бесплатно)',()=>spaceProgram(true),'action')
 btn(dlg,'Выбрать участок на карте',()=>{dlg.close();travel(id,250);note('Выбери свободный участок и космический центр в списке')});return}
 let phase=m?.phase,live=m&&!['done','lost'].includes(phase)
