@@ -427,7 +427,10 @@ computeInertia(m);return m}
 function setSub(m,sub){if(m.sub!==sub){m.sub=sub;if(['coast_moon','coast_earth'].includes(sub))m.encT=-1}}
 
 function aimAngle(m,targetAngle,dt,rate=2.8){
-let diff=wrapPi(targetAngle-m.angle),step=rate*dt
+let diff=wrapPi(targetAngle-m.angle)
+// Keep guidance within a mass-dependent slew envelope, including staging.
+let limit=clamp(1.45/Math.pow(Math.max(1,(m.moi||100)/35),.28),.32,1.45)
+let step=Math.min(rate,limit)*dt
 if(Math.abs(diff)<=step)m.angle=targetAngle
 else m.angle=wrapPi(m.angle+Math.sign(diff)*step)}
 
@@ -568,14 +571,18 @@ return null}
 function airSpeed(m){
 let w=m.body==='earth'?(m.spin||0):0
 return Math.hypot(m.vx-w*m.y,m.vy+w*m.x,m.vz||0)}
+function engineResponse(m,st,command,dt){
+let previous=m.actualBurn||0
+let seconds=command<previous?.14:st.thrust>900?.46:.32
+return previous+(command-previous)*(-Math.expm1(-dt/seconds))}
 function integrateRK4(m,dt){
 let b=bodyOf(m.body),st=m.stages[m.stageIdx]
 let mass=massOf(m),hasFuel=st&&st.fuel>1e-5&&m.throttle>0
 let targetThr=hasFuel?clamp(m.throttle,0,1):0
-let spoolRate=st&&st.thrust>900?5.5:9.0
+
 if(!hasFuel)m.actualBurn=0
 else if(m.auto)m.actualBurn=targetThr
-else{let cur=m.actualBurn??targetThr;m.actualBurn=cur+(targetThr-cur)*Math.min(1,dt*spoolRate)}
+else m.actualBurn=engineResponse(m,st,targetThr,dt)
 let mz=m.z||0,mvz=m.vz||0,rNow=Math.hypot(m.x,m.y,mz),hNow=Math.max(0,rNow-b.r),vNow=airSpeed(m)
 let pAtm=b.atm>0?Math.exp(-hNow/b.scaleH):0
 let ispEff=m.auto?1:(st&&st.isp>=340?1-.12*pAtm:1-.05*pAtm)
@@ -628,8 +635,8 @@ m.gimbal=0;m.gimbalPitch=0;m.cmdPitch=0;m.cmdYaw=0;m.cmdRoll=0;return}
 let st=m.stages[m.stageIdx],mass=massOf(m),I=m.moi||100,Iy=Math.max(12,I*.22),leverArm=m.leverArm||4,halfLen=m.halfLen||5
 let tauRW=clamp(32+Math.sqrt(mass)*3.0,34,95),tauRoll=clamp(22+Math.sqrt(mass)*1.8,24,62)
 let thrustKN=(st&&st.fuel>1e-5&&m.throttle>0)?st.thrust*(m.actualBurn??m.throttle):0
-let tauGimbal=thrustKN*.075*leverArm,maxTau=tauRW+tauGimbal
-let maxOmega=clamp(1.75/Math.pow(Math.max(1,I/35),.34),.32,2.0),alphaMax=maxTau/Math.max(1,I),alphaRoll=tauRoll/Math.max(1,Iy)
+let tauGimbal=thrustKN*.043*leverArm,maxTau=tauRW+tauGimbal
+let maxOmega=clamp(1.02/Math.pow(Math.max(1,I/35),.31),.20,.92),alphaMax=maxTau/Math.max(1,I),alphaRoll=tauRoll/Math.max(1,Iy)
 let fwd=qRot(m.q,0,1,0),right=qRot(m.q,1,0,0),belly=qRot(m.q,0,0,1)
 let tauAeroX=0,tauAeroY=0,tauAeroZ=0
 let w=m.body==='earth'?(m.spin||0):0,airX=m.vx-w*m.y,airY=m.vy+w*m.x
@@ -646,7 +653,7 @@ tauAeroX=(cx*right[0]+cy*right[1]+cz*right[2])*kAero-(m.wx||0)*dAero
 tauAeroZ=(cx*belly[0]+cy*belly[1]+cz*belly[2])*kAero-(m.wz||0)*dAero
 tauAeroY=-(m.wy||0)*dAero*.35}
 let pIn=m.pitchIn||0,yIn=m.turn||0,rIn=m.rollIn||0
-let ramp=Math.min(1,dt*12)
+let ramp=-Math.expm1(-dt/.19)
 m.cmdPitch=(m.cmdPitch||0)+(pIn-(m.cmdPitch||0))*ramp
 m.cmdYaw=(m.cmdYaw||0)+(yIn-(m.cmdYaw||0))*ramp
 m.cmdRoll=(m.cmdRoll||0)+(rIn-(m.cmdRoll||0))*ramp
@@ -667,7 +674,7 @@ errX=2*qe[0];errY=2*qe[1];errZ=2*qe[2]}
 let cmdTx=0,cmdTy=0,cmdTz=0
 let dampDes=(er,al,mo)=>Math.sign(er)*Math.min(mo,Math.sqrt(1.2*al*Math.abs(er)),Math.abs(er)*3.2)
 if(pIn||Math.abs(m.cmdPitch)>.04){
-cmdTx=m.cmdPitch*maxTau
+cmdTx=clamp((m.cmdPitch*maxOmega-(m.wx||0))*I*2.6,-maxTau,maxTau)
 m.gimbalPitch=clamp((m.gimbalPitch||0)+(-m.cmdPitch*.11-(m.gimbalPitch||0))*Math.min(1,dt*12),-.11,.11)
 }else if(hasSas){
 let dw=dampDes(errX,alphaMax,maxOmega)
@@ -678,7 +685,7 @@ m.gimbalPitch=clamp((m.gimbalPitch||0)+(tgtGx-(m.gimbalPitch||0))*Math.min(1,dt*
 cmdTx=clamp(-(m.wx||0)*I*.14,-maxTau*.15,maxTau*.15)
 m.gimbalPitch=(m.gimbalPitch||0)*Math.max(0,1-dt*9)}
 if(yIn||Math.abs(m.cmdYaw)>.04){
-cmdTz=m.cmdYaw*maxTau
+cmdTz=clamp((m.cmdYaw*maxOmega-(m.wz||0))*I*2.6,-maxTau,maxTau)
 m.gimbal=clamp((m.gimbal||0)+(-m.cmdYaw*.11-(m.gimbal||0))*Math.min(1,dt*12),-.11,.11)
 }else if(hasSas){
 let dw=dampDes(errZ,alphaMax,maxOmega)
@@ -688,7 +695,7 @@ m.gimbal=clamp((m.gimbal||0)+(tgtGz-(m.gimbal||0))*Math.min(1,dt*12),-.09,.09)
 }else{
 cmdTz=clamp(-(m.wz||0)*I*.14,-maxTau*.15,maxTau*.15)
 m.gimbal=(m.gimbal||0)*Math.max(0,1-dt*9)}
-if(rIn||Math.abs(m.cmdRoll)>.04){cmdTy=m.cmdRoll*tauRoll}
+if(rIn||Math.abs(m.cmdRoll)>.04){cmdTy=clamp((m.cmdRoll*maxOmega*1.3-(m.wy||0))*Iy*2.6,-tauRoll,tauRoll)}
 else if(m.sas==='hold'){let dw=dampDes(errY,alphaRoll,maxOmega*1.3);cmdTy=clamp((dw-(m.wy||0))*Iy*4.0,-tauRoll,tauRoll)}
 else if(hasSas){cmdTy=clamp(-(m.wy||0)*Iy*1.4,-tauRoll*.5,tauRoll*.5)}
 else{cmdTy=clamp(-(m.wy||0)*Iy*.14,-tauRoll*.15,tauRoll*.15)}
@@ -741,10 +748,11 @@ m.fuel=m.stages.reduce((n,s)=>n+s.fuel,0);m.dvLeft=dvRemaining(m);stepDebris(m,d
 if(m.sub==='pad'&&m.throttle>0){
 let st=m.stages[m.stageIdx],mass=massOf(m)
 let pressure=st?.isp>=340?.88:.95
-let curThr=st&&st.fuel>0?pressure*st.thrust*m.throttle/(mass*EARTH.mu/EARTH.r**2):0
+m.actualBurn=st&&st.fuel>0?engineResponse(m,st,clamp(m.throttle,0,1),dt):0
+let curThr=st&&st.fuel>0?pressure*st.thrust*m.actualBurn/(mass*EARTH.mu/EARTH.r**2):0
 m.massNow=mass;m.twrNow=curThr
-if(curThr>=1.01){m.spin=tau/86400;m.vx=m.y*m.spin;m.actualBurn=m.throttle;m.milestones.liftoff=true;setSub(m,'ascent')}
-else{m.x=0;m.y=EARTH.r+.5;m.z=0;m.vx=0;m.vy=0;m.vz=0;m.actualBurn=clamp(m.throttle,0,1);m.burn=st&&st.fuel>0?m.actualBurn:0
+if(curThr>=1.01){m.spin=tau/86400;m.vx=m.y*m.spin;m.milestones.liftoff=true;setSub(m,'ascent')}
+else{m.x=0;m.y=EARTH.r+.5;m.z=0;m.vx=0;m.vy=0;m.vz=0;m.burn=st&&st.fuel>0?m.actualBurn:0
 if(m.burn)st.fuel=Math.max(0,st.fuel-st.thrust*m.burn*dt/(st.isp*G0))}}
 if(m.sub!=='pad')integrateRK4(m,dt)
 stepDebris(m,dt,b)
@@ -819,10 +827,12 @@ if(!flightLive(m))continue
 let level=t.lots.find(b=>b[0]===29)?.[1]||1
 let effDt=m.phase==='drill'?dt:dt*(m.warp||1)
 m.bank=(m.bank||0)+effDt
-while(m.bank>=1/30&&flightLive(m)){
+let manual=!m.auto&&m.phase!=='drill'&&(m.warp||1)===1
+let quantum=manual?1/60:1/30
+while(m.bank+1e-10>=quantum&&flightLive(m)){
 let maxStep=m.phase==='drill'?1/10:(m.burn>0||m.sub==='tli'||(bodyOf(m.body).atm>0&&m.height<35000)||m.height<18000)?.08:1.6
 if(!m.auto&&m.height<500&&m.sub!=='pad')maxStep=1/30
-let step=Math.min(m.bank,maxStep);if(step<1/60)break
+let step=manual?quantum:Math.min(m.bank,maxStep);if(step<1/60)break
 let prevWarp=m.warp||1
 m.bank-=step;motion(m,step,level)
 if((m.warp||1)<prevWarp)m.bank=Math.min(m.bank,.08)

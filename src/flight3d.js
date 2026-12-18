@@ -1091,7 +1091,7 @@ if(renderer&&canvas&&renderer.domElement!==canvas)dispose()
 if(!renderer&&canvas)init(canvas)
 if(!renderer||!canvas)return false
 let rect=canvas.getBoundingClientRect(),w=Math.max(240,Math.round(rect.width)),h=Math.max(200,Math.round(rect.height))
-let dpr=Math.min(typeof devicePixelRatio!=='undefined'?devicePixelRatio:1,1.5)
+let dpr=Math.min(typeof devicePixelRatio!=='undefined'?devicePixelRatio:1,typeof mobileDpr==="number"&&navigator.maxTouchPoints>0?Math.min(1.5,mobileDpr):1.5)
 if(w!==lastW||h!==lastH||dpr!==lastDpr){
 lastW=w;lastH=h;lastDpr=dpr
 renderer.setPixelRatio(dpr);renderer.setSize(w,h,false)
@@ -1360,7 +1360,7 @@ if(!renderer&&canvas)init(canvas)
 if(!renderer||!canvas||!m)return false
 initMapScene()
 let rect=canvas.getBoundingClientRect(),w=Math.max(240,Math.round(rect.width)),h=Math.max(200,Math.round(rect.height))
-let dpr=Math.min(typeof devicePixelRatio!=='undefined'?devicePixelRatio:1,1.5)
+let dpr=Math.min(typeof devicePixelRatio!=='undefined'?devicePixelRatio:1,typeof mobileDpr==="number"&&navigator.maxTouchPoints>0?Math.min(1.5,mobileDpr):1.5)
 if(w!==lastW||h!==lastH||dpr!==lastDpr){
 lastW=w;lastH=h;lastDpr=dpr
 renderer.setPixelRatio(dpr);renderer.setSize(w,h,false)}
@@ -1761,7 +1761,7 @@ camDist=camDistCur=cl((maxY-minY)*CELL*1.55+6,14,44)
 camYaw=.34;camPitch=.14}
 
 function syncCamera(w,h,leftOffPx){
-let dpr=Math.min(typeof devicePixelRatio!=='undefined'?devicePixelRatio:1,1.5)
+let dpr=Math.min(typeof devicePixelRatio!=='undefined'?devicePixelRatio:1,typeof mobileDpr==="number"&&navigator.maxTouchPoints>0?Math.min(1.5,mobileDpr):1.5)
 if(w!==lastW||h!==lastH||dpr!==lastDpr){
 lastW=w;lastH=h;lastDpr=dpr
 renderer.setPixelRatio(dpr);renderer.setSize(w,h,false)}

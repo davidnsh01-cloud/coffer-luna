@@ -362,7 +362,7 @@ rgb[i]=blend(rgb[i],.28,cliff*.35)*ao
 rgb[i+1]=blend(rgb[i+1],.30,cliff*.35)*ao
 rgb[i+2]=blend(rgb[i+2],.34,cliff*.35)*ao}
 geom.setAttribute('color',new T.Float32BufferAttribute(rgb,3))
-let range=tile.range=new T.Mesh(geom,new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide,transparent:true}));range.receiveShadow=true;rockDetail(range.material);tile.root.add(range);range.renderOrder=-5;mountainPass(tile,crossing)
+let range=tile.range=new T.Mesh(geom,new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide,transparent:true}));range.material.forceSinglePass=true;range.receiveShadow=true;rockDetail(range.material);tile.root.add(range);range.renderOrder=-5;mountainPass(tile,crossing)
 if(crossing&&!tile.pass){yield* countryRing(tile,band,P,C,meadow,streets,syncNeighbors,false);return}
 if(syncNeighbors){
 for(let [j,n] of c.near.entries()){
@@ -1344,7 +1344,7 @@ for(let j=0;j<tile.poly.length;j++){
 let a=tile.poly[j],b=tile.poly[(j+1)%tile.poly.length],n=c.near[j]
 let col=new T.Color(n.r<0?'#ffe5a6':n.r===c.r?'#edf6d4':'#ffbe57')
 if(n.r<0)band(a,b,.52,.085,new T.Color('#eed7a4'))}
-tile.pavement=mesh(root,P,C,true);groundDetail(tile.pavement.material);tile.pavement.material.transparent=true;tile.pavement.renderOrder=-4
+tile.pavement=mesh(root,P,C,true);groundDetail(tile.pavement.material);tile.pavement.material.transparent=true;tile.pavement.material.forceSinglePass=true;tile.pavement.renderOrder=-4
 tile.details=[lines(root,ln,0x346841,.33),lines(root,strip,0xffebae,.88),lines(root,signs,0xfffeed,.78)]
 tile.signs=tile.details.at(-1);tile.details[0].material.opacity=.11
 tile.dot=group(root);tile.dot.visible=zoom<=66
@@ -1355,7 +1355,7 @@ if(!k)continue
 let color=new T.Color((k===30?0x2f8f53:k===31?0x36a374:[0,0xe29763,0xeab75e,0xd6e9eb,0x487398,0xffbd6e,0x378c56,0xffeee7,0xde8157][k])??0x859ea6),w=step*.28
 let [a,b,d,f]=[[-1,-1],[-1,1],[1,1],[1,-1]].map(([x,z])=>surface(V(v.x+w*x,0,v.z+w*z),.068))
 tri(a,b,d,color,blocks,tints);tri(d,f,a,color,blocks,tints)}
-tile.hint=mesh(tile.dot,blocks,tints);tile.hint.material.transparent=true;tile.born=performance.now()
+tile.hint=mesh(tile.dot,blocks,tints);tile.hint.material.transparent=true;tile.hint.material.forceSinglePass=true;tile.born=performance.now()
 indexPavement(tile,town);tile.root.updateMatrix()
 trafficRevision++
 tile.signature=signature(town)}
@@ -2364,7 +2364,8 @@ camera();activate(hitCell(center));lod();labels(!zoomingFast);dirty=false}
 else if(!zoomingFast&&wasZoomingFast)labels(true)
 wasZoomingFast=zoomingFast
 if(handheld){
-let quality=(touches.size>1||zoomingFast||touches.size&&renderer.getPixelRatio()<1.4)?1.25:1.65
+if(zoomingFast||touches.size>1||touches.size&&drag>8)motionUntil=ms+320
+let quality=ms<motionUntil?Math.min(1.35,mobileDpr):mobileDpr
 if(renderer.getPixelRatio()!==Math.min(devicePixelRatio,quality))renderer.setPixelRatio(Math.min(devicePixelRatio,quality))}
 processJob(dt,zoomingFast)}
 
@@ -3213,16 +3214,26 @@ if(tool?.op==='map'){let h=E.network(cur()),a=E.stats(cur(),s);$('#hint').textCo
 lot(idx)}
 onkeydown=e=>{if(dlg.open)return;if(e.code==='Home'){e.preventDefault();streetCam=false;fly(center,1);return}if(e.code==='Escape'){endTool();following=-1;streetCam=false;dirty=true;return}if(e.code==='KeyV'&&following>=0){e.preventDefault();streetCam=!streetCam;goal=streetCam?Math.max(zoom,1900):Math.min(zoom,1200);dirty=true;return}if(e.code==='KeyM'&&typeof WorldAudio!=='undefined'){e.preventDefault();WorldAudio.toggleMute();return}if(e.code==='Slash'||e.key==='/'){e.preventDefault();find();return}if(e.key==='+'||e.key==='=')wheel(1.7,dx,dy);if(e.key==='-')wheel(.58,dx,dy);if(!online&&e.code==='Space'){e.preventDefault();rate=rate?0:1;timeButtons()}}
 let previous=0,prevStage=0,frameTick=0
+let mobileDpr=1.65,frameCost=17,qualityAt=0,motionUntil=0
+function tuneResolution(ms,dt){
+if(dt<=0||dt>.12||document.hidden)return
+frameCost+=(dt*1000-frameCost)*.06
+if(ms-qualityAt<2500)return
+let next=frameCost>26?Math.max(1.25,mobileDpr-.20):frameCost<18?Math.min(1.65,mobileDpr+.20):mobileDpr
+if(next!==mobileDpr){mobileDpr=next;qualityAt=ms;frameCost=21}}
+
 function frame(ms){
 requestAnimationFrame(frame);if(ms-previous<15)return
 frameTick++
 let dt=Math.min(.16,(ms-previous)/1000);previous=ms
+if(handheld)tuneResolution(ms,dt)
 if(online){hour=Math.min(23.999,serverHour+(performance.now()-received)/2000);ticker=(s.epoch||0)*48+hour*2}else {ticker+=dt*rate;s.solarSeconds=((s.solarSeconds||0)+dt*rate)%720}
 if(!online&&!ticking&&!lock&&!gesture){hour+=dt*rate/2;if(hour>=24){hour=0
 if(me()&&!online){ticking=true;let mid=me().ids[0],prevPop=E.population(s.towns[mid]);send({op:'tick',id:mid}).then(ok=>{if(ok){let newPop=E.population(s.towns[mid]);let ms=[150,300,500,1000,5000,10000,25000,50000].find(v=>prevPop<v&&newPop>=v);if(ms)note('🏆 Новый уровень города: '+ms.toLocaleString('ru')+' жит.!');for(let d of cache.values())if(d.signature!==signature(townOf(d.c.id)))drop(d);dirty=true;crowdTileId=-1;if(currentCell.r>=0&&current()&&zoom>105)spawnPeople();panel()}}).finally(()=>ticking=false)}}}
 let _tmEl=$('#time'),_tmTxt=(me()?'День '+(online?(s.epoch||0)+1:s.towns[me().ids[0]].day)+' · ':'')+String(Math.floor(hour)).padStart(2,'0')+':'+String(Math.floor(hour%1*60)).padStart(2,'0')
 if(zoom>0.14)_tmTxt=(me()?'День '+(online?(s.epoch||0)+1:s.towns[me().ids[0]].day)+' · ':'')+(sunlight(currentCell.v)>.4?'☼ ':'☾ ')+String(Math.floor(localSunHour)).padStart(2,'0')+':'+String(Math.floor(localSunHour%1*60)).padStart(2,'0')
 if(_tmEl.textContent!==_tmTxt)_tmEl.textContent=_tmTxt
+if(dlg.open&&flightPage){missionFrame(ms,dt);return}
 idleOrbit(ms,dt);animateCamera(ms,dt);turnMoon(dt);drawAtlas();tide.value=ticker;missionFrame(ms,dt);logEncounters(ms)
 if(dlg?.open&&typeof flightPage!=='undefined'&&flightPage)return
 if(tool&&(tool.id!==id||currentCell.r<0))endTool()

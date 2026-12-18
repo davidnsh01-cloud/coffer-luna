@@ -848,7 +848,7 @@ let html=''
 for(let i=m.stageIdx;i<Math.min(m.stages.length,m.stageIdx+2);i++){
 let st=m.stages[i],pct=Math.round(st.fuel/Math.max(.001,st.maxFuel)*100)
 html+='<div class=sfsFuelItem><span>'+(i===m.stageIdx?'▶ ':'')+st.name+' <b>'+pct+'%</b></span><div class=fuelTrack><div style="width:'+pct+'%"></div></div></div>'}
-fl.innerHTML=html}
+if(fl.dataset.last!==html){fl.innerHTML=html;fl.dataset.last=html}}
 let stBtn=$('#stageBtn');if(stBtn)stBtn.disabled=m.sub==='pad'||m.stageIdx>=m.stages.length-1
 let lgBtn=$('#legsBtn');if(lgBtn)lgBtn.classList.toggle('action',!!m.legsOpen)
 let chBtn=$('#chuteBtn');if(chBtn){
@@ -965,9 +965,9 @@ let encCache={t:-9,val:null}
 function paintFlightDeck(m,dt=.033){
 drawNavball(m)
 let c=$('#flightCanvas'),c3d=$('#flight3dCanvas');if(!c)return
-let rect=c.getBoundingClientRect(),dpr=Math.min(devicePixelRatio||1,2)
+let rect=c.getBoundingClientRect(),dpr=Math.min(devicePixelRatio||1,spaceView==='3d'?1:2)
 let w=Math.max(260,Math.round(rect.width)),h=Math.max(220,Math.round(rect.height))
-if(c.width!==w*dpr||c.height!==h*dpr){c.width=w*dpr;c.height=h*dpr}
+if(c.width!==Math.floor(w*dpr)||c.height!==Math.floor(h*dpr)){c.width=Math.floor(w*dpr);c.height=Math.floor(h*dpr)}
 let g=c.getContext('2d');g.setTransform(dpr,0,0,dpr,0,0)
 let b=E.bodyOf?E.bodyOf(m.body):(m.body==='moon'?E.MOON:E.EARTH),orb=E.orbitInfo(m.x,m.y,m.vx,m.vy,b.mu,b.r,m.z||0,m.vz||0)
 let alt=Math.max(0,m.height||0),velTxt=(m.speed<100?m.speed.toFixed(1):Math.round(m.speed))+' м/с'
@@ -978,8 +978,11 @@ let vEscTxt=m.vEsc?(' · Vосв '+(m.vEsc/1000).toFixed(2)+' км/с'):'',twrTx
 if(m.body==='moon'&&alt<12000&&m.phase==='out'){
 let drift=Math.sqrt(Math.max(0,m.speed*m.speed-orb.vr*orb.vr))
 vEscTxt='<br>↕ '+orb.vr.toFixed(1)+' м/с · ↔ '+drift.toFixed(1)+' м/с'+(alt<2500?(m.legsOpen&&m.hasLegs?' · Опоры ✓':' · Без опор'):'')}
+if(!flightPage?.metaAt||performance.now()-flightPage.metaAt>100){
+if(flightPage)flightPage.metaAt=performance.now()
 if($('#sfsMetaTL'))$('#sfsMetaTL').innerHTML=`<b>${bodyLbl}</b> · ${(m.auto?'🤖 ':'')+subLabelFor(m)}<br>Высота: <b>${fmtAlt(alt)}</b> · Масса <b>${(m.massNow||0).toFixed(1)} т</b><br>Скорость: <b>${velTxt}</b>${vEscTxt}`
 if($('#sfsMetaTR'))$('#sfsMetaTR').innerHTML=`Топливо: <b>${fuelPct}%</b> · Δv <b>${Math.round(m.dvLeft||0)}</b>${twrTxt}<br>Ap <b>${fmtAlt(orb.ap)}</b> · Pe <b>${fmtAlt(orb.pe)}</b><br>${fmtTime(m.time)}`
+}
 if(m.phase==='drill'){
 if($('#drillStat'))$('#drillStat').textContent=(m.ore?'Добыча кристаллов: ':'Добыча руды: ')+Math.floor((m.progress||0)*100)+'%'
 if($('#drillBar'))$('#drillBar').style.width=Math.floor((m.progress||0)*100)+'%'}
@@ -1215,10 +1218,10 @@ if(holdThr&&dlg.open&&$('#spaceDeck')&&flightPage){
 let m=activeMission()
 if(m&&['out','back'].includes(m.phase))pilotCmd({throttleSet:clamp((m.throttleSet??m.throttle??1)+holdThr*dt*.75,0,1)})}
 if(Space.flightLive(testFlightTown.mission)){
-Space.runFlights({towns:[testFlightTown]},dt*Math.max(1,rate))}
+Space.runFlights({towns:[testFlightTown]},dt)}
 let moving=Object.values(s.towns).some(t=>E.flightLive(t.mission))
 if(moving&&!online){
-let changed=E.runFlights(s,dt*rate)
+let changed=E.runFlights(s,rate===0?0:dt)
 if(changed||ms-lastSave>1500){lastSave=ms;try{localStorage.setItem(key,JSON.stringify(s))}catch{}if(changed)panel()}}
 if(!dlg.open||!$('#spaceDeck')||!flightPage){if(typeof FlightAudio!=='undefined')FlightAudio.stop();return}
 if(flightPage.renderVab){flightPage.renderVab(dt);return}
@@ -1228,7 +1231,7 @@ if(m?.phase!==flightPage.phase){spaceProgram(true);return}
 if(m&&!['done','lost'].includes(m.phase)){
 let b=E.bodyOf?E.bodyOf(m.body):(m.body==='moon'?E.MOON:E.EARTH)
 if(typeof FlightAudio!=='undefined')FlightAudio.update(m,Math.max(0,m.height||0),m.speed||0,b)
-syncFlightControls(m);paintFlightDeck(m,dt)}
+if(ms-(flightPage.hudAt||0)>80){syncFlightControls(m);flightPage.hudAt=ms}paintFlightDeck(m,dt)}
 return}
 let t=s.towns[flightPage.id],m=t?.mission
 if(!t||id!==flightPage.id)return
@@ -1237,4 +1240,4 @@ if(m?.phase!==flightPage.phase){spaceProgram();return}
 if(m&&!['done','lost'].includes(m.phase)){
 let b=E.bodyOf?E.bodyOf(m.body):(m.body==='moon'?E.MOON:E.EARTH)
 if(typeof FlightAudio!=='undefined')FlightAudio.update(m,Math.max(0,m.height||0),m.speed||0,b)
-syncFlightControls(m);paintFlightDeck(m,dt)}}
+if(ms-(flightPage.hudAt||0)>80){syncFlightControls(m);flightPage.hudAt=ms}paintFlightDeck(m,dt)}}
