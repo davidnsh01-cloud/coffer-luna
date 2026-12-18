@@ -206,6 +206,9 @@ let phase=m?.phase,live=m&&!['done','lost'].includes(phase)
 let defPreset=(E.rocketPresets[3]||E.rocketPresets[1]).cfg
 vabCfg=E.normalizeConfig(t.craft||(sandbox?defPreset:[1,1,0]))
 box(sandbox?(live?'🧪 Тест: '+flightTitleFor(m):'🧪 Полигон (KSP 3D) · Сборка и полёт'):(live?flightTitleFor(m):'Цех сборки (3D) · '+nameOf(id)),'<div id=spaceDeck></div>')
+if(!sandbox&&site>=0&&!live&&E.spaceportAllowed&&!E.spaceportAllowed(t,site)){
+let relocBtn=btn(dlg,'🚀 Перенести космоцентр на окраину (бесплатно)',async()=>{if(await act('relocate_pad')){dlg.close();rebuild();let np=cur().lots.findIndex(b=>b[0]===29);if(np>=0&&current()?.lots[np])fly(globalPoint(currentCell,current().lots[np].v),290);note('🚀 Космоцентр перенесён на окраину')}},'action')
+relocBtn.style.marginBottom='8px'}
 let deck=$('#spaceDeck'),cmd=async(n,k)=>{
 if(sandbox){
 let sm=testFlightTown.mission

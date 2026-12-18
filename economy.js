@@ -735,12 +735,24 @@ if(d.ship)hasPort=true}
 return {power,crew,o2,mineRate,fuelRate,hasPort,solarFactor:+solarFactor.toFixed(2)}}
 function spaceportAllowed(t,n){
 let tile=groundMap(t),p=tile.lots[n];if(!p)return false
-let minD=tile.step*2.25
+let minResD=tile.step*3.5,minAnyD=tile.step*1.9,maxR=0
 for(let j=0;j<tile.lots.length;j++){
+let r=tile.lots[j].v.length();if(r>maxR)maxR=r
 if(j===n)continue
 let lk=t.lots[j]?.[0]||0,zk=t.zones?.[j]||0
-if(lk===1||lk===9||zk===1){if(p.v.distanceTo(tile.lots[j].v)<minD)return false}}
-return true}
+let d=p.v.distanceTo(tile.lots[j].v)
+if(lk===1||lk===9||zk===1){if(d<minResD)return false}
+else if(lk>0&&d<minAnyD)return false}
+return p.v.length()>=Math.min(maxR*.42,tile.step*3.3)}
+function findBestOutskirtsPad(t){
+let tile=groundMap(t),g=graph(t),net=network(t),conn=-1,connR=-1,unconn=-1,unconnScore=-1e9
+let gate=net.gates.find(x=>x>=0)??g.lots[0][0]
+for(let j=0;j<tile.lots.length;j++){
+if(t.lots[j]?.[0]||t.zones?.[j]||g.fit[j]<.35||!spaceportAllowed(t,j))continue
+let r=tile.lots[j].v.length()
+if(net.access[j]){if(r>connR){connR=r;conn=j}}
+else{let sc=r-plan(t,gate,g.lots[j][0]).length*tile.step*.15;if(sc>unconnScore){unconnScore=sc;unconn=j}}}
+return conn>=0?conn:unconn}
 function colonyOp(s,u,p,t,n,k){
 s.colonies??={}
 if(n==='found'){
@@ -918,6 +930,19 @@ if(op==='avenue')return avenue(t,n,k)
 if(op==='coffer')return cofferOp(s,p,t,a,n,k)
 if(op==='chain')return chainOp(s,u,p,t,a,n,k)
 if(op==='expedition')return expedition(t,a,n,k,s.chain?.activePolicy==='space'&&s.chain?.validators?.[C.addressOf(u)]?.active?.8:1)
+if(op==='relocate_pad'){
+let pad=t.lots.findIndex(b=>b[0]===29)
+if(pad<0)return 'Космоцентр не найден'
+if(t.mission&&!['done','lost','ready'].includes(t.mission.phase))return 'Сначала заверши полёт'
+let dst=findBestOutskirtsPad(t)
+if(dst<0)return 'Нет подходящего места на окраине'
+let net=network(t),g=graph(t)
+if(!net.access[dst]){
+let gate=net.gates.find(x=>x>=0)??g.lots[0][0],vs=g.lots[dst],path=plan(t,gate,vs[0])
+if(path.length>1)pave(t,path,2)
+if(vs.length>1)pave(t,[vs[0],vs[1]],2)}
+t.lots[dst]=t.lots[pad];t.lots[pad]=[0,0];delete t.zones[dst]
+return ''}
 if(op==='colony')return colonyOp(s,u,p,t,n,k)
 if(op==='launch'){
 let list=s.satellites??=[]

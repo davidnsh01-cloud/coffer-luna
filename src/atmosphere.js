@@ -14,17 +14,17 @@ fxCanvas.width=Math.max(1,w);fxCanvas.height=Math.max(1,h)
 fxCtx=fxCanvas.getContext('2d')}
 function ensureGlow(){
 if(sharedGlowGeo||typeof document==='undefined')return
-let cv=document.createElement('canvas');cv.width=64;cv.height=64
-let g=cv.getContext('2d'),grd=g.createRadialGradient(32,32,2,32,32,32)
-grd.addColorStop(0,'rgba(255,224,148,.92)');grd.addColorStop(.4,'rgba(255,184,92,.36)');grd.addColorStop(1,'rgba(255,160,60,0)')
-g.fillStyle=grd;g.fillRect(0,0,64,64)
+let cv=document.createElement('canvas');cv.width=128;cv.height=128
+let g=cv.getContext('2d'),grd=g.createRadialGradient(64,64,2,64,64,64)
+grd.addColorStop(0,'rgba(255,198,92,.48)');grd.addColorStop(.38,'rgba(255,148,42,.24)');grd.addColorStop(.74,'rgba(216,102,20,.08)');grd.addColorStop(1,'rgba(170,68,10,0)')
+g.fillStyle=grd;g.fillRect(0,0,128,128)
 let tex=new T.CanvasTexture(cv)
 sharedGlowGeo=new T.PlaneGeometry(1,1);sharedGlowGeo.rotateX(-Math.PI/2)
-sharedGlowMat=new T.MeshBasicMaterial({map:tex,color:0xffffff,transparent:true,opacity:.68,blending:T.AdditiveBlending,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1})}
+sharedGlowMat=new T.MeshBasicMaterial({map:tex,color:0xffffff,transparent:true,opacity:.76,blending:T.NormalBlending,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1})}
 function ensurePointLights(sceneObj){
 if(pointLights.length||!sceneObj)return
-for(let i=0;i<2;i++){
-let pl=new T.PointLight(0xffbe6b,0,9.5,1.8)
+for(let i=0;i<4;i++){
+let pl=new T.PointLight(0xff9e3b,0,11.2,1.55)
 sceneObj.add(pl);pointLights.push(pl)}}
 function ensureClouds(sceneObj){
 if(cloudMesh||!sceneObj)return
@@ -55,39 +55,46 @@ disposeFxGroup(tile)
 if(!tile||!tile.root)return
 ensureGlow()
 let fxGroup=group(tile.root),step=tile.step||.4
-let roadPts=[]
+let roadPts=[],minSep=(step*.68)**2
 if(tile._roadAdj){
 let idx=0
 for(let [n,adj] of tile._roadAdj.entries()){
-if(adj.length>=2&&idx++%2===0){roadPts.push(n);if(roadPts.length>=64)break}}}
-let lampPole=null,lampGlow=null,lampPool=null
+if(adj.length>=2&&idx++%2===0){
+if(!roadPts.some(q=>q.distanceToSquared(n)<minSep)){roadPts.push(n);if(roadPts.length>=56)break}}}}
+let lampPole=null,lampArm=null,lampGlow=null,lampPool=null
 if(roadPts.length){
-lampPole=new T.InstancedMesh(cyl,new T.MeshLambertMaterial({color:0x2e3946}),roadPts.length)
-lampGlow=new T.InstancedMesh(sphere,new T.MeshBasicMaterial({color:0xffe49e}),roadPts.length)
+lampPole=new T.InstancedMesh(cyl,new T.MeshLambertMaterial({color:0x24303c}),roadPts.length)
+lampArm=new T.InstancedMesh(cube,new T.MeshLambertMaterial({color:0x24303c}),roadPts.length)
+lampGlow=new T.InstancedMesh(sphere,new T.MeshBasicMaterial({color:0xffcf6e}),roadPts.length)
 lampPool=sharedGlowGeo?new T.InstancedMesh(sharedGlowGeo,sharedGlowMat,roadPts.length):null
-lampPole.frustumCulled=false;lampGlow.frustumCulled=false
+lampPole.frustumCulled=lampArm.frustumCulled=lampGlow.frustumCulled=false
 if(lampPool)lampPool.frustumCulled=false
-_q.identity()
 for(let [i,v] of roadPts.entries()){
-let adj=tile._roadAdj.get(v),nb=adj[0]?.[0],ox=.09*step,oz=.09*step
+let adj=tile._roadAdj.get(v),nb=adj[0]?.[0],ox=.09*step,oz=.09*step,armAng=0
 if(nb){let dx=nb.x-v.x,dz=nb.z-v.z,ln=Math.hypot(dx,dz)||1;ox=-dz/ln*step*.13;oz=dx/ln*step*.13}
+let ux=-ox/(Math.hypot(ox,oz)||1),uz=-oz/(Math.hypot(ox,oz)||1)
+armAng=Math.atan2(ux,uz)
 let p=surface(V(v.x+ox,0,v.z+oz),.045)
-_p.set(p.x,p.y+.17,p.z);_s.set(.026,.34,.026);_m.compose(_p,_q,_s);lampPole.setMatrixAt(i,_m)
-_p.set(p.x,p.y+.36,p.z);_s.set(.062,.062,.062);_m.compose(_p,_q,_s);lampGlow.setMatrixAt(i,_m)
-if(lampPool){_p.set(p.x,p.y+.03,p.z);_s.set(step*.95,1,step*.95);_m.compose(_p,_q,_s);lampPool.setMatrixAt(i,_m)}}
-lampPole.instanceMatrix.needsUpdate=true;lampGlow.instanceMatrix.needsUpdate=true
-fxGroup.add(lampPole,lampGlow)
+_q.identity()
+_p.set(p.x,p.y+.18,p.z);_s.set(.022,.36,.022);_m.compose(_p,_q,_s);lampPole.setMatrixAt(i,_m)
+_q.setFromAxisAngle(up,armAng)
+_p.set(p.x+ux*.04,p.y+.36,p.z+uz*.04);_s.set(.018,.018,.09);_m.compose(_p,_q,_s);lampArm.setMatrixAt(i,_m)
+_q.identity()
+_p.set(p.x+ux*.075,p.y+.34,p.z+uz*.075);_s.set(.055,.048,.055);_m.compose(_p,_q,_s);lampGlow.setMatrixAt(i,_m)
+if(lampPool){_p.set(p.x+ux*.05,p.y+.032,p.z+uz*.05);_s.set(step*.56,1,step*.56);_m.compose(_p,_q,_s);lampPool.setMatrixAt(i,_m)}}
+lampPole.instanceMatrix.needsUpdate=true;lampArm.instanceMatrix.needsUpdate=true;lampGlow.instanceMatrix.needsUpdate=true
+fxGroup.add(lampPole,lampArm,lampGlow)
 if(lampPool){lampPool.instanceMatrix.needsUpdate=true;fxGroup.add(lampPool)}}
 let winLots=[]
 for(let [i,lot] of tile.ps.entries()){
 let k=town.lots[i]?.[0]||0
-if(k>0&&k!==3&&k!==6&&k!==15&&k!==19){winLots.push(lot._spot||lot.v);if(winLots.length>=56)break}}
+if(k>0&&![3,6,15,19,29].includes(k)){winLots.push(lot._spot||lot.v);if(winLots.length>=56)break}}
 let winPool=null
 if(winLots.length&&sharedGlowGeo){
 winPool=new T.InstancedMesh(sharedGlowGeo,sharedGlowMat,winLots.length)
 winPool.frustumCulled=false;_q.identity()
 for(let [i,lv] of winLots.entries()){
-let p=surface(lv,.022);_p.set(p.x,p.y+.045,p.z);_s.set(step*.85,1,step*.85);_m.compose(_p,_q,_s);winPool.setMatrixAt(i,_m)}
+let p=surface(lv,.022);_p.set(p.x,p.y+.045,p.z);_s.set(step*.42,1,step*.42);_m.compose(_p,_q,_s);winPool.setMatrixAt(i,_m)}
 winPool.instanceMatrix.needsUpdate=true;fxGroup.add(winPool)}
 let stacks=[]
 for(let [i,lot] of tile.ps.entries()){
@@ -112,7 +119,7 @@ if(shipMesh.instanceColor)shipMesh.instanceColor.needsUpdate=true
 fxGroup.add(shipMesh,cabinMesh)}
 let beaconMat=new T.MeshBasicMaterial({color:0xffd35a,transparent:true,opacity:.75})
 let beacon=new T.Mesh(sphere,beaconMat);beacon.visible=false;fxGroup.add(beacon)
-tile._fx={group:fxGroup,sig:tile.signature,lampPole,lampGlow,lampPool,winPool,stacks,smokeMesh,ships,shipMesh,cabinMesh,beacon,beaconMat}}
+tile._fx={group:fxGroup,sig:tile.signature,lampPole,lampArm,lampGlow,lampPool,winPool,stacks,smokeMesh,ships,shipMesh,cabinMesh,beacon,beaconMat}}
 function updateWeather(dt,zoom,hour,day,cell,skyVis,dlgOpen){
 if(!fxCtx||!fxCanvas)return
 if(zoom<62||skyVis||dlgOpen||!cell||cell.r<0){if(!fxCanvas.hidden){fxCtx.clearRect(0,0,fxCanvas.width,fxCanvas.height);fxCanvas.hidden=true}return}
@@ -156,12 +163,13 @@ if(cVis&&(++cloudTick&1)){
 let fade=smooth(1.5,4.8,zoom)*(1-smooth(85,195,zoom))
 cloudMesh.material.opacity=.36*fade
 cloudMesh.rotation.y+=dt*.009}}
-let nightStrength=smooth(.54,.12,light)*smooth(118,210,zoom)
+let nightStrength=smooth(.56,.08,light)*smooth(115,200,zoom)
+const plOffsets=[[-2.6,-1.6],[2.6,-1.6],[-2.2,2.0],[2.2,2.0]]
 for(let [pi,pl] of pointLights.entries()){
 if(nightStrength<.01||skyVis||cell?.r<0){pl.intensity=0;continue}
-let sgn=pi===0?-1:1
-pl.position.copy(target).addScaledVector(center,1.65).addScaledVector(right,sgn*2.4).addScaledVector(north,sgn*1.3)
-pl.intensity=nightStrength*2.35}
+let [ox,oy]=plOffsets[pi%4]
+pl.position.copy(target).addScaledVector(center,1.75).addScaledVector(right,ox).addScaledVector(north,oy)
+pl.intensity=nightStrength*2.85}
 let day=town?.day||1
 updateWeather(dt,zoom,hour,day,cell,skyVis,dlgOpen)
 if(!tile||!town||cell.r<0||zoom<50){return}
@@ -171,11 +179,12 @@ fx.group.visible=zoom>55
 let dark=light<.52,lVis=zoom>120
 if(fx.lampPole&&fx.lampGlow){
 fx.lampPole.visible=lVis
+if(fx.lampArm)fx.lampArm.visible=lVis
 fx.lampGlow.visible=lVis&&dark}
 if(fx.lampPool)fx.lampPool.visible=lVis&&dark
 if(fx.winPool)fx.winPool.visible=lVis&&dark
 if(sharedGlowMat&&lVis&&dark){
-sharedGlowMat.opacity=.34+.38*smooth(.52,.1,light)}
+sharedGlowMat.opacity=.22+.58*smooth(.54,.08,light)}
 if(fx.smokeMesh&&fx.stacks.length){
 fx.smokeMesh.visible=zoom>115
 if(fx.smokeMesh.visible){

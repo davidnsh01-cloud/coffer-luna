@@ -23,7 +23,15 @@ assert.equal(E.act(s,'u1',{op:'colony',id:0,n:'remove',k:{body:'moon',gx:-2,gz:2
 let centralRes=s.towns[0].lots.findIndex(([k],i)=>k===0&&!E.spaceportAllowed(s.towns[0],i))
 assert(centralRes>=0,'expected spaceport rejection near housing')
 assert.match(E.act(s,'u1',{op:'build',id:0,n:centralRes,k:29}),/за городом/)
-console.log('Node colony & suburban spaceport OK', {power:st.power, shipped:s.colonies.moon.totalShipped, storage:s.colonies.moon.storage, blockedLot:centralRes})
+// Simulate legacy central save and verify free relocation to outskirts
+s.towns[0].lots[centralRes]=[29,1]
+assert.equal(E.spaceportAllowed(s.towns[0],centralRes),false)
+assert.equal(E.act(s,'u1',{op:'relocate_pad',id:0}),'')
+let newPad=s.towns[0].lots.findIndex(([k])=>k===29)
+assert(newPad>=0&&newPad!==centralRes,'expected relocated pad')
+assert.equal(E.spaceportAllowed(s.towns[0],newPad),true,'relocated pad must be on outskirts')
+assert.equal(E.network(s.towns[0]).access[newPad],true,'relocated pad must have road access')
+console.log('Node colony & suburban spaceport OK', {power:st.power, shipped:s.colonies.moon.totalShipped, storage:s.colonies.moon.storage, blockedLot:centralRes, newPad})
 
 if(process.argv.includes('--node-only'))return
 let chromium
