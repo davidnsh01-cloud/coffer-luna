@@ -2745,7 +2745,7 @@ let bL=new T.Color(jL.r*k1+kL.r*k2,jL.g*k1+kL.g*k2,jL.b*k1+kL.b*k2)
 let bD=new T.Color(jD.r*k1+kD.r*k2,jD.g*k1+kD.g*k2,jD.b*k1+kD.b*k2)
 cL.lerp(bL,eW);cD.lerp(bD,eW)}
 return cL.lerp(cD,f)}
-function* countryRing(tile,band,P,C,meadow,streets,syncNeighbors=true){
+function* countryRing(tile,band,P,C,meadow,streets,syncNeighbors=true,allowPass=true){
 tile._meadow=meadow
 streets=streets||tile._streets||{}
 tile._streets=streets
@@ -2814,7 +2814,8 @@ if(d<=sp[3])return 0
 let v=smooth(sp[3],sp[4],d);if(v<g)g=v}
 return g}
 
-let crossing=editor?null:ridgeCrossing(tile)
+let crossing=editor||!allowPass?null:ridgeCrossing(tile)
+let obstacle=crossing&&ridgeObstacles(tile,town,crossing),original=crossing?[]:null
 let extent=E.extent(c.id),strength=c.pts.map(summit),alpine=Math.max(...strength,c.massif)>.44
 let seed=(c.i+43)*311,random=()=>((seed=seed*16807%2147483647)/2147483647)
 let coldF=c._cold||0,aridF=c._arid||0
@@ -2838,14 +2839,20 @@ let unit=R/Math.hypot(X,Y,Z)
 X*=unit;Y*=unit;Z*=unit
 let grain=granite(X*.122,Y*.122,Z*.122),broad=granite(X*.032,Y*.032,Z*.032),detail=granite(X*.47,Y*.47,Z*.47)
 let gate=l===rows?sampleClearExact(X,Y,Z):sampleClear(x,z)
+let initialGate=gate
 if(crossing&&l>0&&l<rows){
 let {axis:dir,mid,half}=crossing,dx=x-mid.x,dz=z-mid.z
 let along=Math.abs(dx*dir.x+dz*dir.z),across=Math.abs(dx*dir.z-dz*dir.x)
-gate=Math.max(gate,(1-smooth(.6,1,along/half))*(1-smooth(.38,1,across/Math.max(6,half))))}
+// Preserve the original ridge across the road, tapering only near the approaches.
+let width=half+Math.min(10,across*.67)
+if(along<width&&across<32){
+let keep=(1-smooth(.55,1,along/width))*(1-smooth(21,32,across))
+gate=Math.max(gate,keep*obstacle(x,z)*smooth(0,3,rows-l))}}
 let mass=blend(strength[j],strength[k],smooth(0,1,t))
 let rise=blend(c.massif,mass,smooth(.05,.94,r)),foot=smooth(0,.66+grain*.28,r)
 let height=(.45+rise*12.5)*crest(X,Y,Z)*foot*gate*(.15+1.06*broad)*(.53+.89*granite(X*.014,Y*.014,Z*.014))
 if(coast)height*=1-smooth(.68,1,r)
+if(crossing)original.push(gate>0?height*initialGate/gate:0)
 let effH=height-.045*(1-smooth(0,.22,height))
 effHs.push(effH)
 let n=pos.length/3,y
@@ -2900,6 +2907,8 @@ let rx=blend(blend(pos[i00],pos[i01],fu),blend(pos[i10],pos[i11],fu),fv)
 let ry=blend(blend(pos[i00+1],pos[i01+1],fu),blend(pos[i10+1],pos[i11+1],fu),fv)
 let rz=blend(blend(pos[i00+2],pos[i01+2],fu),blend(pos[i10+2],pos[i11+2],fu),fv)
 rocks.push([rx,ry,rz,.14+.42*random()])}}}}}}
+if(crossing&&!continuousRidge(crossing,tile.step,pos,idx,effHs,original)){
+yield* countryRing(tile,band,P,C,meadow,streets,syncNeighbors,false);return}
 if(tile.range){dispose(tile.range);tile.range=null}
 if(tile.fringe){tile.fringe.forEach(o=>dispose(o));tile.fringe=null}
 tile.fringe=[lines(tile.root,county,0xfff8d5,.38),lines(tile.root,state,0xffc537,.87)];let geom=new T.BufferGeometry();geom.setAttribute('position',new T.Float32BufferAttribute(pos,3));geom.setIndex(idx);geom.computeVertexNormals()
@@ -2938,6 +2947,7 @@ rgb[i+1]=blend(rgb[i+1],.30,cliff*.35)*ao
 rgb[i+2]=blend(rgb[i+2],.34,cliff*.35)*ao}
 geom.setAttribute('color',new T.Float32BufferAttribute(rgb,3))
 let range=tile.range=new T.Mesh(geom,new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide,transparent:true}));range.receiveShadow=true;rockDetail(range.material);tile.root.add(range);range.renderOrder=-5;mountainPass(tile,crossing)
+if(crossing&&!tile.pass){yield* countryRing(tile,band,P,C,meadow,streets,syncNeighbors,false);return}
 if(syncNeighbors){
 for(let [j,n] of c.near.entries()){
 if(n.r<0)continue
@@ -2979,6 +2989,42 @@ d.addPavement=add;d.clearSpace=(x,z,r)=>!(grid.get(key(cell(x),cell(z)))||[]).so
 d.safeTree=(g,x,z,r)=>{
 let a=g.rotation.y,s=g.scale.x,X=g.position.x+s*(x*Math.cos(a)+z*Math.sin(a)),Z=g.position.z+s*(z*Math.cos(a)-x*Math.sin(a))
 return d.clearSpace(X,Z,s*r*.47+.055)}}
+function continuousRidge(pass,step,pos,idx,heights,original){
+let {axis,mid,half}=pass,reach=Math.max(14,half*2.1,step*4.5)
+let count=heights.length,root=new Int32Array(count).fill(-1),flags=new Uint8Array(count)
+let minCover=Math.max(.95,step*.42)
+for(let i=0;i<count;i++){
+if(heights[i]<minCover)continue
+let x=pos[i*3]-mid.x,z=pos[i*3+2]-mid.z
+let along=x*axis.x+z*axis.z,across=x*axis.z-z*axis.x
+if(Math.abs(along)>half*.85+Math.abs(across)*.45)continue
+root[i]=i
+if(Math.hypot(along,across)<Math.max(1.9,step*.75)&&heights[i]>minCover*1.65)flags[i]|=1
+// Both flanks must reach existing high ground outside the road cut.
+if(Math.abs(across)>=reach&&original[i]>=minCover)flags[i]|=across<0?2:4
+}
+function find(a){while(root[a]!==a){root[a]=root[root[a]];a=root[a]}return a}
+function link(a,b){
+if(root[a]<0||root[b]<0)return false
+a=find(a);b=find(b);root[b]=a;flags[a]|=flags[b];return flags[a]===7}
+for(let i=0;i<idx.length;i+=3){
+let a=idx[i],b=idx[i+1],c=idx[i+2]
+if(link(a,b)||link(b,c)||link(c,a))return true}
+return false}
+function ridgeObstacles(tile,town,pass){
+let list=[],margin=tile.step*.85+1.65
+function add(a,b){
+if(a===pass.a&&b===pass.b)return
+if(segPointDist(a.x,a.z,b.x,b.z,pass.mid.x,pass.mid.z)<36+margin)list.push([a,b])}
+for(let path of tile.exits)if(path)for(let i=1;i<path.length;i++)add(path[i-1],path[i])
+for(let [a,b,main] of tile.edges)if(!main&&tile._streets[E.link(a.num,b.num)]&&!tile._ruralHwEdges.has(E.link(a.num,b.num)))add(a,b)
+tile.lots.forEach((p,i)=>{if(town.lots[i]?.[0]||town.zones[i]||town.sites?.[i])add(p.v,p.v)})
+return (x,z)=>{
+let limit=1
+for(let [a,b] of list){
+let gap=segPointDist(a.x,a.z,b.x,b.z,x,z)
+if(gap<margin+2)limit=Math.min(limit,smooth(margin,margin+2,gap))}
+return limit}}
 function ridgeCrossing(tile){
 let {c,step,poly,city}=tile
 if(!(c.high||c.massif>.39))return null;let town=townOf(c.id)
@@ -2996,7 +3042,7 @@ half=Math.min(half,inside-.4,outside-1);if(half<Math.max(2.6,step*.94)||insideLo
 if(tile.exits.some(other=>other&&other!==tail&&other.some((q,j)=>j&&q!==b&&segPointDist(other[j-1].x,other[j-1].z,q.x,q.z,mid.x,mid.z)<half+step*.45)))continue
 let v=c.origin.clone().addScaledVector(c.east,mid.x).addScaledVector(c.south,mid.z).normalize().multiplyScalar(R)
 let h=(.45+c.massif*12.5)*crest(v.x,v.y,v.z)*smooth(0,.8,inside/(inside+outside))*(.15+1.06*granite(v.x*.032,v.y*.032,v.z*.032))*(.53+.89*granite(v.x*.014,v.y*.014,v.z*.014))
-if(h>step*.42&&(!best||h*half>best.score))best={axis,mid,half,score:h*half}
+if(h>step*.42&&(!best||h*half>best.score))best={a,b,axis,mid,half,score:h*half}
 }}
 return best}
 function mountainPass(tile,pass){
