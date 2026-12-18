@@ -1359,7 +1359,7 @@ if(ent.mesh.userData?.clouds)ent.mesh.userData.clouds.rotation.y=m.time*.000013
 }else ent.mesh.rotation.y=m.time*tau/(ent.def.gas?36000:92000)}
 
 toMapVec(earthP.x+moonRel.x,earthP.y+moonRel.y,0,_mP1)
-if(mapMoon)mapMoon.position.copy(_mP1)
+if(mapMoon){mapMoon.position.copy(_mP1);mapMoon.rotation.y=moonRel.angle}
 if(mapMoonSoi)mapMoonSoi.position.copy(_mP1)
 if(mapMoonOrbit){toMapVec(earthP.x,earthP.y,0,_mP2);mapMoonOrbit.position.copy(_mP2)}
 
@@ -1610,7 +1610,7 @@ key.position.set(-3,1.4,1.7)
 stage.add(model,key,new T.HemisphereLight(0xbad9ff,0x483444,.59))
 let canvas=out.domElement,angle=0,pitch=.13,magnification=1
 return {canvas,draw(ms){
-model.rotation.set(pitch,angle+ms*.00009,0,'YXZ')
+model.rotation.set(pitch,angle+ms*(body.id==="moon"?.00017:.00009),0,'YXZ')
 eye.position.z=(body.ring?9.2:5.4)/magnification
 out.render(stage,eye)},move(x,y){if(unlocked){angle+=x*.012;pitch=cl(pitch+y*.01,-1.46,1.46)}},zoom(v){magnification=v}}}
 
@@ -1629,7 +1629,7 @@ toMapVec(p.x,p.y,0,ent.mesh.position).multiplyScalar(spread);ent.soi.visible=fal
 ent.mesh.rotation.set(0,id==='earth'?time*tau/86400:time*tau/50000,0)
 ent.orbit.visible=true}
 toMapVec(moon.x,moon.y,0,mapMoon.position).add(mapEarth.position)
-mapMoonOrbit.position.copy(mapEarth.position);mapMoonOrbit.visible=distance<500;mapMoonSoi.visible=false
+mapMoon.rotation.y=moon.angle;mapMoonOrbit.position.copy(mapEarth.position);mapMoonOrbit.visible=distance<500;mapMoonSoi.visible=false
 for(let m of [mapTrajLine,mapEncSoi,mapEncDot,mapApDot,mapPeDot,mapTliRing])if(m)m.visible=false
 mapCam.aspect=ratio;mapCam.near=Math.max(.1,distance*.001);mapCam.far=140000;mapCam.updateProjectionMatrix()
 mapCam.position.set(Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch)).multiplyScalar(distance).add(focus)

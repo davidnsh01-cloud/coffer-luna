@@ -7,7 +7,7 @@ page.on('pageerror',e=>errors.push(e.message))
 await page.goto(pathToFileURL('Coffer-Selene.html').href)
 await page.waitForSelector('nav svg',{timeout:25000})
 await page.evaluate(async()=>{
-await act('claim',null,0);flight=null;center.copy(currentCell.v);zoom=goal=205;dirty=true;setAsideHidden(true)})
+activate(byId.get(0));center.copy(currentCell.v);bearing=0;await act('claim',null,0);flight=null;center.copy(currentCell.v);zoom=goal=205;dirty=true;setAsideHidden(true)})
 await page.waitForFunction(()=>current()?.fleet&&new Set(worldVehicles.map(v=>v.lk)).size>=6&&worldVehicles.some(v=>v.meta.ids.includes(0)),null,{timeout:15000})
 let result=await page.evaluate(()=>{
 let rays=0,covered=0,buried=0,long=0

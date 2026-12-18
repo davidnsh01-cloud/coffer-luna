@@ -80,7 +80,7 @@ let trop=1-smooth(.15,.36,lat)
 let arid=smooth(.16,.30,lat)*(1-smooth(.38,.54,lat))*smooth(.48,.76,1-wet)*(1-smooth(.28,.52,m))*(coast?.35:1)
 let boreal=smooth(.50,.70,lat)*(1-smooth(.74,.88,lat))
 let cold=Math.min(1,smooth(.68,.84,lat)+smooth(.64,.86,m)*.85)
-let light=new T.Color('#a4c481'),dark=new T.Color('#5e966d')
+let light=new T.Color('#aacd77'),dark=new T.Color('#498f61')
 light.lerp(new T.Color('#7ec278'),trop*.85);dark.lerp(new T.Color('#38835f'),trop*.85)
 light.lerp(new T.Color('#dcc77b'),arid*.82);dark.lerp(new T.Color('#a39154'),arid*.82)
 light.lerp(new T.Color('#7ca388'),boreal*.82);dark.lerp(new T.Color('#416f5f'),boreal*.82)
@@ -647,7 +647,7 @@ el.textContent=(s.players[u].bot?'ИИ  ':connected(u)?'●  ':'○  ')+playerNa
 let used=[]
 for(let el of namePins.children){
 let v=byId.get(+el.dataset.town).v,[x,y]=screenPos(v)
-el.hidden=zoom>180||v.dot(center)<.12||x<8||x>innerWidth-8||y<90||y>innerHeight-50
+el.hidden=(zoom<1.1&&Math.abs(x-dx)<125&&Math.abs(y-dy)<42)||zoom>180||v.dot(center)<.12||x<8||x>innerWidth-8||y<90||y>innerHeight-50
 if(el.hidden)continue
 let y0=y
 while(used.some(a=>Math.abs(x-a[0])<99&&Math.abs(y-a[1])<29))y-=30
@@ -741,7 +741,7 @@ let g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttrib
 let m=new T.Mesh(g,new (lit?T.MeshLambertMaterial:T.MeshBasicMaterial)({vertexColors:true,side:T.DoubleSide}));if(lit)g.computeVertexNormals()
 m.receiveShadow=lit;parent.add(m);return m}
 function lines(parent,arr,color,opacity=1){let g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(arr,3));let m=new T.LineSegments(g,new T.LineBasicMaterial({color,transparent:true,opacity,depthWrite:false}));parent.add(m);return m}
-const palette=['#76cf91','#ebae65','#4bb8ba','#9dabeb','#ee9277','#b1d469','#e6cd70','#c698cf','#65d9b7','#66b0d8','#a3c57e','#efafae'].map(c=>new T.Color(c))
+const palette=['#65d68d','#f2ae57','#4bb8ba','#9dabeb','#f1886a','#b1d469','#e6cd70','#c698cf','#65d9b7','#57b4e7','#a3c57e','#efafae'].map(c=>new T.Color(c))
 geology(cells,T)
 for(let [r,list] of groups.entries()){
 let used=new Set(list.flatMap(c=>c.near.map(n=>n.colorIndex))),idx=(r*7+3)%12
@@ -820,7 +820,7 @@ float swell=texture2D(crags,surfaceUV*vec2(3.4,10.)-vec2(t*.021,t*.008)).g;
 float coastNoise=texture2D(crags,oceanUV*1.6).r;
 float d=-zone-1.-(.008+.134*pow(seaNoise.r,2.)+.021*coastNoise+.005*sin(tide*1.3+rough*6.));
 float depth=max(0.,d)*(.85+.28*seaNoise.b);
-vec3 cobalt=vec3(.004,.038,.137),azure=vec3(.003,.202,.409),lagoon=vec3(.027,.585,.628),sand=vec3(.42,.86,.69);
+vec3 cobalt=vec3(.003,.043,.176),azure=vec3(.002,.259,.514),lagoon=vec3(.024,.655,.619),sand=vec3(.42,.86,.69);
 vec3 water=mix(sand,lagoon,smoothstep(.0,.16,depth));
 water=mix(water,azure,smoothstep(.08,.72,depth));
 water=mix(water,cobalt,smoothstep(.5,2.65,depth));
@@ -2401,15 +2401,15 @@ let g=canvas.getContext('2d'),img=g.createImageData(768,384)
 for(let j=0;j<384;j++)for(let i=0;i<768;i++){
 let a=i*pi/384,b=(j-192)*pi/384,x=Math.cos(a)*Math.cos(b),y=Math.sin(b),z=Math.sin(a)*Math.cos(b)
 let maria=granite(3*x,3*y,3*z)*.74+.26*granite(8*x,8*y,8*z)
-let f=129+64*smooth(.31,.58,maria)+granite(x*18,y*18,z*18)*38+stoneHash(i,j,2)*24
+let f=86+119*smooth(.36,.56,maria)+granite(x*18,y*18,z*18)*28+stoneHash(i,j,2)*13
 let p=(j*768+i)*4;img.data.set([f,f*1.01,f*1.04,255],p)}
 g.putImageData(img,0,0)
 for(let i=0;i<1400;i++){let x=stoneHash(i,8,9)*768,y=stoneHash(i,5,3)*384,r=1+stoneHash(i,2,7)**8*11
 for(let j of [1,0]){g.beginPath();g.arc(x+j*r*.2,y+j*r*.2,r,0,tau);g.fillStyle=j?'#ffffff4d':'#1c264448';g.fill()}}
 let tex=new T.CanvasTexture(canvas);tex.colorSpace=T.SRGBColorSpace
 let m=new T.Mesh(new T.SphereGeometry(1,64,40),new T.ShaderMaterial({uniforms:{atlas:{value:tex}},vertexShader:'varying vec2 st;varying vec3 norm;void main(){st=uv;norm=normalMatrix*normal;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',fragmentShader:`uniform sampler2D atlas;varying vec2 st;varying vec3 norm;
-void main(){vec3 n=normalize(norm);float light=dot(n,normalize(vec3(-.78,.47,.22)));vec3 col=texture2D(atlas,st).rgb;
-gl_FragColor=vec4(col*(vec3(.04,.055,.105)+max(0.,light)*1.3)+vec3(.07,.11,.21)*pow(1.-max(0.,n.z),4.),1.);
+void main(){vec3 n=normalize(norm);float light=dot(n,normalize(vec3(.78,.38,.59)));vec3 col=texture2D(atlas,st).rgb;
+gl_FragColor=vec4(col*(vec3(.105,.125,.18)+max(0.,light)*1.3)+vec3(.07,.11,.21)*pow(1.-max(0.,n.z),4.),1.);
 #include <colorspace_fragment>
 }`}))
 scene.add(m);return m}
@@ -2567,10 +2567,12 @@ let angular=Math.min(rad/Space.EARTH.r,Math.max(rad/zoom*1.15,Math.min(innerWidt
 let projected=angular/(1+b*Math.cos(chartPitch)*angular/focal)
 let x=a*projected,y=b*Math.sin(chartPitch)*projected
 let approach=smooth(.16,1.8,zoom)
-x*=1+approach*.78;y*=1+approach*.78
-let r=projected*Space.MOON.r*(1+approach*2.2)*(1-smooth(1.9,2.55,zoom))
+let span=Math.min(1,innerWidth*.373/Math.max(1,Math.abs(x)*(1+approach*.78)))
+let framing=1+(span-1)*smooth(.15,.23,zoom)*(1-smooth(.7,1.9,zoom))
+x*=(1+approach*.78)*framing;y*=(1+approach*.78)*framing
+let r=projected*Space.MOON.r*Math.max(framing,.84)*(1+.18*smooth(.15,.32,zoom)+approach*2.2)*(1-smooth(1.9,2.55,zoom))
 luna.position.copy(center).multiplyScalar(b<0?R*1.5:-R*1.5).addScaledVector(right,x/scale).addScaledVector(north,y/scale)
-luna.quaternion.copy(cam.quaternion);luna.rotateZ(-.19);luna.rotateY(moonClock*.069)
+luna.quaternion.copy(cam.quaternion);luna.rotateZ(-.19);luna.rotateY(moonClock*.17)
 luna.scale.setScalar(r/scale)}
 
 const satellites=[]
@@ -2804,8 +2806,10 @@ if(dlg?.open&&typeof flightPage!=='undefined'&&flightPage)return
 if(tool&&(tool.id!==id||currentCell.r<0))endTool()
 if((zoom>20)!==prevStage){prevStage=zoom>20;panel()}
 let light=Math.min(1,Math.max(0,Math.sin((hour-6)*pi/12)*3))
-sun.intensity=.38+1.7*light;amb.intensity=.85+.92*light;amb.color.setRGB(.36+.64*light,.48+.52*light,1)
-if(materials[lamp])materials[lamp].emissiveIntensity=1.4-light*1.35
+let golden=light*(1-smooth(.6,3.2,Math.min(Math.abs(hour-7),Math.abs(hour-17))))
+sun.color.setRGB(1,.91-.27*golden,.75-.4*golden)
+sun.intensity=.34+1.92*light;amb.intensity=.89+.76*light;amb.color.setRGB(.31+.62*light,.43+.55*light,1)
+if(materials[lamp])materials[lamp].emissiveIntensity=1.72-light*1.67
 for(let d of cache.values())if(d.root.visible){
 let opacity=smooth(32,64,zoom)*smooth(0,235,ms-d.born)
 d.fringe[0].material.opacity=.39*opacity;d.fringe[1].material.opacity=.94*opacity;d.range.material.opacity=opacity;d.pavement.material.opacity=opacity;d.hint.material.opacity=opacity
@@ -2852,6 +2856,16 @@ if(!await send())return
 setInterval(async()=>{if(!lock&&await send()){
 for(let d of cache.values())if(d.signature!==signature(townOf(d.c.id)))drop(d)
 if(current()&&currentCell.r>=0&&current().lastDay!==cur().day){current().lastDay=cur().day;crowdTileId=-1;if(zoom>105)spawnPeople()}syncRoutes();dirty=true;panel()}},4000)}
-if(me()){id=me().ids[0];currentCell=byId.get(id);region=currentCell.r;center.copy(currentCell.v);zoom=goal=132}
-else{currentCell=byId.get(0);region=currentCell.r;center.copy(currentCell.v);zoom=goal=1;dirty=true}
-resize();primeStreets(currentCell);primeCityShaders();setup();if(typeof cfCheckDeepLink==='function')cfCheckDeepLink();requestAnimationFrame(frame)}
+// Compose the opening from the live ephemeris and the viewport.
+id=me()?.ids?.[0]??47084
+currentCell=byId.get(id);region=currentCell.r;center.copy(currentCell.v)
+resize()
+let aspect=innerWidth/innerHeight
+let base=Math.min((mobile?innerWidth:innerWidth-260)*.414,innerHeight*(mobile?.295:.365))
+bearing=-.96;zoom=goal=Math.min(.68,Math.min(innerWidth*(aspect<.78?.226:.148),innerHeight*.191)/base)
+let skyD=Space.EARTH.r*1e-5*innerHeight/(2*Math.tan(22*pi/180)*base*.30)
+let depth=1+skyD/(Space.EARTH.orbitR*1e-5)
+chartAngle=pi/2+Space.EARTH.phase0+Math.atan(Math.min(.53,aspect*(aspect<.78?.164:.26))*depth)
+chartPitch=Math.atan((aspect<.78?.188:.144)*depth)
+dirty=true
+primeStreets(currentCell);primeCityShaders();setup();setAsideHidden(true);lastActivity=performance.now();if(typeof cfCheckDeepLink==='function')cfCheckDeepLink();requestAnimationFrame(frame)}

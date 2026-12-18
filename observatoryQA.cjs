@@ -8,7 +8,7 @@ page.on('console',m=>{if(m.type()==='error')errors.push(m.text())})
 await page.goto(pathToFileURL('Coffer-Selene.html').href)
 await page.waitForSelector('nav svg')
 const result=await page.evaluate(async()=>{
-await act('claim',null,0)
+activate(byId.get(0));center.copy(currentCell.v);bearing=0;await act('claim',null,0)
 flight=null;zoom=goal=.00034;dirty=true
 let next=()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))
 await next()
