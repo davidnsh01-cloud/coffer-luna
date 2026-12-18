@@ -52,6 +52,7 @@ console.log('Node colony, multi-parks & suburban spaceport OK', {power:st.power,
 if(process.argv.includes('--node-only'))return
 let chromium
 try{({chromium}=require('playwright-core'))}catch{console.log('playwright-core not installed; skipping headless Playwright stage');return}
+const browser=await chromium.launch({channel:'chrome',args:['--enable-unsafe-swiftshader']})
 try{
   const page=await browser.newPage({viewport:{width:1280,height:800}}),errors=[]
   page.on('pageerror',e=>errors.push(e.message))

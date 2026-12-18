@@ -459,6 +459,7 @@ t.runs=t.runs.filter(({path})=>path.every((v,i)=>!i||t.roads[link(path[i-1],v)])
 if(op==='paint'){
 if(!Array.isArray(n)||!n.length||n.length>96||![0,1,2,4,10,11].includes(k)||!n.every(i=>Number.isInteger(i)&&t.lots[i]?.[0]===0))return 'Нужны пустые участки'
 if(locked(t,k))return 'Нужно жителей: '+locks[k]
+if(padConflict(t,n,k))return 'Участок в защитной зоне космоцентра'
 for(let i of n){if(t.sites?.[i]&&t.zones[i]!==k)delete t.sites[i];if(k)t.zones[i]=k;else delete t.zones[i]}}
 if(op==='scale'){
 let disc=(t.coffer?.influence||0)>=40?.6:1,a=stats(t,s),cost=Math.round((200+150*t.stage)*disc)
@@ -734,6 +735,11 @@ power+=d.solar?Math.round(d.power*solarFactor):d.power
 crew+=d.crew||0;o2+=d.o2||0;mineRate+=d.mine||0;fuelRate+=d.fuel||0
 if(d.ship)hasPort=true}
 return {power,crew,o2,mineRate,fuelRate,hasPort,solarFactor:+solarFactor.toFixed(2)}}
+function padConflict(t,indices,k){
+let pad=t.lots.findIndex(a=>a[0]===29)
+if(pad<0||!k)return false
+let d=groundMap(t),limit=d.step*([1,9].includes(k)?3.5:1.9)
+return indices.some(i=>i!==pad&&d.lots[i].v.distanceTo(d.lots[pad].v)<limit)}
 function spaceportAllowed(t,n,tile=null,maxR=-1){
 tile=tile||groundMap(t);let p=tile.lots[n];if(!p)return false
 let minResD=tile.step*3.5,minAnyD=tile.step*1.9
@@ -743,7 +749,7 @@ if(j===n)continue
 let lk=t.lots[j]?.[0]||0,zk=t.zones?.[j]||0
 let d=p.v.distanceTo(tile.lots[j].v)
 if(lk===1||lk===9||zk===1){if(d<minResD)return false}
-else if(lk>0&&d<minAnyD)return false}
+else if((lk>0||zk>0)&&d<minAnyD)return false}
 return p.v.length()>=Math.min(maxR*.88,Math.max(maxR*.58,tile.step*3.8))}
 function findBestOutskirtsPad(t){
 let tile=groundMap(t),g=graph(t),net=network(t),conn=-1,connR=-1,unconn=-1,unconnScore=-1e9
@@ -961,6 +967,7 @@ if(['ward','signal','road','paint','fund','scale','freight'].includes(op))return
 if(op==='build'){
 if(!Number.isInteger(n)||!t.lots[n]||!Number.isInteger(k)||!types[k]||!k)return 'Выбери участок'
 let [old,l]=t.lots[n],cost=price(t,k,l);if(k===29&&!old&&t.lots.some(b=>b[0]===29))return 'Центр уже построен'
+if(!old&&k!==29&&padConflict(t,[n],k))return 'Слишком близко к космоцентру'
 if(!old&&k===29&&!spaceportAllowed(t,n))return 'Космоцентр строят за городом — вдали от жилых домов'
 if(!old&&k===28&&!generator(t.id).c.near.some(c=>c.r<0))return "Порт нужен в прибрежном городе";if(!old&&locked(t,k))return 'Откроется при населении '+locks[k]
 if(!old&&graph(t).fit[n]<.35)return 'Слишком узко для здания. Здесь останется зелёная полоса'

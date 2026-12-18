@@ -350,6 +350,18 @@ dialog[open]:has(#colonyDeck)>div.row{margin:0;flex:0 0 auto}
 #colonyDeck .pillBtn.on{background:#1b434b;border-color:#8ae0bd;color:#b8ffe3}
 #colonyDeck .pillBtn.action{background:#8ae0bd;color:#0b272c;border-color:#8ae0bd;font-weight:700}
 @media(max-width:760px){dialog[open]:has(#colonyDeck){width:100vw;max-width:100vw;height:100dvh;max-height:100dvh;border-radius:0;border:none;padding:8px}.colModBtn{flex:1 1 44%}}
+@media(max-width:640px),(max-height:500px){
+#onboardCard{padding:4px 8px;width:auto;max-width:calc(100vw - 20px);max-height:45dvh;overflow:auto}
+#onboardCard:not(.expanded) :is(.obTrack,.obText,.obAct){display:none}
+#onboardCard .obHead span{padding:11px 5px;flex:1}
+#onboardCard .obHead span:after{content:'  ▾'}
+#onboardCard.expanded .obHead span:after{content:'  ▴'}
+#onboardCard .obClose{width:36px;height:36px}
+dialog{max-height:90dvh;overscroll-behavior:contain}
+dialog button,nav button{min-height:42px;touch-action:manipulation}
+nav,aside,#onboardCard{backdrop-filter:none}
+}
+@media(max-height:500px){#onboardCard{top:62px;bottom:auto;max-width:300px}}
 </style><div id=bg></div><canvas id=sky></canvas><canvas id=view></canvas><canvas id=weatherFx></canvas><div id=labels></div><header><span style="color:#c8b5ff;font-size:28px">◉</span><div>Coffer <span style="color:#c8b5ff">Worlds</span></div><div id=mode></div><button id=home>Страны</button><button id=help>?</button></header><div id=clock hidden></div><aside></aside><button id=mobile>Скрыть</button><nav></nav><footer></footer><div id=badge></div><div id=note hidden></div><div id=onboardCard hidden></div><dialog></dialog>
 <script data-sim>/*The MIT License
 
@@ -1920,6 +1932,7 @@ t.runs=t.runs.filter(({path})=>path.every((v,i)=>!i||t.roads[link(path[i-1],v)])
 if(op==='paint'){
 if(!Array.isArray(n)||!n.length||n.length>96||![0,1,2,4,10,11].includes(k)||!n.every(i=>Number.isInteger(i)&&t.lots[i]?.[0]===0))return 'Нужны пустые участки'
 if(locked(t,k))return 'Нужно жителей: '+locks[k]
+if(padConflict(t,n,k))return 'Участок в защитной зоне космоцентра'
 for(let i of n){if(t.sites?.[i]&&t.zones[i]!==k)delete t.sites[i];if(k)t.zones[i]=k;else delete t.zones[i]}}
 if(op==='scale'){
 let disc=(t.coffer?.influence||0)>=40?.6:1,a=stats(t,s),cost=Math.round((200+150*t.stage)*disc)
@@ -2195,6 +2208,11 @@ power+=d.solar?Math.round(d.power*solarFactor):d.power
 crew+=d.crew||0;o2+=d.o2||0;mineRate+=d.mine||0;fuelRate+=d.fuel||0
 if(d.ship)hasPort=true}
 return {power,crew,o2,mineRate,fuelRate,hasPort,solarFactor:+solarFactor.toFixed(2)}}
+function padConflict(t,indices,k){
+let pad=t.lots.findIndex(a=>a[0]===29)
+if(pad<0||!k)return false
+let d=groundMap(t),limit=d.step*([1,9].includes(k)?3.5:1.9)
+return indices.some(i=>i!==pad&&d.lots[i].v.distanceTo(d.lots[pad].v)<limit)}
 function spaceportAllowed(t,n,tile=null,maxR=-1){
 tile=tile||groundMap(t);let p=tile.lots[n];if(!p)return false
 let minResD=tile.step*3.5,minAnyD=tile.step*1.9
@@ -2204,7 +2222,7 @@ if(j===n)continue
 let lk=t.lots[j]?.[0]||0,zk=t.zones?.[j]||0
 let d=p.v.distanceTo(tile.lots[j].v)
 if(lk===1||lk===9||zk===1){if(d<minResD)return false}
-else if(lk>0&&d<minAnyD)return false}
+else if((lk>0||zk>0)&&d<minAnyD)return false}
 return p.v.length()>=Math.min(maxR*.88,Math.max(maxR*.58,tile.step*3.8))}
 function findBestOutskirtsPad(t){
 let tile=groundMap(t),g=graph(t),net=network(t),conn=-1,connR=-1,unconn=-1,unconnScore=-1e9
@@ -2422,6 +2440,7 @@ if(['ward','signal','road','paint','fund','scale','freight'].includes(op))return
 if(op==='build'){
 if(!Number.isInteger(n)||!t.lots[n]||!Number.isInteger(k)||!types[k]||!k)return 'Выбери участок'
 let [old,l]=t.lots[n],cost=price(t,k,l);if(k===29&&!old&&t.lots.some(b=>b[0]===29))return 'Центр уже построен'
+if(!old&&k!==29&&padConflict(t,[n],k))return 'Слишком близко к космоцентру'
 if(!old&&k===29&&!spaceportAllowed(t,n))return 'Космоцентр строят за городом — вдали от жилых домов'
 if(!old&&k===28&&!generator(t.id).c.near.some(c=>c.r<0))return "Порт нужен в прибрежном городе";if(!old&&locked(t,k))return 'Откроется при населении '+locks[k]
 if(!old&&graph(t).fit[n]<.35)return 'Слишком узко для здания. Здесь останется зелёная полоса'
@@ -2652,7 +2671,7 @@ if(!res.ok)throw Error();let d=await res.json();uid=d.uid;serverHour=hour=d.hour
 catch{error='Нет связи с сервером'}finally{lock=false}}
 else if(x.op){error=E.act(s,uid,x);try{localStorage.setItem(key,JSON.stringify(s))}catch{note('Сохранение недоступно')}}
 if(error){if(dlg.open){dlg.querySelector('.warning')?.remove();let msg=document.createElement('p');msg.className='warning';msg.style.color='#ffd389';msg.textContent=error;dlg.prepend(msg);dlg.scrollTop=0}else note(error);return false}return true}
-async function act(op,n,k){let target=id,wasUpgrade=op==='build'&&cur().lots[n]?.[0]>0;if(await send({op,n,k,id:target})&&id===target){if(op==='build'||op==='remove'||op==='convert_park'||op==='relocate_pad'){rebuild(['build','convert_park'].includes(op)?n:-1);note(wasUpgrade?'Здание улучшено!':op==='convert_park'?'Парк обновлён!':op==='relocate_pad'?'Космоцентр перенесён':op==='build'?'Строительство завершено':'Участок освобождён')}if(typeof WorldAudio!=='undefined')WorldAudio.play(op==='remove'?'remove':(wasUpgrade||op==='convert_park')?'upgrade':op==='build'?'build':op==='road'||op==='avenue'?'road':op==='colony'?'build':'click');if(typeof MayorOnboarding!=='undefined')MayorOnboarding.update();panel();return true}return false}
+async function act(op,n,k){let target=id,wasUpgrade=op==='build'&&cur().lots[n]?.[0]>0;if(await send({op,n,k,id:target})&&id===target){if(op==='build'||op==='remove'||op==='convert_park'||op==='relocate_pad'){rebuild(['build','convert_park'].includes(op)?n:-1,wasUpgrade);note(wasUpgrade?'Здание улучшено!':op==='convert_park'?'Парк обновлён!':op==='relocate_pad'?'Космоцентр перенесён':op==='build'?'Строительство завершено':'Участок освобождён')}if(typeof WorldAudio!=='undefined')WorldAudio.play(op==='remove'?'remove':(wasUpgrade||op==='convert_park')?'upgrade':op==='build'?'build':op==='road'||op==='avenue'?'road':op==='colony'?'build':'click');if(typeof MayorOnboarding!=='undefined')MayorOnboarding.update();panel();return true}return false}
 const stems='Авре Нор Соль Аст Эв Лир Кал Вель Ор Рив Мар Сел Тал Оке Фьор Ив Лун Эль Кас Вей Ам Сар Нео Ар'.split(' '),ends='лия ия она ена ория идия аль ис вия'.split(' ')
 function nation(i){return stems[i%24]+ends[Math.floor(i/24)]}
 const townStems='Астер Берри Остер Айр Розен Хейвен Брайт Соль Вест Бело Норд Миро Фрост Лейк Гранд Авре Валь Глен Каль Лир Мар Нео Оке Ривер Селе Тал Фьорд Эль Янтар Злат Сереб Изум Рубин Крист Винд Шторм Сапфир Аква Терра Корал Лазур Альп Верт Голд Кинг Квин Монт Каст Грин Сноу Стар Скай Клир Фэйр Амур Аркт Балт Волг Гард Даль Дарк Долин Ель Зелен Ивол Камен Кедр Кир Клен Коло Крас Крут Лан Лесн Луго Малин Мед Мор Нарв Нев Озер Ольх Орл Осин Пальм Перл Плес Поле Радуг Рассвет Рейн Родн Руч Сад Свет Сибир Слав Снег Сокол Сосн Степ Струй Тайг Тепл Тигр Тих Топол Туман Урал Утро Флор Хвой Холм Цвет Чайк Шелк Эдем Эхо Южн Ясн'.split(' ')
@@ -2674,7 +2693,7 @@ function group(p,x=0,y=0,z=0){let g=new T.Group();p.add(g);g.position.set(x,y,z)
 function shape(p,c,x,y,z,w,h,d,geo=cube){
 let mat=materials[c]??=new T.MeshStandardMaterial({color:c,flatShading:true,roughness:.82,metalness:.05,emissive:emissiveHex[c]||0,emissiveIntensity:.12})
 let m=new T.Mesh(geo,mat);p.add(m);m.position.set(x,y,z);m.scale.set(w,h,d);m.castShadow=m.receiveShadow=true;return m}
-const cityMaterial=new T.MeshStandardMaterial({color:0xffffff,flatShading:true,roughness:.85,metalness:.04,map:buildingTex,bumpMap:buildingTex,bumpScale:buildingTex?.016:0})
+const cityMaterial=typeof navigator!=="undefined"&&navigator.maxTouchPoints>0?new T.MeshLambertMaterial({map:buildingTex,flatShading:true}):new T.MeshStandardMaterial({color:0xffffff,flatShading:true,roughness:.85,metalness:.04,map:buildingTex,bumpMap:buildingTex,bumpScale:buildingTex?.016:0})
 function batch(root){let sets=new Map();root.updateWorldMatrix(true,true);let inv=root.matrixWorld.clone().invert()
 root.traverse(m=>{if(!m.isMesh)return;let key=m.geometry.id+':'+(m.material.emissive?.getHex()?m.material.id:'solid');if(!sets.has(key))sets.set(key,[]);sets.get(key).push(m)})
 root.clear();for(let ms of sets.values()){let solid=!ms[0].material.emissive?.getHex(),m=new T.InstancedMesh(ms[0].geometry,solid?cityMaterial:ms[0].material,ms.length),matrix=new T.Matrix4()
@@ -2707,6 +2726,11 @@ b('#f2cf66',.16,.11,-.22,.18,.12,.20);b('#e5c158',.22,.21,-.22,.14,.10,.15)
 b('#d94b34',-.74,.14,-.22,.22,.14,.32);b('#2b3844',-.84,.10,-.32,.06,.12,.12,cyl);b('#ffd24a',-.63,.09,-.12,.055,.09,.09,cyl)
 b(cream,.76,.46,-.20,.05,.88,.05,cyl);let wf=group(p,.76,.88,-.17);rotors.push(wf)
 for(let a=0;a<4;a++){let arm=group(wf);arm.rotation.z=a*tau/4;shape(arm,'#e8eff5',0,.16,0,.04,.28,.02)}}
+if(l===2){
+for(let x of [-.56,0,.56])b('#397f95',x,.21,.44,.025,.026,.80)
+b('#a4bcc4',0,.21,.84,1.6,.04,.04)}
+if(l===3)for(let j=-2;j<=2;j++)b(cream,-.42,.42,.44+j*.17,.72,.035,.022)
+if(l>=4)for(let x of [-.44,.44])b('#42758d',x,.42,.44,.18,.05,.18,cyl)
 if(l<=2){
 let crop1=l===2?'#62b850':'#81b541',crop2=l===2?'#f0cf54':'#e4cd5e'
 for(let j=0;j<6;j++)b(j%2?crop2:crop1,j*.28-.70,.085,.44,.19,.09+l*.045,.78)}
@@ -2729,6 +2753,10 @@ b('#4c8f58',0,.016,0,1.96,.032,1.96);b('#6db874',0,.032,0,1.82,.024,1.82)
 b(walk,0,.048,0,.22,.026,1.84);b(walk,0,.048,0,1.84,.026,.22);b(walk,0,.052,0,.74,.028,.74,cyl)
 b('#e5dccb',0,.09,0,.48,.08,.48,cyl);b('#4dd5ef',0,.135,0,.38,.03,.38,cyl);b('#a8f4fa',0,.24,0,.07,.24,.07,cyl)
 if(l>=2){b('#e5dccb',0,.24,0,.26,.05,.26,cyl);b('#5ce2fa',0,.27,0,.21,.025,.21,cyl);b('#b8f8ff',0,.36,0,.055,.18,.055,cyl)}
+for(let side of [-1,1]){
+b('#865d45',side*.54,.125,.32,.38,.07,.12)
+b('#965e3e',side*.54,.225,.39,.38,.14,.04)
+if(l>=2){b('#284344',side*.78,.28,.12,.032,.54,.032,cyl);b(lamp,side*.78,.58,.12,.088,.112,.088,sphere)}}
 if(l>=4)b(lamp,0,.47,0,.095,.095,.095,sphere)
 if(l===1)tree(p,-.56,-.56,.88)
 else if(l<=3){
@@ -2840,7 +2868,13 @@ let [k,l]=cur().lots[n]
 function desc(j){let [,price,jobs,beds,power,food,cost]=E.types[j];return [({10:'выпуск деталей',11:'доход и текстиль',12:'+4 за трассу',13:'продуктивность +8%',14:'счастье +4, до +8',15:'+100 воды',16:'доход от туризма'})[j],jobs&&jobs+' вакансий',beds&&beds+' мест для жилья',power&&'энергия '+(power>0?'+':'')+power,food&&'еда +'+food,'расход '+cost+'/день',({5:'счастье +3',6:'малый парк · счастье +5',7:'счастье +6, быстрее заселение',8:'счастье +4, рост продуктивности',30:'большой парк · счастье +8, широкий охват',31:'ботанический сад · счастье +8, оранжерея'})[j]].filter(Boolean).join(' · ')}
 box(E.types[k][0],'<p>Участок № '+(n+1)+' · В казне '+cur().cash+' ◈</p>')
 if(!own()){dlg.insertAdjacentHTML('beforeend','<p>Строить может только владелец города.</p>');return}
-let buy=j=>async()=>{if(await act('build',n,j)){dlg.close();highlight(n);setTimeout(()=>{if(selected===n)hideMark()},1800)}}
+let buy=j=>async()=>{if(await act('build',n,j)){dlg.close();highlight(n)
+let lot=current()?.lots[n]
+if(lot&&!streetCam){
+if(handheld)setAsideHidden(true)
+fly(globalPoint(currentCell,lot._spot||lot.v),Math.max(zoom,handheld?460:345))
+flight.duration=390;flight.direct=true}
+setTimeout(()=>{if(selected===n)hideMark()},1800)}}
 let h=E.network(cur()),inv=cur().inv?.[n]||{},rec=E.recipe[k]
 dlg.insertAdjacentHTML('beforeend','<p>'+(h.access[n]?h.wet[n]?'Подключён к сетям':'Нет труб':'Нет доступа к дороге')+' · Земля '+h.value[n]+'/100</p><p>'+(rec?(E.resources[rec[0]]||'Сырьё')+' → '+E.resources[rec[1]]+'<br>':'')+Object.entries(inv).map(([i,q])=>E.resources[i]+' × '+q).join(' · ')+'</p>')
 if(cur().wards?.[n])dlg.insertAdjacentHTML('beforeend','<p>'+wardNames[cur().wards[n]]+' район</p>')
@@ -2961,8 +2995,8 @@ ambGain.gain.setTargetAtTime(0,now,.18);return}
 if(ctx.state==='suspended')ctx.resume().catch(()=>{})
 let targetGain=0,targetFreq=210
 if(zoom<8){targetFreq=155;targetGain=.007}
-else if(zoom<95){targetFreq=isOcean?245:310;targetGain=isOcean?.013:.009}
-else{targetFreq=isOcean?275:370+light*145;targetGain=(paused?.004:.011)*(.55+.45*light)}
+else if(zoom<95){targetFreq=isOcean?245:310;targetGain=isOcean?.011:.006}
+else{targetFreq=isOcean?275:370+light*145;targetGain=(paused?.0025:.007)*(.55+.45*light)}
 ambFilter.frequency.setTargetAtTime(targetFreq,now,.35)
 ambGain.gain.setTargetAtTime(targetGain,now,.3)
 if(zoom>=115&&!paused&&!isOcean){
@@ -3006,7 +3040,7 @@ return muted}
 return {unlock,update,play,isMuted,toggleMute,syncBtn}})()
 const CityAtmosphere=(()=>{
 let fxCanvas=null,fxCtx=null,w=0,h=0,dpr=1,drops=[],cloudMesh=null,cloudTick=0
-let lastEvTry=0,evState=null,sharedGlowGeo=null,sharedGlowMat=null,pointLights=[]
+let lastEvTry=0,evState=null,sharedGlowGeo=null,sharedGlowMat=null
 const _m=new T.Matrix4(),_q=new T.Quaternion(),_p=new T.Vector3(),_s=new T.Vector3(),_u=new T.Vector3(),_c=new T.Color()
 
 function initDrops(){
@@ -3026,12 +3060,7 @@ grd.addColorStop(0,'rgba(255,198,92,.48)');grd.addColorStop(.38,'rgba(255,148,42
 g.fillStyle=grd;g.fillRect(0,0,128,128)
 let tex=new T.CanvasTexture(cv)
 sharedGlowGeo=new T.PlaneGeometry(1,1);sharedGlowGeo.rotateX(-Math.PI/2)
-sharedGlowMat=new T.MeshBasicMaterial({map:tex,color:0xffffff,transparent:true,opacity:.76,blending:T.NormalBlending,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1})}
-function ensurePointLights(sceneObj){
-if(pointLights.length||!sceneObj)return
-for(let i=0;i<4;i++){
-let pl=new T.PointLight(0xff9e3b,0,11.2,1.55)
-sceneObj.add(pl);pointLights.push(pl)}}
+sharedGlowMat=new T.MeshBasicMaterial({map:tex,color:0xffffff,transparent:true,opacity:.76,blending:T.AdditiveBlending,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1})}
 function ensureClouds(sceneObj){
 if(cloudMesh||!sceneObj)return
 let N=60,mat=new T.MeshLambertMaterial({color:0xffffff,transparent:true,opacity:.36,depthWrite:false})
@@ -3061,12 +3090,12 @@ disposeFxGroup(tile)
 if(!tile||!tile.root)return
 ensureGlow()
 let fxGroup=group(tile.root),step=tile.step||.4
-let roadPts=[],lampLocalPts=[],minSep=(step*.92)**2,segIdx=0
+let roadPts=[],lampLocalPts=[],minSep=(step*.84)**2,segIdx=0
 if(tile.edges&&tile._streets){
 for(let [a,b,main] of tile.edges){
 if(main)continue
 let key=E.link(a.num,b.num),lv=tile._streets[key]
-if(!lv||lv<2||tile._ruralHwEdges?.has(key))continue
+if(!lv||lv<1||tile._ruralHwEdges?.has(key))continue
 let len=a.distanceTo(b)
 if(len<step*.45)continue
 let mx=(a.x+b.x)*.5,mz=(a.z+b.z)*.5
@@ -3090,14 +3119,14 @@ if(lampPool)lampPool.frustumCulled=false
 for(let [i,v] of roadPts.entries()){
 let {ux,uz}=v,armAng=Math.atan2(ux,uz)
 let p=surface(V(v.x,0,v.z),.045)
-lampLocalPts.push({x:p.x+ux*.06,y:p.y+.42,z:p.z+uz*.06})
+lampLocalPts.push({x:p.x+ux*.075,y:p.y+.34,z:p.z+uz*.075})
 _q.identity()
 _p.set(p.x,p.y+.18,p.z);_s.set(.022,.36,.022);_m.compose(_p,_q,_s);lampPole.setMatrixAt(i,_m)
 _q.setFromAxisAngle(up,armAng)
 _p.set(p.x+ux*.04,p.y+.36,p.z+uz*.04);_s.set(.018,.018,.09);_m.compose(_p,_q,_s);lampArm.setMatrixAt(i,_m)
 _q.identity()
 _p.set(p.x+ux*.075,p.y+.34,p.z+uz*.075);_s.set(.055,.048,.055);_m.compose(_p,_q,_s);lampGlow.setMatrixAt(i,_m)
-if(lampPool){_p.set(p.x+ux*.06,p.y+.032,p.z+uz*.06);_s.set(step*.54,1,step*.54);_m.compose(_p,_q,_s);lampPool.setMatrixAt(i,_m)}}
+if(lampPool){_p.copy(surface(V(v.x+ux*step*.09,0,v.z+uz*step*.09),.067));_q.setFromUnitVectors(up,_u.set(_p.x,R,_p.z).normalize());_s.set(step*1.08,1,step*1.08);_m.compose(_p,_q,_s);lampPool.setMatrixAt(i,_m)}}
 lampPole.instanceMatrix.needsUpdate=true;lampArm.instanceMatrix.needsUpdate=true;lampGlow.instanceMatrix.needsUpdate=true
 fxGroup.add(lampPole,lampArm,lampGlow)
 if(lampPool){lampPool.instanceMatrix.needsUpdate=true;fxGroup.add(lampPool)}}
@@ -3110,7 +3139,7 @@ if(winLots.length&&sharedGlowGeo){
 winPool=new T.InstancedMesh(sharedGlowGeo,sharedGlowMat,winLots.length)
 winPool.frustumCulled=false;_q.identity()
 for(let [i,lv] of winLots.entries()){
-let p=surface(lv,.022);_p.set(p.x,p.y+.045,p.z);_s.set(step*.42,1,step*.42);_m.compose(_p,_q,_s);winPool.setMatrixAt(i,_m)}
+let p=surface(lv,.066);_p.copy(p);_q.setFromUnitVectors(up,_u.set(p.x,R,p.z).normalize());_s.set(step*.98,1,step*.98);winPool.setColorAt(i,_c.setRGB(.63,.47,.29));_m.compose(_p,_q,_s);winPool.setMatrixAt(i,_m)}
 winPool.instanceMatrix.needsUpdate=true;fxGroup.add(winPool)}
 let stacks=[]
 for(let [i,lot] of tile.ps.entries()){
@@ -3171,7 +3200,7 @@ let pulse=.35+.65*Math.abs(Math.sin(d.p+i))
 fxCtx.fillStyle=`rgba(255,228,125,${alpha*pulse*.75})`
 fxCtx.beginPath();fxCtx.arc(d.x*w,d.y*h,1.8,0,tau);fxCtx.fill()}}}
 function update(dt,zoom,hour,light,town,cell,tile,skyVis,dlgOpen,simTime){
-if(typeof scene!=='undefined'){ensureClouds(scene);ensurePointLights(scene)}
+if(typeof scene!=='undefined'){ensureClouds(scene)}
 if(cloudMesh){
 let cVis=!skyVis&&zoom>=1.5&&zoom<=200
 cloudMesh.visible=cVis
@@ -3179,40 +3208,24 @@ if(cVis&&(++cloudTick&1)){
 let fade=smooth(1.5,4.8,zoom)*(1-smooth(85,195,zoom))
 cloudMesh.material.opacity=.36*fade
 cloudMesh.rotation.y+=dt*.009}}
-let nightStrength=smooth(.56,.08,light)*smooth(115,200,zoom)
-let lps=tile?._fx?.lampLocalPts
-if(nightStrength<.01||skyVis||cell?.r<0||!tile?.root||!lps?.length){
-for(let pl of pointLights)pl.intensity=0
-}else{
-let loc=localPoint(cell,center),step=tile.step||2.5,maxDist=Math.max(12,step*4.5),maxD2=maxDist*maxDist,minSep2=(step*1.4)**2
-let near=[]
-for(let lp of lps){let d2=(lp.x-loc.x)**2+(lp.z-loc.z)**2;if(d2<=maxD2)near.push({x:lp.x,y:lp.y,z:lp.z,d2})}
-near.sort((a,b)=>a.d2-b.d2)
-let picked=[]
-for(let lp of near){
-if(!picked.some(q=>(q.x-lp.x)**2+(q.z-lp.z)**2<minSep2)){picked.push(lp);if(picked.length>=4)break}}
-tile.root.updateWorldMatrix(true,false)
-for(let [pi,pl] of pointLights.entries()){
-let lp=picked[pi]
-if(!lp){pl.intensity=0;continue}
-_p.set(lp.x,lp.y+.9,lp.z).applyMatrix4(tile.root.matrixWorld)
-pl.position.copy(_p)
-pl.intensity=nightStrength*2.85*(1-smooth(.35,1,Math.sqrt(lp.d2)/maxDist))}}
+let nightStrength=(1-smooth(.06,.7,light))*smooth(76,145,zoom)
 let day=town?.day||1
 updateWeather(dt,zoom,hour,day,cell,skyVis,dlgOpen)
-if(!tile||!town||cell.r<0||zoom<50){return}
-if(!tile._fx||tile._fx.sig!==tile.signature)buildTileFx(tile,town)
-let fx=tile._fx;if(!fx||!fx.group)return
-fx.group.visible=zoom>55
-let dark=light<.52,lVis=zoom>120
-if(fx.lampPole&&fx.lampGlow){
-fx.lampPole.visible=lVis
-if(fx.lampArm)fx.lampArm.visible=lVis
-fx.lampGlow.visible=lVis&&dark}
-if(fx.lampPool)fx.lampPool.visible=lVis&&dark
-if(fx.winPool)fx.winPool.visible=lVis&&dark
-if(sharedGlowMat&&lVis&&dark){
-sharedGlowMat.opacity=.22+.58*smooth(.54,.08,light)}
+// Every visible district shares the same dusk curve. Lighting never follows the camera.
+let budget=1
+for(let d of cache.values()){
+if(!d.root.visible)continue
+if(zoom>88&&d.buildings?.visible&&!d.inProgress&&!d._fx&&(d===tile||budget>0)){
+buildTileFx(d,d===tile&&town?town:townOf(d.c.id));budget--}
+let fx=d._fx;if(!fx)continue
+fx.group.visible=zoom>88&&!!d.buildings?.visible
+if(fx.lampGlow){fx.lampGlow.visible=nightStrength>.01;fx.lampGlow.material.color.setRGB(1,.73,.36).multiplyScalar(nightStrength)}
+if(fx.lampPool)fx.lampPool.visible=nightStrength>.01
+if(fx.winPool)fx.winPool.visible=nightStrength>.01
+if(d!==tile)for(let m of [fx.smokeMesh,fx.shipMesh,fx.cabinMesh,fx.beacon])if(m)m.visible=false}
+if(sharedGlowMat)sharedGlowMat.opacity=nightStrength*.95
+if(!tile?._fx||!town||cell.r<0||zoom<88)return
+let fx=tile._fx
 if(fx.smokeMesh&&fx.stacks.length){
 fx.smokeMesh.visible=zoom>115
 if(fx.smokeMesh.visible){
@@ -3644,7 +3657,7 @@ let cands=[V(cx,0,cz),mix(p.v,V(cx,0,cz),.5)]
 for(let q of p.cell)cands.push(mix(V(cx,0,cz),q,.32))
 for(let cand of cands){
 if(!insideLot(p,cand))continue
-let lim=d.step*.55
+let lim=d.step*.55,angle=p.front?Math.atan2(p.front.x-cand.x,p.front.z-cand.z):a,c=Math.cos(angle),s=Math.sin(angle)
 let nearby=grid.get(key(cell(cand.x),cell(cand.z)))||[]
 for(let [u,v,w] of nearby){
 let dx=v.x-u.x,dz=v.z-u.z,len=Math.hypot(dx,dz);if(len<1e-6)continue
@@ -3759,6 +3772,9 @@ block.rotation.z=a-pi/2}}}batch(root)}
 
 
 
+// Trunk caps are buried by the canopy and ground.
+const mobileTrunk=new T.CylinderGeometry(1,1,1,5,1,true)
+const mobileLeaves=new T.MeshLambertMaterial({flatShading:true})
 function buildWoods(tile){
 if(tile.woodsGroup){dispose(tile.woodsGroup);tile.woodsGroup=null}
 let wg=group(tile.root);tile.woodsGroup=wg
@@ -3771,6 +3787,11 @@ for(let [x,y,z,h,j] of tile.pines){
 if(!tile.clearSpace(x,z,h*.41+.08))continue
 let hs=stoneHash(Math.floor(x*13),Math.floor(z*13),37)
 let hs2=stoneHash(Math.floor(x*19),Math.floor(z*19),71)
+if(j<6&&!snowTile&&!aridTile&&hs2<.22&&tile.clearSpace(x-.48*h,z+.25*h,.31*h)){
+for(let r=0;r<3;r++){
+let bx=x+(-.62+r*.13)*h,bz=z+(.2+.1*(r%2))*h
+sphL.push([bx,y+.08*h,bz,.13*h,.12*h,.14*h,0,hlOaks[r]])
+sphL.push([bx,y+.20*h,bz,.046*h,.042*h,.05*h,0,flowerCols[j%4]])}}
 if(j<6&&hs>.44){
 let xo=x+.46*h,zo=z+.28*h
 if(tile.clearSpace(xo,zo,h*.28)){
@@ -3807,7 +3828,7 @@ if(!snowTile&&hs>.76)boxL.push([x-r*.85,y+.04,z-.4,r*1.45,.12,.14,hs*3,'#5c4330'
 let _m=new T.Matrix4(),_q=new T.Quaternion(),_p=new T.Vector3(),_s=new T.Vector3(),_c=new T.Color(),_y=new T.Vector3(0,1,0)
 for(let [geo,arr] of [[cyl,cylL],[cone,coneL],[sphere,sphL],[cube,boxL]]){
 if(!arr.length)continue
-let im=new T.InstancedMesh(geo,woodMat,arr.length);im.castShadow=false;im.receiveShadow=true
+let im=new T.InstancedMesh(handheld&&geo===cyl?mobileTrunk:geo,handheld?mobileLeaves:woodMat,arr.length);im.castShadow=false;im.receiveShadow=true
 for(let i=0;i<arr.length;i++){
 let a=arr[i];_p.set(a[0],a[1],a[2]);_s.set(a[3],a[4],a[5])
 if(a[6])_q.setFromAxisAngle(_y,a[6]);else _q.identity()
@@ -3860,7 +3881,7 @@ let b=(...args)=>shape(p,...args),red='#de6043',sand='#f6dba4',white='#f4f6f5',s
 b('#b8b09e',0,.04,0,1.92,.08,1.92)
 let h=1
 if(k===9){
-h=2.25+.72*l
+h=2.48+.83*l
 let t1=l===1?'#e2a274':l===2?'#f0e2ca':l===3?'#7098bd':'#dcecf7'
 let t2=l===1?'#f5ede0':l===2?'#527b9e':l===3?'#edf4fa':'#86c7de'
 b('#607285',0,.14,0,1.66,.24,1.32)
@@ -3870,6 +3891,10 @@ for(let j=.32;j<y-.12;j+=.32){for(let m of [-1,1]){let wRoll=(Math.round(j*10)+i
 b(wc,s*.42,j,m*.59,.54,.18,.048);if(l>=2)b(white,s*.42,j-.09,m*.64,.68,.045,.16)}
 b(aqua,s*.80,j,0,.048,.16,.94)}
 b(steel,s*.42,y+.04,0,.78,.09,1.22)}
+if(l>=3){
+for(let side of [-1,1]){b(white,side*.75,h*.53,.62,.07,h*.92,.09);b(lampCool,side*.75,h*.9,.67,.038,h*.18,.02)}
+for(let j=0;j<3;j++){b('#3e885e',-.64+j*.2,h+.18,-.34,.105,.16,.105,sphere)}
+if(l===4){b('#304662',.42,h+.68,0,.52,.32,.72);b(lamp2,.42,h+.71,.37,.36,.08,.025)}}
 if(l>=2){b('#4fa67a',-.70,.30,.64,.32,.08,.32);b('#4fa67a',.70,.30,-.64,.32,.08,.32)}
 if(l>=3){b(lampCool,0,h*.55,0,.36,.34,.64);b(steel,0,h*.75,0,.40,.06,.68)}
 if(l>=4){b('#5bb872',-.42,h+.12,0,.56,.08,.84);b(lamp,.42,h+.52,0,.62,.10,.86);b(white,.42,h+.95,0,.06,.74,.06,cyl)}
@@ -3893,6 +3918,11 @@ for(let j=-2;j<=2;j++){
 let x=j*.32;b(j%2?gold:red,x,.64,.54,.30,.08,.54).rotation.x=.22
 b(j%2?lamp2:lamp,x,.31,.43,.26,.40,.05)
 b(['#e89740','#86b341','#e14d43'][Math.abs(j)],x,.16,.74,.24,.20,.24)}
+for(let x of [-.71,.71]){
+b('#82513a',x,.36,.72,.045,.64,.045)
+b(lamp2,x,.58,.73,.082,.08,.08,sphere)}
+if(l>=2)for(let z of [-.44,-.11,.22])for(let side of [-1,1])b(lamp2,side*.829,.42,z,.029,.32,.21)
+if(l>=3)for(let j=-2;j<=2;j++)b(j%2?'#df7848':'#fbe8b2',j*.31,.88,-.58,.29,.12,.26)
 b(trimC,0,1.06,-.12,.96,.38,.12);b(lamp,0,1.06,-.04,.68,.22,.05)
 if(l>=2){b('#7ebfd6',-.60,.14,.72,.32,.08,.32,cyl);b(white,.60,.20,.72,.14,.32,.14,cyl)}
 if(l>=3){b('#7ebfd6',0,1.08,-.16,1.18,.46,.74,sphere);b(lamp2,0,1.02,-.16,.58,.24,.44,sphere);b(gold,0,1.42,-.16,.18,.28,.18,cone)}
@@ -4087,10 +4117,11 @@ let c=$('header div');if(c)c.innerHTML='Coffer <span style="color:#95e7cf">Selen
 
 
 const {cells,land,groups,byId,sea}=planet(T),R=4000,up=V(0,1,0),seaColor=0x0e4067
-const renderer=new T.WebGLRenderer({canvas:cv,alpha:true,antialias:true}),scene=new T.Scene(),cam=new T.OrthographicCamera(-1,1,1,-1,1,18000),ray=new T.Raycaster()
+const handheld=navigator.maxTouchPoints>0||window.matchMedia?.("(pointer:coarse)")?.matches
+const renderer=new T.WebGLRenderer({canvas:cv,alpha:true,antialias:!handheld}),scene=new T.Scene(),cam=new T.OrthographicCamera(-1,1,1,-1,1,18000),ray=new T.Raycaster()
 renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFShadowMap
 const sun=new T.DirectionalLight(0xfff3ce,2),amb=new T.HemisphereLight(0xfbfdff,0xb7bffa,1.8)
-sun.castShadow=true;Object.assign(sun.shadow.camera,{left:-37,right:37,top:37,bottom:-37,near:1,far:170});sun.shadow.normalBias=.026;sun.shadow.mapSize.set(1024,1024)
+sun.castShadow=true;Object.assign(sun.shadow.camera,{left:-37,right:37,top:37,bottom:-37,near:1,far:170});sun.shadow.normalBias=.026;sun.shadow.mapSize.setScalar(handheld?512:1024)
 scene.add(sun,amb,sun.target)
 let zoom=1,goal=1,bearing=0,tilt=0,dx=0,dy=0,scale=1,mobile=false,center=byId.get(0).v.clone(),right=V(),north=V(),target=V(),flight=null,dirty=true,currentCell=byId.get(0),ghosts=new Map(),cache=new Map(),people=[],stamp=0,ticking=false,layer=0,auto=true
 function townOf(i){if(s.towns[i])return s.towns[i]
@@ -4589,14 +4620,16 @@ if(i%40===39){let saved=seed;yield;seed=saved}
 let [k,l]=town.lots[i]||[0,0],v=k?(parcel._spot||parcel.v):parcel.v
 let isPop=k>0&&tile._focusLot===i
 let sFactor=parcel._spotSetback??parcel.setback??parcel.fit??1
-let size=step*(k===1?.28:k===29?.375:(k===30||k===31)?.39:.325)*(k===29?Math.min(1.05,sFactor):sFactor)
+let size=step*(k===1?.28:k===29?.38:(k===30||k===31||k===11||k===9)?.365:.325)*sFactor
+// Keep the roofline legible even when the kerb forces a narrow footprint.
+let rise=k===9?Math.max(size*1.15,step*.34):k===11?Math.max(size*1.12,step*.305):k===29?Math.max(size*1.18,step*.42):size
 let surf=surface(v,.038)
 let p
 if(isPop){tile.popGroup=group(tile.root,surf.x,surf.y,surf.z);p=group(tile.popGroup,0,0,0)}
 else p=group(m,surf.x,surf.y,surf.z)
-p.safeTree=tile.safeTree;p.scale.setScalar(size);p.rotation.y=parcel.front?Math.atan2(parcel.front.x-v.x,parcel.front.z-v.z):-tile.c.i*2.4
+p.safeTree=tile.safeTree;p.scale.set(size,rise,size);p.rotation.y=parcel.front?Math.atan2(parcel.front.x-v.x,parcel.front.z-v.z):-tile.c.i*2.4
 if(isPop){
-tile.popBorn=performance.now()
+tile.popBorn=-1
 let rg=new T.RingGeometry(size*.72,size*1.08,28);rg.rotateX(-Math.PI/2)
 tile.popRingMat=new T.MeshBasicMaterial({color:0xffe47a,transparent:true,opacity:.85,side:T.DoubleSide,depthWrite:false})
 tile.popRing=new T.Mesh(rg,tile.popRingMat);tile.popRing.position.copy(surface(v,.08));tile.root.add(tile.popRing)}
@@ -4615,7 +4648,7 @@ for(let x of [-.76,.76])for(let z of [-.65,.65])shape(p,'#f5ba5b',x,.61,z,.06,1.
 for(let h of [.26,.68,1.1])shape(p,'#e8dfcd',0,h,0,1.64,.064,1.41)
 shape(p,'#db9042',-.82,1.2,0,.09,2.4,.09);shape(p,'#f9be5f',-.39,2.38,0,1.74,.1,.11)
 continue}
-if(k){parcel.h=(k===1?customHouse(p,l,i,tile.c):building(p,k,l,i,rotors))*size}
+if(k){parcel.h=(k===1?customHouse(p,l,i,tile.c):building(p,k,l,i,rotors))*rise}
 else{
 let a=parcel.fit!=null||i<62||parcel.v.length()>tile.poly[0].length()*E.extent(tile.c.id)*.6?0:rand()<(E.kindOf(tile.c.id)===3?.76:.36)?2:rand()<.45?1:0
 if(tile.c.high){for(let j=0;j<a;j++){let x=(rand()-.5)*2.2,z=(rand()-.5)*2.2,h=.98+rand()*1.1;if(!tile.safeTree(p,x,z,h))continue;shape(p,'#24604e',x,h*.33,z,.33*h,h*.77,.33*h,cone);shape(p,'#46846a',x,h*.68,z,.22*h,h*.63,.22*h,cone)}}else if(a){
@@ -4625,6 +4658,7 @@ for(let j=0;j<count;j++){
 let angle=j*2.4+i,r=.3+Math.sqrt(j)*.45
 tree(p,Math.cos(angle)*r,Math.sin(angle)*r,.6+rand()*1.03)}}}}
 let fs=rotors.map(f=>{let mat=new T.Matrix4();f.updateWorldMatrix(true,false);m.updateWorldMatrix(true,false);mat.copy(m.matrixWorld).invert().multiply(f.matrixWorld);f.removeFromParent();return [f,mat]})
+tile.blockBounds=null
 batch(m);if(tile.popGroup)batch(tile.popGroup);fs.forEach(([f,mat])=>{let hub=group(m);mat.decompose(hub.position,hub.quaternion,hub.scale);hub.add(f);f.position.set(0,0,0)})
 for(let [key,mode] of Object.entries(town.signals||{})){
 let v=tile.nodes[+key];if(!v)continue
@@ -4701,7 +4735,16 @@ if(!v.meta.ids.includes(tile.c.id))return true
 remember(savedLinks,v.key,{meta:v.meta,s:v.s,dir:v.dir,speed:v.speed,wait:v.wait},192)
 return false})
 dispose(tile.root);cache.delete(tile.c.id)}
-function rebuild(focusLot=-1){if(current())drop(current());if(zoom>30){let d=district(byId.get(id));if(focusLot>=0){d.born=0;d._focusLot=focusLot}if(zoom>62)buildModels(d);if(focusLot>=0){d.bldBorn=0;d._focusLot=-1}crowdTileId=-1;if(zoom>105)spawnPeople()}dirty=true}
+function rebuild(focusLot=-1,onlyLevel=false){
+let tile=current()
+if(onlyLevel&&tile?.buildings&&!tile.inProgress&&zoom>66){
+tile.signature=signature(cur())
+dispose(tile.buildings);tile.rotors.length=0;tile._focusLot=focusLot
+for(let lamp of tile.signalLamps||[]){lamp.ewMat.dispose();lamp.nsMat.dispose()}
+buildModels(tile);tile._focusLot=-1;tile.bldBorn=0
+if(tile._fx)tile._fx.sig=tile.signature
+dirty=true;return}
+if(current())drop(current());if(zoom>30){let d=district(byId.get(id));if(focusLot>=0){d.born=0;d._focusLot=focusLot}if(zoom>62)buildModels(d);if(focusLot>=0){d.bldBorn=0;d._focusLot=-1}crowdTileId=-1;if(zoom>105)spawnPeople()}dirty=true}
 
 let streetCam=false
 let crowdTileId=-1,crowd=null,vehicles=[],avatar=null,carBodyMesh=null,carLightMesh=null,mark=null,simTime=0
@@ -4873,7 +4916,7 @@ if(worldLinkSeeded.has(lk))continue
 let meta=linkTrack(d,i,nb,j)
 worldLinkSeeded.add(lk)
 if(!meta)continue
-let count=Math.min(8,Math.max(2,Math.ceil(meta.totalLen/26)))
+let count=Math.min(6,Math.max(2,Math.ceil(meta.totalLen/38)))
 for(let k=0;k<count;k++){
 let dir=k%2?1:-1,seed=a+b+k,semi=seed%4===0,speed=semi?2.35:2.85
 let key=lk+':'+k,prev=savedLinks.get(key),resume=prev&&samePath(meta,prev.meta)
@@ -4923,7 +4966,7 @@ if(roadPathCache.has(k))return roadPathCache.get(k)
 let out=garage(d,d.lots[a],d.lots[b])
 if(out)out._meta=buildPathMeta(out,streets)
 roadPathCache.set(k,out);return out}
-function parkEntry(lot){if(!lot)return null;if(!isPark(lot.k))return lot.v;return lot.front?mix(lot.front,lot._spot||lot.v,.35):(lot._spot||lot.v)}
+function parkEntry(lot){return lot?.v}
 function pedTrip(a,b){
 let k=a+'/'+b
 if(walkPathCache.has(k))return walkPathCache.get(k)
@@ -4979,7 +5022,7 @@ if(leg>=0&&leg<=2){
 p.agenda[leg]=prev.agenda[leg];p.agenda[leg+1]=prev.agenda[leg+1]
 p.paths[leg]=prev.paths[leg];p.initialized=true;p.enRoute=prev.enRoute;p.simS=prev.simS;p.phaseId=leg;p.lastSeen=prev.lastSeen
 if(leg<2)p.paths[leg+1]=pedTrip(p.agenda[leg+1],p.agenda[leg+2])}}
-if(!(prev?.visible&&prev.simS>=0)&&paths[0]._meta.totalLen>d.step*3.2&&carDrivers.length<Math.min(8,Math.max(3,Math.round(t.pop/30))))carDrivers.push(i)
+if(!(prev?.visible&&prev.simS>=0)&&paths[0]._meta.totalLen>d.step*3.2&&carDrivers.length<Math.min(6,Math.max(2,Math.round(t.pop/43))))carDrivers.push(i)
 people.push(p)}
 if(following>=people.length)following=-1
 let seenRun=new Set(),truckN=0
@@ -5087,7 +5130,22 @@ f=V(b.x-c.x,b.y-c.y,b.z-c.z);f.addScaledVector(n,-n.dot(f)).normalize()
 r=V().crossVectors(n,f).normalize()
 p.addScaledVector(r,-Math.max(v.w*.62+.034,Math.min(.19,v.step*.05))*smooth(0,.5,Math.min(s,m.totalLen-s))).addScaledVector(n,.018)}
 p.f=f;p.r=r;return p}
-function advanceLane(v,d,travel){
+function advanceLane(v,d,travel,dt){
+ // Back up along the same lane only when there is a clear corridor behind.
+ if(v.pose&&dt>0){
+ if(v.pauseUntil>simTime){v.speed=0;return true}
+ if(v.stuck>2.7&&!v.reverseLeft&&simTime>(v.retryAt||0)){
+ v.reverseLeft=.55;v.retryAt=simTime+5}
+ if(v.reverseLeft){
+ let step=Math.min(v.reverseLeft,.44*dt,.045),next=v.s-(d?1:v.dir)*step
+ let p=next>.01&&next<v.meta.totalLen-.01?lanePose(v,d,next):null
+ if(p&&!blocked(v,p)&&!blocked(v,p,priorityGrid)){
+ v.s=p.s=next;v.pose=p;occupy(v,p);v.reverseLeft-=step
+ }else v.reverseLeft=0
+ v.speed=0;v.braking=true
+ if(!v.reverseLeft)v.pauseUntil=simTime+.75
+ return true}}
+
 let sign=d?1:v.dir,remain=sign>0?v.meta.totalLen-v.s:v.s
 if(!v.pose||v.pose.s!==v.s){
 v.pose=null;let start=lanePose(v,d,v.s)
@@ -5134,11 +5192,11 @@ let desired=Math.min(Math.min(v.s,meta.totalLen-v.s)<1.1?.72:v.baseSpeed,Math.ma
 v.speed+=(desired-v.speed)*Math.min(1,simDt*3)
 let prevS=v.s
 v.yieldBypass=(v.stuck||0)>1.6
-let ok=advanceLane(v,null,Math.min(v.speed*simDt,Math.max(0,gap-.58)))
+let ok=advanceLane(v,null,Math.min(v.speed*simDt,Math.max(0,gap-.58)),simDt)
 let moved=ok&&Math.abs(v.s-prevS)>1e-4
 if(!moved&&simDt>0){
 v.stuck=(v.stuck||0)+simDt
-if(v.stuck>3.5){v.pose=null;v.hold=null;v.yieldBypass=false;v.s=dir>0?0:meta.totalLen;v.wait=2.0;v.speed=0;v.stuck=0;continue}
+if(!v.pose&&v.stuck>3.5){v.pose=null;v.hold=null;v.yieldBypass=false;v.s=dir>0?0:meta.totalLen;v.wait=2.0;v.speed=0;v.stuck=0;continue}
 }else if(moved){v.stuck=0;v.hold=null;v.yieldBypass=false}
 if(!ok)continue
 if(v.s>=meta.totalLen-1e-7&&dir>0||v.s<=1e-7&&dir<0){
@@ -5181,7 +5239,7 @@ let bk=sp.edgeKey+':'+sp.dirTag;if(!buckets.has(bk))buckets.set(bk,[]);buckets.g
 let bodyCount=0,lightCount=0
 for(let i=0;i<vehicles.length;i++){
 let v=vehicles[i];if(v.parked)continue;if(v.wait>0){v.wait-=simDt;continue}
-if(!v.s&&v.ownerIdx>=0){
+if(!v.pose&&!v.s&&v.ownerIdx>=0){
 let p=d.fleet.people[v.ownerIdx],ht=(hour+p.shiftOff+24)%24
 let slot=ht<6?-1:ht<14.5?0:ht<19?1:2
 let window=v.leg===1&&v.loops.length===2?2:v.leg
@@ -5198,7 +5256,7 @@ let bk=sp.edgeKey?sp.edgeKey+':'+sp.dirTag:null
 if(bk){
 let aheadDist=Infinity,aheadSpd=desired
 for(let j of buckets.get(bk)){
-if(j===i)continue
+if(j===i||!vehicles[j].pose)continue
 let sp2=samples[j],gap=sp2.edgeProg-sp.edgeProg
 if(gap>0&&gap<aheadDist){aheadDist=gap;aheadSpd=vehicles[j].speed}}
 if(aheadDist<.55){desired=0;braking=true}
@@ -5208,11 +5266,11 @@ if(v.speed<.02&&desired===0)v.speed=0
 v.braking=braking
 let prevS=v.s
 v.yieldBypass=(v.stuck||0)>1.5
-let ok=advanceLane(v,d,v.speed*simDt)
+let ok=advanceLane(v,d,v.speed*simDt,atSignal?0:simDt)
 let moved=ok&&Math.abs(v.s-prevS)>1e-4
 if(!moved&&!atSignal&&simDt>0&&(v.pose||v.wait<=0)){
 v.stuck=(v.stuck||0)+simDt
-if(v.stuck>3.2){v.pose=null;v._pos=null;v.hold=null;v.yieldBypass=false;v.leg=(v.leg+1)%v.loops.length;v.meta=v.loops[v.leg];v.s=0;v.wait=2.0+(i%4)*.65;v.speed=0;v.stuck=0;continue}
+if(!v.pose&&v.stuck>3.2){v.pose=null;v._pos=null;v.hold=null;v.yieldBypass=false;v.leg=(v.leg+1)%v.loops.length;v.meta=v.loops[v.leg];v.s=0;v.wait=2.0+(i%4)*.65;v.speed=0;v.stuck=0;continue}
 }else if(moved){v.stuck=0;v.hold=null;v.yieldBypass=false}
 if(!ok)continue
 if(v.s>=v.meta.totalLen-1e-7){v.pose=null;v._pos=null
@@ -5263,7 +5321,7 @@ let count=0,idleSlot=new Map()
 for(let [i,p] of people.entries()){
 let ht=(hour+24+p.shiftOff)%24,phaseId=ht<6?-1:ht<14.5?0:ht<19?1:2
 // Keep a walker on the same leg through schedule changes and day rollovers.
-let pedDt=Math.max(0,Math.min(.048,simTime-(p.lastSeen??simTime)))
+let pedDt=Math.max(0,Math.min(.1,simTime-(p.lastSeen??simTime)))
 p.lastSeen=simTime
 let clockPhase=phaseId
 if(p.enRoute)phaseId=p.phaseId
@@ -5282,7 +5340,7 @@ if(driver?.pose){p.simS=-1;p.status='За рулём';p.v.copy(driver.pose.local
 if(driver){p.simS=-1;k=p.agenda[driver.leg];moving=false;p.status=['Дома',p.activity,p.visit][driver.leg]}
 let lotK=d.lots[k]?.k||0,inPark=!moving&&isPark(lotK),inCafe=!moving&&lotK===5&&p.status==='В кафе'
 let maxParkVis=(lotK===30||lotK===31)?12:8
-let canWalk=moving&&(p.enRoute||p.showStreet||i===following)
+let canWalk=moving&&(p.enRoute||p.visible||p.showStreet||i===following)
 let canIdle=(inPark&&((idleSlot.get(k)||0)<maxParkVis||i===following))||(inCafe&&((idleSlot.get(k)||0)<4||i===following))
 p.visible=canWalk||canIdle||i===following
 p.initialized=true
@@ -5300,31 +5358,33 @@ v=surface(V(sp.x-tz*sw,0,sp.z+tx*sw),.065)
 let lot=d.lots[k],slot=idleSlot.get(k)||0;idleSlot.set(k,slot+1)
 let sv=lot._spot||lot.v
 if(inPark){
-let parkR=Math.min(lotK===6?.46:.64,d.step*(lotK===6?.22:.30)),mode=slot%3
+let parkR=Math.min(lotK===6?.46:.64,d.step*(lotK===6?.22:.30)),mode=[2,2,1,0,1,0][slot%6]
 if(mode===0){
+p.status="Гуляет по парку"
 let dir=i%2?1:-1,ang=(i*1.93+simTime*.14*dir)%tau,r=parkR*(.76+.10*Math.sin(ang*2))
 v=surface(V(sv.x+Math.cos(ang)*r,0,sv.z+Math.sin(ang)*r),.065)
 tx=-Math.sin(ang)*dir;tz=Math.cos(ang)*dir
 parkLeg=.016*Math.sin(simTime*2.8+i)
 }else if(mode===1){
-let bA=(Math.floor(slot/3)*1.57+.78)%tau,r=parkR*.48
+let bA=(Math.floor(slot/2)*1.57+.78)%tau,r=parkR*.48
 v=surface(V(sv.x+Math.cos(bA)*r,0,sv.z+Math.sin(bA)*r),.065)
-sitDrop=-.028
+sitDrop=-.028;p.status="Отдыхает на скамейке"
 let look=bA+pi+Math.sin(simTime*.75+i)*.22
 tx=Math.sin(look);tz=Math.cos(look)
 }else{
-let pairIdx=Math.floor(slot/6),side=Math.floor(slot/3)&1,pairA=(k*1.7+pairIdx*2.3)%tau,r=parkR*.58
+p.status=(idleSlot.get(k)>1||slot%6===0)?"Беседует в парке":"Отдыхает в парке"
+let pairIdx=Math.floor(slot/6),side=slot&1,pairA=(k*1.7+pairIdx*2.3)%tau,r=parkR*.58
 let cx=sv.x+Math.cos(pairA)*r,cz=sv.z+Math.sin(pairA)*r,sep=side?-.095:.095,faceA=pairA+pi*.5
 v=surface(V(cx+Math.cos(faceA)*sep,0,cz+Math.sin(faceA)*sep),.065)
-let lookA=side===0?faceA:faceA+pi
-tx=Math.sin(lookA+Math.sin(simTime*1.1+i)*.14);tz=Math.cos(lookA+Math.sin(simTime*1.1+i)*.14)}
+let lookA=side===0?faceA+pi:faceA
+tx=Math.cos(lookA+Math.sin(simTime*1.1+i)*.14);tz=Math.sin(lookA+Math.sin(simTime*1.1+i)*.14)}
 }else{
 let pairIdx=slot>>1,side=slot&1,pairA=(k*1.7+pairIdx*2.3)%tau,ringR=Math.min(.48,d.step*.24)*(1+(pairIdx%2)*.45)
 let cx=sv.x+Math.cos(pairA)*ringR,cz=sv.z+Math.sin(pairA)*ringR
 let sep=side===0?-.11:.11,faceA=pairA+pi*.5
 v=surface(V(cx+Math.cos(faceA)*sep,0,cz+Math.sin(faceA)*sep),.065)
 let lookA=side===0?faceA:faceA+pi
-tx=Math.sin(lookA+Math.sin(simTime*1.2+i)*.15);tz=Math.cos(lookA+Math.sin(simTime*1.2+i)*.15)}}
+tx=Math.cos(lookA+Math.sin(simTime*1.2+i)*.15);tz=Math.sin(lookA+Math.sin(simTime*1.2+i)*.15)}}
 p.v.copy(v)
 let leg=moving?.019*Math.sin(simTime*3.1+i):parkLeg,yaw=Math.atan2(tx,tz)
 qtn.setFromAxisAngle(up,yaw)
@@ -5339,7 +5399,7 @@ avatar.visible=count>0;avatar.count=count;avatar.instanceMatrix.needsUpdate=true
 const drawBlocks=blockWorld()
 function resize(){
 let w=innerWidth,h=innerHeight;mobile=w<=980||h<=590
-renderer.setPixelRatio(Math.min(devicePixelRatio,1.35));renderer.setSize(w,h,false)
+renderer.setPixelRatio(Math.min(devicePixelRatio,handheld?1.12:1.35));renderer.setSize(w,h,false)
 if(typeof CityAtmosphere!=='undefined')CityAtmosphere.resize(w,h)
 let sky=$('#sky'),g=sky.getContext('2d');sky.width=w;sky.height=h;seed=76
 cosmos(g,w,h);for(let i=0;i<0;i++){g.fillStyle='rgba(220,230,255,'+rand()*.8+')';g.beginPath();g.arc(rand()*w,rand()*h,rand()*1.2,0,7);g.fill()}
@@ -5408,7 +5468,7 @@ el.append(b)}}
 const ownId=i=>me()?.ids.includes(i)
 let meshKey='',localIndex=new T.BufferAttribute(new Uint32Array(120000),1).setUsage(T.DynamicDrawUsage)
 function cull(){
-let depth=zoom<11?0:zoom<28?22:zoom<65?10:5
+let depth=zoom<11?0:zoom<28?22:zoom<65?10:zoom<175?5:3
 let key=depth?(currentCell.i+'_'+depth):'full'
 if(meshKey===key)return
 meshKey=key
@@ -5441,25 +5501,25 @@ if(c.r>=0&&x>-b&&y>-b&&x<innerWidth+b&&y<innerHeight+b)wanted.push(c)
 for(let p of c.near)if(!seen.has(p)){seen.add(p);next.push(p)}}
 front=next}
 wanted.sort((a,b)=>b.v.dot(center)-a.v.dot(center))
-let max=zoom<42?14:zoom<62?22:20
+let max=handheld?(zoom>145?9:16):zoom<42?14:zoom<62?22:20
 wanted=wanted.slice(0,max)
 if(currentCell.r>=0&&!wanted.includes(currentCell))wanted.unshift(currentCell)
 if(zoom>68)for(let c of currentCell.near)if(c.r>=0&&currentCell.roadLinks?.has(c.id)&&!wanted.includes(c))wanted.push(c)
-let wantSet=new Set(wanted)
+let wantSet=new Set(wanted);viewMatrix.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse)
 for(let d of cache.values()){
-d.root.visible=wantSet.has(d.c)
+d.root.visible=wantSet.has(d.c)&&districtInView(d)
 if(d.root.visible){
-let show=zoom>66&&!!d.buildings&&!d.inProgress;d.dot.visible=zoom<=66;if(d.buildings)d.buildings.visible=show;if(d.woodsGroup)d.woodsGroup.visible=show;d.signs.visible=zoom>290&&ownId(d.c.id)}}
-if(cache.size>64){
+let show=zoom>66&&!!d.buildings&&!d.inProgress;d.dot.visible=zoom<=66;if(d.buildings)d.buildings.visible=show&&blocksInView(d);if(d.woodsGroup)d.woodsGroup.visible=show;d.signs.visible=zoom>290&&ownId(d.c.id)}}
+if(cache.size>(handheld?28:64)){
 let hidden=[...cache.values()].filter(d=>!d.root.visible).sort((a,b)=>a.c.v.dot(center)-b.c.v.dot(center))
-for(let d of hidden){if(cache.size<=64)break;drop(d)}}
+for(let d of hidden){if(cache.size<=(handheld?28:64))break;drop(d)}}
 for(let [i,c] of wanted.entries()){
 let d=cache.get(c.id)
 if(!d)jobsQueue.push([c,0])
 else{
-if(zoom>66&&i<12&&!d.buildings)jobsQueue.push([c,1])
+if(zoom>66&&i<(handheld?7:12)&&d.root.visible&&!d.buildings)jobsQueue.push([c,1])
 if(d._needsSync)jobsQueue.push([c,2])}
-if(zoom>66&&i<12&&!d)jobsQueue.push([c,1])}
+if(zoom>66&&i<(handheld?7:12)&&!d)jobsQueue.push([c,1])}
 jobsQueue.sort(([a,u],[b,v])=>(u-v)*10+(a===currentCell?-22:0)-(b===currentCell?-22:0))
 primeStreets(wanted.find(c=>!cache.has(c.id)&&!prepared.has(c.id)))}
 let activeJob=null
@@ -5474,13 +5534,13 @@ if(cache.get(c.id)===d&&!d.buildings){
 let iter=modelSteps(d),step=iter.next()
 d.inProgress=true;d.buildings.visible=false
 while(!step.done){yield;step=iter.next()}
-d.inProgress=false;d.bldBorn=performance.now();d.buildings.visible=zoom>66}
+d.inProgress=false;d.bldBorn=performance.now();d.buildings.visible=zoom>66&&blocksInView(d)}
 }else if(k===2&&d?._needsSync){
 d._needsSync=false
 yield* countryRing(d,null,null,null,d._meadow,d._streets,false)
 if(d.woodsGroup)buildWoods(d)}}
 function processJob(dt=0,zoomingFast=false){
-let until=performance.now()+(zoomingFast?3.5:6)
+let until=performance.now()+(handheld?(zoomingFast?1.4:3):(zoomingFast?3.5:6))
 if(!activeJob){
 while(jobsQueue.length){
 let [c,k]=jobsQueue[0],d=cache.get(c.id)
@@ -5501,6 +5561,29 @@ function wheel(f,x,y){
 following=-1;flight=null;goal=Math.max(Math.exp(-8.3),Math.min(3600,goal*f))
 if(zoom<140&&Math.hypot(x-dx,y-dy)<44){x=dx;y=dy}let hit=goal>.7&&zoom>.7&&ground(x,y);zoomAt=hit?{v:hit,x,y}:null;dirty=true}
 let zoomAt=null
+// A stationary tile needs no matrix traversal when its entire footprint is offscreen.
+let viewFrustum=new T.Frustum(),viewMatrix=new T.Matrix4(),tileMatrix=new T.Matrix4()
+function blocksInView(d){
+ if(!handheld||streetCam||d.c===currentCell)return true
+ if(!d.blockBounds){
+ let bounds=new T.Box3()
+ for(let p of d.ps)if(p.k)bounds.expandByPoint(p._spot||p.v)
+ if(bounds.isEmpty())return true
+ d.blockBounds=bounds.expandByVector(V(d.step,18,d.step))}
+ tileMatrix.multiplyMatrices(viewMatrix,d.root.matrix)
+ return viewFrustum.setFromProjectionMatrix(tileMatrix).intersectsBox(d.blockBounds)}
+function districtInView(d){
+ if(!handheld||streetCam||d.c===currentCell)return true
+ if(!d.viewBounds)d.viewBounds=new T.Box3().setFromPoints(d.poly).expandByVector(V(2,16,2))
+ tileMatrix.multiplyMatrices(viewMatrix,d.root.matrix)
+ viewFrustum.setFromProjectionMatrix(tileMatrix)
+ if(!viewFrustum.intersectsBox(d.viewBounds))return false
+ // Test the actual district corners against the four screen edges.
+ for(let i=0;i<4;i++){
+ let plane=viewFrustum.planes[i],margin=3+Math.abs(plane.normal.y)*16
+ if(d.poly.every(v=>plane.distanceToPoint(v)<-margin))return false}
+ return true}
+
 function animateCamera(ms,dt){
 let zoomingFast=!!flight||Math.abs(Math.log(zoom/goal))>.06
 if(flight){
@@ -5508,7 +5591,7 @@ let {from,to,z0,z1,t,duration}=flight,l=Math.min(1,(ms-t)/duration),f=smooth(0,1
 let a=from.angleTo(to),axis=V().crossVectors(from,to).normalize();center.copy(from).applyAxisAngle(axis,a*f)
 let mid=Math.min(z0,z1,Math.max(.9,.85/(a+.000001)))
 zoom=Math.exp(l<.5?Math.log(z0)+(Math.log(mid)-Math.log(z0))*smooth(0,.5,l):Math.log(mid)+(Math.log(z1)-Math.log(mid))*smooth(.5,1,l))
-if(a<.0004)zoom=Math.exp(Math.log(z0)*(1-f)+Math.log(z1)*f)
+if(flight.direct||a<.0004)zoom=Math.exp(Math.log(z0)*(1-f)+Math.log(z1)*f)
 if(l===1){center.copy(to);zoom=z1;flight=null}dirty=true}
 else if(Math.abs(Math.log(zoom/goal))>.0001){
 zoom*=Math.pow(goal/zoom,1-Math.exp(-dt*10));camera()
@@ -5520,6 +5603,9 @@ if(dirty){
 camera();activate(hitCell(center));lod();labels(!zoomingFast);dirty=false}
 else if(!zoomingFast&&wasZoomingFast)labels(true)
 wasZoomingFast=zoomingFast
+if(handheld){
+let quality=(touches.size>1||zoomingFast||touches.size&&renderer.getPixelRatio()<1)?.84:1.12
+if(renderer.getPixelRatio()!==Math.min(devicePixelRatio,quality))renderer.setPixelRatio(Math.min(devicePixelRatio,quality))}
 processJob(dt,zoomingFast)}
 
 function inspectLot(n){
@@ -5736,8 +5822,14 @@ else for(let n of gesture.lots){let cell=d.lots[n].cell;cell.forEach((u,i)=>seg(
 if(trace)dispose(trace);trace=lines(d.root,arr,0xfff57d);for(let {outline,color} of arr.overlays||[])lines(trace,outline,color)}
 cv.addEventListener('pointerdown',e=>{
 if(!tool||tool.op==='map'||zoom<100||e.button!==0||e.shiftKey)return
-e.stopImmediatePropagation();cv.setPointerCapture(e.pointerId);gesture={lots:new Set()};preview(e)},true)
-cv.addEventListener('pointermove',e=>{if(gesture||tool?.op==='service'&&e.pointerType==='mouse'&&!e.buttons)preview(e)},true)
+if(e.pointerType==='touch'&&gesture){
+let first=gesture.touch;gesture=null;anchor=null
+if(trace){dispose(trace);trace=null}
+if(first)touches.set(first.id,[first.x,first.y])
+return}
+if(touches.size)return
+e.stopImmediatePropagation();cv.setPointerCapture(e.pointerId);gesture={lots:new Set(),touch:{id:e.pointerId,x:e.clientX,y:e.clientY}};preview(e)},true)
+cv.addEventListener('pointermove',e=>{if(gesture?.touch){gesture.touch.x=e.clientX;gesture.touch.y=e.clientY}if(gesture||tool?.op==='service'&&e.pointerType==='mouse'&&!e.buttons)preview(e)},true)
 cv.addEventListener('pointerup',async e=>{
 if(!gesture)return
 e.stopImmediatePropagation()
@@ -5862,7 +5954,7 @@ function skyVisible(){return scale*R<Math.hypot(Math.max(dx,innerWidth-dx),Math.
 function drawAtlas(){
 if(!skyVisible()&&skyChart.hidden)return
 skyChart.hidden=!skyVisible()
-let g=chart,w=innerWidth,h=innerHeight,dpr=Math.min(2,devicePixelRatio)
+let g=chart,w=innerWidth,h=innerHeight,dpr=Math.min(handheld?1:2,devicePixelRatio)
 if(skyChart.width!==Math.round(w*dpr)||skyChart.height!==Math.round(h*dpr)){
 skyChart.width=Math.round(w*dpr);skyChart.height=Math.round(h*dpr);g.setTransform(dpr,0,0,dpr,0,0)}
 g.clearRect(0,0,w,h);chartHits=[]
@@ -6144,6 +6236,13 @@ shape(p,lamp2,.58,.52,-.21,.28,.14,.04)
 shape(p,aqua,.60,.46,.56,.06,.50,.06,cyl);shape(p,white,.60,.78,.56,.34,.24,.15,sphere)
 shape(p,lamp,-.54,2.74,0,.14,.14,.14,sphere)
 for(let [bx,bz] of [[-.82,-.82],[.82,-.82],[-.82,.82],[.82,.82]])shape(p,lamp2,bx,.27,bz,.09,.09,.09,sphere)
+if(l>=2)for(let z of [-.68,.68]){
+shape(p,'#8ab0c3',-.70,.60,z,.22,.72,.22,cyl)
+shape(p,white,-.70,.99,z,.23,.15,.23,sphere)}
+if(l>=3)for(let j=0;j<4;j++){
+shape(p,steel,.59,1.04+j*.23,-.48,.09,.25,.09)
+shape(p,j%2?orange:white,.59,1.16+j*.23,-.48,.42,.055,.4)}
+if(l>=4){shape(p,glass,.59,1.98,-.48,.48,.26,.51);shape(p,lampCool,.59,2,-.48,.49,.10,.52);shape(p,white,.59,2.15,-.48,.58,.07,.58)}
 return 3.15}
 // Lunar mission UI & frame loop are provided by src/flight.js
 
@@ -6208,7 +6307,7 @@ $('#all').onclick=()=>fly(center,zoom>=.14&&zoom<2?Math.exp(-8.3):1);$('#rotate'
 $('#depth').oninput=e=>{flight=zoomAt=null;following=-1;goal=zoom=Math.exp(+e.target.value);dirty=true}
 $('#clock').hidden=false;timeButtons();panel();initMobileGuards()}
 const touches=new Map()
-let tap=0,drag=99
+let lastTapX=-100,lastTapY=-100,tap=0,drag=99
 cv.onwheel=e=>{e.preventDefault();wheel(Math.exp(Math.min(.52,Math.max(-.52,-e.deltaY*(e.deltaMode?.07:.0035)))),e.clientX,e.clientY)}
 cv.onpointerdown=e=>{satPress=satelliteAt(e.clientX,e.clientY,e.pointerType!=='mouse');skyMouse=null;cv.setPointerCapture(e.pointerId);flight=zoomAt=null;goal=zoom;following=-1;touches.set(e.pointerId,[e.clientX,e.clientY]);drag=touches.size===1?0:99}
 function gap(){let [a,b]=touches.values();return Math.hypot(a[0]-b[0],a[1]-b[1])}
@@ -6216,8 +6315,15 @@ cv.onpointermove=e=>{skyMouse=e.pointerType==='mouse'&&!e.buttons?[e.clientX,e.c
 if(!touches.has(e.pointerId))return
 let [x,y]=touches.get(e.pointerId),a=e.clientX,b=e.clientY,pinch=touches.size===2,prior=pinch?gap():0
 touches.set(e.pointerId,[a,b]);drag+=Math.hypot(x-a,y-b)
-if(pinch&&prior>0){let [u,v]=touches.values();wheel(gap()/prior,(u[0]+v[0])/2,(u[1]+v[1])/2);return}
-if(drag<4||satPress&&e.pointerType!=='mouse'&&drag<=12)return
+if(pinch&&prior>2){
+let [u,v]=touches.values(),cx=(u[0]+v[0])/2,cy=(u[1]+v[1])/2
+if(zoom>.7&&!zoomAt)zoomAt={v:ground(cx-(a-x)*.5,cy-(b-y)*.5),x:cx,y:cy}
+if(!zoomAt?.v)zoomAt=null
+goal=Math.min(3600,Math.max(Math.exp(-8.3),goal*gap()/prior))
+if(zoomAt){zoomAt.x=cx;zoomAt.y=cy
+let after=ground(cx,cy);if(after)center.applyQuaternion(new T.Quaternion().setFromUnitVectors(after,zoomAt.v)).normalize()}
+drag=99;dirty=true;return}
+if(drag<(e.pointerType==="touch"?8:4)||satPress&&e.pointerType!=='mouse'&&drag<=12)return
 if(zoom<2.55){chartAngle-=(a-x)*.005;chartPitch=Math.min(1.48,Math.max(-1.48,chartPitch+(b-y)*.005));if(zoom<.045)return}
 center.addScaledVector(right,(x-a)/Math.max(scale*R,160)).addScaledVector(north,(b-y)/Math.max(scale*R,160)/Math.cos(tilt)).normalize();basis();dirty=true}
 cv.onpointercancel=e=>touches.delete(e.pointerId)
@@ -6227,11 +6333,11 @@ if(zoom<.14||chartHits.some(p=>Math.hypot(e.clientX-p.x,e.clientY-p.y)<Math.max(
 let hit=satPress;satPress=null
 if(touches.size||dlg.open)return
 if(hit&&drag<=(e.pointerType==='mouse'?5:12)){tap=0;satelliteInfo(hit.owner);return}
-if(drag>5)return
+if(drag>(e.pointerType==="touch"?8:5))return
 let pin=$('.pin')?.getBoundingClientRect()
 if(pin&&e.clientX>=pin.left&&e.clientX<=pin.right&&e.clientY>=pin.top&&e.clientY<=pin.bottom){travel(id,260);return}
 let v=ground(e.clientX,e.clientY);if(!v)return
-let c=hitCell(v),dbl=performance.now()-tap<340;tap=performance.now()
+let c=hitCell(v),dbl=performance.now()-tap<340&&Math.hypot(lastTapX-e.clientX,lastTapY-e.clientY)<32;tap=performance.now();lastTapX=e.clientX;lastTapY=e.clientY
 if(zoom<125||c.r<0){fly(v,Math.min(2600,zoom*(dbl?6:zoom<8?4:2.35)));return}
 if(c!==currentCell){fly(v,zoom);return}
 let d=current();if(!d)return
@@ -6264,22 +6370,23 @@ let light=Math.min(1,Math.max(0,Math.sin((hour-6)*pi/12)*3))
 let night=1-light
 let golden=light*(1-smooth(.6,3.2,Math.min(Math.abs(hour-7),Math.abs(hour-17))))
 sun.color.setRGB(.46+.54*light,.54+.38*light-.26*golden,.78-.03*light-.40*golden)
-sun.intensity=.16+2.04*light;amb.intensity=.38+1.24*light
-amb.color.setRGB(.18+.74*light,.25+.72*light,.48+.52*light)
+sun.intensity=.26+1.94*light;amb.intensity=.78+.84*light
+amb.color.setRGB(.26+.66*light,.36+.61*light,.59+.41*light)
 amb.groundColor.setRGB(.10+.46*light,.14+.44*light,.28+.42*light)
-if(materials[lamp])materials[lamp].emissiveIntensity=.08+night*1.95
-if(materials[lamp2])materials[lamp2].emissiveIntensity=.08+night*1.85
+if(materials[lamp])materials[lamp].emissiveIntensity=.08+night*1.25
+if(materials[lamp2])materials[lamp2].emissiveIntensity=.08+night*1.13
 if(materials[lampCool])materials[lampCool].emissiveIntensity=.05+night*.48
 for(let d of cache.values())if(d.root.visible){
 let opacity=smooth(32,64,zoom)*smooth(0,235,ms-d.born)
 d.fringe[0].material.opacity=.39*opacity;d.fringe[1].material.opacity=.94*opacity;d.range.material.opacity=opacity;d.pavement.material.opacity=opacity;d.hint.material.opacity=opacity
 d.details[0].material.opacity=.14*opacity;d.details[1].material.opacity=.82*opacity
 d.signs.visible=zoom>280&&!!ownId(d.c.id)
-let bFade=smooth(66,105,zoom)*smooth(0,180,ms-(d.bldBorn||d.born))
+let bFade=smooth(66,105,zoom)
 if(d.buildings)d.buildings.scale.y=Math.max(.01,bFade*(lens||tool?.op==='road'||tool?.op==='avenue'?.24:1))
 if(d.woodsGroup)d.woodsGroup.scale.y=Math.max(.01,bFade)
+if(d.popGroup){d.popGroup.visible=!!d.buildings?.visible;if(!d.popBorn&&d.buildings)d.popGroup.scale.y=d.buildings.scale.y}
 if(d.popGroup&&d.popBorn){
-let pt=Math.min(1,(ms-d.popBorn)/480),ease=pt<1?Math.min(1.08,.18+pt*1.12-(pt>0.7?(pt-.7)*.4:0)):1,xz=pt<1?1+(1-pt)*.04:1
+if(d.popBorn<0)d.popBorn=ms;let pt=smooth(0,1,(ms-d.popBorn)/1150),ease=.24+.76*pt+.085*Math.sin(pt*pi),xz=1
 d.popGroup.scale.set(xz,ease,xz)
 if(d.popRing&&d.popRingMat){d.popRing.scale.setScalar(1+pt*.55);d.popRingMat.opacity=(1-pt)*.85;if(pt>=1)d.popRing.visible=false}
 if(pt>=1)d.popBorn=0}}
@@ -6291,7 +6398,7 @@ if(typeof MayorOnboarding!=='undefined')MayorOnboarding.tick(zoom)
 let _bgEl=$('#badge'),_bgTxt=zoom<.14?speedLabel()+'  ↻':following>=0&&people[following]?(streetCam?'🚗 '+people[following].name+' · Вид с улицы (V)':people[following].name+' · '+people[following].status):currentCell.r<0?'Океан':zoom<12?'216 стран · 23 754 города':zoom<125?title(id):'◉ '+nameOf(id)+' · '+nation(region)
 if(_bgEl.textContent!==_bgTxt)_bgEl.textContent=_bgTxt
 orbitals();renderNetwork()
-if(zoom>=135&&(dirty||frameTick%6===0))renderer.shadowMap.needsUpdate=true
+if(zoom>=135&&(dirty||frameTick%(handheld?18:6)===0))renderer.shadowMap.needsUpdate=true
 if(!skyVisible())renderer.render(scene,cam)
 else{
 renderer.autoClear=false
@@ -10211,7 +10318,7 @@ animId=requestAnimationFrame(loop)}
 renderDeck()}
 
 if(typeof dlg!=='undefined'){
-dlg.addEventListener('close',()=>{if(!document.querySelector('#colonyCanvas'))disposeRenderer()})}
+dlg.addEventListener('close',()=>{if(!dlg.open){disposeRenderer();dlg.querySelector('#colonyCanvas')?.remove()}})}
 return {open,dispose:disposeRenderer,BODIES}})()
 function openColony(bodyId='moon',sandbox=false){Colony3D.open(bodyId,sandbox)}
 const MayorOnboarding=(()=>{
@@ -10266,6 +10373,12 @@ if(sig===lastSig&&!el.hidden)return
 lastSig=sig
 el.hidden=false
 el.innerHTML=`<div class=obHead><span>${st.title}</span><button type=button class=obClose aria-label="Скрыть подсказку" title="Скрыть обучение">×</button></div><div class=obTrack><div class=obFill style="width:${st.step*25}%"></div></div><p class=obText>${st.text}</p><button type=button class=obAct>${st.cta} →</button>`
+if(typeof window!=='undefined'&&window.matchMedia?.('(max-width:640px), (max-height:500px)')?.matches){
+let title=el.querySelector('.obHead span')
+if(title?.setAttribute){
+title.tabIndex=0;title.setAttribute('role','button')
+let toggle=()=>{el.classList.toggle('expanded');title.setAttribute('aria-expanded',String(el.classList.contains('expanded')))}
+title.onclick=toggle;title.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();toggle()}}}}
 el.querySelector('.obClose').onclick=()=>{dismissed=true;saveDismiss();el.hidden=true}
 el.querySelector('.obAct').onclick=()=>{if(typeof WorldAudio!=='undefined')WorldAudio.play('click');st.run()}}
 let lastTickMs=0

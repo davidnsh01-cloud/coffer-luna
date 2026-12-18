@@ -12,7 +12,7 @@ function group(p,x=0,y=0,z=0){let g=new T.Group();p.add(g);g.position.set(x,y,z)
 function shape(p,c,x,y,z,w,h,d,geo=cube){
 let mat=materials[c]??=new T.MeshStandardMaterial({color:c,flatShading:true,roughness:.82,metalness:.05,emissive:emissiveHex[c]||0,emissiveIntensity:.12})
 let m=new T.Mesh(geo,mat);p.add(m);m.position.set(x,y,z);m.scale.set(w,h,d);m.castShadow=m.receiveShadow=true;return m}
-const cityMaterial=new T.MeshStandardMaterial({color:0xffffff,flatShading:true,roughness:.85,metalness:.04,map:buildingTex,bumpMap:buildingTex,bumpScale:buildingTex?.016:0})
+const cityMaterial=typeof navigator!=="undefined"&&navigator.maxTouchPoints>0?new T.MeshLambertMaterial({map:buildingTex,flatShading:true}):new T.MeshStandardMaterial({color:0xffffff,flatShading:true,roughness:.85,metalness:.04,map:buildingTex,bumpMap:buildingTex,bumpScale:buildingTex?.016:0})
 function batch(root){let sets=new Map();root.updateWorldMatrix(true,true);let inv=root.matrixWorld.clone().invert()
 root.traverse(m=>{if(!m.isMesh)return;let key=m.geometry.id+':'+(m.material.emissive?.getHex()?m.material.id:'solid');if(!sets.has(key))sets.set(key,[]);sets.get(key).push(m)})
 root.clear();for(let ms of sets.values()){let solid=!ms[0].material.emissive?.getHex(),m=new T.InstancedMesh(ms[0].geometry,solid?cityMaterial:ms[0].material,ms.length),matrix=new T.Matrix4()
@@ -45,6 +45,11 @@ b('#f2cf66',.16,.11,-.22,.18,.12,.20);b('#e5c158',.22,.21,-.22,.14,.10,.15)
 b('#d94b34',-.74,.14,-.22,.22,.14,.32);b('#2b3844',-.84,.10,-.32,.06,.12,.12,cyl);b('#ffd24a',-.63,.09,-.12,.055,.09,.09,cyl)
 b(cream,.76,.46,-.20,.05,.88,.05,cyl);let wf=group(p,.76,.88,-.17);rotors.push(wf)
 for(let a=0;a<4;a++){let arm=group(wf);arm.rotation.z=a*tau/4;shape(arm,'#e8eff5',0,.16,0,.04,.28,.02)}}
+if(l===2){
+for(let x of [-.56,0,.56])b('#397f95',x,.21,.44,.025,.026,.80)
+b('#a4bcc4',0,.21,.84,1.6,.04,.04)}
+if(l===3)for(let j=-2;j<=2;j++)b(cream,-.42,.42,.44+j*.17,.72,.035,.022)
+if(l>=4)for(let x of [-.44,.44])b('#42758d',x,.42,.44,.18,.05,.18,cyl)
 if(l<=2){
 let crop1=l===2?'#62b850':'#81b541',crop2=l===2?'#f0cf54':'#e4cd5e'
 for(let j=0;j<6;j++)b(j%2?crop2:crop1,j*.28-.70,.085,.44,.19,.09+l*.045,.78)}
@@ -67,6 +72,10 @@ b('#4c8f58',0,.016,0,1.96,.032,1.96);b('#6db874',0,.032,0,1.82,.024,1.82)
 b(walk,0,.048,0,.22,.026,1.84);b(walk,0,.048,0,1.84,.026,.22);b(walk,0,.052,0,.74,.028,.74,cyl)
 b('#e5dccb',0,.09,0,.48,.08,.48,cyl);b('#4dd5ef',0,.135,0,.38,.03,.38,cyl);b('#a8f4fa',0,.24,0,.07,.24,.07,cyl)
 if(l>=2){b('#e5dccb',0,.24,0,.26,.05,.26,cyl);b('#5ce2fa',0,.27,0,.21,.025,.21,cyl);b('#b8f8ff',0,.36,0,.055,.18,.055,cyl)}
+for(let side of [-1,1]){
+b('#865d45',side*.54,.125,.32,.38,.07,.12)
+b('#965e3e',side*.54,.225,.39,.38,.14,.04)
+if(l>=2){b('#284344',side*.78,.28,.12,.032,.54,.032,cyl);b(lamp,side*.78,.58,.12,.088,.112,.088,sphere)}}
 if(l>=4)b(lamp,0,.47,0,.095,.095,.095,sphere)
 if(l===1)tree(p,-.56,-.56,.88)
 else if(l<=3){
@@ -178,7 +187,13 @@ let [k,l]=cur().lots[n]
 function desc(j){let [,price,jobs,beds,power,food,cost]=E.types[j];return [({10:'выпуск деталей',11:'доход и текстиль',12:'+4 за трассу',13:'продуктивность +8%',14:'счастье +4, до +8',15:'+100 воды',16:'доход от туризма'})[j],jobs&&jobs+' вакансий',beds&&beds+' мест для жилья',power&&'энергия '+(power>0?'+':'')+power,food&&'еда +'+food,'расход '+cost+'/день',({5:'счастье +3',6:'малый парк · счастье +5',7:'счастье +6, быстрее заселение',8:'счастье +4, рост продуктивности',30:'большой парк · счастье +8, широкий охват',31:'ботанический сад · счастье +8, оранжерея'})[j]].filter(Boolean).join(' · ')}
 box(E.types[k][0],'<p>Участок № '+(n+1)+' · В казне '+cur().cash+' ◈</p>')
 if(!own()){dlg.insertAdjacentHTML('beforeend','<p>Строить может только владелец города.</p>');return}
-let buy=j=>async()=>{if(await act('build',n,j)){dlg.close();highlight(n);setTimeout(()=>{if(selected===n)hideMark()},1800)}}
+let buy=j=>async()=>{if(await act('build',n,j)){dlg.close();highlight(n)
+let lot=current()?.lots[n]
+if(lot&&!streetCam){
+if(handheld)setAsideHidden(true)
+fly(globalPoint(currentCell,lot._spot||lot.v),Math.max(zoom,handheld?460:345))
+flight.duration=390;flight.direct=true}
+setTimeout(()=>{if(selected===n)hideMark()},1800)}}
 let h=E.network(cur()),inv=cur().inv?.[n]||{},rec=E.recipe[k]
 dlg.insertAdjacentHTML('beforeend','<p>'+(h.access[n]?h.wet[n]?'Подключён к сетям':'Нет труб':'Нет доступа к дороге')+' · Земля '+h.value[n]+'/100</p><p>'+(rec?(E.resources[rec[0]]||'Сырьё')+' → '+E.resources[rec[1]]+'<br>':'')+Object.entries(inv).map(([i,q])=>E.resources[i]+' × '+q).join(' · ')+'</p>')
 if(cur().wards?.[n])dlg.insertAdjacentHTML('beforeend','<p>'+wardNames[cur().wards[n]]+' район</p>')

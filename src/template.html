@@ -350,6 +350,18 @@ dialog[open]:has(#colonyDeck)>div.row{margin:0;flex:0 0 auto}
 #colonyDeck .pillBtn.on{background:#1b434b;border-color:#8ae0bd;color:#b8ffe3}
 #colonyDeck .pillBtn.action{background:#8ae0bd;color:#0b272c;border-color:#8ae0bd;font-weight:700}
 @media(max-width:760px){dialog[open]:has(#colonyDeck){width:100vw;max-width:100vw;height:100dvh;max-height:100dvh;border-radius:0;border:none;padding:8px}.colModBtn{flex:1 1 44%}}
+@media(max-width:640px),(max-height:500px){
+#onboardCard{padding:4px 8px;width:auto;max-width:calc(100vw - 20px);max-height:45dvh;overflow:auto}
+#onboardCard:not(.expanded) :is(.obTrack,.obText,.obAct){display:none}
+#onboardCard .obHead span{padding:11px 5px;flex:1}
+#onboardCard .obHead span:after{content:'  ▾'}
+#onboardCard.expanded .obHead span:after{content:'  ▴'}
+#onboardCard .obClose{width:36px;height:36px}
+dialog{max-height:90dvh;overscroll-behavior:contain}
+dialog button,nav button{min-height:42px;touch-action:manipulation}
+nav,aside,#onboardCard{backdrop-filter:none}
+}
+@media(max-height:500px){#onboardCard{top:62px;bottom:auto;max-width:300px}}
 </style><div id=bg></div><canvas id=sky></canvas><canvas id=view></canvas><canvas id=weatherFx></canvas><div id=labels></div><header><span style="color:#c8b5ff;font-size:28px">◉</span><div>Coffer <span style="color:#c8b5ff">Worlds</span></div><div id=mode></div><button id=home>Страны</button><button id=help>?</button></header><div id=clock hidden></div><aside></aside><button id=mobile>Скрыть</button><nav></nav><footer></footer><div id=badge></div><div id=note hidden></div><div id=onboardCard hidden></div><dialog></dialog>
 <script data-sim>/*THREE*/</script><script data-sim>/*SPACE*/</script><script data-sim>/*CHAIN*/</script><script data-sim>/*ECONOMY*/
 /*GEO*/</script><script>
@@ -369,7 +381,7 @@ if(!res.ok)throw Error();let d=await res.json();uid=d.uid;serverHour=hour=d.hour
 catch{error='Нет связи с сервером'}finally{lock=false}}
 else if(x.op){error=E.act(s,uid,x);try{localStorage.setItem(key,JSON.stringify(s))}catch{note('Сохранение недоступно')}}
 if(error){if(dlg.open){dlg.querySelector('.warning')?.remove();let msg=document.createElement('p');msg.className='warning';msg.style.color='#ffd389';msg.textContent=error;dlg.prepend(msg);dlg.scrollTop=0}else note(error);return false}return true}
-async function act(op,n,k){let target=id,wasUpgrade=op==='build'&&cur().lots[n]?.[0]>0;if(await send({op,n,k,id:target})&&id===target){if(op==='build'||op==='remove'||op==='convert_park'||op==='relocate_pad'){rebuild(['build','convert_park'].includes(op)?n:-1);note(wasUpgrade?'Здание улучшено!':op==='convert_park'?'Парк обновлён!':op==='relocate_pad'?'Космоцентр перенесён':op==='build'?'Строительство завершено':'Участок освобождён')}if(typeof WorldAudio!=='undefined')WorldAudio.play(op==='remove'?'remove':(wasUpgrade||op==='convert_park')?'upgrade':op==='build'?'build':op==='road'||op==='avenue'?'road':op==='colony'?'build':'click');if(typeof MayorOnboarding!=='undefined')MayorOnboarding.update();panel();return true}return false}
+async function act(op,n,k){let target=id,wasUpgrade=op==='build'&&cur().lots[n]?.[0]>0;if(await send({op,n,k,id:target})&&id===target){if(op==='build'||op==='remove'||op==='convert_park'||op==='relocate_pad'){rebuild(['build','convert_park'].includes(op)?n:-1,wasUpgrade);note(wasUpgrade?'Здание улучшено!':op==='convert_park'?'Парк обновлён!':op==='relocate_pad'?'Космоцентр перенесён':op==='build'?'Строительство завершено':'Участок освобождён')}if(typeof WorldAudio!=='undefined')WorldAudio.play(op==='remove'?'remove':(wasUpgrade||op==='convert_park')?'upgrade':op==='build'?'build':op==='road'||op==='avenue'?'road':op==='colony'?'build':'click');if(typeof MayorOnboarding!=='undefined')MayorOnboarding.update();panel();return true}return false}
 const stems='Авре Нор Соль Аст Эв Лир Кал Вель Ор Рив Мар Сел Тал Оке Фьор Ив Лун Эль Кас Вей Ам Сар Нео Ар'.split(' '),ends='лия ия она ена ория идия аль ис вия'.split(' ')
 function nation(i){return stems[i%24]+ends[Math.floor(i/24)]}
 const townStems='Астер Берри Остер Айр Розен Хейвен Брайт Соль Вест Бело Норд Миро Фрост Лейк Гранд Авре Валь Глен Каль Лир Мар Нео Оке Ривер Селе Тал Фьорд Эль Янтар Злат Сереб Изум Рубин Крист Винд Шторм Сапфир Аква Терра Корал Лазур Альп Верт Голд Кинг Квин Монт Каст Грин Сноу Стар Скай Клир Фэйр Амур Аркт Балт Волг Гард Даль Дарк Долин Ель Зелен Ивол Камен Кедр Кир Клен Коло Крас Крут Лан Лесн Луго Малин Мед Мор Нарв Нев Озер Ольх Орл Осин Пальм Перл Плес Поле Радуг Рассвет Рейн Родн Руч Сад Свет Сибир Слав Снег Сокол Сосн Степ Струй Тайг Тепл Тигр Тих Топол Туман Урал Утро Флор Хвой Холм Цвет Чайк Шелк Эдем Эхо Южн Ясн'.split(' ')

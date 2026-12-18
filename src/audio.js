@@ -55,8 +55,8 @@ ambGain.gain.setTargetAtTime(0,now,.18);return}
 if(ctx.state==='suspended')ctx.resume().catch(()=>{})
 let targetGain=0,targetFreq=210
 if(zoom<8){targetFreq=155;targetGain=.007}
-else if(zoom<95){targetFreq=isOcean?245:310;targetGain=isOcean?.013:.009}
-else{targetFreq=isOcean?275:370+light*145;targetGain=(paused?.004:.011)*(.55+.45*light)}
+else if(zoom<95){targetFreq=isOcean?245:310;targetGain=isOcean?.011:.006}
+else{targetFreq=isOcean?275:370+light*145;targetGain=(paused?.0025:.007)*(.55+.45*light)}
 ambFilter.frequency.setTargetAtTime(targetFreq,now,.35)
 ambGain.gain.setTargetAtTime(targetGain,now,.3)
 if(zoom>=115&&!paused&&!isOcean){

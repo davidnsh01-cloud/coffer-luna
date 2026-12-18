@@ -50,6 +50,12 @@ if(sig===lastSig&&!el.hidden)return
 lastSig=sig
 el.hidden=false
 el.innerHTML=`<div class=obHead><span>${st.title}</span><button type=button class=obClose aria-label="Скрыть подсказку" title="Скрыть обучение">×</button></div><div class=obTrack><div class=obFill style="width:${st.step*25}%"></div></div><p class=obText>${st.text}</p><button type=button class=obAct>${st.cta} →</button>`
+if(typeof window!=='undefined'&&window.matchMedia?.('(max-width:640px), (max-height:500px)')?.matches){
+let title=el.querySelector('.obHead span')
+if(title?.setAttribute){
+title.tabIndex=0;title.setAttribute('role','button')
+let toggle=()=>{el.classList.toggle('expanded');title.setAttribute('aria-expanded',String(el.classList.contains('expanded')))}
+title.onclick=toggle;title.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();toggle()}}}}
 el.querySelector('.obClose').onclick=()=>{dismissed=true;saveDismiss();el.hidden=true}
 el.querySelector('.obAct').onclick=()=>{if(typeof WorldAudio!=='undefined')WorldAudio.play('click');st.run()}}
 let lastTickMs=0

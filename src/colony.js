@@ -217,6 +217,6 @@ animId=requestAnimationFrame(loop)}
 renderDeck()}
 
 if(typeof dlg!=='undefined'){
-dlg.addEventListener('close',()=>{if(!document.querySelector('#colonyCanvas'))disposeRenderer()})}
+dlg.addEventListener('close',()=>{if(!dlg.open){disposeRenderer();dlg.querySelector('#colonyCanvas')?.remove()}})}
 return {open,dispose:disposeRenderer,BODIES}})()
 function openColony(bodyId='moon',sandbox=false){Colony3D.open(bodyId,sandbox)}
