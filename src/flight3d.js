@@ -295,7 +295,139 @@ g.putImageData(img,0,0)
 let tex=new T.CanvasTexture(c);tex.wrapS=T.RepeatWrapping;tex.wrapT=T.RepeatWrapping;tex.colorSpace=T.SRGBColorSpace
 return terrainTextures[k]=tex}
 
+function worldSkin(kind){
+const ramps={
+rock:['302c3c','594958','927669','c39e81','ead4b0'],
+moon:['252b40','495067','788399','abb4c4','eee9dd'],
+mars:['552335','873835','bc5030','e58248','ffd9a3'],
+venus:['844632','c57037','eba542','ffda84','fff5cd'],
+jupiter:['804036','b36343','e29b69','f6cb99','fff1d8'],
+saturn:['906953','c29367','dbb982','f1d698','fff1cf'],
+uranus:['116082','208ba7','51c8d1','89e4df','d4fff1'],
+neptune:['101d61','1c3ca1','286bdb','4ea6ff','bdeaff']}
+let colors=(ramps[kind]||ramps.rock).map(h=>h.match(/../g).map(x=>parseInt(x,16)))
+let seed=kind.split('').reduce((n,c)=>n*31+c.charCodeAt(0),19)>>>0
+const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
+function canvas(w,h){let c=document.createElement('canvas');c.width=w;c.height=h;return c.getContext('2d')}
+let g=canvas(1024,512),n=canvas(1024,512)
+// Periodic octaves with a repeated border for a continuous longitude seam.
+for(let i=0;i<7;i++){
+let w=8<<i,h=w/2,q=canvas(w+2,h+2),im=q.createImageData(w+2,h+2)
+for(let y=0;y<h+2;y++)for(let x=0;x<w+2;x++){
+let j=(y*(w+2)+x)*4
+im.data[j]=x<w?rand()*255:im.data[j-w*4];im.data[j+3]=255}
+q.putImageData(im,0,0);n.globalAlpha=i?Math.pow(.66,i)*.53:1
+n.drawImage(q.canvas,-1024/w,0,1024+2048/w,512)}
+let noise=n.getImageData(0,0,1024,512).data
+let sample=(x,y)=>noise[(((y&511)<<10)+(x&1023))*4]/255-.5
+let gas=!['rock','mars','moon'].includes(kind),out=g.createImageData(1024,512),d=out.data
+let storm=kind==='jupiter'||kind==='neptune',cy=kind==='jupiter'?306:204
+for(let y=0;y<512;y++)for(let x=0;x<1024;x++){
+let i=(y*1024+x)*4,a=sample(x,y),b=sample(x*3,y*3),t=.48+a*1.75+b*.44
+if(gas){
+let dx=(x-365)/74,dy=(y-cy+7*a+4*b+4*dx)/29,r=Math.sqrt(dx*dx+dy*dy)
+let sw=storm?Math.exp(-r*r*.8):0
+let v=y+(kind==='venus'?98:22)*a+5*b+sw*(dy*26+dx*9)
+let stripe=Math.sin(v*.128+2*Math.sin(v*.046))*.21+Math.sin(v*.39)*.08+Math.cos(v*.065)*.12
+t=.57+stripe*(kind==='uranus'?.37:kind==='venus'?.6:1)+a*.69+b*.27
+if(storm&&r<1.5)t+=(1-r/1.5)*(.18*Math.sin(13*r+8*a+Math.atan2(dy,dx)*2)+.42*b-.58)
+}else t=Math.round(t*15)/15+.45*b
+let polar=Math.abs(y-256)/256
+t=cl(t,0,.999)*4
+let k=Math.floor(t),f=t-k,ice=kind==='mars'?cl((polar+.2*a-.83)*14,0,1):0
+for(let j=0;j<3;j++)d[i+j]=((1-f)*colors[k][j]+f*colors[k+1][j])*(1-ice)+ice*(240+j*6)
+d[i+3]=255}
+g.putImageData(out,0,0)
+if(!gas)for(let i=0;i<(kind==='mars'?85:460);i++){
+let r=1+Math.pow(rand(),5)*19,x=rand()*1024,y=30+rand()*452
+for(let u of [x,x-1024,x+1024]){
+if(u+r<0||u-r>1024)continue
+let grad=g.createRadialGradient(u,y,0,u,y,r)
+;['#211c3030','#1c102865','#fff4ca80','#ffffff00'].forEach((c,j)=>grad.addColorStop([0,.65,.81,1][j],c))
+g.fillStyle=grad;g.fillRect(u-r,y-r,r*2,r*2)}}
+let tex=new T.CanvasTexture(g.canvas);tex.colorSpace=T.SRGBColorSpace;tex.wrapS=T.RepeatWrapping
+tex.userData.rocky=!gas
+return tex}
+function worldModel(tex){
+let rocky=tex.userData.rocky
+let geo=new T.SphereGeometry(1,128,80)
+if(rocky){
+let pos=geo.attributes.position
+for(let i=0;i<pos.count;i++){
+let x=pos.getX(i),y=pos.getY(i),z=pos.getZ(i)
+let h=.004*Math.sin(x*17+y*11)*Math.cos(z*23-y*18)+.002*Math.sin(z*53+x*39)
+pos.setXYZ(i,x*(1+h),y*(1+h),z*(1+h))}
+geo.computeVertexNormals()}
+return new T.Mesh(geo,new T.MeshStandardMaterial({map:tex,roughness:.93,emissiveMap:tex,emissive:0x777b8e,...(rocky?{bumpMap:tex,bumpScale:.003,flatShading:true}:{})}))}
+function solarModel(radius){
+let mat=new T.ShaderMaterial({uniforms:{phase:{value:0}},vertexShader:`
+varying vec3 v,n,eye;
+void main(){v=normal;n=normalMatrix*normal;vec4 p=modelViewMatrix*vec4(position,1.);eye=-p.xyz;gl_Position=projectionMatrix*p;}`,
+fragmentShader:`
+varying vec3 v,n,eye;uniform float phase;
+float hash(vec3 p){p=fract(p*.1031);p+=dot(p,p.yzx+33.33);return fract((p.x+p.y)*p.z);}
+float noise(vec3 p){
+vec3 a=floor(p),f=fract(p);f=f*f*(3.-2.*f);vec3 d=vec3(1,0,0);
+return mix(mix(mix(hash(a),hash(a+d),f.x),mix(hash(a+d.yxz),hash(a+vec3(1,1,0)),f.x),f.y),
+mix(mix(hash(a+d.yzx),hash(a+vec3(1,0,1)),f.x),mix(hash(a+vec3(0,1,1)),hash(a+1.),f.x),f.y),f.z);}
+void main(){
+vec3 p=normalize(v);float mu=max(0.,dot(normalize(n),normalize(eye)));
+float warp=noise(p*5.+phase*.06);
+vec3 q=p*13.+warp*2.8;
+float k=noise(q)*.42+noise(q*3.2-phase*.16)*.27+noise(q*10.)*.21+noise(q*29.)*.1;
+float heat=smoothstep(.2,.74,k+.18*mu);
+vec3 col=mix(vec3(1.,.22,.015),vec3(1.,.79,.2),heat);
+col=mix(col,vec3(1.,.995,.85),smoothstep(.55,.95,k+.26*mu));
+col+=vec3(.1,.38,.24)*pow(1.-mu,5.);
+gl_FragColor=vec4(col,1.);}`})
+let m=new T.Mesh(new T.SphereGeometry(radius,128,80),mat)
+m.onBeforeRender=()=>{mat.uniforms.phase.value=performance.now()*.001}
+return m}
+function solarOptics(){
+let c=document.createElement('canvas');c.width=c.height=768
+let g=c.getContext('2d'),im=g.createImageData(768,768)
+for(let y=0;y<768;y++)for(let x=0;x<768;x++){
+let i=(y*768+x)*4,r=Math.hypot(x-384,y-384)/96,a=Math.atan2(y-384,x-384)
+let s=Math.max(0,r-1),f=.5+.2*Math.cos(a*19+s)+.16*Math.sin(a*37-s*3)+.14*Math.cos(a*121+Math.sin(7*a)*3)
+let ray=Math.pow(Math.abs(Math.cos(3*a+.23)),100)
+let v=(.56*Math.exp(-s*6)+(.15+.32*f*f+.23*ray)*Math.exp(-s*1.35))*cl(4-r,0,1)
+im.data[i]=255;im.data[i+1]=129+60*f;im.data[i+2]=44+40*f;im.data[i+3]=255*v}
+g.putImageData(im,0,0)
+let tex=new T.CanvasTexture(c);tex.colorSpace=T.SRGBColorSpace
+function sprite(map,color){
+let o=new T.Sprite(new T.SpriteMaterial({map,color,blending:T.AdditiveBlending,transparent:true,depthWrite:false}))
+mapScene.add(o);return o}
+mapSunGlow=sprite(tex,0xffffff)
+let ring=document.createElement('canvas');ring.width=ring.height=128
+let ctx=ring.getContext('2d'),grad=ctx.createRadialGradient(64,64,0,64,64,64)
+;['#ffffff24','#ffffff10','#ffffff77','#ffffff00'].forEach((v,i)=>grad.addColorStop([0,.74,.86,1][i],v))
+ctx.fillStyle=grad;ctx.fillRect(0,0,128,128)
+let rim=new T.CanvasTexture(ring)
+let ghosts=[[-.88,.18,0x70bfff],[-.52,.046,0xffbd7b],[-.32,.08,0x78ffdb],[.38,.032,0xffcd77],[.72,.11,0xff945a]].map(([k,size,color],i)=>{
+let o=sprite(i%2?getGlowTex():rim,color);o.material.depthTest=false;o.renderOrder=12;return {o,k,size}})
+return (local)=>{
+let p=new T.Vector3().project(mapCam),d=mapCam.position.length(),sr=E.SUN.r*MAP_SCALE
+mapSunGlow.scale.setScalar(sr*8);mapSunGlow.material.rotation=.024*performance.now()*.001
+let strength=cl(1.12-Math.hypot(p.x,p.y),0,1)*cl((d-65)/130,0,1)*cl(2400/d,0,1)
+if(p.z>1||p.z< -1)strength=0
+let focal=mapCam.projectionMatrix.elements[5]
+for(let [id,{mesh,def}] of [...mapBodies,['moon',{mesh:mapMoon,def:E.MOON}]]){
+let v=mesh.position.clone().project(mapCam)
+if(v.z>=p.z||v.z< -1)continue
+let x=v.x,y=v.y,r=def.r*MAP_SCALE*focal/(-mesh.position.clone().applyMatrix4(mapCam.matrixWorldInverse).z)
+if(local&&(id==='earth'||id==='moon'))({x,y,r}=local(id))
+let gap=Math.hypot((x-p.x)*mapCam.aspect,y-p.y)-r
+strength*=cl(gap/Math.min(.055,sr*focal/d),0,1)}
+for(let {o,k,size} of ghosts){
+o.visible=strength>.001
+if(!o.visible)continue
+o.position.set(p.x*k,p.y*k,0).unproject(mapCam)
+o.scale.setScalar(size*mapCam.near*2/focal);o.material.opacity=strength*.57}
+}}
+
+let updateOptics
 function makePlanetTex(kind){
+if(kind!=="earth"&&typeof document!=="undefined")return planetTextures[kind]??(planetTextures[kind]=worldSkin(kind))
 if(planetTextures[kind])return planetTextures[kind]
 if(typeof document==='undefined')return null
 let c=document.createElement('canvas');c.width=1024;c.height=512
@@ -309,64 +441,7 @@ let cx=hVal(i,1,3)*1024,cy=60+hVal(i,2,7)*392,rx=28+hVal(i,3,11)*85,ry=18+hVal(i
 g.fillStyle=i%4===0?'#8c8754':i%2?'#397c46':'#4d9152'
 g.beginPath();g.ellipse(cx,cy,rx,ry,hVal(i,5,9)*3,0,tau);g.fill()}
 g.fillStyle='rgba(236,246,255,.58)';g.fillRect(0,0,1024,20);g.fillRect(0,492,1024,20)
-}else if(kind==='mars'){
-g.fillStyle='#b65633';g.fillRect(0,0,1024,512)
-for(let i=0;i<160;i++){
-let cx=hVal(i,1,5)*1024,cy=36+hVal(i,2,6)*440,r=14+hVal(i,3,8)*58
-g.fillStyle=i%3?'#8f3e24':i%2?'#cf6c44':'#692d1b'
-g.beginPath();g.arc(cx,cy,r,0,tau);g.fill()}
-for(let i=0;i<60;i++){
-let cx=hVal(i,4,2)*1024,cy=36+hVal(i,5,4)*440,r=5+hVal(i,6,7)*20
-g.strokeStyle='rgba(240,150,110,.32)';g.lineWidth=2;g.beginPath();g.arc(cx,cy,r,0,tau);g.stroke()}
-g.fillStyle='rgba(244,235,230,.55)';g.fillRect(0,0,1024,14);g.fillRect(0,498,1024,14)
-}else if(kind==='venus'){
-let gr=g.createLinearGradient(0,0,0,512)
-gr.addColorStop(0,'#c69952');gr.addColorStop(.5,'#ebcb82');gr.addColorStop(1,'#be8f48')
-g.fillStyle=gr;g.fillRect(0,0,1024,512)
-for(let i=0;i<26;i++){
-let y=hVal(i,1,4)*512,bh=12+hVal(i,2,8)*38
-g.fillStyle=i%2?'rgba(255,238,188,.22)':'rgba(176,118,46,.22)'
-g.fillRect(0,y,1024,bh)}
-}else if(kind==='jupiter'){
-let gr=g.createLinearGradient(0,0,0,512)
-gr.addColorStop(0,'#9d836c');gr.addColorStop(.25,'#dfc39e');gr.addColorStop(.45,'#c67a4e');gr.addColorStop(.65,'#e5d3b3');gr.addColorStop(1,'#8c745e')
-g.fillStyle=gr;g.fillRect(0,0,1024,512)
-for(let i=0;i<36;i++){
-let y=i*(512/36),bh=6+hVal(i,3,5)*16
-g.fillStyle=i%3===0?'rgba(162,76,42,.42)':i%2?'rgba(246,232,208,.36)':'rgba(128,96,68,.35)'
-g.fillRect(0,y,1024,bh)}
-g.fillStyle='#c45234';g.beginPath();g.ellipse(620,310,44,24,0,0,tau);g.fill()
-g.strokeStyle='rgba(250,205,165,.55)';g.lineWidth=3;g.stroke()
-}else if(kind==='saturn'){
-let gr=g.createLinearGradient(0,0,0,512)
-gr.addColorStop(0,'#bfa87a');gr.addColorStop(.3,'#ebd8ad');gr.addColorStop(.5,'#d4b47e');gr.addColorStop(.75,'#f0e2be');gr.addColorStop(1,'#ae9669')
-g.fillStyle=gr;g.fillRect(0,0,1024,512)
-for(let i=0;i<28;i++){g.fillStyle=i%2?'rgba(255,248,224,.22)':'rgba(160,130,82,.18)';g.fillRect(0,i*18,1024,9)}
-}else if(kind==='uranus'){
-let gr=g.createLinearGradient(0,0,0,512)
-gr.addColorStop(0,'#69c4d2');gr.addColorStop(.5,'#8ce6ec');gr.addColorStop(1,'#5bb5c4')
-g.fillStyle=gr;g.fillRect(0,0,1024,512)
-for(let i=0;i<14;i++){g.fillStyle='rgba(220,255,255,.16)';g.fillRect(0,i*36,1024,14)}
-}else if(kind==='neptune'){
-let gr=g.createLinearGradient(0,0,0,512)
-gr.addColorStop(0,'#224aa8');gr.addColorStop(.5,'#3569e0');gr.addColorStop(1,'#1c3d8e')
-g.fillStyle=gr;g.fillRect(0,0,1024,512)
-for(let i=0;i<18;i++){g.fillStyle=i%3?'rgba(140,192,255,.18)':'rgba(18,36,105,.25)';g.fillRect(0,i*28,1024,10)}
-g.fillStyle='rgba(225,242,255,.6)';g.beginPath();g.ellipse(420,220,38,9,0,0,tau);g.fill()
-}else if(kind==='rock'){
-g.fillStyle='#8c8279';g.fillRect(0,0,1024,512)
-for(let i=0;i<90;i++){g.fillStyle=i%2?'#6d655e':'#a2978d';g.beginPath();g.arc(hVal(i,1,7)*1024,hVal(i,2,6)*512,18+hVal(i,3,5)*44,0,tau);g.fill()}
-for(let i=0;i<180;i++){
-let cx=hVal(i,4,3)*1024,cy=hVal(i,5,8)*512,r=4+hVal(i,6,2)*18
-g.fillStyle='rgba(44,38,34,.4)';g.beginPath();g.arc(cx,cy,r,0,tau);g.fill()
-g.strokeStyle='rgba(216,204,192,.28)';g.lineWidth=1.5;g.stroke()}
-}else{
-g.fillStyle='#787e88';g.fillRect(0,0,1024,512)
-for(let i=0;i<80;i++){g.fillStyle='#5c626d';g.beginPath();g.arc(hVal(i,1,9)*1024,hVal(i,2,8)*512,24+hVal(i,3,7)*58,0,tau);g.fill()}
-for(let i=0;i<190;i++){
-let cx=hVal(i,4,6)*1024,cy=hVal(i,5,3)*512,r=4+hVal(i,6,2)*20
-g.fillStyle='rgba(42,46,54,.42)';g.beginPath();g.arc(cx,cy,r,0,tau);g.fill()
-g.strokeStyle='rgba(220,228,238,.25)';g.lineWidth=1.5;g.stroke()}}
+}
 let gas=['jupiter','saturn','uranus','neptune'].includes(kind)
 let pixels=g.getImageData(0,0,1024,512),data=pixels.data,src=data.slice()
 for(let x=0;x<1024;x++){
@@ -390,11 +465,12 @@ gr.addColorStop(0,'rgba(140,228,242,0)');gr.addColorStop(.25,'rgba(155,232,245,.
 }else{
 gr.addColorStop(0,'rgba(235,212,168,0)');gr.addColorStop(.18,'rgba(218,188,136,.52)');gr.addColorStop(.44,'rgba(244,224,182,.82)');gr.addColorStop(.56,'rgba(240,215,170,.72)');gr.addColorStop(.62,'rgba(40,34,26,.08)');gr.addColorStop(.68,'rgba(228,200,152,.65)');gr.addColorStop(.92,'rgba(204,174,126,.35)');gr.addColorStop(1,'rgba(235,212,168,0)')}
 g.fillStyle=gr;g.fillRect(0,0,256,16)
+for(let i=0;i<256;i++){g.globalCompositeOperation="source-atop";g.fillStyle=i%13===0?"#30203177":i%3===0?"#ffffff32":"#43201614";g.fillRect(i,0,1,16)}
 let tex=new T.CanvasTexture(c);tex.colorSpace=T.SRGBColorSpace
 return ringTextures[kind]=tex}
 
 function makePlanetRing(innerR,outerR,kind,tilt=.42){
-let geo=new T.RingGeometry(innerR,outerR,96,1)
+let geo=new T.RingGeometry(innerR,outerR,192,1)
 let pos=geo.attributes.position,uv=geo.attributes.uv
 for(let i=0;i<pos.count;i++){
 let rx=pos.getX(i),ry=pos.getY(i),r=Math.hypot(rx,ry)
@@ -910,11 +986,10 @@ scene.add(planetMesh)
 }else{
 let grp=new T.Group()
 if(kind==='sun'){
-grp.add(new T.Mesh(new T.SphereGeometry(1,48,32),new T.MeshBasicMaterial({color:0xffe484})))
+grp.add(solarModel(1))
 }else{
 let tex=makePlanetTex(texKind)
-let pMat=new T.MeshStandardMaterial({map:tex,color:tex?0xffffff:new T.Color(bDef.color||'#888f9a'),roughness:bDef.gas?.75:.88,metalness:.05})
-let sph=new T.Mesh(new T.SphereGeometry(1,64,48),pMat)
+let sph=worldModel(tex)
 sph.rotation.z=Math.PI*.5;grp.add(sph)
 if(bDef.ring)grp.add(makePlanetRing(bDef.ring[0],bDef.ring[1],texKind,bDef.ringTilt??.42))}
 planetMesh=grp;scene.add(planetMesh)
@@ -1137,12 +1212,8 @@ mapScene.add(mapStars)
 
 // Central Star (Солярис)
 let sunR=(E.SUN?.r||2600000)*MAP_SCALE
-let sunMesh=new T.Mesh(new T.SphereGeometry(sunR,40,28),new T.MeshBasicMaterial({color:0xffe592}))
-mapScene.add(sunMesh)
-let gTex=getGlowTex()
-if(gTex){
-mapSunGlow=new T.Sprite(new T.SpriteMaterial({map:gTex,color:0xffd876,blending:T.AdditiveBlending,transparent:true,opacity:.92,depthWrite:false}))
-mapSunGlow.scale.setScalar(sunR*7.2);mapScene.add(mapSunGlow)}
+mapScene.add(solarModel(sunR))
+updateOptics=solarOptics()
 
 // All 8 Solar System planets around Солярис in real orbital order & relative distances
 mapBodies.clear()
@@ -1157,7 +1228,7 @@ mesh=buildSeleneGlobeGroup({pinSize:1.5,pinOp:.35,reliefScale:.008,nightFloor:.3
 mapEarth=mesh
 }else{
 let grp=new T.Group(),tex=makePlanetTex(p.kind||'rock')
-let sph=new T.Mesh(new T.SphereGeometry(1,40,30),new T.MeshStandardMaterial({map:tex,color:tex?0xffffff:new T.Color(p.color||'#999'),roughness:p.gas?.78:.88,metalness:.05}))
+let sph=worldModel(tex)
 grp.add(sph)
 if(p.halo){let [hr,hg,hb]=p.halo.split(',');grp.add(makeFresnelHalo(hr,hg,hb,'.56',1.09))}
 if(p.ring){grp.add(makePlanetRing(p.ring[0],p.ring[1],p.kind||'saturn',p.ringTilt??.42))}
@@ -1173,7 +1244,7 @@ mapBodies.set(p.id,{def:p,mesh,soi:soiGrp,orbit:orbLine})}
 mapMoonOrbit=makeCircleLine(E.MOON.orbitR*MAP_SCALE,160,0x9cb8dc,.36)
 mapScene.add(mapMoonOrbit)
 let moonTex=makePlanetTex('moon')
-mapMoon=new T.Mesh(new T.SphereGeometry(1,36,28),new T.MeshStandardMaterial({map:moonTex,color:moonTex?0xffffff:0x8c929c,roughness:.9,metalness:.04}))
+mapMoon=worldModel(moonTex)
 mapMoon.scale.setScalar(E.MOON.r*MAP_SCALE);mapScene.add(mapMoon)
 mapMoonSoi=new T.Group()
 mapMoonSoi.add(makeCircleLine(E.MOON.soi*MAP_SCALE,72,0xa8c4e8,.34))
@@ -1287,9 +1358,6 @@ if(_vSunLocal.lengthSq()<1e-6)_vSunLocal.set(0,0,1);else _vSunLocal.normalize()
 _qInvEarth.copy(mapEarth.quaternion).invert()
 _vSunLocal.applyQuaternion(_qInvEarth).normalize()
 u.sunDir.value.copy(_vSunLocal);u.lightSpot.value.copy(_vSunLocal)}}
-if(mapSunGlow){
-let sunDist=Math.max(40,mapCam.position.length()),sr=E.SUN.r*MAP_SCALE
-mapSunGlow.scale.setScalar(sr*cl(4.5+sunDist*.003,4.5,18))}
 
 // True 3D conic orbital curve around active SOI body (handles vertical, suborbital, elliptical, inclined, and hyperbolic escape)
 let ox=originHelio.x,oy=originHelio.y
@@ -1392,6 +1460,7 @@ toMapVec(earthP.x+bodyOrb.r*Math.cos(winAng),earthP.y+bodyOrb.r*Math.sin(winAng)
 mapTliRing.scale.setScalar(dotScale(mapTliRing.position)*2.2)}}
 
 toMapVec(shipHx,shipHy,shipHz,_mP1)
+mapCam.updateMatrixWorld();updateOptics()
 renderer.render(mapScene,mapCam)
 
 // Project 3D positions into clean 2D screen coordinates for crisp HUD labels
@@ -1465,7 +1534,7 @@ mapEncSoi=null;mapEncDot=null;mapApDot=null;mapPeDot=null;mapTliRing=null;mapFoc
 if(renderer){try{renderer.dispose()}catch{};renderer=null}
 terrainMesh=padGroup=null;scene=null;cam=null;fog=null;shipFrame=null;shipSig='';shipMeta=null;planetBodyKind='';terrainBodyKind='';cloudGroup=null;puffs=[];lastW=lastH=lastDpr=0}
 
-function overview(output,time,distance,yaw,pitch,ratio,fade=1){
+function overview(output,time,distance,yaw,pitch,ratio,fade=1,local){
 initMapScene()
 let earth=E.planetPos('earth',time),moon=E.lunarBody(time)
 let focus=toMapVec(earth.x,earth.y,0,new T.Vector3()).multiplyScalar(1-cl((distance-420)/1800,0,1))
@@ -1480,15 +1549,15 @@ for(let m of [mapTrajLine,mapEncSoi,mapEncDot,mapApDot,mapPeDot,mapTliRing])if(m
 mapCam.aspect=ratio;mapCam.near=Math.max(.1,distance*.001);mapCam.far=140000;mapCam.updateProjectionMatrix()
 mapCam.position.set(Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch)).multiplyScalar(distance).add(focus)
 mapCam.lookAt(focus);mapCam.updateMatrixWorld()
-if(mapSunGlow)mapSunGlow.scale.setScalar(E.SUN.r*MAP_SCALE*cl(distance/260,6,24))
 // The main view supplies its own live planet and moon in a second pass.
 let restore=[]
 function temporarily(obj,key,value){restore.push([obj,key,obj[key]]);obj[key]=value}
 temporarily(mapEarth,'visible',false)
 temporarily(mapMoon,'visible',false)
-for(let obj of mapScene.children)if(obj.isPoints||obj===mapMoonOrbit||obj.isLineLoop){
+for(let obj of mapScene.children)if(obj===mapMoonOrbit||obj.isLineLoop){
 let mat=obj.material
 temporarily(mat,'opacity',mat.opacity*fade*(obj===mapMoonOrbit?cl((500-distance)/200,0,1):1))}
+updateOptics(local)
 try{output.render(mapScene,mapCam)}finally{for(let [obj,key,v] of restore)obj[key]=v}
 return [...mapBodies.values()].map(e=>[e.def,e.mesh]).concat([[E.MOON,mapMoon],[E.SUN,new T.Object3D()]]).map(([b,m])=>{
 let p=m.position.clone().project(mapCam)

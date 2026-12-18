@@ -2335,9 +2335,10 @@ const skyChart=document.createElement('canvas'),chart=skyChart.getContext('2d')
 skyChart.style.pointerEvents='none';cv.before(skyChart)
 let chartPitch=.72,chartAngle=0,chartHits=[],starsFar=Array.from({length:225},(_,i)=>[(i*.75487766)%1,(i*.56984029)%1,1+i%4])
 const atlasCam=cam.clone()
+function skyVisible(){return scale*R<Math.hypot(Math.max(dx,innerWidth-dx),Math.max(dy,innerHeight-dy))*1.06}
 function drawAtlas(){
-if(zoom>2.55&&skyChart.hidden)return
-skyChart.hidden=zoom>2.55
+if(!skyVisible()&&skyChart.hidden)return
+skyChart.hidden=!skyVisible()
 let g=chart,w=innerWidth,h=innerHeight,dpr=Math.min(2,devicePixelRatio)
 if(skyChart.width!==Math.round(w*dpr)||skyChart.height!==Math.round(h*dpr)){
 skyChart.width=Math.round(w*dpr);skyChart.height=Math.round(h*dpr);g.setTransform(dpr,0,0,dpr,0,0)}
@@ -2346,7 +2347,7 @@ let far=zoom<.14;skyChart.style.zIndex=""
 // Ease the city UI away before the orbital labels appear.
 document.body.style.setProperty('--local-ui',smooth(.24,.38,zoom))
 document.body.classList.toggle('atlas',far)
-if(zoom>2.55)return
+if(!skyVisible())return
 let z=Math.max(0,Math.log(.65/zoom)),pan=smooth(2.8,6.8,z),t=cur()?.mission?.time??ticker
 g.fillStyle='#050919';g.globalAlpha=.56*pan;g.fillRect(0,0,w,h)
 for(let [u,v,l] of starsFar){
@@ -2354,29 +2355,15 @@ let x=((u*w+l*(center.x*8+chartAngle*14+z*3))%w+w)%w,y=((v*h+l*center.y*8)%h+h)%
 g.fillStyle=l===4?'#ffe3b9':'#bee1ff';g.globalAlpha=(.25+.14*Math.sin(ticker*.7+u*333))*l*.54
 g.fillRect(x,y,l*.4,l*.4)}
 g.globalAlpha=1
-if(zoom>=.30){
-// Perspective sky from Selene. Project only the hemisphere ahead of the
-// observer, rejecting objects occluded by the solid globe.
-let earth=Space.planetPos('earth',t)
-for(let body of Space.PLANETS){
-if(body.id==='earth')continue
-let p=Space.planetPos(body.id,t),dir=V(p.x-earth.x,0,-(p.y-earth.y)),dist=dir.length()
-dir.normalize()
-let depth=-dir.dot(center)
-if(depth<.12)continue
-let focal=h*.73*zoom,x=dx+dir.dot(right)*focal/depth,y=dy-dir.dot(north)*focal/depth
-if(x<0||y<0||x>w||y>h||Math.hypot(x-dx,y-dy)<scale*R*1.06)continue
-let r=Math.min(4,Math.max(.85,focal*body.r/dist)),halo=g.createRadialGradient(x,y,0,x,y,r*5)
-halo.addColorStop(0,body.color);halo.addColorStop(.28,body.color+'55');halo.addColorStop(1,body.color+'00')
-g.fillStyle=halo;g.fillRect(x-5*r,y-5*r,r*10,r*10);g.fillStyle=body.color
-g.beginPath();g.arc(x,y,r,0,tau);g.fill()
-chartHits.push({x,y,b:body,r})
-if(skyMouse&&Math.hypot(x-skyMouse[0],y-skyMouse[1])<18){g.font='13px system-ui';g.fillStyle='#fff';g.fillText(body.name,x+9,y-7)}}
-return}
 // Match the perspective radius to the live orthographic globe.
 let fade=1-smooth(.15,.21,zoom)
 let dist=Space.EARTH.r*1e-5*h/(2*Math.tan(22*pi/180)*scale*R)
-let bodies=Flight3D.overview(renderer,t,dist,chartAngle,chartPitch,w/h,fade)
+// Keep the distant sky in the same direction during the local zoom.
+let skyDistance=dist*Math.max(1,zoom/.30)
+let bodies=Flight3D.overview(renderer,t,skyDistance,chartAngle,chartPitch,w/h,fade,zoom<.15?null:id=>{
+if(id==='earth')return {x:2*dx/w-1,y:1-2*dy/h,r:2*scale*R/h}
+let p=luna.position.clone().project(cam)
+return {x:p.x,y:p.y,r:luna.visible?2*luna.scale.x*scale/h:0}})
 let earth=bodies.find(p=>p.b.id==='earth'),moon=bodies.find(p=>p.b.id==='moon')
 let cx=dx+(earth.x-dx)*fade,cy=dy+(earth.y-dy)*fade
 let unit=scale+(earth.r/R-scale)*fade
@@ -2387,7 +2374,7 @@ atlasCam.updateProjectionMatrix()
 if(zoom<.15){
 luna.position.copy(center).multiplyScalar(moon.depth<earth.depth?R*1.5:-R*1.5).addScaledVector(right,(moon.x-cx)/unit).addScaledVector(north,(cy-moon.y)/unit)
 luna.scale.setScalar(moon.r/unit)}
-earth.x=cx;earth.y=cy
+earth.x=cx;earth.y=cy;earth.r=unit*R
 let lunarScreen=luna.position.clone().project(atlasCam)
 moon.x=(1+lunarScreen.x)*w/2;moon.y=(1-lunarScreen.y)*h/2;moon.r=luna.scale.x*unit
 g.globalAlpha=1-smooth(.15,.24,zoom)
@@ -2396,8 +2383,9 @@ let labels=[]
 for(let point of bodies.sort((a,b)=>a.depth-b.depth)){
 let {x,y,r,b,depth}=point
 if(depth>1||depth< -1||x<0||y<0||x>w||y>h||b.id==='moon'&&dist>500)continue
+if(zoom>=.15&&(b.id==="earth"||Math.hypot(x-cx,y-cy)<unit*R))continue
 chartHits.push(point)
-if(b.star){let glow=g.createRadialGradient(x,y,0,x,y,26);glow.addColorStop(0,'#ffeac9');glow.addColorStop(.2,'#ffaa4488');glow.addColorStop(1,'#ff993300');g.fillStyle=glow;g.fillRect(x-26,y-26,52,52)}
+
 if(r<3){g.fillStyle=b.color;g.beginPath();g.arc(x,y,2.7,0,tau);g.fill()}
 let ty=y+Math.max(r,4)+16
 for(let offset of [0,16,-34,32,-50,48,-66,64]){
@@ -2617,7 +2605,7 @@ let [x,y]=touches.get(e.pointerId),a=e.clientX,b=e.clientY,pinch=touches.size===
 touches.set(e.pointerId,[a,b]);drag+=Math.hypot(x-a,y-b)
 if(pinch&&prior>0){let [u,v]=touches.values();wheel(gap()/prior,(u[0]+v[0])/2,(u[1]+v[1])/2);return}
 if(drag<4||satPress&&e.pointerType!=='mouse'&&drag<=12)return
-if(zoom<.30){chartAngle-=(a-x)*.005;chartPitch=Math.min(1.48,Math.max(-1.48,chartPitch+(b-y)*.005));if(zoom<.045)return}
+if(zoom<2.55){chartAngle-=(a-x)*.005;chartPitch=Math.min(1.48,Math.max(-1.48,chartPitch+(b-y)*.005));if(zoom<.045)return}
 center.addScaledVector(right,(x-a)/Math.max(scale*R,160)).addScaledVector(north,(b-y)/Math.max(scale*R,160)/Math.cos(tilt)).normalize();basis();dirty=true}
 cv.onpointercancel=e=>touches.delete(e.pointerId)
 cv.onpointerup=e=>{
@@ -2674,7 +2662,7 @@ animatePeople(dt)
 $('#badge').textContent=zoom<.14?'Солярис · 8 планет · 3D':following>=0&&people[following]?people[following].name+' · '+people[following].status:currentCell.r<0?'Океан':zoom<12?'216 стран · 23 754 города':zoom<125?title(id):'◉ '+nameOf(id)+' · '+nation(region)
 orbitals();renderNetwork()
 if(zoom>=135)renderer.shadowMap.needsUpdate=true
-if(zoom>=.30)renderer.render(scene,cam)
+if(!skyVisible())renderer.render(scene,cam)
 else{
 renderer.autoClear=false
 try{renderer.clearDepth();renderer.render(scene,atlasCam)}finally{renderer.autoClear=true}
