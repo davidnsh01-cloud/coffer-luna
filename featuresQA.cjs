@@ -31,7 +31,17 @@ let newPad=s.towns[0].lots.findIndex(([k])=>k===29)
 assert(newPad>=0&&newPad!==centralRes,'expected relocated pad')
 assert.equal(E.spaceportAllowed(s.towns[0],newPad),true,'relocated pad must be on outskirts')
 assert.equal(E.network(s.towns[0]).access[newPad],true,'relocated pad must have road access')
-console.log('Node colony & suburban spaceport OK', {power:st.power, shipped:s.colonies.moon.totalShipped, storage:s.colonies.moon.storage, blockedLot:centralRes, newPad})
+// Verify Large Park (k=30) & Botanical Garden (k=31) construction, upgrades & coverage
+let pLots=s.towns[0].lots.map(([k],i)=>!k&&E.network(s.towns[0]).access[i]&&E.streetGraph(E.groundMap(s.towns[0])).fit[i]>=.35?i:-1).filter(i=>i>=0)
+assert(pLots.length>=2,'expected accessible lots for parks')
+s.towns[0].cash=5000
+assert.equal(E.act(s,'u1',{op:'build',id:0,n:pLots[0],k:30}),'')
+assert.equal(E.act(s,'u1',{op:'build',id:0,n:pLots[1],k:31}),'')
+for(let u=0;u<3;u++)assert.equal(E.act(s,'u1',{op:'build',id:0,n:pLots[0],k:30}),'')
+assert.equal(s.towns[0].lots[pLots[0]][1],4,'expected Large Park Lv4')
+let stP=E.stats(s.towns[0],s)
+assert(stP.levels[30]===4&&stP.levels[31]===1&&E.network(s.towns[0]).park.some(Boolean),'expected park levels & coverage')
+console.log('Node colony, multi-parks & suburban spaceport OK', {power:st.power, shipped:s.colonies.moon.totalShipped, storage:s.colonies.moon.storage, blockedLot:centralRes, newPad, parks:[stP.levels[6],stP.levels[30],stP.levels[31]]})
 
 if(process.argv.includes('--node-only'))return
 let chromium

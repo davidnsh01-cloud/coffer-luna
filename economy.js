@@ -376,14 +376,15 @@ function service(k,range,slots){
 let result=gates.map(()=>false)
 for(let [i,[kind,l]] of t.lots.entries()){
 if(!k.includes(kind)||gates[i]<0)continue
-let foot=!k.includes(7),field=search(g,[gates[i]],(key,len,v)=>minutes(t,key,len,foot,v),null,(range+2*l)*t.fund[1]/100*(foot?1.65:.56)).dist,left=Math.floor(slots*l*t.fund[1]/100)
+let foot=!k.includes(7),extraR=kind===30?4:kind===31?3:0,slotMult=kind===30?2:kind===31?1.6:1
+let field=search(g,[gates[i]],(key,len,v)=>minutes(t,key,len,foot,v),null,(range+extraR+2*l)*t.fund[1]/100*(foot?1.65:.56)).dist,left=Math.floor(slots*slotMult*l*t.fund[1]/100)
 for(let [j,v] of gates.map((v,j)=>[j,field.get(v)]).filter(a=>a[1]!=null).sort((a,b)=>a[1]-b[1])){
 if(result[j])continue
 let [b,lv]=t.lots[j],need=types[b][3]*lv
 if(need>left)continue
 result[j]=true;left-=need}}
 return result}
-let care=service([7],10,135),school=service([8,13],10,112),park=service([6],6,88),smog=cover([10,20,22,23,24,17],6)
+let care=service([7],10,135),school=service([8,13],10,112),park=service([6,30,31],6,88),smog=cover([10,20,22,23,24,17],6)
 let value=gates.map((a,i)=>Math.min(100,Math.max(0,(access[i]?25:0)+20*wet[i]+20*park[i]+18*care[i]+17*school[i]-35*smog[i]+(t.wards?.[i]===1?10:t.wards?.[i]===2?-10:0))))
 return {access,wet,value,smog,care,school,park,gates}}
 function peopleOf(t){
@@ -414,7 +415,7 @@ return {item:[1,4,7][i],units:[8,5,3][i],price:[4,9,18][i],left:3-(t.day-1)%3}}
 function stats(t,s){
 let net=network(t),power=0,beds=0,jobs=0,food=0,cost=0,levels=types.map(()=>0),offline=0,quality=0,homes=0
 t.lots.forEach(([k,l],i)=>{if(!k)return
-let a=types[k];cost+=a[6]*l*([3,15,17].includes(k)?t.fund?.[0]??100:[6,7,8,13,14].includes(k)?t.fund?.[1]??100:100)/100
+let a=types[k];cost+=a[6]*l*([3,15,17].includes(k)?t.fund?.[0]??100:[6,7,8,13,14,30,31].includes(k)?t.fund?.[1]??100:100)/100
 if(!net.access[i]){offline++;return}
 jobs+=a[2]*l;beds+=a[3]*l;power+=a[4]*l;food+=a[5]*l;levels[k]+=l
 if(a[3]){quality+=net.value[i];homes++}})
@@ -430,7 +431,7 @@ let tKeys=Object.entries(t.traffic||{}),exSum=0
 for(let [tk,tv] of tKeys){let cap=capacityRoad(t,tk);if(cap>0)exSum+=Math.max(0,tv/cap-.55)}
 let trafficFlow=tKeys.length?Math.round(Math.max(15,Math.min(100,100-(exSum/tKeys.length)*65-jam*2.5))):96
 let greenAct=s?.chain?.activePolicy==='green'&&(t.coffer?.checks?.length||0)>0
-let health=Math.round(Math.min(100,Math.max(0,(greenAct?8:0)+39+quality/Math.max(1,homes)*.54+Math.min(8,levels[14]*4)+(t.skills.includes(2)?8:0)+(s.pool>=150?6:0)-t.policy*8-(water<0?16:0)-(sewer<0?15:0)-(power<0?30:0)-(fed<0?15:0)-Math.min(15,jam)-Math.max(0,t.pop-staff)*.35)))
+let health=Math.round(Math.min(100,Math.max(0,(greenAct?8:0)+39+quality/Math.max(1,homes)*.54+Math.min(8,levels[14]*4)+Math.min(6,((levels[30]||0)+(levels[31]||0))*2)+(t.skills.includes(2)?8:0)+(s.pool>=150?6:0)-t.policy*8-(water<0?16:0)-(sewer<0?15:0)-(power<0?30:0)-(fed<0?15:0)-Math.min(15,jam)-Math.max(0,t.pop-staff)*.35)))
 cost=Math.ceil((cost+Object.values(t.wards||{}).filter(v=>v===1).length*.25+Object.values(t.signals||{}).filter(v=>v===1).length*.5+Object.keys(t.roads||{}).length*.018*(t.fund?.[2]??100)/100)*(t.buffs[1]?.7:1)*(greenAct?.85:1))
 let income=Math.floor(staff*(1.69+t.policy*.22)*(power<0?.55:1)*(t.buffs[2]?1.2:1)*(levels[8]?1.18:1)*(levels[13]?1.08:1)+(s.pool>=150?5:0)+(t.sold||0)+levels[16]*8+(t.routes?.length||0)*((t.skills.includes(3)?20:9)+levels[12]*4)-trade*.5)-cost
 let discCap=(levels[7]?5:3)+((t.coffer?.influence||0)>0?Math.min(3,Math.floor((t.coffer?.streak||0)/2)+(s?.chain?.activePolicy==='growth'?2:1)):0)
@@ -743,7 +744,7 @@ let lk=t.lots[j]?.[0]||0,zk=t.zones?.[j]||0
 let d=p.v.distanceTo(tile.lots[j].v)
 if(lk===1||lk===9||zk===1){if(d<minResD)return false}
 else if(lk>0&&d<minAnyD)return false}
-return p.v.length()>=Math.min(maxR*.42,tile.step*3.3)}
+return p.v.length()>=Math.min(maxR*.88,Math.max(maxR*.58,tile.step*3.8))}
 function findBestOutskirtsPad(t){
 let tile=groundMap(t),g=graph(t),net=network(t),conn=-1,connR=-1,unconn=-1,unconnScore=-1e9
 let gate=net.gates.find(x=>x>=0)??g.lots[0][0]
@@ -847,9 +848,9 @@ break}}}
 function owner(s,id){return Object.keys(s.players).find(u=>s.players[u].ids.includes(id))}
 function governor(s,r){return Object.keys(s.players).find(u=>s.players[u].region===r)}
 const tasks=['Обеспечь 165 рабочих мест','Улучши любое здание до уровня 2','Достигни населения 150 при счастье 75%','Внеси вклад в общую железную дорогу','Открой второй город','Построй школу и клинику','Доведи население до 200 при счастье 85%','Миссия роли','Миссия роли','Проведи новую улицу с сетями','Засели участок через зонирование','Привези мебель с фабрики на склад','Запусти производство машин','Открой грузовую линию между городами','Вырасти город до миллиона жителей']
-function ready(t,p,s,u){let a=stats(t,s);return [a.jobs>=165,t.lots.some(x=>x[1]>=2),t.pop>=150&&a.health>=75,s.donors.includes(u)||s.pool>=150,p.ids.length>=2,a.levels[7]&&a.levels[8],t.pop>=200&&a.health>=85,p.region===null?a.levels[6]>=7&&a.health>=90:p.ids.length>=3&&p.ids.reduce((n,i)=>n+s.towns[i].pop,0)>=400,p.region===null?a.margin>=0&&a.power>=0&&a.fed>=0&&t.pop>=175:t.grants>=2,!!t.extended,!!t.settled,t.moved?.includes(4),t.moved?.includes(7),Object.values(s.cargo||{}).some(v=>[v.from,v.to].includes(t.id)),t.peak>=1e6]}
+function ready(t,p,s,u){let a=stats(t,s);return [a.jobs>=165,t.lots.some(x=>x[1]>=2),t.pop>=150&&a.health>=75,s.donors.includes(u)||s.pool>=150,p.ids.length>=2,a.levels[7]&&a.levels[8],t.pop>=200&&a.health>=85,p.region===null?(a.levels[6]+(a.levels[30]||0)*2+(a.levels[31]||0)*2)>=7&&a.health>=90:p.ids.length>=3&&p.ids.reduce((n,i)=>n+s.towns[i].pop,0)>=400,p.region===null?a.margin>=0&&a.power>=0&&a.fed>=0&&t.pop>=175:t.grants>=2,!!t.extended,!!t.settled,t.moved?.includes(4),t.moved?.includes(7),Object.values(s.cargo||{}).some(v=>[v.from,v.to].includes(t.id)),t.peak>=1e6]}
 function extent(id){let q=id===0?.92:id%1000===0?.61+.34*((id/1000*37)%101)/100:(.24+.72*Math.pow((capacity(id)-140)/700,.9));return Math.max(.28,Math.min(.97,q))}
-types.push(['Космический центр',320,8,0,-5,0,6])
+types.push(['Космический центр',320,8,0,-5,0,6],['Большой парк',110,3,0,-1,0,4],['Ботанический сад',135,4,0,-2,0,5])
 const flightLive=S.flightLive,lunarBody=S.lunarBody,earthBody=S.earthBody,design=S.design,previewFlight=S.previewFlight
 function expedition(t,a,n,k,disc=1){
 let pad=t.lots.findIndex(v=>v[0]===29),m=t.mission
@@ -961,7 +962,7 @@ if(!old&&!network(t).access[n])return 'Проведи дорогу вдоль у
 if(old&&k!==old||l>=4)return 'Недоступно'
 if(t.cash<cost)return 'Недостаточно монет'
 t.cash-=cost;logTx(t,'build',-cost,(l?'Улучш.: ':'Стройка: ')+types[k][0]);points(t,l?9:5);delete t.zones[n];if(t.sites)delete t.sites[n];t.lots[n]=[k,l+1]
-}else if(op==='remove'){if(!Number.isInteger(n)||!t.lots[n]?.[0])return 'Нет здания';let [k,l]=t.lots[n];if(k===29&&t.mission&&!['done','lost'].includes(t.mission.phase))return 'Сначала заверши экспедицию';if(types[k][3]&&a.beds-l*types[k][3]<t.pop)return 'Сначала построй другое жильё';if([5,6].includes(k)&&a.levels[5]+a.levels[6]===l)return 'Оставь хотя бы одно место отдыха';let ref=Math.floor(types[k][1]*l*.35);t.cash+=ref;logTx(t,'build',ref,'Снос: '+types[k][0]);t.lots[n]=[0,0];delete t.inv[n] }else if(op==='route'){
+}else if(op==='remove'){if(!Number.isInteger(n)||!t.lots[n]?.[0])return 'Нет здания';let [k,l]=t.lots[n];if(k===29&&t.mission&&!['done','lost'].includes(t.mission.phase))return 'Сначала заверши экспедицию';if(types[k][3]&&a.beds-l*types[k][3]<t.pop)return 'Сначала построй другое жильё';if([5,6,30,31].includes(k)&&a.levels[5]+a.levels[6]+(a.levels[30]||0)+(a.levels[31]||0)===l)return 'Оставь хотя бы одно место отдыха';let ref=Math.floor(types[k][1]*l*.35);t.cash+=ref;logTx(t,'build',ref,'Снос: '+types[k][0]);t.lots[n]=[0,0];delete t.inv[n] }else if(op==='route'){
 if(!Number.isInteger(n)||!s.towns[n]||n===id||t.cash<laneCost(t)||t.routes?.includes(n))return 'Линия недоступна'
 for(let [a,b] of [[t,s.towns[n]],[s.towns[n],t]]){
 let tile=groundMap(a),j=tile.c.near.findIndex(c=>c.id===b.id),path=tile.optional[j]

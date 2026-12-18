@@ -1,3 +1,4 @@
+const isPark=k=>k===6||k===30||k===31
 function geology(cells,T){
 let V=(x,y,z)=>new T.Vector3(x,y,z),plates=[]
 for(let i=0;i<31;i++){
@@ -393,7 +394,7 @@ let proj=(Math.abs(X*c-Z*s)+Math.abs(X*s+Z*c))/(L||1)
 lim=Math.min(lim,(L-w-.018)/(proj||1))}
 if(lim>spotLim){spotLim=lim;spot=cand}}}
 p._spot=spot
-p._spotSetback=Math.min(p.k===29?1.32:1.15,Math.max(.22,spotLim/(d.step*(p.k===1?.32:.38))))}
+p._spotSetback=Math.min((p.k===30||p.k===31)?1.24:p.k===29?1.32:1.15,Math.max(.22,spotLim/(d.step*(p.k===1?.32:.38))))}
 for(let p of d.lots)if(p.k&&p.front)add(p.v,p.front,d.step*.07)
 d.addPavement=add;d.clearSpace=(x,z,r)=>!(grid.get(key(cell(x),cell(z)))||[]).some(([a,b,w])=>segPointDist(a.x,a.z,b.x,b.z,x,z)<=w+r)
 d.safeTree=(g,x,z,r)=>{
@@ -1221,9 +1222,9 @@ tile._roadAdj=roadAdj;tile._walkAdj=walkAdj;tile._edgeTrim=edgeTrim
 for(let [i,p] of ps.entries()){
 if(i%96===0){let oldSeed=seed;yield;seed=oldSeed}
 if(!h){let gNode=p.cell.find((v,idx)=>streets[E.link(v.num,p.cell[(idx+1)%p.cell.length].num)])||p.cell.find(v=>roadAdj.has(v));if(gNode)p.gate=gNode}
-let k=town.lots[i]?.[0],farmCol=field.clone().lerp(meadow(p.v),(c._cold||0)*.58+.18),color=k===2?farmCol:k&&k!==6?sidewalk:green[Math.floor(rand()*2)]
+let k=town.lots[i]?.[0],farmCol=field.clone().lerp(meadow(p.v),(c._cold||0)*.58+.18),color=k===2?farmCol:k&&!isPark(k)?sidewalk:green[Math.floor(rand()*2)]
 let natural=tool?.op!=='ward'&&k!==2&&!town.zones[i]&&!lens&&tool?.op!=='paint'
-if(k===1||k===6)color=meadow(p.v).lerp(verge,.36)
+if(k===1||isPark(k))color=meadow(p.v).lerp(verge,.36)
 else if(k&&k!==2)color=new T.Color('#b9bdaf')
 if(town.zones[i])color=meadow(p.v).lerp(new T.Color(zoneColors[town.zones[i]]),tool?.op==='paint'?.85:.42)
 if(tool?.op==='ward')color=new T.Color(wardColors[town.wards?.[i]||0])
@@ -1236,11 +1237,11 @@ let mid=mix(a,b,.5),score=mid.distanceTo(p.v)-.28*a.distanceTo(b)
 if(score<dist){p.front=mid;dist=score}}
 if(!k&&p.front&&false){}
 let sv=p._spot||p.v,sfit=p._spotSetback??p.fit??1
-if(natural&&k&&![1,6].includes(k)){
+if(natural&&k&&k!==1&&!isPark(k)){
 let sz=Math.min(step*.34*sfit,...p.cell.map((v,i)=>Math.max(0,segPointDist(v.x,v.z,p.cell[(i+1)%p.cell.length].x,p.cell[(i+1)%p.cell.length].z,sv.x,sv.z)-step*.145)*.7)),axis=p.front?p.front.clone().sub(sv).normalize():V(1,0,0)
 let a=sv.clone().addScaledVector(axis,-sz),b=sv.clone().addScaledVector(axis,sz)
 band(a,b,sz*2.02,.011,sidewalk)}
-if(k&&p.front)band(sv,p.front,step*(k===1?.064:.105),.019,kerb)
+if(k&&p.front)band(sv,p.front,step*(k===1?.064:isPark(k)?.054:.105),.019,kerb)
 
 if(h&&!k&&tool?.op==='paint'&&!town.zones[i]&&i<tile.lots.length)color=new T.Color(h.wet[i]?'#8de4d2':'#727f83');if(lens&&lens!=='traffic'&&h)color=tint(town,h,i)||color;p.k=k;let center=surface(p.v)
 for(let h=0;h<p.cell.length;h++){let a=p.cell[h],b=p.cell[(h+1)%p.cell.length]
@@ -1300,7 +1301,7 @@ let blocks=[],tints=[]
 for(let i=0;i<tile.lots.length;i++){
 let {v}=ps[i],[k,l]=town.lots[i]
 if(!k)continue
-let color=new T.Color([0,0xe29763,0xeab75e,0xd6e9eb,0x487398,0xffbd6e,0x378c56,0xffeee7,0xde8157][k]??0x859ea6),w=step*.28
+let color=new T.Color((k===30?0x2f8f53:k===31?0x36a374:[0,0xe29763,0xeab75e,0xd6e9eb,0x487398,0xffbd6e,0x378c56,0xffeee7,0xde8157][k])??0x859ea6),w=step*.28
 let [a,b,d,f]=[[-1,-1],[-1,1],[1,1],[1,-1]].map(([x,z])=>surface(V(v.x+w*x,0,v.z+w*z),.068))
 tri(a,b,d,color,blocks,tints);tri(d,f,a,color,blocks,tints)}
 tile.hint=mesh(tile.dot,blocks,tints);tile.hint.material.transparent=true;tile.born=performance.now()
@@ -1328,7 +1329,7 @@ if(i%40===39){let saved=seed;yield;seed=saved}
 let [k,l]=town.lots[i]||[0,0],v=k?(parcel._spot||parcel.v):parcel.v
 let isPop=k>0&&tile._focusLot===i
 let sFactor=parcel._spotSetback??parcel.setback??parcel.fit??1
-let size=step*(k===1?.28:k===29?.375:.325)*(k===29?Math.min(1.05,sFactor):sFactor)
+let size=step*(k===1?.28:k===29?.375:(k===30||k===31)?.39:.325)*(k===29?Math.min(1.05,sFactor):sFactor)
 let surf=surface(v,.038)
 let p
 if(isPop){tile.popGroup=group(tile.root,surf.x,surf.y,surf.z);p=group(tile.popGroup,0,0,0)}
@@ -1485,21 +1486,21 @@ return path}
 function buildGaragePath(lotA,lotB,roadNodes){
 if(!roadNodes||!roadNodes.length)return null
 let out=[]
-if(lotA){
+if(lotA&&!isPark(lotA.k)){
 let g0=lotA.v.clone();g0.drive=true;out.push(g0)
 if(lotA.front){let f0=lotA.front.clone();f0.drive=true;out.push(f0)}}
 let sIdx=0,eIdx=roadNodes.length-1
-if(lotA?.front&&roadNodes.length>=2){
+if(lotA?.front&&!isPark(lotA.k)&&roadNodes.length>=2){
 let i=lotA.cell.findIndex((a,k)=>mix(a,lotA.cell[(k+1)%lotA.cell.length],.5).distanceToSquared(lotA.front)<1e-4)
 if(i>=0){let ea=lotA.cell[i],eb=lotA.cell[(i+1)%lotA.cell.length]
 if((roadNodes[0]===ea&&roadNodes[1]===eb)||(roadNodes[0]===eb&&roadNodes[1]===ea))sIdx=1}}
-if(lotB?.front&&roadNodes.length-sIdx>=2){
+if(lotB?.front&&!isPark(lotB.k)&&roadNodes.length-sIdx>=2){
 let i=lotB.cell.findIndex((a,k)=>mix(a,lotB.cell[(k+1)%lotB.cell.length],.5).distanceToSquared(lotB.front)<1e-4)
 if(i>=0){let ea=lotB.cell[i],eb=lotB.cell[(i+1)%lotB.cell.length]
 let p1=roadNodes[eIdx],p2=roadNodes[eIdx-1]
 if((p1===ea&&p2===eb)||(p1===eb&&p2===ea))eIdx--}}
 for(let i=sIdx;i<=eIdx;i++)out.push(roadNodes[i])
-if(lotB){
+if(lotB&&!isPark(lotB.k)){
 if(lotB.front){let f1=lotB.front.clone();f1.drive=true;out.push(f1)}
 let g1=lotB.v.clone();g1.drive=true;out.push(g1)}
 return out}
@@ -1566,7 +1567,7 @@ let tail=d.exits[j]
 if(!tail||!tail.length)return null
 let hub=tail[0],adj=d._roadAdj
 if(!adj.has(hub))return null
-let choices=d.lots.filter(p=>p.front&&p.k&&p.k!==6&&p.k!==2)
+let choices=d.lots.filter(p=>p.front&&p.k&&!isPark(p.k)&&p.k!==2)
 let shift=(d.c.i+j*7)%Math.max(1,choices.length);choices.push(...choices.splice(0,shift))
 for(let p of choices){
 let a=lotRoadAnchor(d,p,adj)
@@ -1652,7 +1653,7 @@ for(let m of [old.body,old.lights,old.avatar]){m.dispose();m.material.dispose()}
 
 let streets=d._streets
 let beds=[],work=[],fun=[],serv=[],net=E.network(t)
-t.lots.forEach(([k,l],i)=>{if(!net.access[i])return;let a=E.types[k];for(let j=0;j<a[3]*l;j++)beds.push(i);for(let j=0;j<a[2]*l;j++)work.push(i);if(k===5||k===6)fun.push(i);if([3,7,14,15,17].includes(k))serv.push([i,k])})
+t.lots.forEach(([k,l],i)=>{if(!net.access[i])return;let a=E.types[k];for(let j=0;j<a[3]*l;j++)beds.push(i);for(let j=0;j<a[2]*l;j++)work.push(i);if(k===5||isPark(k))fun.push(i);if([3,7,14,15,17].includes(k))serv.push([i,k])})
 if(!old)yield
 work=E.hiring(t,net);let roadPathCache=new Map(),walkPathCache=new Map()
 let roadAdj=d._roadAdj,walkAdj=d._walkAdj
@@ -1662,20 +1663,23 @@ if(roadPathCache.has(k))return roadPathCache.get(k)
 let out=garage(d,d.lots[a],d.lots[b])
 if(out)out._meta=buildPathMeta(out,streets)
 roadPathCache.set(k,out);return out}
+function parkEntry(lot){if(!lot)return null;if(!isPark(lot.k))return lot.v;return lot.front?mix(lot.front,lot._spot||lot.v,.35):(lot._spot||lot.v)}
 function pedTrip(a,b){
 let k=a+'/'+b
 if(walkPathCache.has(k))return walkPathCache.get(k)
 let A=d.lots[a],B=d.lots[b],aa=lotRoadAnchor(d,A,walkAdj),bb=lotRoadAnchor(d,B,walkAdj)
 let nodes=aa&&bb?roadRoute(walkAdj,aa.node,bb.node):null
-let path=[A.v]
+let pA=parkEntry(A),pB=parkEntry(B),path=[pA]
 if(a!==b&&nodes){
-if(A.front&&B.front&&A.front.distanceToSquared(B.front)<.00001)path=[A.v,A.front,B.v]
-else path=curvedTrip(d,buildGaragePath(A,B,nodes))}
+if(A.front&&B.front&&A.front.distanceToSquared(B.front)<.00001)path=[pA,A.front,pB]
+else{
+let gp=buildGaragePath({...A,v:pA,k:0},{...B,v:pB,k:0},nodes)
+path=gp?curvedTrip(d,gp):[pA]}}
 path.walk=true
 path._meta=buildPathMeta(path,streets)
 path.minutes=path._meta.totalLen/d.step;walkPathCache.set(k,path);return path}
 // Select a reachable local destination using walking time, seats and the daily routine.
-let patrons=new Map(),facilities=d.lots.map((_,i)=>i).filter(i=>net.access[i]&&[5,6,7,8,11,13].includes(t.lots[i][0]))
+let patrons=new Map(),facilities=d.lots.map((_,i)=>i).filter(i=>net.access[i]&&[5,6,7,8,11,13,30,31].includes(t.lots[i][0]))
 let visitCache=new Map()
 function choose(home,kinds){
 let key=home+'-'+kinds.join(',')
@@ -1691,22 +1695,23 @@ if(score<min){target=i;min=score}}
 patrons.set(target,(patrons.get(target)||0)+1);return target}
 let oldPeds=new Map((old?.people||savedWalkers.get(d.c.id)||[]).map(p=>[p.serial,p]))
 savedWalkers.delete(d.c.id)
-let carDrivers=[]
+let carDrivers=[],streetMod=Math.max(1,Math.ceil(t.pop/24))
 for(let i=0;i<t.pop;i++){
 if(!old&&i%5===0)yield
 let person=t.families?.[i],serial=person?.identity??i,home=beds[i]??0,job=work[i]
 let age=person?.age??30,day=t.day||0,rest=(day+serial)%7===0,care=age>60&&(day+serial)%4===0
 let shopping=!!person?.meal&&net.access[person.shop]&&(day+serial)%3===0
-let main=rest?choose(home,[6,5]):job??choose(home,age<23?[8,13]:[6,5])
-let park=shopping?person.shop:choose(home,care?[7]:(day+serial)%3?[6]:[5,11]),j=main
+let main=rest?choose(home,[6,30,31,5]):job??choose(home,age<23?[8,13]:[6,30,31,5])
+let park=shopping?person.shop:choose(home,care?[7]:(day+serial)%3?[6,30,31]:[5,11]),j=main
 if(!pedTrip(home,main)._meta.totalLen)j=main=home
 if(!pedTrip(main,park)._meta.totalLen||!pedTrip(park,home)._meta.totalLen){park=home;shopping=false}
 let agenda=[home,main,park,home]
-let visit=shopping?'В магазине':({5:'В кафе',6:'В парке',7:'В клинике',11:'На рынке'})[t.lots[park][0]]||'Дома'
+let pk=t.lots[park][0]
+let visit=shopping?'В магазине':isPark(pk)?'В парке':({5:'В кафе',7:'В клинике',11:'На рынке'})[pk]||'Дома'
 let activity=main===home?'Дома':!rest&&job!=null?'На работе':[8,13].includes(t.lots[main][0])?'На занятиях':'На прогулке'
 
 let paths=[pedTrip(home,j),pedTrip(j,park),pedTrip(park,home)]
-let p={serial,home,job,park,agenda,activity,visit,name:first[(serial+(person?.origin??d.c.id))%16]+' '+last[Math.floor(serial/16)%last.length]+(i>=288?' '+(1+Math.floor(i/288)):''),shopping,role:person?.age>=68?'На пенсии':job==null?'Ищет работу':jobs[t.lots[job][0]],paths,v:V(),walkSpeed:.20+(i%7)*.018,sideSign:i%2?1:-1,shiftOff:((serial*2.71)%8.4)-3.6,simS:-1,phaseId:-9,carIdx:-1,status:'Дома'}
+let p={serial,home,job,park,agenda,activity,visit,name:first[(serial+(person?.origin??d.c.id))%16]+' '+last[Math.floor(serial/16)%last.length]+(i>=288?' '+(1+Math.floor(i/288)):''),shopping,role:person?.age>=68?'На пенсии':job==null?'Ищет работу':jobs[t.lots[job][0]],paths,v:V(),walkSpeed:.088+(i%7)*.011,sideSign:i%2?1:-1,shiftOff:((serial*2.71)%8.4)-3.6,showStreet:i<24||(i%streetMod===0),simS:-1,phaseId:-9,carIdx:-1,status:'Дома'}
 let prev=oldPeds.get(serial)
 if(prev?.visible&&prev.simS>=0&&prev.agenda[prev.phaseId+1]!=null){
 let leg=prev.phaseId
@@ -1714,13 +1719,13 @@ if(leg>=0&&leg<=2){
 p.agenda[leg]=prev.agenda[leg];p.agenda[leg+1]=prev.agenda[leg+1]
 p.paths[leg]=prev.paths[leg];p.initialized=true;p.enRoute=prev.enRoute;p.simS=prev.simS;p.phaseId=leg;p.lastSeen=prev.lastSeen
 if(leg<2)p.paths[leg+1]=pedTrip(p.agenda[leg+1],p.agenda[leg+2])}}
-if(!(prev?.visible&&prev.simS>=0)&&paths[0]._meta.totalLen>d.step*3.2&&carDrivers.length<Math.min(11,Math.max(4,Math.round(t.pop/24))))carDrivers.push(i)
+if(!(prev?.visible&&prev.simS>=0)&&paths[0]._meta.totalLen>d.step*3.2&&carDrivers.length<Math.min(8,Math.max(3,Math.round(t.pop/30))))carDrivers.push(i)
 people.push(p)}
 if(following>=people.length)following=-1
 let seenRun=new Set(),truckN=0
 for(let run of (t.runs||[])){
 if(run.r<0)continue
-if(truckN>=5)break
+if(truckN>=4)break
 let rk=run.i+'>'+run.j
 if(seenRun.has(rk))continue
 let path=garage(d,d.lots[run.i],d.lots[run.j])
@@ -1729,7 +1734,7 @@ let fwd=buildPathMeta(path,streets),rev=buildPathMeta(path.slice().reverse(),str
 if(fwd.totalLen<.5)continue
 seenRun.add(rk)
 let cargoCol=['#ffba3a','#ffebaf','#ba8141','#ae7348','#924c37','#888888','#bfd7e2','#3087bf','#624579'][run.r]||'#ffba3a'
-vehicles.push({kind:'truck',identity:'truck'+run.i+'/'+run.j+'/'+run.r,loops:[fwd,rev],leg:0,meta:fwd,s:0,wait:truckN*1.15,dir:1,speed:1.7,col:cargoCol,topCol:cream,w:.17,h:.13,l:.37,braking:false,ownerIdx:-1});truckN++}
+vehicles.push({kind:'truck',identity:'truck'+run.i+'/'+run.j+'/'+run.r,loops:[fwd,rev],leg:0,meta:fwd,s:0,wait:truckN*1.35,dir:1,speed:1.7,col:cargoCol,topCol:cream,w:.17,h:.13,l:.37,braking:false,ownerIdx:-1});truckN++}
 for(let [ci,pi] of carDrivers.entries()){
 if(!old&&ci%6===0)yield
 let p=people[pi],c0=roadTrip(p.home,p.agenda[1]),c1=roadTrip(p.agenda[1],p.park),c2=roadTrip(p.park,p.home)
@@ -1739,14 +1744,14 @@ else if(c0&&p.park===p.home){let cRet=roadTrip(p.agenda[1],p.home);if(cRet)loops
 if(!loops)continue
 p.carIdx=vehicles.length
 let meta=loops[0]
-vehicles.push({kind:'car',identity:'car'+p.serial,loops,leg:0,meta,s:0,wait:ci*.85,dir:1,speed:1.8,col:['#a6d4dc','#e35b4a','#fff2dc','#f0c965','#6ab0d6','#b7a5e8'][ci%6],topCol:glass,w:.14,h:.09,l:.29,braking:false,ownerIdx:pi})}
-for(let [si,[lotIdx,kind]] of serv.slice(0,4).entries()){
-let dst=beds[(si*7)%Math.max(1,beds.length)]??fun[0]??0
-if(dst===lotIdx)continue
+vehicles.push({kind:'car',identity:'car'+p.serial,loops,leg:0,meta,s:0,wait:ci*.95,dir:1,speed:1.8,col:['#a6d4dc','#e35b4a','#fff2dc','#f0c965','#6ab0d6','#b7a5e8'][ci%6],topCol:glass,w:.14,h:.09,l:.29,braking:false,ownerIdx:pi})}
+for(let [si,[lotIdx,kind]] of serv.slice(0,3).entries()){
+let dst=beds[(si*7)%Math.max(1,beds.length)]??0
+if(dst===lotIdx||isPark(t.lots[dst]?.[0]))continue
 let cFwd=roadTrip(lotIdx,dst),cRev=roadTrip(dst,lotIdx)
 if(!cFwd||!cRev||cFwd._meta.totalLen<1)continue
 let sCol=kind===7?'#f5f7fa':kind===14?'#e04a38':'#45c4b0',tCol=kind===7?'#eb4d55':kind===14?'#ffda70':glass
-vehicles.push({kind:'service',identity:'service'+lotIdx,loops:[cFwd._meta,cRev._meta],leg:0,meta:cFwd._meta,s:0,wait:si*1.35,dir:1,speed:1.95,col:sCol,topCol:tCol,w:.19,h:.125,l:.38,braking:false,ownerIdx:-1})}
+vehicles.push({kind:'service',identity:'service'+lotIdx,loops:[cFwd._meta,cRev._meta],leg:0,meta:cFwd._meta,s:0,wait:si*1.6,dir:1,speed:1.95,col:sCol,topCol:tCol,w:.19,h:.125,l:.38,braking:false,ownerIdx:-1})}
 crowd=group(d.root)
 avatar=new T.InstancedMesh(cube,new T.MeshLambertMaterial(),Math.max(1,people.length*5));avatar.frustumCulled=false;avatar.castShadow=false;crowd.add(avatar)
 for(let v of vehicles){
@@ -1799,7 +1804,8 @@ for(let i=x-1;i<=x+1;i++)for(let j=z-1;j<=z+1;j++){
 let set=grid.get(i*65536+j);if(!set)continue
 for(let [u,q] of set){
 if(u===v||grid===occupancy&&u.pose!==q||p.distanceToSquared(q)>.52)continue
-if(grid===priorityGrid&&u.hold!=null&&simTime-u.hold>.75&&((v.stuck||0)>(u.stuck||0)+.15||((v.stuck||0)===(u.stuck||0)&&String(u.identity||'')>String(v.identity||''))))continue
+if(grid===priorityGrid&&p.f.dot(q.f)<-.55)continue
+if(grid===priorityGrid&&u.hold!=null&&simTime-u.hold>.65&&((v.stuck||0)>(u.stuck||0)+.15||((v.stuck||0)===(u.stuck||0)&&String(u.identity||'')>String(v.identity||''))))continue
 let delta=V().subVectors(p,q),clear=false
 for(let axis of [p.f,p.r,q.f,q.r]){
 let span=(v.l*Math.abs(axis.dot(p.f))+v.w*Math.abs(axis.dot(p.r))+u.l*Math.abs(axis.dot(q.f))+u.w*Math.abs(axis.dot(q.r)))*.5
@@ -1811,7 +1817,7 @@ let m=v.meta,p,f,r
 if(d){
 let a=samplePath(m,s),b=samplePath(m,s+.17),c=samplePath(m,s-.17)
 let yaw=Math.atan2(b.x-c.x,b.z-c.z),x=Math.sin(yaw),z=Math.cos(yaw)
-let lane=Math.max(v.w*.62+.027,d.step*.045)*smooth(0,.5,Math.min(s,m.totalLen-s))
+let lane=Math.min(d.step*.072,Math.max(v.w*.74+.036,d.step*.060))*smooth(0,.42,Math.min(s,m.totalLen-s))
 p=surface(V(a.x-z*lane,0,a.z+x*lane),.065);p.local=p.clone();p.yaw=yaw
 p.applyMatrix4(d.root.matrix);f=V(x,0,z).transformDirection(d.root.matrix);r=V(z,0,-x).transformDirection(d.root.matrix)
 }else{
@@ -1834,7 +1840,7 @@ v.pose=start;start.s=v.s;occupy(v,start)}
 if(travel>0){
 if(!v.scan||v.scan.m!==v.meta||v.scan.dir!==sign||Math.abs(v.scan.s-v.s)>.105){
 let scan=v.scan={m:v.meta,s:v.s,dir:sign,pts:[]}
-for(let offset=.22;offset<.74;offset+=.22)scan.pts.push(lanePose(v,d,v.s+sign*Math.min(offset,remain)))}
+for(let offset=.20;offset<=.44;offset+=.22)scan.pts.push(lanePose(v,d,v.s+sign*Math.min(offset,remain)))}
 let path=v.scan.pts
 let busy=!v.yieldBypass&&path.some(p=>blocked(v,p)||blocked(v,p,priorityGrid))
 if(busy){
@@ -1866,7 +1872,15 @@ if(v.wait>0){v.wait-=simDt;continue}
 let gap=ahead?(ahead.s-v.s)*dir:Infinity
 let desired=Math.min(Math.min(v.s,meta.totalLen-v.s)<1.1?.72:v.baseSpeed,Math.max(0,(gap-.63)*1.8)),braking=desired<v.speed
 v.speed+=(desired-v.speed)*Math.min(1,simDt*3)
-if(!advanceLane(v,null,Math.min(v.speed*simDt,Math.max(0,gap-.58))))continue
+let prevS=v.s
+v.yieldBypass=(v.stuck||0)>1.6
+let ok=advanceLane(v,null,Math.min(v.speed*simDt,Math.max(0,gap-.58)))
+let moved=ok&&Math.abs(v.s-prevS)>1e-4
+if(!moved&&simDt>0){
+v.stuck=(v.stuck||0)+simDt
+if(v.stuck>3.5){v.pose=null;v.hold=null;v.yieldBypass=false;v.s=dir>0?0:meta.totalLen;v.wait=2.0;v.speed=0;v.stuck=0;continue}
+}else if(moved){v.stuck=0;v.hold=null;v.yieldBypass=false}
+if(!ok)continue
 if(v.s>=meta.totalLen-1e-7&&dir>0||v.s<=1e-7&&dir<0){
 v.s=dir>0?meta.totalLen:0;v.pose=null;v.dir=-dir;v.wait=1.8;v.speed=0;continue}
 ahead=v
@@ -1933,19 +1947,23 @@ v.speed+=(desired-v.speed)*Math.min(1,simDt*(desired<v.speed?5.5:2.4))
 if(v.speed<.02&&desired===0)v.speed=0
 v.braking=braking
 let prevS=v.s
-v.yieldBypass=(v.stuck||0)>2.2
+v.yieldBypass=(v.stuck||0)>1.5
 let ok=advanceLane(v,d,v.speed*simDt)
 let moved=ok&&Math.abs(v.s-prevS)>1e-4
-if(!moved&&!atSignal&&simDt>0){
+if(!moved&&!atSignal&&simDt>0&&(v.pose||v.wait<=0)){
 v.stuck=(v.stuck||0)+simDt
-if(v.stuck>4.2){v.pose=null;v._pos=null;v.hold=null;v.yieldBypass=false;v.leg=(v.leg+1)%v.loops.length;v.meta=v.loops[v.leg];v.s=0;v.wait=2.0+(i%4)*.65;v.speed=0;v.stuck=0;continue}
+if(v.stuck>3.2){v.pose=null;v._pos=null;v.hold=null;v.yieldBypass=false;v.leg=(v.leg+1)%v.loops.length;v.meta=v.loops[v.leg];v.s=0;v.wait=2.0+(i%4)*.65;v.speed=0;v.stuck=0;continue}
 }else if(moved){v.stuck=0;v.hold=null;v.yieldBypass=false}
 if(!ok)continue
 if(v.s>=v.meta.totalLen-1e-7){v.pose=null;v._pos=null
 if(v.retiring){v.parked=true;continue}
 
 v.leg=(v.leg+1)%v.loops.length;v.meta=v.loops[v.leg];v.s=0;v.wait=.8;v.speed=0;continue}
-let gp=v.pose.local,yaw=v.pose.yaw
+let gp=v.pose.local,targetYaw=v.pose.yaw
+if(v.yaw==null)v.yaw=targetYaw
+let da=((targetYaw-v.yaw+pi*3)%tau)-pi
+v.yaw+=da*Math.min(1,simDt*12)
+let yaw=v.yaw
 sp.tx=Math.sin(yaw);sp.tz=Math.cos(yaw)
 qtn.setFromAxisAngle(up,yaw)
 let isFollow=d===current()&&v.ownerIdx>=0&&v.ownerIdx===following
@@ -1981,11 +1999,11 @@ if(!crowd)return
 crowd.visible=zoom>115;if(!crowd.visible&&following<0)return
 walkCity(d,people,avatar,vehicles,following)}
 function walkCity(d,people,avatar,vehicles,following){
-let count=0,walkersShown=0,idleSlot=new Map()
+let count=0,idleSlot=new Map()
 for(let [i,p] of people.entries()){
 let ht=(hour+24+p.shiftOff)%24,phaseId=ht<6?-1:ht<14.5?0:ht<19?1:2
 // Keep a walker on the same leg through schedule changes and day rollovers.
-let dt=Math.max(0,Math.min(.18,simTime-(p.lastSeen??simTime)))
+let pedDt=Math.max(0,Math.min(.048,simTime-(p.lastSeen??simTime)))
 p.lastSeen=simTime
 let clockPhase=phaseId
 if(p.enRoute)phaseId=p.phaseId
@@ -1993,24 +2011,25 @@ else if(p.phaseId>=0&&p.phaseId<2&&(clockPhase<0||clockPhase>p.phaseId+1))phaseI
 let from=phaseId<0?p.home:p.agenda[phaseId],k=phaseId<0?p.home:p.agenda[phaseId+1]
 let path=phaseId>=0?p.paths[phaseId]:null,meta=path?._meta
 let start=[6,14.5,19][phaseId],elapsed=ht-start
-let duration=meta?.totalLen?Math.min(phaseId===0?7.0:4.2,Math.max(.35,meta.totalLen/(p.walkSpeed*2.0))):0
+let duration=meta?.totalLen?Math.min(phaseId===0?8.0:5.0,Math.max(.55,meta.totalLen/(p.walkSpeed*2.0))):0
 let due=phaseId!==p.phaseId&&p.initialized
-let v,moving=p.enRoute||phaseId>=0&&from!==k&&meta.totalLen>0&&(due||elapsed>=0&&elapsed<duration)&&p.finished!==phaseId,tx=0,tz=1
+let v,moving=p.enRoute||phaseId>=0&&from!==k&&meta.totalLen>0&&(due||elapsed>=0&&elapsed<duration)&&p.finished!==phaseId,tx=0,tz=1,parkLeg=0,sitDrop=0
 if(p.finished!==phaseId)p.finished=-1
 p.status=moving?['В пути',p.shopping?'За покупками':'По делам','Возвращается домой'][phaseId]:phaseId===0?p.activity:phaseId===1?p.visit:'Дома'
 p.phaseId=phaseId;if(!moving)p.simS=-1
 let driver=p.carIdx>=0?vehicles[p.carIdx]:null
 if(driver?.pose){p.simS=-1;p.status='За рулём';p.v.copy(driver.pose.local);p.visible=false;continue}
 if(driver){p.simS=-1;k=p.agenda[driver.leg];moving=false;p.status=['Дома',p.activity,p.visit][driver.leg]}
-let canWalk=moving&&(walkersShown<22||i===following)
-let canIdle=!moving&&(p.status==='В парке'||p.status==='В кафе')&&((idleSlot.get(k)||0)<4||i===following)
+let lotK=d.lots[k]?.k||0,inPark=!moving&&isPark(lotK),inCafe=!moving&&lotK===5&&p.status==='В кафе'
+let maxParkVis=(lotK===30||lotK===31)?12:8
+let canWalk=moving&&(p.enRoute||p.showStreet||i===following)
+let canIdle=(inPark&&((idleSlot.get(k)||0)<maxParkVis||i===following))||(inCafe&&((idleSlot.get(k)||0)<4||i===following))
 p.visible=canWalk||canIdle||i===following
 p.initialized=true
 if(!p.visible){p.v.copy(d.lots[k].v);continue}
 if(moving){
-walkersShown++
 if(!p.enRoute)p.simS=due?0:meta.totalLen*elapsed/duration
-else p.simS=Math.min(meta.totalLen,p.simS+dt*p.walkSpeed)
+else p.simS=Math.min(meta.totalLen,p.simS+pedDt*p.walkSpeed)
 p.enRoute=p.simS<meta.totalLen
 if(!p.enRoute)p.finished=phaseId
 let sp=samplePath(meta,p.simS),a=samplePath(meta,p.simS-.32),b=samplePath(meta,p.simS+.32)
@@ -2019,18 +2038,39 @@ let sw=d.step*.113*p.sideSign*smooth(0,d.step*.36,Math.min(p.simS,meta.totalLen-
 v=surface(V(sp.x-tz*sw,0,sp.z+tx*sw),.065)
 }else{
 let lot=d.lots[k],slot=idleSlot.get(k)||0;idleSlot.set(k,slot+1)
+let sv=lot._spot||lot.v
+if(inPark){
+let parkR=Math.min(lotK===6?.46:.64,d.step*(lotK===6?.22:.30)),mode=slot%3
+if(mode===0){
+let dir=i%2?1:-1,ang=(i*1.93+simTime*.14*dir)%tau,r=parkR*(.76+.10*Math.sin(ang*2))
+v=surface(V(sv.x+Math.cos(ang)*r,0,sv.z+Math.sin(ang)*r),.065)
+tx=-Math.sin(ang)*dir;tz=Math.cos(ang)*dir
+parkLeg=.016*Math.sin(simTime*2.8+i)
+}else if(mode===1){
+let bA=(Math.floor(slot/3)*1.57+.78)%tau,r=parkR*.48
+v=surface(V(sv.x+Math.cos(bA)*r,0,sv.z+Math.sin(bA)*r),.065)
+sitDrop=-.028
+let look=bA+pi+Math.sin(simTime*.75+i)*.22
+tx=Math.sin(look);tz=Math.cos(look)
+}else{
+let pairIdx=Math.floor(slot/6),side=Math.floor(slot/3)&1,pairA=(k*1.7+pairIdx*2.3)%tau,r=parkR*.58
+let cx=sv.x+Math.cos(pairA)*r,cz=sv.z+Math.sin(pairA)*r,sep=side?-.095:.095,faceA=pairA+pi*.5
+v=surface(V(cx+Math.cos(faceA)*sep,0,cz+Math.sin(faceA)*sep),.065)
+let lookA=side===0?faceA:faceA+pi
+tx=Math.sin(lookA+Math.sin(simTime*1.1+i)*.14);tz=Math.cos(lookA+Math.sin(simTime*1.1+i)*.14)}
+}else{
 let pairIdx=slot>>1,side=slot&1,pairA=(k*1.7+pairIdx*2.3)%tau,ringR=Math.min(.48,d.step*.24)*(1+(pairIdx%2)*.45)
-let cx=lot.v.x+Math.cos(pairA)*ringR,cz=lot.v.z+Math.sin(pairA)*ringR
+let cx=sv.x+Math.cos(pairA)*ringR,cz=sv.z+Math.sin(pairA)*ringR
 let sep=side===0?-.11:.11,faceA=pairA+pi*.5
 v=surface(V(cx+Math.cos(faceA)*sep,0,cz+Math.sin(faceA)*sep),.065)
 let lookA=side===0?faceA:faceA+pi
-tx=Math.sin(lookA+Math.sin(simTime*1.4+i)*.15);tz=Math.cos(lookA+Math.sin(simTime*1.4+i)*.15)}
+tx=Math.sin(lookA+Math.sin(simTime*1.2+i)*.15);tz=Math.cos(lookA+Math.sin(simTime*1.2+i)*.15)}}
 p.v.copy(v)
-let leg=moving?.024*Math.sin(simTime*5.2+i):0,yaw=Math.atan2(tx,tz)
+let leg=moving?.019*Math.sin(simTime*3.1+i):parkLeg,yaw=Math.atan2(tx,tz)
 qtn.setFromAxisAngle(up,yaw)
 function part(lx,ly,lz,w,h,l,c){
 let ox=lx*tz+lz*tx,oz=-lx*tx+lz*tz
-vPos.set(v.x+ox,v.y+ly,v.z+oz);vScl.set(w,h,l);mt.compose(vPos,qtn,vScl)
+vPos.set(v.x+ox,v.y+ly+sitDrop,v.z+oz);vScl.set(w,h,l);mt.compose(vPos,qtn,vScl)
 avatar.setMatrixAt(count,mt);avatar.setColorAt(count++,color.set(c))}
 part(0,.136,0,.09,.122,.082,i===following?'#ffff28':['#ea5d42','#7c4cee','#16836e','#ffca45','#287abb'][i%5])
 part(0,.238,0,.098,.102,.098,['#fbd69a','#ba825f','#f2b383'][i%3]);part(0,.283,0,.105,.042,.103,i%2?glass:'#59331d')
@@ -2357,7 +2397,7 @@ box('Городской план','<div id="choices"></div><div class="grid" id=
 let tabs=['roads','zones','civic','maps','wards'],tips=['Протяни улицу через пустую землю. Концы дойдут до границ участков. Для изменения уже существующих дорог используй узлы.','Выше число — больше спрос. Проведи кистью по подключённым участкам.','Укажи место на карте. Жёлтая обводка показывает прирост охвата. Подтверди стройку отдельной кнопкой.','Красный отмечает проблемные районы. Нажми на участок, чтобы узнать подробности.','Проведи кистью по земле и зданиям. Новое правило заменяет предыдущее. Число справа показывает площадь в участках.']
 function selectTab(i){tabs.forEach((name,j)=>{$('#'+name).style.display=i===j?'grid':'none';$('#choices').children[j].classList.toggle('active',i===j)});$('#explain').textContent=tips[i]}
 ;['Улицы','Зоны','Службы','Карта','Районы'].forEach((label,i)=>btn($('#choices'),label,()=>selectTab(i)))
-for(let k of [6,8,7]){let locked=E.locked(t,k);btn($('#civic'),E.types[k][0]+(locked?' · от '+E.locks[k]+' жителей':' · '+E.price(t,k,0)+' ◈'),()=>services(k)).disabled=locked}
+for(let k of [6,30,31,8,7]){let locked=E.locked(t,k);btn($('#civic'),E.types[k][0]+(locked?' · от '+E.locks[k]+' жителей':' · '+E.price(t,k,0)+' ◈'),()=>services(k)).disabled=locked}
 selectTab(0)
 for(let k of [1,2,3,0]){
 let count=t.lots.filter((_,i)=>(t.wards?.[i]||0)===k).length
@@ -2385,7 +2425,7 @@ if(current()&&currentCell.r>=0)rebuild()}
 function edit(op,k,label){
 dlg.close();if(tool)endTool()
 if(zoom<175)travel(id,260)
-tool={op,k,id};lens=op==='map'?k:op==='service'?({6:'park',7:'care',8:'school'})[k]:'';side.hidden=true
+tool={op,k,id};lens=op==='map'?k:op==='service'?({6:'park',30:'park',31:'park',7:'care',8:'school'})[k]:'';side.hidden=true
 let bar=document.createElement('div');bar.id='editor';document.body.append(bar)
 bar.innerHTML='<div><b>'+label+'</b><br><span id=hint>'+(op==='signal'?'Выбери отмеченный перекрёсток':op==='ward'?'Закрась территорию района':op==='avenue'?'Проведи линию через пустые участки':op==='road'?'Начало → конец · цена за сегмент':op==='paint'?'Проведи кистью по участкам':'Красный — проблема · бирюза — норма')+'</span></div>'
 btn(bar,'План',()=>{endTool();planMenu()});btn(bar,'Готово',endTool,'action')
@@ -2795,7 +2835,7 @@ let d=current(),v=ground(e.clientX,e.clientY)
 if(!d||!v||tool.id!==id)return
 let near=localPoint(currentCell,v),idx=-1,best=3*d.step**2
 d.lots.forEach((p,i)=>{let q=insideLot(p,near)?-1:p.v.distanceToSquared(near);if(q<best){best=q;idx=i}})
-let t=cur(),k=tool.k,field=({6:'park',7:'care',8:'school'})[k]
+let t=cur(),k=tool.k,field=({6:'park',30:'park',31:'park',7:'care',8:'school'})[k]
 if(idx===tool.pick&&tool.day===t.day)return
 tool.day=t.day;tool.pick=idx;tool.valid=false;$('#place').disabled=true
 if(trace){dispose(trace);trace=null}
@@ -3022,6 +3062,7 @@ finally{renderer.setScissorTest(false);g.removeFromParent();clear(g);geo.dispose
 async function start(){
 if(online){if(!token){let a=new Uint8Array(24);crypto.getRandomValues(a);token=Array.from(a,x=>x.toString(16).padStart(2,'0')).join('');localStorage.setItem(location.pathname,token)}
 if(!await send())return
+if(me()&&E.spaceportAllowed){for(let tid of me().ids||[]){let t=s.towns[tid],pad=t?.lots.findIndex(b=>b[0]===29);if(pad>=0&&!E.spaceportAllowed(t,pad)&&(!t.mission||['done','lost','ready'].includes(t.mission.phase))){await act('relocate_pad');break}}}
 setInterval(async()=>{if(!lock&&await send()){
 for(let d of cache.values())if(d.signature!==signature(townOf(d.c.id)))drop(d)
 if(current()&&currentCell.r>=0&&current().lastDay!==cur().day){current().lastDay=cur().day;crowdTileId=-1;if(zoom>105)spawnPeople()}syncRoutes();dirty=true;panel()}},4000)}

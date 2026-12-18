@@ -55,12 +55,24 @@ disposeFxGroup(tile)
 if(!tile||!tile.root)return
 ensureGlow()
 let fxGroup=group(tile.root),step=tile.step||.4
-let roadPts=[],minSep=(step*.68)**2
-if(tile._roadAdj){
-let idx=0
-for(let [n,adj] of tile._roadAdj.entries()){
-if(adj.length>=2&&idx++%2===0){
-if(!roadPts.some(q=>q.distanceToSquared(n)<minSep)){roadPts.push(n);if(roadPts.length>=56)break}}}}
+let roadPts=[],minSep=(step*.85)**2,segIdx=0
+if(tile.edges&&tile._streets){
+for(let [a,b,main] of tile.edges){
+if(main)continue
+let key=E.link(a.num,b.num),lv=tile._streets[key]
+if(!lv||lv<2||tile._ruralHwEdges?.has(key))continue
+let len=a.distanceTo(b)
+if(len<step*.45)continue
+let mx=(a.x+b.x)*.5,mz=(a.z+b.z)*.5
+let nx=-(b.z-a.z)/len,nz=(b.x-a.x)/len
+let halfW=step*(lv===3?.148:.125),verge=halfW+step*.05
+let side0=(segIdx++%2?1:-1),chosen=null
+for(let side of [side0,-side0]){
+let px=mx+nx*side*verge,pz=mz+nz*side*verge
+if(tile.clearSpace&&!tile.clearSpace(px,pz,.045))continue
+if(roadPts.some(q=>(q.x-px)**2+(q.z-pz)**2<minSep))continue
+chosen={x:px,z:pz,ux:-nx*side,uz:-nz*side};break}
+if(chosen){roadPts.push(chosen);if(roadPts.length>=52)break}}}
 let lampPole=null,lampArm=null,lampGlow=null,lampPool=null
 if(roadPts.length){
 lampPole=new T.InstancedMesh(cyl,new T.MeshLambertMaterial({color:0x24303c}),roadPts.length)
@@ -70,25 +82,22 @@ lampPool=sharedGlowGeo?new T.InstancedMesh(sharedGlowGeo,sharedGlowMat,roadPts.l
 lampPole.frustumCulled=lampArm.frustumCulled=lampGlow.frustumCulled=false
 if(lampPool)lampPool.frustumCulled=false
 for(let [i,v] of roadPts.entries()){
-let adj=tile._roadAdj.get(v),nb=adj[0]?.[0],ox=.09*step,oz=.09*step,armAng=0
-if(nb){let dx=nb.x-v.x,dz=nb.z-v.z,ln=Math.hypot(dx,dz)||1;ox=-dz/ln*step*.13;oz=dx/ln*step*.13}
-let ux=-ox/(Math.hypot(ox,oz)||1),uz=-oz/(Math.hypot(ox,oz)||1)
-armAng=Math.atan2(ux,uz)
-let p=surface(V(v.x+ox,0,v.z+oz),.045)
+let {ux,uz}=v,armAng=Math.atan2(ux,uz)
+let p=surface(V(v.x,0,v.z),.045)
 _q.identity()
 _p.set(p.x,p.y+.18,p.z);_s.set(.022,.36,.022);_m.compose(_p,_q,_s);lampPole.setMatrixAt(i,_m)
 _q.setFromAxisAngle(up,armAng)
 _p.set(p.x+ux*.04,p.y+.36,p.z+uz*.04);_s.set(.018,.018,.09);_m.compose(_p,_q,_s);lampArm.setMatrixAt(i,_m)
 _q.identity()
 _p.set(p.x+ux*.075,p.y+.34,p.z+uz*.075);_s.set(.055,.048,.055);_m.compose(_p,_q,_s);lampGlow.setMatrixAt(i,_m)
-if(lampPool){_p.set(p.x+ux*.05,p.y+.032,p.z+uz*.05);_s.set(step*.56,1,step*.56);_m.compose(_p,_q,_s);lampPool.setMatrixAt(i,_m)}}
+if(lampPool){_p.set(p.x+ux*.06,p.y+.032,p.z+uz*.06);_s.set(step*.54,1,step*.54);_m.compose(_p,_q,_s);lampPool.setMatrixAt(i,_m)}}
 lampPole.instanceMatrix.needsUpdate=true;lampArm.instanceMatrix.needsUpdate=true;lampGlow.instanceMatrix.needsUpdate=true
 fxGroup.add(lampPole,lampArm,lampGlow)
 if(lampPool){lampPool.instanceMatrix.needsUpdate=true;fxGroup.add(lampPool)}}
 let winLots=[]
 for(let [i,lot] of tile.ps.entries()){
 let k=town.lots[i]?.[0]||0
-if(k>0&&![3,6,15,19,29].includes(k)){winLots.push(lot._spot||lot.v);if(winLots.length>=56)break}}
+if(k>0&&![3,6,15,19,29,30,31].includes(k)){winLots.push(lot._spot||lot.v);if(winLots.length>=56)break}}
 let winPool=null
 if(winLots.length&&sharedGlowGeo){
 winPool=new T.InstancedMesh(sharedGlowGeo,sharedGlowMat,winLots.length)
@@ -213,7 +222,7 @@ let now=performance.now()
 if(zoom>125&&now-lastEvTry>38000&&(!evState||now>evState.end||evState.id!==tile.c.id)){
 lastEvTry=now
 let festLots=[],anyLots=[]
-town.lots.forEach(([k],i)=>{if(k===5||k===6||k===11)festLots.push(i);if(k)anyLots.push(i)})
+town.lots.forEach(([k],i)=>{if(k===5||k===6||k===11||k===30||k===31)festLots.push(i);if(k)anyLots.push(i)})
 if(festLots.length&&Math.random()<.65){
 let idx=festLots[Math.floor(Math.random()*festLots.length)]
 evState={id:tile.c.id,kind:'festival',lot:idx,label:'🎉 Фестиваль в городе',col:0xffe26b,end:now+16000}}

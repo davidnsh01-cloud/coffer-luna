@@ -196,7 +196,8 @@ if(!sandbox&&(!own()||currentCell.r<0)){mine();return}
 let t=sandbox?testFlightTown:cur(),m=t.mission,site=sandbox?0:t.lots.findIndex(b=>b[0]===29)
 flightPage=null
 if(!sandbox&&site<0){
-let net=E.network(t),n=t.lots.findIndex(([k],i)=>!k&&net.access[i]&&!t.zones[i]&&(!E.spaceportAllowed||E.spaceportAllowed(t,i)))
+let net=E.network(t),gMap=E.groundMap(t),g=E.streetGraph(gMap)
+let n=t.lots.map((_,i)=>i).filter(i=>!t.lots[i]?.[0]&&net.access[i]&&!t.zones[i]&&g.fit[i]>=.35&&(!E.spaceportAllowed||E.spaceportAllowed(t,i))).sort((a,b)=>gMap.lots[b].v.length()-gMap.lots[a].v.length())[0]??-1
 box('Лунная программа','<p>'+nameOf(id)+' · '+t.cash+' ◈</p><p>Построй космоцентр на окраине города (вдали от жилых кварталов), собери многоступенчатую ракету и выведи корабль к Лунаре. Центру нужны дорога и 5 единиц энергии. Содержание 6 ◈/день.</p>')
 if(n>=0)btn(dlg,'Построить на окраине (участок № '+(n+1)+') · '+E.price(t,29,0)+' ◈',async()=>{if(await act('build',n,29))spaceProgram()},'action')
 else btn(dlg,'Провести дорогу на окраину',planMenu)
