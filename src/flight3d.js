@@ -1465,7 +1465,7 @@ mapEncSoi=null;mapEncDot=null;mapApDot=null;mapPeDot=null;mapTliRing=null;mapFoc
 if(renderer){try{renderer.dispose()}catch{};renderer=null}
 terrainMesh=padGroup=null;scene=null;cam=null;fog=null;shipFrame=null;shipSig='';shipMeta=null;planetBodyKind='';terrainBodyKind='';cloudGroup=null;puffs=[];lastW=lastH=lastDpr=0}
 
-function overview(output,time,distance,yaw,pitch,ratio){
+function overview(output,time,distance,yaw,pitch,ratio,fade=1){
 initMapScene()
 let earth=E.planetPos('earth',time),moon=E.lunarBody(time)
 let focus=toMapVec(earth.x,earth.y,0,new T.Vector3()).multiplyScalar(1-cl((distance-420)/1800,0,1))
@@ -1481,10 +1481,18 @@ mapCam.aspect=ratio;mapCam.near=Math.max(.1,distance*.001);mapCam.far=140000;map
 mapCam.position.set(Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch)).multiplyScalar(distance).add(focus)
 mapCam.lookAt(focus);mapCam.updateMatrixWorld()
 if(mapSunGlow)mapSunGlow.scale.setScalar(E.SUN.r*MAP_SCALE*cl(distance/260,6,24))
-output.render(mapScene,mapCam)
+// The main view supplies its own live planet and moon in a second pass.
+let restore=[]
+function temporarily(obj,key,value){restore.push([obj,key,obj[key]]);obj[key]=value}
+temporarily(mapEarth,'visible',false)
+temporarily(mapMoon,'visible',false)
+for(let obj of mapScene.children)if(obj.isPoints||obj===mapMoonOrbit||obj.isLineLoop){
+let mat=obj.material
+temporarily(mat,'opacity',mat.opacity*fade*(obj===mapMoonOrbit?cl((500-distance)/200,0,1):1))}
+try{output.render(mapScene,mapCam)}finally{for(let [obj,key,v] of restore)obj[key]=v}
 return [...mapBodies.values()].map(e=>[e.def,e.mesh]).concat([[E.MOON,mapMoon],[E.SUN,new T.Object3D()]]).map(([b,m])=>{
 let p=m.position.clone().project(mapCam)
-return {b,x:(p.x+1)*innerWidth/2,y:(1-p.y)*innerHeight/2,r:b.r*MAP_SCALE*innerHeight/(.808*m.position.distanceTo(mapCam.position)),depth:p.z}})}
+return {b,x:(p.x+1)*innerWidth/2,y:(1-p.y)*innerHeight/2,r:b.r*MAP_SCALE*innerHeight*mapCam.projectionMatrix.elements[5]/(-2*m.position.clone().applyMatrix4(mapCam.matrixWorldInverse).z),depth:p.z}})}
 return {resetOrbit,overview,init,render,renderMap,orbit,zoomBy,mapOrbit,mapZoomBy,setMapFocus,buildRocketGroup,dispose}
 })()
 

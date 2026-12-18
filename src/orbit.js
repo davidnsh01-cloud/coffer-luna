@@ -1825,12 +1825,14 @@ dirty=true}
 function camera(){
 let w=innerWidth,h=innerHeight
 dx=mobile?w*.49:(w+(side.hidden?0:264))/2;dy=mobile&&!side.hidden?h*.39:h*.49
+let inset=smooth(.14,.42,zoom)
+dx=w/2+(dx-w/2)*inset;dy=h/2+(dy-h/2)*inset
 scale=Math.min((mobile?w:w-260)*.414,h*(mobile?.295:.365))*zoom/R
 tilt=.43*smooth(70,220,zoom)+.36*smooth(200,470,zoom)
 basis()
 cam.position.copy(center).multiplyScalar(R+9000*Math.cos(tilt)).addScaledVector(north,-9000*Math.sin(tilt))
 cam.up.copy(north);cam.lookAt(target.copy(center).multiplyScalar(R))
-Object.assign(cam,{left:-dx/scale,right:(w-dx)/scale,top:dy/scale,bottom:(dy-h)/scale,near:zoom<4?10:6000,far:zoom<4?18000:11200})
+Object.assign(cam,{left:-dx/scale,right:(w-dx)/scale,top:dy/scale,bottom:(dy-h)/scale,near:zoom<4?10:6000,far:zoom<4?24000:11200})
 cam.updateProjectionMatrix();cam.updateMatrixWorld()
 sun.position.copy(target).addScaledVector(center,63).addScaledVector(north,-22).addScaledVector(right,-41);sun.target.position.copy(target);sun.target.updateMatrixWorld()
 renderer.shadowMap.enabled=true;renderer.shadowMap.autoUpdate=false
@@ -2332,6 +2334,7 @@ const luna=makeLuna()
 const skyChart=document.createElement('canvas'),chart=skyChart.getContext('2d')
 skyChart.style.pointerEvents='none';cv.before(skyChart)
 let chartPitch=.72,chartAngle=0,chartHits=[],starsFar=Array.from({length:225},(_,i)=>[(i*.75487766)%1,(i*.56984029)%1,1+i%4])
+const atlasCam=cam.clone()
 function drawAtlas(){
 if(zoom>2.55&&skyChart.hidden)return
 skyChart.hidden=zoom>2.55
@@ -2339,7 +2342,9 @@ let g=chart,w=innerWidth,h=innerHeight,dpr=Math.min(2,devicePixelRatio)
 if(skyChart.width!==Math.round(w*dpr)||skyChart.height!==Math.round(h*dpr)){
 skyChart.width=Math.round(w*dpr);skyChart.height=Math.round(h*dpr);g.setTransform(dpr,0,0,dpr,0,0)}
 g.clearRect(0,0,w,h);chartHits=[]
-let far=zoom<.14;skyChart.style.zIndex=far?"1":""
+let far=zoom<.14;skyChart.style.zIndex=""
+// Ease the city UI away before the orbital labels appear.
+document.body.style.setProperty('--local-ui',smooth(.24,.38,zoom))
 document.body.classList.toggle('atlas',far)
 if(zoom>2.55)return
 let z=Math.max(0,Math.log(.65/zoom)),pan=smooth(2.8,6.8,z),t=cur()?.mission?.time??ticker
@@ -2349,7 +2354,7 @@ let x=((u*w+l*(center.x*8+chartAngle*14+z*3))%w+w)%w,y=((v*h+l*center.y*8)%h+h)%
 g.fillStyle=l===4?'#ffe3b9':'#bee1ff';g.globalAlpha=(.25+.14*Math.sin(ticker*.7+u*333))*l*.54
 g.fillRect(x,y,l*.4,l*.4)}
 g.globalAlpha=1
-if(!far){
+if(zoom>=.30){
 // Perspective sky from Selene. Project only the hemisphere ahead of the
 // observer, rejecting objects occluded by the solid globe.
 let earth=Space.planetPos('earth',t)
@@ -2368,9 +2373,24 @@ g.beginPath();g.arc(x,y,r,0,tau);g.fill()
 chartHits.push({x,y,b:body,r})
 if(skyMouse&&Math.hypot(x-skyMouse[0],y-skyMouse[1])<18){g.font='13px system-ui';g.fillStyle='#fff';g.fillText(body.name,x+9,y-7)}}
 return}
-let dist=7.5/zoom*Math.max(1,1.12/Math.min(1.12,w/h))
-let bodies=Flight3D.overview(renderer,t,dist,chartAngle,chartPitch,w/h)
-g.clearRect(0,0,w,h)
+// Match the perspective radius to the live orthographic globe.
+let fade=1-smooth(.15,.21,zoom)
+let dist=Space.EARTH.r*1e-5*h/(2*Math.tan(22*pi/180)*scale*R)
+let bodies=Flight3D.overview(renderer,t,dist,chartAngle,chartPitch,w/h,fade)
+let earth=bodies.find(p=>p.b.id==='earth'),moon=bodies.find(p=>p.b.id==='moon')
+let cx=dx+(earth.x-dx)*fade,cy=dy+(earth.y-dy)*fade
+let unit=scale+(earth.r/R-scale)*fade
+atlasCam.copy(cam)
+Object.assign(atlasCam,{left:-cx/unit,right:(w-cx)/unit,top:cy/unit,bottom:(cy-h)/unit})
+atlasCam.updateProjectionMatrix()
+// The lunar projection is shared with turnMoon, including during UI easing.
+if(zoom<.15){
+luna.position.copy(center).multiplyScalar(moon.depth<earth.depth?R*1.5:-R*1.5).addScaledVector(right,(moon.x-cx)/unit).addScaledVector(north,(cy-moon.y)/unit)
+luna.scale.setScalar(moon.r/unit)}
+earth.x=cx;earth.y=cy
+let lunarScreen=luna.position.clone().project(atlasCam)
+moon.x=(1+lunarScreen.x)*w/2;moon.y=(1-lunarScreen.y)*h/2;moon.r=luna.scale.x*unit
+g.globalAlpha=1-smooth(.15,.24,zoom)
 g.font='600 12px system-ui';g.textAlign='center'
 let labels=[]
 for(let point of bodies.sort((a,b)=>a.depth-b.depth)){
@@ -2383,7 +2403,8 @@ let ty=y+Math.max(r,4)+16
 for(let offset of [0,16,-34,32,-50,48,-66,64]){
 let yy=ty+offset
 if(labels.some(([a,c])=>Math.abs(x-a)<75&&Math.abs(yy-c)<16))continue
-labels.push([x,yy]);g.strokeStyle='#07101f';g.lineWidth=3;g.strokeText(b.name,x,yy);g.fillStyle='#eef6ff';g.fillText(b.name,x,yy);break}}}
+labels.push([x,yy]);g.strokeStyle='#07101f';g.lineWidth=3;g.strokeText(b.name,x,yy);g.fillStyle='#eef6ff';g.fillText(b.name,x,yy);break}}
+g.globalAlpha=1}
 function chartTap(x,y){
 let a=chartHits.filter(p=>Math.hypot(p.x-x,p.y-y)<Math.max(17,p.r)).sort((a,b)=>Math.hypot(a.x-x,a.y-y)-Math.hypot(b.x-x,b.y-y))[0]
 if(!a)return
@@ -2392,14 +2413,18 @@ box(b.name,'<p>'+ (b.star?'Звезда':b.id==='moon'?'Спутник Селе�
 btn(dlg,'Вернуться к Селене',()=>{dlg.close();fly(center,1)},'action')}
 function turnMoon(dt){
 moonClock+=dt
-luna.visible=zoom<2.55&&zoom>=.14
+luna.visible=zoom<2.55
 if(!luna.visible)return
-let lp=Space.lunarBody(cur()?.mission?.time??ticker),phase=Math.atan2(lp.y,lp.x)
-let rad=R*scale,orbit=rad*Space.MOON.orbitR/Space.EARTH.r
-let span=Math.min(orbit,Math.min(innerWidth*.41,innerHeight*.61))
-let x=span*Math.cos(phase),y=span*.59*Math.sin(phase)
-let r=Math.min(span*.144,rad*Space.MOON.r/Space.EARTH.r)*(1-smooth(1.55,2.55,zoom))
-luna.position.copy(center).multiplyScalar(-R*1.15).addScaledVector(right,x/scale).addScaledVector(north,y/scale)
+let lp=Space.lunarBody(cur()?.mission?.time??ticker)
+let a=lp.x*Math.cos(chartAngle)+lp.y*Math.sin(chartAngle)
+let b=lp.y*Math.cos(chartAngle)-lp.x*Math.sin(chartAngle)
+// Limit apparent orbital extent as the camera approaches the surface.
+let rad=R*scale,focal=innerHeight/(2*Math.tan(22*pi/180))
+let angular=Math.min(rad/Space.EARTH.r,Math.max(rad/zoom*1.15,Math.min(innerWidth*.44,innerHeight*.53))/Space.MOON.orbitR)
+let projected=angular/(1+b*Math.cos(chartPitch)*angular/focal)
+let x=a*projected,y=b*Math.sin(chartPitch)*projected
+let r=Math.min(projected*Space.MOON.r,Math.min(innerWidth,innerHeight)*.054)*(1-smooth(1.55,2.55,zoom))
+luna.position.copy(center).multiplyScalar(b<0?R*1.5:-R*1.5).addScaledVector(right,x/scale).addScaledVector(north,y/scale)
 luna.quaternion.copy(cam.quaternion);luna.rotateZ(-.19);luna.rotateY(moonClock*.088)
 luna.scale.setScalar(r/scale)}
 
@@ -2592,12 +2617,12 @@ let [x,y]=touches.get(e.pointerId),a=e.clientX,b=e.clientY,pinch=touches.size===
 touches.set(e.pointerId,[a,b]);drag+=Math.hypot(x-a,y-b)
 if(pinch&&prior>0){let [u,v]=touches.values();wheel(gap()/prior,(u[0]+v[0])/2,(u[1]+v[1])/2);return}
 if(drag<4||satPress&&e.pointerType!=='mouse'&&drag<=12)return
-if(zoom<.14){chartAngle-=(a-x)*.005;chartPitch=Math.min(1.48,Math.max(-1.48,chartPitch+(b-y)*.005));return}
-center.addScaledVector(right,(x-a)/scale/R).addScaledVector(north,(b-y)/scale/R/Math.cos(tilt)).normalize();basis();dirty=true}
+if(zoom<.30){chartAngle-=(a-x)*.005;chartPitch=Math.min(1.48,Math.max(-1.48,chartPitch+(b-y)*.005));if(zoom<.045)return}
+center.addScaledVector(right,(x-a)/Math.max(scale*R,160)).addScaledVector(north,(b-y)/Math.max(scale*R,160)/Math.cos(tilt)).normalize();basis();dirty=true}
 cv.onpointercancel=e=>touches.delete(e.pointerId)
 cv.onpointerup=e=>{
 if(!touches.has(e.pointerId))return;touches.delete(e.pointerId)
-if(zoom<.14||chartHits.some(p=>Math.hypot(e.clientX-p.x,e.clientY-p.y)<17)){if(drag<6)chartTap(e.clientX,e.clientY);return}
+if(zoom<.14||zoom>=.30&&chartHits.some(p=>Math.hypot(e.clientX-p.x,e.clientY-p.y)<17)){if(drag<6)chartTap(e.clientX,e.clientY);return}
 let hit=satPress;satPress=null
 if(touches.size||dlg.open)return
 if(hit&&drag<=(e.pointerType==='mouse'?5:12)){tap=0;satelliteInfo(hit.owner);return}
@@ -2649,7 +2674,11 @@ animatePeople(dt)
 $('#badge').textContent=zoom<.14?'Солярис · 8 планет · 3D':following>=0&&people[following]?people[following].name+' · '+people[following].status:currentCell.r<0?'Океан':zoom<12?'216 стран · 23 754 города':zoom<125?title(id):'◉ '+nameOf(id)+' · '+nation(region)
 orbitals();renderNetwork()
 if(zoom>=135)renderer.shadowMap.needsUpdate=true
-if(zoom>=.14)renderer.render(scene,cam)}
+if(zoom>=.30)renderer.render(scene,cam)
+else{
+renderer.autoClear=false
+try{renderer.clearDepth();renderer.render(scene,atlasCam)}finally{renderer.autoClear=true}
+}}
 // Warm the city shader variants once, before the first interactive frame.
 // Keep the materials alive so Three retains the corresponding GL programs.
 const warmMaterials=[]
