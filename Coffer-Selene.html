@@ -2177,12 +2177,16 @@ b.capital=Math.max(0,b.capital)
 t.business[b.i]={capital:b.capital,until,portions:left%12,kind:t.lots[b.i][0],reputation:b.reputation,bonus:b.margin>=12?1:0}}
 return served}
 
+function career(p,kind){
+let xp=p?.practice?.[kind]||0
+return {kind,xp,rank:xp>=24?2:xp>=8?1:0}}
 function resident(t,i,assign=hiring(t)){
 let k=t.lots[assign[i]]?.[0]||0,p=peopleOf(t)[i],wage=k?7+(p?.edu||0)*2+(k%3):p?.age>=68?4:0,tax=k?2+t.policy:0,expense=2+(p?.deed?1:0)+(p?.rent??(1+i%3))-(p?.aid||0),balance=t.wallets?.[i]??(12+i%9)
 if(!k&&p?.remote&&p.age<68){wage=7+p.edu*2+p.remote.kind%3;tax=2+t.policy;expense+=p.remote.train?1:2}
 let bonus=[5,11].includes(k)&&t.business?.[assign[i]]?.kind===k?t.business?.[assign[i]]?.bonus||0:0
-wage+=bonus
-return {wage,tax,expense,balance,bonus,net:wage-tax-expense}}
+let profession=career(p,k||(p?.age<68?p?.remote?.kind:0))
+wage+=bonus+profession.rank
+return {profession,wage,tax,expense,balance,bonus,net:wage-tax-expense}}
 function rate(t){return t.output||[0,0,0]}
 function cityOrder(t){
 let i=(Math.floor((t.day-1)/3)+t.id)%3
@@ -2441,7 +2445,7 @@ return top}
 function regionalJobs(all,before){
 let cities=new Map()
 for(let t of all){
-t.incoming={};t.commuters=0
+t.incoming={};t.visitingMasters={};t.commuters=0
 if(!t.connections?.length){for(let p of t.families)delete p.remote;continue}
 let net=network(t),work=hiring(t,net),slots=[],used=[]
 for(let j of work)if(j!=null)used[j]=(used[j]||0)+1
@@ -2464,6 +2468,7 @@ let left=remaining.get(id)??(train?32:8)
 if(!left)continue
 let slot=dest.slots.find(v=>v.count&&v.edu<=p.edu)
 if(!slot)continue
+if(career(p,slot.k).rank===2)dest.t.visitingMasters[slot.i]=true
 slot.count--;remaining.set(id,left-1)
 p.remote={id,job:slot.i,kind:slot.k,train,stop:train?rail:stop}
 dest.t.incoming[slot.i]=(dest.t.incoming[slot.i]||0)+1;t.commuters++
@@ -2531,14 +2536,27 @@ if(r>=0&&keys.some(key=>flow[key]>=capacityRoad(t,key)*1.6)){delayed.push({i,j,r
 for(let key of keys)flow[key]=(flow[key]||0)+load
 if(r>=0||runs.length<8)runs.push({i,j,r,num,path,minutes:Math.ceil(route.time)})
 return true}
+// Freeze the instructor roster before payroll so iteration order cannot affect training.
+let masters={...t.visitingMasters}
+work.forEach((j,i)=>{if(j!=null&&career(ps[i],t.lots[j][0]).rank===2)masters[j]=true})
 t.wallets=ps.map((p,i)=>{
 let v=resident(t,i,work),home=p.home
 let nextJob=work[i]??-1
 if(nextJob!==p.job)remember(p,t.day,nextJob<0?'Завершение работы':types[t.lots[nextJob][0]][0]+' № '+(nextJob+1)+' · работа за '+v.wage+' ◈')
 p.job=nextJob;p.home=home
+let {kind,xp,rank}=v.profession
+if(kind&&xp<24&&(nextJob<0||a.power>=0)){
+let trained=nextJob>=0&&masters[nextJob]&&rank===0
+p.practice??={}
+let extra=p.intern?.kind===kind&&a.levels[8]&&a.power>=0
+p.practice[kind]=Math.min(24,xp+(trained?2:1)+(extra?1:0))
+if(extra&&(--p.intern.left===0||p.practice[kind]===24)){delete p.intern;remember(p,t.day,'Стажировка завершена')}
+let promoted=career(p,kind).rank
+if(promoted>rank)remember(p,t.day,types[kind][0]+' · '+(promoted===1?'специалист':'мастер')+' · со следующей смены +1 ◈')}
+
 if(home>=0&&p.bus==null){if(p.job>=0)travel(home,p.job,1);else if(p.remote)travel(home,p.remote.stop,1)}
 p.meal=false;if(t.day%24===0){p.age++;if(p.age===68)remember(p,t.day,'Выход на пенсию')
-if(p.age>=78){p.course=0;p.age=16;p.edu=0;p.job=-1;p.generation=(p.generation||1)+1;remember(p,t.day,'Следующее поколение · наследство семьи')}}
+if(p.age>=78){delete p.practice;delete p.intern;p.course=0;p.age=16;p.edu=0;p.job=-1;p.generation=(p.generation||1)+1;remember(p,t.day,'Следующее поколение · наследство семьи')}}
 if(p.course){
 if(p.age>=68)p.course=0
 else if(a.levels[8]&&a.power>=0&&!--p.course){
@@ -2553,7 +2571,7 @@ let sites=k=>active.filter(i=>t.lots[i][0]===k)
 for(let i of active){
 let [k,l]=t.lots[i],b=stock[i]??={},rec=recipe[k]
 if(rec&&a.power>=0&&net.wet[i]&&a.water>=0){
-let [raw,res]=rec,q=Math.min(l*((k===18?16:k===2?3:4)+(t.wards?.[i]===2?1:0)),raw<0?99:b[raw]||0,storage(i)-(b[res]||0))
+let [raw,res]=rec,q=Math.min(l*((k===18?16:k===2?3:4)+(t.wards?.[i]===2?1:0))+(masters[i]?1:0),raw<0?99:b[raw]||0,storage(i)-(b[res]||0))
 if(raw>=0)b[raw]=(b[raw]||0)-q
 b[res]=(b[res]||0)+q}
 if(k===11||k===5){
@@ -3069,6 +3087,13 @@ let [title,kinds]=neighbourhoods[n]
 plan.lots.forEach((i,j)=>t.lots[i]=[kinds[j],1])
 t.cash-=plan.cost;t.projectsBuilt=(t.projectsBuilt||0)+kinds.length
 logTx(t,'build',-plan.cost,title);points(t,12*kinds.length);return ''}
+if(op==='intern'){
+let i=t.families.findIndex(v=>v.origin===n&&v.identity===k),p=t.families[i]
+if(!p||p.age>=68||!a.levels[8]||a.power<0||t.cash<20)return 'Нужны школа, энергия и 20 ◈'
+let {kind,xp}=resident(t,i).profession
+if(!kind||xp>20||p.intern)return 'Стажировка недоступна'
+p.intern={kind,left:4};t.cash-=20;logTx(t,'build',-20,'Практика · '+types[kind][0])
+remember(p,t.day,'Стажировка · '+types[kind][0]);return ''}
 if(op==='study'){
 let p=t.families.find(v=>v.origin===n&&v.identity===k)
 if(!p||p.age>=68||!a.levels[8]||p.edu>=(a.levels[13]?3:2)||t.cash<25||p.course)return 'Обучение недоступно'
@@ -3591,8 +3616,12 @@ btn(dlg,p.name+'<span class=muted>'+p.status+' · '+p.role+' · дом '+(p.home
 function profile(i){
 let p=people[i],v=E.resident(cur(),i),a=E.stats(cur(),s)
 let distance=p.job===undefined?0:Math.round(current().lots[p.home].v.distanceTo(current().lots[p.job].v)/3)
-box(p.name,'<p>'+p.role+' · дом № '+(p.home+1)+(p.job===undefined?'':' · работа № '+(p.job+1))+'</p><div class=grid><div class=cell>Личный счёт<b>'+v.balance+' ◈</b></div><div class=cell>Остаток за день<b>'+v.net+' ◈</b></div></div><p>'+(cur().families?.[i]?.age>=68?'Пенсия ':'Зарплата ')+v.wage+' · налоги '+v.tax+' · расходы '+v.expense+'. Личные деньги хранятся отдельно от казны.</p><p>'+(p.job===undefined?'Ищу работу. Откройте новые вакансии.':a.power<0?'Опять отключили свет. Нам нужна энергия.':a.fed<0?'В магазинах мало еды. Нужна ферма.':distance>4?'До работы далеко, целых '+distance+' кварталов.':'Вечером встречаемся у места отдыха № '+(p.park+1)+'.')+'</p>')
+box(p.name,'<p>'+p.role+' · дом № '+(p.home+1)+(p.job===undefined?'':' · работа № '+(p.job+1))+'</p><div class=grid><div class=cell>Личный счёт<b>'+v.balance+' ◈</b></div><div class=cell>Остаток за день<b>'+v.net+' ◈</b></div></div><p>'+(cur().families?.[i]?.age>=68?'Пенсия ':'Зарплата ')+v.wage+' · налоги '+v.tax+' · расходы '+v.expense+'. Личные деньги хранятся отдельно от казны.</p><p>'+(cur().families?.[i]?.age>=68?'Я на пенсии.':cur().families?.[i]?.remote?'Езжу на работу в соседний город.':p.job===undefined?'Ищу работу. Откройте новые вакансии.':a.power<0?'Опять отключили свет. Нам нужна энергия.':a.fed<0?'В магазинах мало еды. Нужна ферма.':distance>4?'До работы далеко, целых '+distance+' кварталов.':'Вечером встречаемся у места отдыха № '+(p.park+1)+'.')+'</p>')
 let citizen=cur().families?.[i]
+let {kind,xp,rank}=v.profession
+if(kind)dlg.insertAdjacentHTML('beforeend','<div class=cell>'+E.types[kind][0]+' · '+['Ученик','Специалист','Мастер'][rank]+'<b>'+(rank===2?'Надбавка +2 ◈ в день':xp+' / '+(rank?24:8)+' опыта · далее +1 ◈ в день')+'</b><small>'+(rank===2?'Учит новичков на предприятии. На производстве даёт +1 к выпуску при наличии сырья.':'Опыт сохраняется при смене места работы по специальности.')+'</small></div>')
+if(citizen?.intern)dlg.insertAdjacentHTML('beforeend','<p>Стажировка · '+E.types[citizen.intern.kind][0]+' · осталось смен '+citizen.intern.left+'<br>+1 опыт за смену по специальности при работающей школе.</p>')
+else if(own()&&kind&&xp<=20&&citizen&&a.levels[8])btn(dlg,'Стажировка · +1 опыт на 4 смены · 20 ◈',async()=>{if(await act('intern',citizen.origin,citizen.identity))profile(i)},'slim')
 if(citizen?.remote)dlg.insertAdjacentHTML('beforeend','<p>'+nameOf(citizen.remote.id)+' · '+E.types[citizen.remote.kind][0]+' · '+(citizen.remote.train?'электричка за 1':'автобус за 2')+' ◈</p>')
 if(citizen?.bus!=null)dlg.insertAdjacentHTML('beforeend','<p>На работу · автобус № '+(citizen.bus+1)+(citizen.transfer==null?'':' → № '+(citizen.transfer+1))+'</p>')
 if(citizen?.tier!=null){
