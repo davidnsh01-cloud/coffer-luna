@@ -381,7 +381,7 @@ function rawStart(t){return t.lots.reduce((v,[k,l])=>v+types[k][4]*l,0)}
 function found(t){
 Object.assign(t,{roads:{},fund:[100,100,100],stage:0,peak:t.pop,inv:{},traffic:{},runs:[],families:[],sold:0,events:[],served:t.pop})
 let g=graph(t)
-if(!t.village)for(let b of t.lots.filter(a=>a[0]===3).slice(0,2))b[1]++;while(rawStart(t)<16){let v=t.lots.find(a=>a[0]===3&&a[1]<4);if(!v)break;v[1]++}
+if(!t.village)for(let b of t.lots.filter(a=>a[0]===3).slice(0,2))b[1]=Math.min(4,b[1]+1);while(rawStart(t)<16){let v=t.lots.find(a=>a[0]===3&&a[1]<4);if(!v)break;v[1]++}
 t.walk={}
 for(let k of [11,12,17,18,15])if(!t.lots.some(a=>a[0]===k))t.lots[t.lots.findIndex(a=>!a[0])]=[k,1]
 t.roads=starter(t,g)
@@ -925,6 +925,68 @@ b.history=[{riders:b.riders,avoided:b.avoided,cost:12*b.size},...(b.history||[])
 for(let j=1;j<r.path.length;j++){
 let key=link(r.path[j-1],r.path[j]);flow[key]=(flow[key]||0)+2*b.size}}}
 // Rural surplus is evaluated only when a neighbouring mayor opens the exchange.
+// Unclaimed towns replay their staggered planning rounds on demand.
+// The replay never reads the viewer's state or mutates the shared world.
+const councils=[
+ ['Семейные кварталы',[8,6,1,7,9,5]],
+ ['Промышленный центр',[22,23,10,12,4,8]],
+ ['Аграрный округ',[2,18,12,11,2,5]],
+ ['Университетский город',[8,13,4,6,7,9]]]
+function councilRound(s,id){
+let d=(s.epoch||0)+(id*17%9)
+return Math.min(24,Math.floor(d/9))}
+function councilTown(s,id){
+let t=town(id),round=councilRound(s,id),style=(id*7+kindOf(id))%councils.length
+let [title,plan]=councils[style],history=[],fund=0,cursor=0
+let levels=Array(types.length).fill(0),beds=0,jobs=0,power=0,food=0
+function add(k){levels[k]++;beds+=types[k][3];jobs+=types[k][2];power+=types[k][4];food+=types[k][5]}
+for(let [k,l] of t.lots)if(k)for(let j=0;j<l;j++)add(k)
+let receipts=s.granaries?.[id]?.receipts||[]
+for(let n=1;n<=round;n++){
+let day=n*9-id*17%9
+let revenue=receipts[n]||0
+fund+=80+Math.floor(Math.min(t.pop,jobs)*.23)+revenue
+let [k,why]=power<8?[3,'Резерв энергии']:!levels[15]||120+levels[15]*100<t.pop+8?[15,'Чистая вода']:!levels[17]||levels[17]*200<t.pop+8?[17,'Очистка стоков']:food<t.pop?[2,'Не хватает зерна']:!levels[18]?[18,'Местный хлеб']:!levels[12]?[12,'Доставка товаров']:!levels[11]?[11,'Розничная торговля']:beds<t.pop+6?[1,'Мало свободного жилья']:jobs<t.pop*.8?[4,'Новые вакансии']:revenue?[2,'Спрос соседей']:[plan[cursor%plan.length],title]
+let i=t.lots.findIndex(([b,l])=>b===k&&l===1)
+if(i<0||levels[k]<2&&k!==3)i=t.lots.findIndex(([b],i)=>!b&&i<120)
+if(i<0)continue
+let l=t.lots[i][1],saved=s.procurement?.[id]?.grants?.[n]||0,cost=Math.max(1,price(t,k,l)-saved)
+if(cost>fund)continue
+fund-=cost;t.lots[i]=[k,l+1];add(k)
+if(why===title)cursor++
+let growth=power>=0&&levels[17]&&levels[15]?Math.max(0,Math.min(3,beds-t.pop,jobs-t.pop,food-t.pop)):0
+t.pop+=growth
+history.push({day,k,i,cost,saved,why,growth,level:l+1})}
+t.council={round,title,history,fund,power,beds,jobs,food}
+return t}
+// One shared procurement contract per district and planning round.
+function tenders(s,t){
+let result=[]
+for(let v of geography?.get(t.id)?.near||[]){
+let id=v.id
+if(v.r<0||s.towns[id])continue
+let clock=(s.epoch||0)+id*17%9,round=Math.floor(clock/9)
+if(s.procurement?.[id]?.round===round)continue
+let style=(id*7+kindOf(id))%councils.length
+let item=[[2,0,2],[0,2,0],[1,2,1],[0,1,2]][style][round%3]
+let qty=[6,3,4][item],pay=qty*(prices[item]+1+(round+id)%2)
+result.push({id,round,item,qty,pay,left:9-clock%9,name:goods[item],title:councils[style][0]})}
+return result.sort((a,b)=>a.left-b.left)}
+function fillTender(s,t,id,round){
+let deal=tenders(s,t).find(v=>v.id===id&&v.round===round)
+if(!deal)return 'Заказ уже закрыт или изменился'
+let {item,qty,pay,name}=deal
+if(t.goods[item]<qty)return 'Недостаточно товара'
+let net=network(t)
+if(!t.lots.some(([k],i)=>k===12&&net.access[i]))return 'Подключи грузовой терминал'
+s.procurement??={}
+let grants=s.procurement[id]?.grants||[]
+if(round<24)grants[round+1]=Math.floor(pay/2)
+s.procurement[id]={round,grants}
+t.goods[item]-=qty;t.cash+=pay
+logTx(t,'trade',pay,'Заказ соседей · '+name)
+t.exportsToday=(t.exportsToday||0)+pay
+return ''}
 function suppliers(s,t){
 let day=s.epoch||0,list=[]
 for(let v of geography?.get(t.id)?.near||[]){
@@ -943,12 +1005,15 @@ if(t.cash<k)return 'Недостаточно средств'
 let net=network(t)
 if(!t.lots.some(([b],i)=>b===12&&net.access[i]))return 'Подключи грузовой терминал к дороге'
 s.granaries??={}
-s.granaries[n]={day:s.epoch||0,stock:offer.stock-offer.qty,sales:(s.granaries[n]?.sales||0)+offer.qty}
+let receipts=s.granaries[n]?.receipts||[],next=councilRound(s,n)+1
+if(next<=24)receipts[next]=(receipts[next]||0)+k
+s.granaries[n]={receipts,day:s.epoch||0,stock:offer.stock-offer.qty,sales:(s.granaries[n]?.sales||0)+offer.qty}
 t.cash-=k;logTx(t,'trade',-k,'Поставка продовольствия')
 t.freight={from:n,qty:offer.qty,due:t.day+1}
 return ''}
 function publishDay(t,ps,served,active,masters){
 let h=t.housing,day=t.day,stories=[],add=(title,text,lot,house)=>stories.push({title,text,lot,house})
+if(t.exportsToday){add('Заказы соседей','Выручка грузового терминала · +'+t.exportsToday+' ◈');t.exportsToday=0}
 let gap=ps.length-served
 if(gap)add('Без обеда · '+gap,'Проверь запасы и дорогу от склада до магазинов.',h.shops[0]?.i)
 if(h.premium)add('Дефицит в магазинах','По 2 ◈ продано порций · '+h.premium+'. Пополни запасы.')
@@ -1505,7 +1570,7 @@ if(p&&p.region===null&&p.ids.length>=2)return 'Мэр управляет дву�
 if(!p){
 if(k===1&&(governor(s,r)||Object.keys(s.players).length>=24))return 'Выбери роль мэра'
 p=s.players[u]={region:k===1?r:null,ids:[]}}
-p.ids.push(id);s.towns[id]=town(id)
+p.ids.push(id);s.towns[id]=n==='village'?town(id):councilTown(s,id)
 if(n==='village'){
 let v=s.towns[id];v.village=true;v.pop=32;v.cash=620
 let sites=[1,1,2,1,3,1,2,1,2,3,6]
@@ -1556,6 +1621,7 @@ let [title,kinds]=neighbourhoods[n]
 plan.lots.forEach((i,j)=>t.lots[i]=[kinds[j],1])
 t.cash-=plan.cost;t.projectsBuilt=(t.projectsBuilt||0)+kinds.length
 logTx(t,'build',-plan.cost,title);points(t,12*kinds.length);return ''}
+if(op==='supplyCouncil')return fillTender(s,t,n,k)
 if(op==='labRun'){
 let lab=t.lots.findIndex(([kind],i)=>kind===29&&t.families.some(p=>p.job===i&&career(p,29).rank===2&&p.age<68))
 if(lab<0||a.power<0||!network(t).access[lab])return 'Нужны мастер в космическом центре, дорога и энергия'
@@ -1657,6 +1723,6 @@ if(t.cash>24||a.income>0||t.relief===t.day)return 'Резерв доступен
 t.relief=t.day;t.cash+=60;logTx(t,'tax',60,'Резерв бюджета')
 }else return advanced(s,p,t,op,n,k)
 return ''}
-return {suppliers,priority,shareReserve,busUpgrade,busOptions,charters,neighbourhoods,blockPlans,districtPreview,homePrice,closed,parcel,strata,densityPlan,mayorAdvice,suggestLot,programmes,mayorPath,cityOrder,expansion,survey,groundMap,navigatorFor,commute,streetGraph,starter,proposal,impact,layout,design,previewFlight,runFlights,flightLive,lunarBody,earthBody,rocketParts:S.PARTS,sfsParts:S.SFS_PARTS,partById:S.PART_BY_ID,compileBlueprint:S.compileBlueprint,rocketPresets:S.PRESETS,orbitInfo:S.orbitInfo,predictEncounter:S.predictEncounter,conicPoints:S.conicPoints,normalizeConfig:S.normalizeConfig,G0:S.G0,AU_M:S.AU_M,SUN:S.SUN,PLANETS:S.PLANETS,BODY_BY_ID:S.BODY_BY_ID,MOON:S.MOON,MARS:S.MARS,EARTH:S.EARTH,CELL_M:S.CELL_M,marsBody:S.marsBody,planetPos:S.planetPos,targetBody:S.targetBody,bodyOf:S.bodyOf,qRot:S.qRot,qConj:S.qConj,computeInertia:S.computeInertia,CofferChain:C,cofferSnapshot,COLONY_MODULES,colonyStats,spaceportAllowed,initMarket,extent,zoneReason,configure,advance,network,link,plan,population,locks,locked,demand,resources,recipe,peopleOf,scales,hiring,tier,capacity,kindOf,districts,medals,price,laneCost,goods,quote,rate,bonus,town,resident,rawPower,act,fresh,cities,stats,tasks,ready,types,owner,governor,count}
+return {tenders,councilTown,councilRound,suppliers,priority,shareReserve,busUpgrade,busOptions,charters,neighbourhoods,blockPlans,districtPreview,homePrice,closed,parcel,strata,densityPlan,mayorAdvice,suggestLot,programmes,mayorPath,cityOrder,expansion,survey,groundMap,navigatorFor,commute,streetGraph,starter,proposal,impact,layout,design,previewFlight,runFlights,flightLive,lunarBody,earthBody,rocketParts:S.PARTS,sfsParts:S.SFS_PARTS,partById:S.PART_BY_ID,compileBlueprint:S.compileBlueprint,rocketPresets:S.PRESETS,orbitInfo:S.orbitInfo,predictEncounter:S.predictEncounter,conicPoints:S.conicPoints,normalizeConfig:S.normalizeConfig,G0:S.G0,AU_M:S.AU_M,SUN:S.SUN,PLANETS:S.PLANETS,BODY_BY_ID:S.BODY_BY_ID,MOON:S.MOON,MARS:S.MARS,EARTH:S.EARTH,CELL_M:S.CELL_M,marsBody:S.marsBody,planetPos:S.planetPos,targetBody:S.targetBody,bodyOf:S.bodyOf,qRot:S.qRot,qConj:S.qConj,computeInertia:S.computeInertia,CofferChain:C,cofferSnapshot,COLONY_MODULES,colonyStats,spaceportAllowed,initMarket,extent,zoneReason,configure,advance,network,link,plan,population,locks,locked,demand,resources,recipe,peopleOf,scales,hiring,tier,capacity,kindOf,districts,medals,price,laneCost,goods,quote,rate,bonus,town,resident,rawPower,act,fresh,cities,stats,tasks,ready,types,owner,governor,count}
 })()
 if(typeof module!=='undefined')module.exports=Engine

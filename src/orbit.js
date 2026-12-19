@@ -881,7 +881,7 @@ sun.castShadow=true;Object.assign(sun.shadow.camera,{left:-37,right:37,top:37,bo
 scene.add(sun,amb,sun.target)
 let zoom=1,goal=1,bearing=0,tilt=0,dx=0,dy=0,scale=1,mobile=false,center=byId.get(0).v.clone(),right=V(),north=V(),target=V(),flight=null,dirty=true,currentCell=byId.get(0),ghosts=new Map(),cache=new Map(),people=[],stamp=0,ticking=false,layer=0,auto=true
 function townOf(i){if(s.towns[i])return s.towns[i]
-if(!ghosts.has(i)){if(ghosts.size>90)ghosts.delete(ghosts.keys().next().value);ghosts.set(i,E.town(i))}return ghosts.get(i)}
+if(ghosts.get(i)?.council?.round!==E.councilRound(s,i)){if(ghosts.size>90)ghosts.delete(ghosts.keys().next().value);ghosts.set(i,E.councilTown(s,i))}return ghosts.get(i)}
 const current=()=>cache.get(id)
 const mix=(a,b,t)=>a.clone().lerp(b,t),smooth=(a,b,v)=>{let t=Math.min(1,Math.max(0,(v-a)/(b-a)));return t*t*(3-2*t)}
 function mesh(parent,arr,cols,lit=false){
@@ -1064,11 +1064,11 @@ function surface(p,y=0){return V(p.x,y+.075-(p.x*p.x+p.z*p.z)/(2*R),p.z)}
 // Precompute the exact same parcels and starter roads as the server. Only
 // numeric references cross the worker boundary (the live graph is cyclic).
 function makeStreetWorker(){
-self.onmessage=({data:{c,lots}})=>{
+self.onmessage=({data:{c,lots,round}})=>{
 for(let v of [c.v,c.east,c.south,...c.pts])Object.setPrototypeOf(v,THREE.Vector3.prototype)
 let d=streetMap(THREE,Engine,c),starter=lots?Engine.starter({lots},Engine.streetGraph(d)):null
 let ids=p=>p.map(n=>n.num??[n.x,n.z])
-postMessage({id:c.id,step:d.step,poly:ids(d.poly),city:ids(d.city),starter,
+postMessage({id:c.id,round,step:d.step,poly:ids(d.poly),city:ids(d.city),starter,
 nodes:d.nodes.map(n=>[n.x,n.z,...ids(n.neighbors)]),lots:d.lots.map(p=>[p.v.x,p.v.z,p.order,p.trim,...ids(p.cell)]),
 edges:d.edges.filter(e=>!e[2]).map(([a,b])=>[a.num,b.num]),highways:d.highways.map(ids),optional:d.optional.map(ids)})}}
 let prepared=new Map(),streetWorker=null,pendingStreet=null,workerFailed=false
@@ -1089,7 +1089,7 @@ if(prepared.size>24)prepared.delete(prepared.keys().next().value)
 primeStreets(jobsQueue.find(([p,k])=>!k&&!prepared.has(p.id)&&!cache.has(p.id))?.[0])}}
 pendingStreet=c.id
 let {id,i,r,v,east,south,pts,roadLinks}=c
-streetWorker.postMessage({c:{id,i,r,v:v.clone(),east:east.clone(),south:south.clone(),pts:pts.map(p=>p.clone()),roadLinks,near:c.near.map(({id,i,r})=>({id,i,r}))},lots:s.towns[id]?null:townOf(id).lots})
+streetWorker.postMessage({round:E.councilRound(s,id),c:{id,i,r,v:v.clone(),east:east.clone(),south:south.clone(),pts:pts.map(p=>p.clone()),roadLinks,near:c.near.map(({id,i,r})=>({id,i,r}))},lots:s.towns[id]?null:townOf(id).lots})
 }catch(err){fallback(err)}}
 function takeStreets(c){
 let data=prepared.get(c.id)
@@ -1101,7 +1101,7 @@ nodes.forEach((p,i)=>p.neighbors=decode(data.nodes[i].slice(2)))
 let ps=data.lots.map(([x,z,order,trim,...ids])=>({v:V(x,0,z),order,trim,cell:decode(ids),gate:nodes[ids[0]]}))
 let edges=data.edges.map(decode),highways=data.highways.map(decode)
 for(let path of highways)for(let j=1;j<path.length;j++)edges.push([path[j-1],path[j],true])
-return {c,nodes,ps,lots:ps,edges,highways,optional:data.optional.map(decode),poly:decode(data.poly),city:decode(data.city),step:data.step,rotors:[],buildings:null,starter:data.starter}}
+return {c,nodes,ps,lots:ps,edges,highways,optional:data.optional.map(decode),poly:decode(data.poly),city:decode(data.city),step:data.step,rotors:[],buildings:null,starter:data.starter,starterRound:data.round}}
 
 
 function drain(iter){let r;do{r=iter.next()}while(!r.done);return r.value}
@@ -1166,7 +1166,7 @@ function* paint(tile,town){
 let {root,ps,edges,step,c}=tile,P=[],C=[],ln=[],strip=[],acc=[],hedge=[],signs=[]
 let green=biomeColors(c).map(x=>x.clone())
 let h=town.roads?E.network(town):null
-let starterRoads=h?null:tile.starter||E.starter(town,E.streetGraph(tile))
+let starterRoads=h?null:(tile.starterRound===town.council?.round&&tile.starter)||E.starter(town,E.streetGraph(tile))
 if(h){tile.lots.forEach((p,i)=>{if(h.access[i])p.gate=tile.nodes[h.gates[i]]})
 if(lens)Object.assign(h,E.stats(town,s))}
 let field=new T.Color('#e0c57b'),asphalt=new T.Color('#596978'),sidewalk=new T.Color('#d4ccb6'),dirt=new T.Color('#d1c295')
@@ -2433,6 +2433,8 @@ box(nameOf(id),'<p>'+nation(region)+' · '+E.capacity(id)+' участков. У
 btn(dlg,'<div>Основать посёлок<br><span>32 жителя · 620 ◈ · 16 построек</span></div>',()=>get(0,'village'),'action')
 dlg.insertAdjacentHTML('beforeend','<p>Начни с нескольких улиц и выбери, где появятся школа, клиника и новые кварталы. Или сохрани готовую застройку и возьми управление городом.</p>')
 async function get(k,start=null){if(await act('claim',start,k)){dlg.close();rebuild();panel();dirty=true;setAsideHidden(false);fly(currentCell.v,230);note('Город под твоим управлением')}}
+let plan=townOf(id).council
+if(plan?.history.length)dlg.insertAdjacentHTML('beforeend','<p>ИИ-мэр · '+plan.title+'. Готовый город сохранит проекты ('+plan.history.length+') и жителей. Новый посёлок начнёт с чистого листа. Фонд ИИ в казну не переходит.</p>')
 if(!p&&!g&&Object.keys(s.players).length<24)btn(dlg,'Губернатор · города одной страны',()=>get(1))
 btn(dlg,p?'Добавить готовый город':'Готовый город · стать мэром',()=>get(0))}
 function syncAsideBtn(){
@@ -2471,12 +2473,29 @@ let tfB=$('#tfBtn');if(tfB)tfB.onclick=()=>{if(isOwn)edit('map','traffic','Тр�
 if(isOwn){side.querySelector('p')?.remove();mayorPanel(t,a);
 if(mayorTab!==1)return
 btn(side,'План города',planMenu,'slim action');btn(side,'Космоцентр',spaceProgram,'slim');let colN=Object.keys(s.colonies||{}).length;if(colN>0||t.lots.some(b=>b[0]===29))btn(side,'🏗 Колонии'+(colN?' ('+colN+')':''),()=>openColony('moon'),'slim');if(snap)btn(side,'✦ Coffer · Порядок '+snap.orderScore+'%'+(!snap.todayAttested?' ●':''),()=>openCoffer('overview'),'slim');btn(side,'Службы и логистика',dashboard,'slim');btn(side,'Бюджет и налоги',budget,'slim');btn(side,'Задания · '+t.done.length+' / '+E.tasks.length,quests,'slim action')}
-else if(!E.owner(s,id))btn(side,'Взять управление',claim,'slim action')
+else if(!E.owner(s,id)){
+btn(side,'Взять управление',claim,'slim action')
+if(t.council)btn(side,'ИИ-мэр · '+t.council.title+' ↗',()=>councilReport(id),'slim').id='councilReport'}
 else btn(side,'Мои города',mine,'slim')
 let evInfo=typeof CityAtmosphere!=='undefined'&&CityAtmosphere.activeEvent();if(evInfo&&evInfo.id===id){let eb=document.createElement('div');eb.className='muted';eb.style.marginTop='4px';eb.textContent=evInfo.label;side.append(eb)}
 btn(side,'Соседи · '+currentCell.near.filter(n=>n.r>=0).length,neighborsMenu,'slim')}
+function councilReport(city){
+let t=townOf(city),a=t.council
+if(!a)return
+box(nameOf(city),'<div id=ecoBody><div id=ecoData></div></div>')
+let el=$('#ecoData'),out=x=>el.insertAdjacentHTML('beforeend',x)
+out('<small>ИИ-МЭР · '+a.history.length+' ПРОЕКТОВ</small><strong>'+a.title+'</strong><p>Сначала город обеспечивает базовые услуги. Остаток бюджета идёт на развитие выбранного направления.</p>')
+for(let [label,value] of [['Жители',t.pop],['Жилые места',a.beds],['Рабочие места',a.jobs],['Фонд развития',a.fund+' ◈']])out('<div class=ecoLine><span>'+label+'</span><b>'+value+'</b></div>')
+if(city!==id)btn(el,'Посмотреть город ↗',()=>travel(city,110),'slim')
+else btn(el,'Условия перехода к игроку ↗',claim,'slim')
+if(a.round<24)out('<p>Следующее решение через '+(9-((s.epoch||0)+city*17%9)%9)+' дн.</p>')
+else out('<p>План развития завершён.</p>')
+for(let p of a.history.slice().reverse()){
+out('<div class="cell" style="margin:8px 0"><small>ДЕНЬ '+p.day+' · '+p.cost+' ◈</small><b>'+E.types[p.k][0]+' · ур. '+p.level+'</b>'+p.why+(p.saved?' · экономия от поставки '+p.saved+' ◈':'')+(p.growth?' · +'+p.growth+' жит.':'')+'</div>')}
+dlg.scrollTop=0}
 function neighborsMenu(){box('За границей города','<p>Пунктир обозначает границу муниципалитетов. Переезжай в соседний город простым движением карты.</p>')
 for(let n of currentCell.near)if(n.r>=0){let from=id;btn(dlg,'<div>'+title(n.id)+'<br><span class=muted>'+E.districts[E.kindOf(n.id)]+' · еда '+E.stats(townOf(n.id),s).fed+'</span></div> ↗',()=>travel(n.id,110))
+if(!s.towns[n.id])btn(dlg,'ИИ-мэр · '+townOf(n.id).council.title+' ↗',()=>councilReport(n.id),'slim')
 if(own()&&s.towns[n.id]&&n.id!==from){
 let b=E.stats(s.towns[n.id],s)
 btn(dlg,'Помочь · '+nameOf(n.id)+' · 20 ◈<br>Счастье '+b.health+'% · энергия '+b.power,async()=>{if(id===from&&await act('aid',n.id)){note('Помощь доставлена');neighborsMenu()}}).disabled=cur().cash<20}}}
@@ -3130,6 +3149,18 @@ function residentName(p){
 return first[(p.identity+p.origin)%first.length]+' '+last[Math.floor(p.identity/16)%last.length]}
 function pinnedHouse(){
 try{return localStorage.getItem('seleneFamily:'+uid+':'+id)}catch{return null}}
+function regionalOrders(){
+if(!own())return
+let t=cur(),offers=E.tenders(s,t)
+box('Заказы соседей','<div id=ecoBody><div id=ecoData></div></div>')
+dlg.scrollTop=0
+let el=$('#ecoData'),out=x=>el.insertAdjacentHTML('beforeend',x)
+out('<small>ГРУЗОВОЙ ТЕРМИНАЛ · '+nameOf(t.id)+'</small><p>Город покупает одну партию за 9 дней. Контракт получает первый поставщик. Товар списывается при отправке.</p>')
+if(!offers.length)out('<strong>Открытых заказов нет</strong>')
+for(let v of offers){
+out('<div class=ecoLine><span>'+nameOf(v.id)+'</span><b>'+v.left+' дн.</b></div><small>'+v.title+'</small><p>'+v.name+' · нужно '+v.qty+' · в запасе '+t.goods[v.item]+'</p>')
+btn(el,'Отправить · +'+v.pay+' ◈',async()=>{if(await act('supplyCouncil',v.id,v.round))regionalOrders()},'slim').disabled=t.goods[v.item]<v.qty}
+btn(el,'Вернуться в вестник',()=>cityPaper(),'slim')}
 function cityPaper(index=0){
 if(!own()||currentCell.r<0)return
 let t=cur(),issues=t.paper||[],issue=issues[index]
@@ -3148,6 +3179,7 @@ else if(v.lot>=0&&t.lots[v.lot]?.[0])btn(el,'К участку № '+(v.lot+1)+'
 if(index){btn(el,'К свежему выпуску',()=>cityPaper());return}}
 out('<small>ЗАДАНИЕ МЭРА · '+(t.foodPrize?'ВЫПОЛНЕНО':'90 ◈')+'</small><strong>Обед для каждого</strong>')
 if(!t.foodPrize)out('<div class=ecoMeter><i style="width:'+100*(t.foodStreak||0)/3+'%"></i></div><p>'+(t.foodStreak||0)+' из 3 дней подряд. Всем жителям нужен обед по 1 ◈ без оплаты из казны. При дефиците популярные магазины берут 2 ◈.</p>')
+btn(el,'Заказы соседей · '+E.tenders(s,t).length+' ↗',regionalOrders,'slim').id='regionalOrders'
 btn(el,'Проверить магазины ↗',()=>marketReport(2),'slim')
 btn(el,'Автобусные линии ↗',()=>busMenu(),'slim')
 if(t.lots.some(([k])=>k===29)){
