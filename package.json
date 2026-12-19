@@ -1,0 +1,12 @@
+{
+  "name": "coffer-selene",
+  "private": true,
+  "scripts": {
+    "build": "node build.cjs",
+    "test": "node qa.cjs smoke",
+    "test:all": "node qa.cjs all"
+  },
+  "devDependencies": {
+    "playwright-core": "1.66.0"
+  }
+}

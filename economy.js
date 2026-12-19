@@ -848,8 +848,9 @@ return [
 ['Самостоятельный город',250,[['Жители',t.pop,200],['Счастье',a.health,80],['Доход за день',a.income,1],['Энергия',a.power,0],['Баланс питания',a.fed,0],['Минимальный запас жилья, работы, еды и сетей',reserve,0]]]
 ].map(([title,reward,goals],i)=>({title,reward,goals,complete:i<step,ready:i===step&&(t.earnedStage===step||goals.every(([,v,n])=>v>=n))}))}
 
-function stats(t,s){
-let net=network(t),power=0,beds=0,jobs=0,food=0,cost=0,levels=types.map(()=>0),offline=0,quality=0,homes=0
+function stats(t,s){return cityStats(t,s,network(t))}
+function cityStats(t,s,net,work){
+let power=0,beds=0,jobs=0,food=0,cost=0,levels=types.map(()=>0),offline=0,quality=0,homes=0
 t.lots.forEach(([k,l],i)=>{if(!k)return
 let a=types[k];cost+=a[6]*l*([3,15,17].includes(k)?t.fund?.[0]??100:[6,7,8,13,14,30,31].includes(k)?t.fund?.[1]??100:100)/100
 if(!net.access[i]){offline++;return}
@@ -861,7 +862,7 @@ let imported=grid(t,s);power+=imported+(t.civicDays?.[1]===3?5:0)
 food+=levels[2]*((kind===2?4:0)+(t.skills.includes(0)?5:0)-(season===3?2:0))
 let trade=t.routes?.length?exchange(s)[t.id]||0:0;food+=trade
 let water=Math.round((120+100*levels[15])*f)-t.pop,sewer=Math.round(200*levels[17]*f)-t.pop
-let staff=hiring(t,net).filter(Number.isInteger).length,fed=Math.min(food,t.served??food)-t.pop,margin=jobs-t.pop+(t.commuters||0)
+let staff=(work??hiring(t,net)).filter(Number.isInteger).length,fed=Math.min(food,t.served??food)-t.pop,margin=jobs-t.pop+(t.commuters||0)
 let jam=Object.entries(t.traffic||{}).filter(([key,v])=>v>capacityRoad(t,key)).length
 let tKeys=Object.entries(t.traffic||{}),exSum=0
 for(let [tk,tv] of tKeys){let cap=capacityRoad(t,tk);if(cap>0)exSum+=Math.max(0,tv/cap-.55)}
@@ -971,12 +972,12 @@ for(let r of options.sort((x,y)=>y.demand-x.demand||x.price-y.price)){
 if(!top.some(b=>b.i===r.i||b.j===r.j))top.push(r)
 if(top.length===3)break}
 return top}
-function regionalJobs(all,before){
+function regionalJobs(all,before,morning){
 let cities=new Map()
 for(let t of all){
 t.incoming={};t.visitingMasters={};t.commuters=0
 if(!t.connections?.length){for(let p of t.families)delete p.remote;continue}
-let net=network(t),work=hiring(t,net),slots=[],used=[]
+let {net,work}=morning.get(t),slots=[],used=[]
 for(let j of work)if(j!=null)used[j]=(used[j]||0)+1
 let station=k=>t.lots.findIndex(([b],i)=>b===k&&net.access[i])
 for(let [i,[k,l]] of t.lots.entries()){
@@ -1153,8 +1154,8 @@ if(!t.foodPrize&&t.foodStreak===3){
 t.foodPrize=true;t.cash+=90;logTx(t,'tax',90,'Обед для каждого')
 add('Обед для каждого · +90 ◈','Три дня без дефицита и экстренных дотаций.')}
 t.paper=[{day,served,total:ps.length,stories},...(t.paper||[]).slice(0,5)]}
-function simulate(t,a,venues){recordDay(t,a);t.science=(t.science||0)+a.levels[13]*5;
-let net=network(t),work=hiring(t,net),ps=peopleOf(t),active=[],flow={},runs=[],stock=t.inv
+function simulate(t,a,venues,{net,work}){recordDay(t,a);t.science=(t.science||0)+a.levels[13]*5;
+let ps=peopleOf(t),active=[],flow={},runs=[],stock=t.inv
 t.lots.forEach(([k,l],i)=>{if(!k||!net.access[i])return
 
 if(!closed(t,i)&&(work.includes(i)||t.incoming?.[i]||!types[k][2]))active.push(i)})
@@ -1552,7 +1553,13 @@ mk.eth=Math.max(15,Math.min(180,+(mk.eth*(1+.06*hsh(2))).toFixed(1)))
 mk.sel=Math.max(10,Math.min(120,+(mk.sel*(1+.035*hsh(3))+(s.satellites?.length||0)*.4).toFixed(1)))
 for(let k of ['btc','eth','sel']){mk.hist[k].push(mk[k]);if(mk.hist[k].length>30)mk.hist[k].shift()}
 s.satellites=(s.satellites||[]).filter(v=>{let t=s.towns[v.id];t.cash+=25;t.science=(t.science||0)+2;logTx(t,'space',25,'Доход спутника');return --v.left>0})
-let venues=new Map(),all=Object.values(s.towns),before=new Map(all.map(t=>[t,stats(t,s)]))
+// Local hiring precedes commuter matching. Keep the network and assignments
+// only for this day, before construction and migration change the city.
+let venues=new Map(),all=Object.values(s.towns),before=new Map(),morning=new Map()
+for(let t of all){
+let net=network(t),work=hiring(t,net)
+morning.set(t,{net,work})
+before.set(t,cityStats(t,s,net,work))}
 for(let [bodyId,col] of Object.entries(s.colonies||{})){
 let st=colonyStats(col,bodyId)
 if(st.power>=0){
@@ -1567,11 +1574,11 @@ if(sOre+sHe3>0){
 let cash=sOre*12+sHe3*35,sci=sHe3*5+Math.ceil(sOre*.5)
 col.storage.ore-=sOre;col.storage.he3-=sHe3;col.totalShipped=(col.totalShipped||0)+sOre+sHe3
 home.cash+=cash;home.science=(home.science||0)+sci;logTx(home,'space',cash,'Авто-рейс: '+bodyId)}}}}
-regionalJobs(all,before)
+regionalJobs(all,before,morning)
 for(let t of all){
 let a=before.get(t),revenue=t.commuters+Object.values(t.incoming).reduce((n,v)=>n+v,0)
 a.income+=revenue-(t.regionalIncome||0);t.regionalIncome=revenue
-simulate(t,a,venues)
+simulate(t,a,venues,morning.get(t))
 let sn=cofferSnapshot(s,null,t.id)
 t.coffer.hist.push([t.day,sn.cash,sn.realEstate,sn.vault+sn.marketVal,sn.debt,sn.netWorth])
 if(t.coffer.hist.length>60)t.coffer.hist.shift()}
