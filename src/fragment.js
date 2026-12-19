@@ -199,7 +199,26 @@ btn(dlg,'🌳 Расширить в Большой парк · '+Math.max(40,E.p
 btn(dlg,'🌺 Перестроить в Ботанический сад · '+Math.max(60,E.price(cur(),31,0)-35)+' ◈',async()=>{if(await act('convert_park',n,31)){dlg.close();highlight(n);setTimeout(()=>{if(selected===n)hideMark()},1800)}})}
 btn(dlg,'Снести · вернуть '+Math.floor(E.types[k][1]*l*.35)+' ◈',()=>{box('Снести здание?','<p>Участок № '+(n+1)+' · '+E.types[k][0]+'. Уровни будут потеряны.</p>');btn(dlg,'Подтвердить снос',async()=>{if(await act('remove',n)){dlg.close();hideMark()}})})
 if(people.some(p=>p.job===n||p.home===n))btn(dlg,'Кто здесь живёт или работает?',()=>residents(n))}
-else {btn(dlg,'Дороги и зонирование ↗',planMenu,'action');E.types.forEach(([name,price],j)=>{if(j&&E.locked(cur(),j))btn(dlg,name+' · от '+E.locks[j],()=>{}).disabled=true;else if(j===29&&E.spaceportAllowed&&!E.spaceportAllowed(cur(),n))btn(dlg,name+' · только за городом (далеко от жилья)',()=>{}).disabled=true;else if(j)btn(dlg,'<div>'+name+'<br><span class=muted>'+desc(j)+'</span></div><b>'+E.price(cur(),j,0)+' ◈</b>',buy(j))})}}
+else {
+let t=cur(),peak=Math.max(t.peak||0,E.population(t))
+let groups=[['Жизнь',[1,9,4,5,6,30,31,7,8,13,14,16,27]],['Сети',[3,15,17]],['Еда',[2,18,11]],['Заводы',[10,19,20,21,22,23,24]],['Транспорт',[12,25,26,28,29]]]
+dlg.insertAdjacentHTML('beforeend','<section id="catalog"><small>НАСЕЛЕНИЕ · '+E.population(t).toLocaleString('ru')+' ЖИТ.</small><input type="search" aria-label="Поиск постройки" placeholder="Найти постройку"><div class="cats"></div><div class="list"></div></section>')
+let base=$('#catalog'),input=base.querySelector('input'),tabs=base.querySelector('.cats'),list=base.querySelector('.list'),tab=-1
+function draw(){
+let term=input.value.trim().toLowerCase()
+list.replaceChildren()
+Array.from(tabs.children).forEach((el,j)=>el.classList.toggle('on',tab===j-1))
+let keys=(tab<0?groups.flatMap(g=>g[1]):groups[tab][1]).filter(j=>E.types[j][0].toLowerCase().includes(term)).sort((a,b)=>Number(E.locked(t,a))-Number(E.locked(t,b)))
+for(let j of keys){
+let cost=E.price(t,j,0),need=E.locks[j]||0,locked=E.locked(t,j)
+let reason=locked?'Откроется при '+need.toLocaleString('ru')+' жителях · ещё '+(need-peak).toLocaleString('ru'):j===29&&!E.spaceportAllowed(t,n)?'Нужна окраина вдали от жилья':cost>t.cash?'Не хватает '+(cost-t.cash)+' ◈':''
+let item=btn(list,'<div><strong>'+E.types[j][0]+'</strong><small>'+desc(j)+'</small>'+(reason?'<em>'+reason+'</em>':'')+'</div><b>'+cost+' ◈</b>',buy(j))
+item.disabled=!!reason}
+if(!keys.length)list.textContent='Нет совпадений. Попробуй другое название.'}
+;['Все',...groups.map(g=>g[0])].forEach((label,j)=>btn(tabs,label,()=>{tab=j-1;input.value='';draw()}))
+input.oninput=()=>{tab=-1;draw()};draw()
+btn(dlg,'Дороги и зонирование ↗',planMenu)}}
+
 function residents(n){box('Жители','<p>Выбери человека, чтобы камера следовала за ним. Нажми на имя внизу экрана, чтобы открыть личный бюджет.</p>')
 if(typeof n!=='number')btn(dlg,'Рынок труда →',workplaces);people.forEach((p,i)=>{if(typeof n==='number'&&n!==p.home&&n!==p.job)return
 btn(dlg,p.name+'<span class=muted>'+p.status+' · '+p.role+' · дом '+(p.home+1)+(p.job===undefined?'':' → № '+(p.job+1))+'</span>',()=>follow(i))})}

@@ -117,7 +117,7 @@ let amount=Math.max(0,Math.min(stock[a],-stock[b],s.pool>=150?24:12))
 stock[a]-=amount;stock[b]+=amount;net[a]-=amount;net[b]+=amount}
 return net}
 types.push(['Очистка стоков',85,4,0,-3,0,4],['Пекарня',65,6,0,-3,0,3],['Лесничество',50,4,0,-1,0,2],['Лесопилка',90,7,0,-3,0,4],['Мебельная фабрика',120,8,0,-4,0,5],['Рудник',85,8,0,-3,0,4],['Сталелитейный завод',130,9,0,-6,0,6],['Автозавод',155,12,0,-6,0,7],['Вокзал',240,9,0,-4,0,8],['Аэропорт',380,16,0,-8,0,12],['Небоскрёб',420,0,90,-12,0,8],['Морской порт',180,9,0,-4,0,6])
-const locks={1:100,2:100,7:500,8:500,10:1000,20:1000,21:1000,22:1000,23:1000,24:1000,25:5000,13:10000,26:25000,27:50000,28:1000}
+const locks={7:30,8:30,10:1000,20:1000,21:1000,22:1000,23:1000,24:1000,25:5000,13:10000,26:25000,27:50000,28:1000}
 const scales=[1,5,10,50,100,250,500,1000,10000],population=t=>t.pop*(scales[t.stage]||1),locked=(t,k)=>Math.max(t.peak||0,population(t))<(locks[k]||0)
 const resources=['Зерно','Хлеб','Брёвна','Доски','Мебель','Руда','Сталь','Машины','Детали']
 const recipe={2:[-1,0],18:[0,1],19:[-1,2],20:[2,3],21:[3,4],22:[-1,5],23:[5,6],24:[6,7],10:[6,8]}
@@ -380,7 +380,7 @@ function rawStart(t){return t.lots.reduce((v,[k,l])=>v+types[k][4]*l,0)}
 function found(t){
 Object.assign(t,{roads:{},fund:[100,100,100],stage:0,peak:t.pop,inv:{},traffic:{},runs:[],families:[],sold:0,events:[],served:t.pop})
 let g=graph(t)
-for(let b of t.lots.filter(a=>a[0]===3).slice(0,2))b[1]++;while(rawStart(t)<16){let v=t.lots.find(a=>a[0]===3&&a[1]<4);if(!v)break;v[1]++}
+if(!t.village)for(let b of t.lots.filter(a=>a[0]===3).slice(0,2))b[1]++;while(rawStart(t)<16){let v=t.lots.find(a=>a[0]===3&&a[1]<4);if(!v)break;v[1]++}
 t.walk={}
 for(let k of [11,12,17,18,15])if(!t.lots.some(a=>a[0]===k))t.lots[t.lots.findIndex(a=>!a[0])]=[k,1]
 t.roads=starter(t,g)
@@ -443,10 +443,10 @@ function mayorPath(t,a){
 let step=t.mayorStep||0
 let reserve=Math.min(a.water,a.sewer,a.food-t.pop,a.margin,a.beds-t.pop)
 return [
-['Наладить сети',60,[['Построй или улучши здание',Math.min(1,t.projectsBuilt||0),1],['Энергия',a.power,0],['Вода',a.water,0],['Стоки',a.sewer,0]]],
+['Наладить сети',60,[...(t.village?[['Новый дом или улучшение жилья',a.beds,48]]:[['Построй или улучши здание',Math.min(1,t.projectsBuilt||0),1]]),['Энергия',a.power,0],['Вода',a.water,0],['Стоки',a.sewer,0]]],
 ['Подготовить переезд',80,[['Новая улица с сетями',Number(!!t.extended),1],['Свободное жильё',a.beds-t.pop,5],['Запас рабочих мест',a.margin,5],['Запас еды',a.food-t.pop,5],['Баланс питания',a.fed,0]]],
 ['Открыть школу и клинику',100,[['Уровни школ',a.levels[8],2],['Клиника',a.levels[7],1],['Счастье',a.health,65]]],
-['Привлечь семьи',120,[['Жители',t.pop,150],['Счастье',a.health,75],['Доход за день',a.income,0]]],
+['Привлечь семьи',120,[...(t.village?[['Пожарное депо',a.levels[14],1]]:[]),['Жители',t.pop,150],['Счастье',a.health,75],['Доход за день',a.income,0]]],
 ['Самостоятельный город',250,[['Жители',t.pop,200],['Счастье',a.health,80],['Доход за день',a.income,1],['Энергия',a.power,0],['Баланс питания',a.fed,0],['Минимальный запас жилья, работы, еды и сетей',reserve,0]]]
 ].map(([title,reward,goals],i)=>({title,reward,goals,complete:i<step,ready:i===step&&goals.every(([,v,n])=>v>=n)}))}
 
@@ -469,7 +469,7 @@ let tKeys=Object.entries(t.traffic||{}),exSum=0
 for(let [tk,tv] of tKeys){let cap=capacityRoad(t,tk);if(cap>0)exSum+=Math.max(0,tv/cap-.55)}
 let trafficFlow=tKeys.length?Math.round(Math.max(15,Math.min(100,100-(exSum/tKeys.length)*65-jam*2.5))):96
 let greenAct=s?.chain?.activePolicy==='green'&&(t.coffer?.checks?.length||0)>0
-let health=Math.round(Math.min(100,Math.max(0,(greenAct?8:0)+39+quality/Math.max(1,homes)*.54+Math.min(8,levels[14]*4)+Math.min(6,((levels[30]||0)+(levels[31]||0))*2)+(t.skills.includes(2)?8:0)+(s.pool>=150?6:0)-t.policy*8-(water<0?16:0)-(sewer<0?15:0)-(power<0?30:0)-(fed<0?15:0)-Math.min(15,jam)-Math.max(0,t.pop-staff)*.35)))
+let health=Math.round(Math.min(100,Math.max(0,(greenAct?8:0)+39+(t.village?Math.min(4,t.mayorStep||0)*3:0)+quality/Math.max(1,homes)*.54+Math.min(8,levels[14]*4)+Math.min(6,((levels[30]||0)+(levels[31]||0))*2)+(t.skills.includes(2)?8:0)+(s.pool>=150?6:0)-t.policy*8-(water<0?16:0)-(sewer<0?15:0)-(power<0?30:0)-(fed<0?15:0)-Math.min(15,jam)-Math.max(0,t.pop-staff)*.35)))
 cost=Math.ceil((cost+Object.values(t.wards||{}).filter(v=>v===1).length*.25+Object.values(t.signals||{}).filter(v=>v===1).length*.5+Object.keys(t.roads||{}).length*.018*(t.fund?.[2]??100)/100)*(t.buffs[1]?.7:1)*(greenAct?.85:1))
 let income=Math.floor(staff*(1.69+t.policy*.22)*(power<0?.55:1)*(t.buffs[2]?1.2:1)*(levels[8]?1.18:1)*(levels[13]?1.08:1)+(s.pool>=150?5:0)+(t.sold||0)+levels[16]*8+(t.routes?.length||0)*((t.skills.includes(3)?20:9)+levels[12]*4)-trade*.5)-cost
 let discCap=(levels[7]?5:3)+((t.coffer?.influence||0)>0?Math.min(3,Math.floor((t.coffer?.streak||0)/2)+(s?.chain?.activePolicy==='growth'?2:1)):0)
@@ -967,7 +967,12 @@ if(p&&p.region===null&&p.ids.length>=2)return 'Мэр управляет дву�
 if(!p){
 if(k===1&&(governor(s,r)||Object.keys(s.players).length>=24))return 'Выбери роль мэра'
 p=s.players[u]={region:k===1?r:null,ids:[]}}
-p.ids.push(id);s.towns[id]=town(id);found(s.towns[id]);return ''}
+p.ids.push(id);s.towns[id]=town(id)
+if(n==='village'){
+let v=s.towns[id];v.village=true;v.pop=32;v.cash=620
+let sites=[1,1,2,1,3,1,2,1,2,3,6]
+v.lots=v.lots.map((_,i)=>sites[i]?[sites[i],1]:[0,0])}
+found(s.towns[id]);return ''}
 if(op==='tick'&&p){advance(s);return ''}
 if(!p||!p.ids.includes(id))return 'Нет доступа'
 let t=init(s.towns[id]),a=stats(t,s)

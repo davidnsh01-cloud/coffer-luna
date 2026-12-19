@@ -127,9 +127,7 @@ shipMesh.setColorAt(i,_c.set(colList[i%colList.length]))
 ships.push({cx:centerSea.x*(.75+.08*i),cz:centerSea.z*(.75+.08*i),rx:step*(2.2+i*.85),rz:step*(1.6+i*.7),ang:i*1.7,spd:.16+(i%3)*.05})}
 if(shipMesh.instanceColor)shipMesh.instanceColor.needsUpdate=true
 fxGroup.add(shipMesh,cabinMesh)}
-let beaconMat=new T.MeshBasicMaterial({color:0xffd35a,transparent:true,opacity:.75})
-let beacon=new T.Mesh(sphere,beaconMat);beacon.visible=false;fxGroup.add(beacon)
-tile._fx={group:fxGroup,sig:tile.signature,lampLocalPts,lampPole,lampArm,lampGlow,lampPool,winPool,stacks,smokeMesh,ships,shipMesh,cabinMesh,beacon,beaconMat}}
+tile._fx={group:fxGroup,sig:tile.signature,lampLocalPts,lampPole,lampArm,lampGlow,lampPool,winPool,stacks,smokeMesh,ships,shipMesh,cabinMesh}}
 function updateWeather(dt,zoom,hour,day,cell,skyVis,dlgOpen){
 weatherMode='';windClock+=dt;if(!fxCtx||!fxCanvas)return
 if(zoom<62||skyVis||dlgOpen||!cell||cell.r<0){if(!fxCanvas.hidden){fxCtx.clearRect(0,0,fxCanvas.width,fxCanvas.height);fxCanvas.hidden=true}return}
@@ -189,7 +187,7 @@ fx.group.visible=zoom>88&&!!d.buildings?.visible
 if(fx.lampGlow){fx.lampGlow.visible=nightStrength>.01;fx.lampGlow.material.color.setRGB(1,.73,.36).multiplyScalar(nightStrength)}
 if(fx.lampPool)fx.lampPool.userData.halos.visible=fx.lampPool.visible=nightStrength>.01
 if(fx.winPool)fx.winPool.visible=nightStrength>.01
-if(d!==tile)for(let m of [fx.smokeMesh,fx.shipMesh,fx.cabinMesh,fx.beacon])if(m)m.visible=false}
+if(d!==tile)for(let m of [fx.smokeMesh,fx.shipMesh,fx.cabinMesh])if(m)m.visible=false}
 if(sharedGlowMat)sharedGlowMat.opacity=nightStrength*.95
 if(!tile?._fx||!town||cell.r<0||zoom<88)return
 let fx=tile._fx
@@ -216,25 +214,9 @@ _q.setFromAxisAngle(up,Math.atan2(tx,tz))
 _p.set(p.x,p.y+.05,p.z);_s.set(.24,.09,.56);_m.compose(_p,_q,_s);fx.shipMesh.setMatrixAt(i,_m)
 _p.set(p.x,p.y+.115,p.z);_s.set(.16,.075,.24);_m.compose(_p,_q,_s);fx.cabinMesh.setMatrixAt(i,_m)}
 fx.shipMesh.instanceMatrix.needsUpdate=true;fx.cabinMesh.instanceMatrix.needsUpdate=true}}
-if(fx.beacon){
-let now=performance.now()
-if(zoom>125&&now-lastEvTry>38000&&(!evState||now>evState.end||evState.id!==tile.c.id)){
-lastEvTry=now
-let festLots=[],anyLots=[]
-town.lots.forEach(([k],i)=>{if(k===5||k===6||k===11||k===30||k===31)festLots.push(i);if(k)anyLots.push(i)})
-if(festLots.length&&Math.random()<.65){
-let idx=festLots[Math.floor(Math.random()*festLots.length)]
-evState={id:tile.c.id,kind:'festival',lot:idx,label:'🎉 Фестиваль в городе',col:0xffe26b,end:now+16000}}
-else if(anyLots.length){
-let idx=anyLots[Math.floor(Math.random()*anyLots.length)]
-evState={id:tile.c.id,kind:'service',lot:idx,label:'🚨 Выезд городских служб',col:0xff6d5a,end:now+14000}}}
-if(evState&&evState.id===tile.c.id&&now<evState.end&&zoom>115){
-let p=tile.ps[evState.lot]
-if(p){
-let sp=surface(p._spot||p.v,.45+Math.sin(now*.007)*.14)
-fx.beacon.visible=true;fx.beacon.position.copy(sp)
-fx.beacon.scale.setScalar(.18+.06*Math.sin(now*.01))
-fx.beaconMat.color.setHex(evState.col)}
-}else{fx.beacon.visible=false;if(evState&&now>=evState.end)evState=null}}}
+if(zoom>125&&performance.now()-lastEvTry>90000){
+lastEvTry=performance.now()
+let lot=town.lots.findIndex(([k])=>[6,30,31].includes(k))
+if(lot>=0&&town.pop>=100)evState={id:tile.c.id,kind:'festival',lot,label:'Праздник в парке · участок № '+(lot+1),end:lastEvTry+16000}}}
 function activeEvent(){return evState&&performance.now()<evState.end?evState:null}
 return {resize,update,onDrop,activeEvent,weather:()=>weatherMode}})()

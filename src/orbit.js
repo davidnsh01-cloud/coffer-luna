@@ -2380,9 +2380,11 @@ if(own())return
 let p=me(),g=E.governor(s,region)
 if(E.owner(s,id))return note('Городом уже управляет другой игрок')
 box(nameOf(id),'<p>'+nation(region)+' · '+E.capacity(id)+' участков. Управление откроет строительство, бюджет и задания. Карта останется на месте.</p>')
-async function get(k){if(await act('claim',null,k)){dlg.close();rebuild();panel();dirty=true;setAsideHidden(false);note('Город под твоим управлением')}}
+btn(dlg,'<div>Основать посёлок<br><span>32 жителя · 620 ◈ · 16 построек</span></div>',()=>get(0,'village'),'action')
+dlg.insertAdjacentHTML('beforeend','<p>Начни с нескольких улиц и выбери, где появятся школа, клиника и новые кварталы. Или сохрани готовую застройку и возьми управление городом.</p>')
+async function get(k,start=null){if(await act('claim',start,k)){dlg.close();rebuild();panel();dirty=true;setAsideHidden(false);note('Город под твоим управлением')}}
 if(!p&&!g&&Object.keys(s.players).length<24)btn(dlg,'Губернатор · города одной страны',()=>get(1))
-btn(dlg,p?'Добавить город':'Мэр · любые два города',()=>get(0),'action')}
+btn(dlg,p?'Добавить готовый город':'Готовый город · стать мэром',()=>get(0))}
 function syncAsideBtn(){
 let m=$('#mobile');if(!m)return
 m.hidden=!side.hidden
@@ -2421,7 +2423,10 @@ else btn(side,'Мои города',mine,'slim')
 let evInfo=typeof CityAtmosphere!=='undefined'&&CityAtmosphere.activeEvent();if(evInfo&&evInfo.id===id){let eb=document.createElement('div');eb.className='muted';eb.style.marginTop='4px';eb.textContent=evInfo.label;side.append(eb)}
 btn(side,'Соседи · '+currentCell.near.filter(n=>n.r>=0).length,neighborsMenu,'slim')}
 function neighborsMenu(){box('За границей города','<p>Пунктир обозначает границу муниципалитетов. Переезжай в соседний город простым движением карты.</p>')
-for(let n of currentCell.near)if(n.r>=0)btn(dlg,'<div>'+title(n.id)+'<br><span class=muted>'+E.districts[E.kindOf(n.id)]+' · еда '+E.stats(townOf(n.id),s).fed+'</span></div> ↗',()=>travel(n.id,110))}
+for(let n of currentCell.near)if(n.r>=0){let from=id;btn(dlg,'<div>'+title(n.id)+'<br><span class=muted>'+E.districts[E.kindOf(n.id)]+' · еда '+E.stats(townOf(n.id),s).fed+'</span></div> ↗',()=>travel(n.id,110))
+if(own()&&s.towns[n.id]&&n.id!==from){
+let b=E.stats(s.towns[n.id],s)
+btn(dlg,'Помочь · '+nameOf(n.id)+' · 20 ◈<br>Счастье '+b.health+'% · энергия '+b.power,async()=>{if(id===from&&await act('aid',n.id)){note('Помощь доставлена');neighborsMenu()}}).disabled=cur().cash<20}}}
 function syncTileRoutes(d){
 if(d.signature!==signature(townOf(d.c.id))){drop(d);dirty=true;return}
 let key=JSON.stringify(townOf(d.c.id).routes||[])+':'+(s.pool>=150)
@@ -2533,7 +2538,7 @@ $('#roads').insertAdjacentHTML('beforeend','<small>Перекрёстки</small
 for(let k of [1,11,4,2,10,0]){
 let label=['Стереть зону','Жильё','Агро',null,'Офисы',,,,,,'Заводы','Торговля'][k]
 let b=btn($('#zones'),label+(k?' · '+need[k]:''),()=>edit('paint',k,label))
-b.style.borderLeft='5px solid '+(zoneColors[k]||'#fff');if(E.locked(t,k)){b.disabled=true;b.textContent='Заводы · от 1 000'}}
+b.style.borderLeft='5px solid '+(zoneColors[k]||'#fff');if(E.locked(t,k)){b.disabled=true;b.textContent='Заводы · нужно 1 000 жителей'}}
 for(let k in layers)btn($('#maps'),layers[k],()=>edit('map',k,layers[k]))
 }
 function endTool(){
@@ -3079,10 +3084,12 @@ let page=content.lastElementChild
 ;['Сегодня','Город','Цели '+step+'/5'].forEach((label,i)=>btn(content.querySelector('.mTabs'),label,()=>{mayorTab=i;side.scrollTop=0;panel()},i===mayorTab?'selected':''))
 function guide(k){
 if(!k)return dashboard()
+if(E.locked(t,k))return note('Нужно жителей: '+E.locks[k])
 let n=t.lots.findIndex(([type,l],i)=>type===k&&l<4&&net.access[i])
 let map=n<0?E.groundMap(t):null;if(n<0)n=t.lots.findIndex(([type],i)=>!type&&net.access[i]&&!t.zones[i]&&!t.sites?.[i]&&(map.lots[i].fit??1)>=.35)
 if(n<0)return expandDistrict()
 setAsideHidden(true);lot(n)
+let search=$('#catalog input');if(search){search.value=E.types[k][0];search.oninput()}
 note('Выбери «'+E.types[k][0]+'» или улучши здание')}
 let issues=[]
 function need(bad,label,why,k,action){if(bad)issues.push([label,why,k,action])}
@@ -3093,22 +3100,37 @@ need(a.food<=t.pop,'Нужен запас еды','Фермы должны пр�
 need(a.fed<0&&a.food>t.pop,'Не всем доставили еду','Еды хватает. Проверь доставку от пекарни до рынка.',0,logistics)
 need(a.beds<=t.pop,'Жильё заполнено','Добавь квартиры для новых семей.',1)
 need(a.margin<=0,'Не хватает рабочих мест','Новые жители ищут работу. Расширь офис.',4)
-need(step===0&&!t.projectsBuilt,'Первый проект','Улучши ветряную станцию, чтобы подготовиться к зиме. Подойдёт и любое другое строительство.',3)
+need(t.village&&step===0&&a.beds<48,'Первый дом','Сейчас есть место для 40 человек. Построй дом на восемь мест или улучши существующий.',1)
+need(!t.village&&step===0&&!t.projectsBuilt,'Первый проект','Улучши ветряную станцию, чтобы подготовиться к зиме. Подойдёт и любое другое строительство.',3)
 need(step===1&&!t.extended,'Открой новый квартал','Проложи улицу с сетями. В плане города выбери «Освоить новый квартал» или проведи улицу вручную.',0,planMenu)
-need(step===2&&a.levels[8]<2,'Расширь школу','Нужны два уровня школы. Можно улучшить существующую школу или открыть вторую.',8)
+need(step===2&&!E.locked(t,8)&&a.levels[8]<2,'Расширь школу','Нужны два уровня школы. Можно улучшить существующую школу или открыть вторую.',8)
 need(a.offline,'Без дороги · '+a.offline,'Эти здания не дают городу ресурсы. Подключи их к сети.',0,planMenu)
-need(!a.levels[7],'Открыть клинику','Клиника повышает базовый предел притока с 3 до 5 жителей за день.',7)
-need(!a.levels[8],'Открыть школу','Школа повышает доход от занятости.',8)
+need(t.village&&step===3&&!a.levels[14],'Защити кварталы','Построй пожарное депо. Оно также повысит счастье.',14)
+need(!E.locked(t,7)&&!a.levels[7],'Открыть клинику','Клиника повышает базовый предел притока с 3 до 5 жителей за день.',7)
+need(!E.locked(t,8)&&!a.levels[8],'Открыть школу','Школа повышает доход от занятости.',8)
 need(a.health<60,'Счастье ниже 60%','Проверь охват услуг и устрой парк у жилья.',6)
 need(a.income<0,'Дефицит бюджета','Проверь расходы служб и налоги.',0,budget)
 if(step===1)for(let [v,k] of [[a.beds-t.pop,1],[a.margin,4],[a.food-t.pop,2]])need(v<5,'Резерв для переезда','Подготовь пять свободных мест по каждому показателю.',k)
+need(a.health<80&&a.levels[14]<2,'Пожарная безопасность','Каждый из первых двух уровней депо прибавляет 4 пункта счастья.',14)
 need(a.health<80,'Комфорт кварталов','Большой парк рядом с домами улучшает качество жизни.',30)
 function task(q){
 html(page,'<div class=mGoal><small>ЭТАП '+(step+1)+' ИЗ 5 · +'+q.reward+' ◈</small><strong>'+q.title+'</strong></div>')
 for(let [label,v,n] of q.goals)html(page,'<div class=mLine><span>'+label+'</span><b class="'+(v>=n?'good':'bad')+'">'+(v>=n?'✓ ':'')+v+' / '+n+'</b></div>')
 if(q.ready)btn(page,'Получить '+q.reward+' ◈',async()=>{if(await act('milestone',step)){note(step===4?'Цель достигнута! Город продолжает жить.':'Этап завершён · +'+q.reward+' ◈');panel()}},'action')}
+if(mayorTab===1){
+let jobs=E.hiring(t,net),ps=E.peopleOf(t)
+let requests=[[ps.findIndex(p=>p.home<0),'Нужно жильё',1],[ps.findIndex(p=>p.meal===false&&t.day>1),'Не получил еду',2],[ps.findIndex((p,i)=>p.age<68&&!Number.isInteger(jobs[i])),'Ищу работу',4]]
+html(page,'<small>ЖИТЕЛИ</small>')
+let visible=0
+for(let [i,msg,k] of requests)if(i>=0){
+visible++
+let who=current()?.fleet?.people?.[i]?.name||'Житель № '+(i+1)
+btn(page,who+' · '+msg+' ↗',()=>k===2&&a.food>=t.pop?logistics():guide(k),'slim')}
+if(!visible)html(page,'<p>У всех есть жильё, работа и еда.</p>')
+btn(page,'Соседние города и помощь',neighborsMenu,'slim')}
+if(t.village&&mayorTab===2)html(page,'<p>За каждый из первых четырёх этапов жители посёлка получают +3 к счастью. Сейчас бонус +'+Math.min(step,4)*3+'.</p>')
 if(mayorTab===0){
-let first=issues[0];if(a.growth>0&&step>=3&&a.health>=(step===3?75:80)&&a.income>=1)first=null
+let first=issues[0];if(a.growth>0&&(!t.village||a.levels[14])&&step>=3&&a.health>=(step===3?75:80)&&a.income>=1)first=null
 if(next?.ready)task(next)
 else{
 html(page,'<small>СЛЕДУЮЩИЙ ШАГ</small><strong>'+(first?.[0]||'Город готов к росту')+'</strong><p>'+(first?.[1]||'Дождись нового дня. Следи за запасами, пока приезжают семьи.')+'</p>')
