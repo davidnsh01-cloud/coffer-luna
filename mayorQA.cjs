@@ -32,6 +32,14 @@ if(!ok)throw Error('Mayor panel overlap '+width)}
 await p.locator('#cityHall').tap()
 await p.locator('#finishDay').tap()
 await p.waitForFunction(()=>cur().day===2&&rate===0&&cur().civicDays?.[1]===1,null,{timeout:5000})
+await p.setViewportSize({width:390,height:844})
+await p.locator('#ecoOpen').tap()
+for(let i of [2,1]){
+await p.locator('#ecoTabs button').nth(i).tap()
+if(await p.locator('#ecoData').evaluate(el=>el.scrollWidth>el.clientWidth+1))throw Error('Report overflow')}
+await p.locator('#rentSwitch').tap()
+await p.waitForFunction(()=>cur().rentAid,null,{timeout:5000})
+if(process.env.SHOT)await p.screenshot({path:process.env.SHOT+'eco.png',scale:'css'})
 console.log('Mayor project, programme, pause and reward OK')
 if(errors.length)throw Error(errors.join(' '))
 }finally{await b.close()}})()

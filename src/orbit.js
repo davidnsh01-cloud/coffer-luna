@@ -1756,12 +1756,12 @@ for(let [i,m] of visitCache.get(key)){
 let score=m+(patrons.get(i)||0)*.35/t.lots[i][1]
 if(score<min){target=i;min=score}}
 patrons.set(target,(patrons.get(target)||0)+1);return target}
-let oldPeds=new Map((old?.people||savedWalkers.get(d.c.id)||[]).map(p=>[p.serial,p]))
+let oldPeds=new Map((old?.people||savedWalkers.get(d.c.id)||[]).map(p=>[p.personKey,p]))
 savedWalkers.delete(d.c.id)
 let carDrivers=[],streetMod=Math.max(1,Math.ceil(t.pop/24))
 for(let i=0;i<t.pop;i++){
 if(!old&&i%5===0)yield
-let person=t.families?.[i],serial=person?.identity??i,home=beds[i]??0,job=work[i]
+let person=t.families?.[i],serial=person?.identity??i,home=person?.home>=0&&net.access[person.home]&&E.types[t.lots[person.home][0]][3]?person.home:beds[i]??0,job=work[i]
 let age=person?.age??30,day=t.day||0,rest=(day+serial)%7===0,care=age>60&&(day+serial)%4===0
 let shopping=!!person?.meal&&net.access[person.shop]&&(day+serial)%3===0
 let main=rest?choose(home,[6,30,31,5]):job??choose(home,age<23?[8,13]:[6,30,31,5])
@@ -1774,8 +1774,8 @@ let visit=shopping?'В магазине':isPark(pk)?'В парке':({5:'В ка
 let activity=main===home?'Дома':!rest&&job!=null?'На работе':[8,13].includes(t.lots[main][0])?'На занятиях':'На прогулке'
 
 let paths=[pedTrip(home,j),pedTrip(j,park),pedTrip(park,home)]
-let p={serial,home,job,park,agenda,activity,visit,name:first[(serial+(person?.origin??d.c.id))%16]+' '+last[Math.floor(serial/16)%last.length]+(i>=288?' '+(1+Math.floor(i/288)):''),shopping,role:person?.age>=68?'На пенсии':job==null?'Ищет работу':jobs[t.lots[job][0]],paths,v:V(),walkSpeed:.088+(i%7)*.011,sideSign:i%2?1:-1,shiftOff:((serial*2.71)%8.4)-3.6,showStreet:i<24||(i%streetMod===0),simS:-1,phaseId:-9,carIdx:-1,status:'Дома'}
-let prev=oldPeds.get(serial)
+let p={personKey:(person?.origin??d.c.id)+'/'+serial,serial,home,job,park,agenda,activity,visit,name:first[(serial+(person?.origin??d.c.id))%16]+' '+last[Math.floor(serial/16)%last.length]+(i>=288?' '+(1+Math.floor(i/288)):''),shopping,role:person?.age>=68?'На пенсии':job==null?'Ищет работу':jobs[t.lots[job][0]],paths,v:V(),walkSpeed:.088+(i%7)*.011,sideSign:i%2?1:-1,shiftOff:((serial*2.71)%8.4)-3.6,showStreet:i<24||(i%streetMod===0),simS:-1,phaseId:-9,carIdx:-1,status:'Дома'}
+let prev=oldPeds.get(p.personKey)
 if(prev?.visible&&prev.simS>=0&&prev.agenda[prev.phaseId+1]!=null){
 let leg=prev.phaseId
 if(leg>=0&&leg<=2){
@@ -1807,7 +1807,7 @@ else if(c0&&p.park===p.home){let cRet=roadTrip(p.agenda[1],p.home);if(cRet)loops
 if(!loops)continue
 p.carIdx=vehicles.length
 let meta=loops[0]
-vehicles.push({kind:'car',identity:'car'+p.serial,loops,leg:0,meta,s:0,wait:ci*.95,dir:1,speed:1.8,col:['#a6d4dc','#e35b4a','#fff2dc','#f0c965','#6ab0d6','#b7a5e8'][ci%6],topCol:glass,w:.14,h:.09,l:.29,braking:false,ownerIdx:pi})}
+vehicles.push({kind:'car',identity:'car'+p.personKey,loops,leg:0,meta,s:0,wait:ci*.95,dir:1,speed:1.8,col:['#a6d4dc','#e35b4a','#fff2dc','#f0c965','#6ab0d6','#b7a5e8'][ci%6],topCol:glass,w:.14,h:.09,l:.29,braking:false,ownerIdx:pi})}
 for(let [si,[lotIdx,kind]] of serv.slice(0,3).entries()){
 let dst=beds[(si*7)%Math.max(1,beds.length)]??0
 if(dst===lotIdx||isPark(t.lots[dst]?.[0]))continue
@@ -2502,7 +2502,7 @@ const zoneColors={1:'#65ee9d',2:'#ffe568',4:'#5bacff',10:'#ff9454',11:'#d79bff'}
 const layers={'':'Обычный вид',traffic:'Трафик',wet:'Вода и стоки',access:'Свет',park:'Парки',care:'Медицина',school:'Образование',smog:'Чистота',value:'Цена земли'}
 function tint(t,h,i){
 if(!h||i>=t.lots.length)return
-let v=lens==='value'?h.value[i]/100:lens==='smog'?+!h.smog[i]:lens==='access'?+(h.access[i]&&h.power>=0):lens==='wet'?+(h.wet[i]&&h.water>=0&&h.sewer>=0):+h[lens]?.[i]
+let v=lens==='value'?Math.min(1,E.parcel(t,i,h).price/220):lens==='smog'?+!h.smog[i]:lens==='access'?+(h.access[i]&&h.power>=0):lens==='wet'?+(h.wet[i]&&h.water>=0&&h.sewer>=0):+h[lens]?.[i]
 return new T.Color('#e16158').lerp(new T.Color('#49ddbf'),v)}
 const wardColors=['#99acaa','#95d7ad','#e8ac5f','#aab1ff'],wardNames=['Без правил','Садовый','Производственный','Торговый']
 function expandDistrict(){
@@ -2553,7 +2553,7 @@ dlg.close();if(tool)endTool()
 if(zoom<175)travel(id,260)
 tool={op,k,id};lens=op==='map'?k:op==='service'?({6:'park',30:'park',31:'park',7:'care',8:'school'})[k]:'';side.hidden=true
 let bar=document.createElement('div');bar.id='editor';document.body.append(bar)
-bar.innerHTML='<div><b>'+label+'</b><br><span id=hint>'+(op==='signal'?'Выбери отмеченный перекрёсток':op==='ward'?'Закрась территорию района':op==='avenue'?'Проведи линию через пустые участки':op==='road'?'Начало → конец · цена за сегмент':op==='paint'?'Проведи кистью по участкам':'Красный — проблема · бирюза — норма')+'</span></div>'
+bar.innerHTML='<div><b>'+label+'</b><br><span id=hint>'+(op==='signal'?'Выбери отмеченный перекрёсток':op==='ward'?'Закрась территорию района':op==='avenue'?'Проведи линию через пустые участки':op==='road'?'Начало → конец · цена за сегмент':op==='paint'?'Проведи кистью по участкам':k==='value'?'Красный — дешевле · бирюза — дороже':'Красный — проблема · бирюза — норма')+'</span></div>'
 btn(bar,'План',()=>{endTool();planMenu()});btn(bar,'Готово',endTool,'action')
 if(current())rebuild()}
 function insideLot(p,v){
@@ -3075,6 +3075,55 @@ let n=tool.pick
 if(await act('build',n,k)){endTool();note('Готово · '+E.types[k][0])}},'action')
 b.id='place';b.disabled=true;$('#hint').textContent='Укажи место для проверки охвата'}
 let mayorTab=0,mayorCity=-1
+function marketReport(tab=0){
+if(!own()||currentCell.r<0)return
+let t=cur(),h=t.housing,a=E.stats(t,s)
+box('Городская экономика','<div id=ecoBody><div id=ecoTabs></div><div id=ecoData></div></div>')
+dlg.scrollTop=0
+let page=$('#ecoData'),out=x=>page.insertAdjacentHTML('beforeend',x)
+;['Жильё','Семьи','Бизнес'].forEach((v,i)=>btn($('#ecoTabs'),v,()=>marketReport(i),i===tab?'active':''))
+if(!h){out('<p>Первый отчёт появится после завершения дня. Сейчас свободно мест — '+Math.max(0,a.beds-t.pop)+'.</p>');return}
+let row=(label,value)=>out('<div class=ecoLine><span>'+label+'</span><b>'+value+'</b></div>')
+if(t.stage)out('<p>Один персонаж представляет '+E.scales[t.stage]+' жителей. Расчёты отчёта приведены на персонажа.</p>')
+let total=h.classes.reduce((x,y)=>x+y,0)
+if(!tab){
+out('<small>АРЕНДА ЗА МЕСТО · ВЧЕРА</small><strong>'+h.avg+' ◈ / день</strong>')
+row('Свободно сейчас',Math.max(0,a.beds-t.pop)+' из '+a.beds)
+row('Влияние спроса на цену',(h.pressure>0?'+':'')+h.pressure+'%')
+row('Сменили дом',h.moves+' сем.')
+out('<p>Парки, школы и клиники повышают цену земли. Новое жильё сдерживает рост аренды.</p>')
+btn(page,'Цены на карте ↗',()=>edit('map','value','Цены на землю'),'action')
+out('<small>АРЕНДА · ДО 6 ДНЕЙ</small><div class=ecoGraph>'+[...h.history].reverse().map(d=>'<div><b>'+d.rent+'</b><i style="height:'+Math.max(3,d.rent*12)+'px"></i>'+d.day+'</div>').join('')+'</div>')
+out('<small>ДОМА · ЗАНЯТО ИЗ ВСЕГО</small>')
+for(let u of [...h.units].sort((x,y)=>y.rent-x.rent))if(E.types[t.lots[u.i]?.[0]]?.[3])btn(page,'№ '+(u.i+1)+' · '+u.used+' / '+u.capacity+'<b>'+u.rent+' ◈ ↗</b>',()=>lot(u.i),'slim')
+}else if(tab===1){
+out('<small>ДОХОД ПОСЛЕ НАЛОГОВ · ЗА ДЕНЬ</small>')
+for(let [i,n] of h.classes.entries()){
+row(E.strata[i]+' · '+['до 7','7–8,49','от 8,5'][i]+' ◈',n+' чел.')
+out('<div class=ecoMeter><i style="width:'+100*n/Math.max(1,total)+'%"></i></div>')}
+out('<p>Группа зависит от среднего заработка в семье. Учёба и смена работы меняют доход.</p>')
+row('Аренда выше 40% дохода',h.burden+' чел.')
+if(a.strained)out('<p>Больше половины жителей тратят на аренду свыше 40% дохода. Предел притока снижен на 1. Добавь жильё или компенсируй часть платы.</p>')
+row('Расходы на бесплатные обеды',h.mealAid+' ◈')
+row('Расходы на аренду из казны',h.aid+' ◈')
+out('<p>Компенсация снижает плату на 1 ◈ для жителей с низким доходом, если место стоит от 2 ◈.</p>')
+btn(page,t.rentAid?'Отключить компенсацию':'Включить · до '+h.classes[0]+' ◈/день',async()=>{if(await act('rentAid',t.rentAid?0:1))marketReport(1)},'action').id='rentSwitch'
+out('<small>ПЕРЕЕЗДЫ МЕЖДУ ГОРОДАМИ</small>')
+if(!t.events.length)out('<p>По торговым маршрутам семьи могут переехать в город с более доступным жильём или лучшими условиями.</p>')
+for(let e of t.events)row((e.from===id?'В ':'Из ')+nameOf(e.from===id?e.to:e.from)+' · '+(e.reason||'Переезд'),e.count+' чел.')
+btn(page,'Торговые маршруты ↗',()=>{box('Маршруты');routesMenu()},'slim')
+}else{
+out('<small>РЫНКИ И КАФЕ · ВЧЕРА</small><p>Покупатели сравнивают время в пути, очереди и репутацию. При остатке от 12 ◈ каждый сотрудник получает +1 ◈ к зарплате.</p>')
+let sum=h.shops.reduce((v,b)=>v+b.clients,0)
+if(!h.shops.length)out('<p>Нет работающих точек. Проверь дороги и сотрудников.</p>')
+for(let b of [...h.shops].sort((x,y)=>y.clients-x.clients)){
+let k=t.lots[b.i]?.[0];if(![5,11].includes(k))continue
+btn(page,E.types[k][0]+' № '+(b.i+1)+' ↗<b>'+Math.round(100*b.clients/Math.max(1,sum))+'%</b>',()=>lot(b.i),'slim')
+row('Покупатели / запас порций',b.clients+' / '+b.capacity)
+row('Репутация',b.reputation+' / 4')
+row('Выручка минус содержание',b.margin+' ◈')}
+btn(page,'Поставки и задержки ↗',logistics,'action')}
+}
 function openMayor(){
 let home=me()?.ids?.[0]
 if(home==null){
@@ -3119,6 +3168,7 @@ if(q.ready)html(page,'<p>Все условия выполнены. Наград�
 if(q.ready)reward(q)}
 function reward(q){btn(page,'Получить '+q.reward+' ◈',async()=>{if(await act('milestone',step)){note(step===4?'Цель достигнута! Город продолжает жить.':'Этап завершён · +'+q.reward+' ◈');panel()}},'action')}
 if(mayorTab===1){
+btn(page,'Жильё · семьи · бизнес ↗',()=>marketReport(),'slim')
 if(scale>1)html(page,'<p>Расчёты ниже в группах по '+scale+' жителей.</p>')
 html(page,'<small>ПЕРЕЕЗД · '+delta(a.growth)+' ЗА ДЕНЬ</small><p>Семьи приезжают при счастье от 60%, если еда доставлена и есть запас по всем пяти пунктам. Ниже 38% жители уезжают.</p>')
 for(let [v,k,label] of reserves)btn(page,'<span>'+label+'</span><b>'+delta(v)+' ↗</b>',()=>guide(k),'mReserve '+(v<=0?'short':''))
@@ -3169,6 +3219,7 @@ let remaining=(24-hour)*2
 ticker+=remaining;s.solarSeconds=((s.solarSeconds||0)+remaining)%720
 hour=24;rate=0;timeButtons();dirty=true
 },'slim').id='finishDay'
+btn(page,a.strained?'Дорогое жильё · приток −1 ↗':'Жильё · семьи · бизнес ↗',()=>marketReport(a.strained?1:0),'slim').id='ecoOpen'
 btn(page,'Мои города ↗',mine,'slim')
 }else if(mayorTab===1){
 for(let [label,v,ok] of [['Заняты',a.staff+' / '+t.pop,true],['Энергия',a.power],['Еда после доставки',a.fed],['Свободные участки',t.lots.filter(([k],i)=>!k&&!t.zones[i]).length],['Расходы за день',priv?'•••':a.cost,true],['Баланс за день',(priv?'•••':delta(a.income))+' ◈',a.income>=0]])html(page,'<div class=mLine><span>'+label+'</span><b class="'+((ok??v>=0)?'good':'bad')+'">'+v+'</b></div>')
