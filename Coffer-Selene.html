@@ -6782,7 +6782,7 @@ if(cursor>=limit)more()
 let el=list.children[cursor];el.classList.add('selectedPlace');el.scrollIntoView({block:'nearest'})}
 filter();input.focus()}
 
-function info(){box('Одна планета','<p>Начни с «Плана города». Жёлтые точки — перекрёстки. Выбери «С сетями» и соедини действующую улицу со свободным участком. Затем выбери «Жильё» и закрась землю у дороги. Бирюзовые участки подключены к трубам. Для перемещения удерживай Shift, для выхода нажми Esc.</p><p>Службы и логистика открывают финансирование, склады и повышение плотности. При новом масштабе один житель представляет группу.</p><p>Колесо, жест двумя пальцами или ползунок приближают карту. Потяни за землю, чтобы перейти границу. Нажми на название через поиск, чтобы пролететь к месту.</p><p>На близком масштабе нажми на здание или свободную землю. Для изменений возьми управление городом. В городе от 145 до 820 участков. Нажми «Рост», чтобы выбрать постоянное улучшение. В «Торговле» ежедневная помощь в три разных дня за неделю открывает прямой авиарейс. Нажми на жителя или выбери его из списка, чтобы узнать маршрут или включить вид с улицы (клавиша V).</p><p>Губернатор может развивать множество городов одной страны, мэр выбирает до двух в любых странах. Через «Союз» открой общую энергосеть и торговые линии.</p><p>Клавиши: +, − масштаб · Пробел пауза (в соло) · M звук · V вид с улицы при следовании.</p>');if(typeof MayorOnboarding!=='undefined')btn(dlg,'🧭 Показать обучение («Первый день мэра»)',()=>MayorOnboarding.reset(),'action')}
+function info(){box('Одна планета','<p>Поворот камеры · зажми правую кнопку мыши и веди влево или вправо. Клавиши Q и E поворачивают на 30°. На телефоне поверни два пальца на карте.</p><p>Начни с «Плана города». Жёлтые точки — перекрёстки. Выбери «С сетями» и соедини действующую улицу со свободным участком. Затем выбери «Жильё» и закрась землю у дороги. Бирюзовые участки подключены к трубам. Для перемещения удерживай Shift, для выхода нажми Esc.</p><p>Службы и логистика открывают финансирование, склады и повышение плотности. При новом масштабе один житель представляет группу.</p><p>Колесо, жест двумя пальцами или ползунок приближают карту. Потяни за землю, чтобы перейти границу. Нажми на название через поиск, чтобы пролететь к месту.</p><p>На близком масштабе нажми на здание или свободную землю. Для изменений возьми управление городом. В городе от 145 до 820 участков. Нажми «Рост», чтобы выбрать постоянное улучшение. В «Торговле» ежедневная помощь в три разных дня за неделю открывает прямой авиарейс. Нажми на жителя или выбери его из списка, чтобы узнать маршрут или включить вид с улицы (клавиша V).</p><p>Губернатор может развивать множество городов одной страны, мэр выбирает до двух в любых странах. Через «Союз» открой общую энергосеть и торговые линии.</p><p>Клавиши: +, − масштаб · Пробел пауза (в соло) · M звук · V вид с улицы при следовании.</p>');if(typeof MayorOnboarding!=='undefined')btn(dlg,'🧭 Показать обучение («Первый день мэра»)',()=>MayorOnboarding.reset(),'action')}
 function timeButtons(){
 let bar=$('#clock');bar.innerHTML='<span id=time></span>'
 if(online){bar.insertAdjacentHTML('beforeend','<span class=shared>Общее время</span>');return}for(let x of [0,1,4])btn(bar,x?x+'×':'Ⅱ',()=>{rate=x;timeButtons()},x===rate?'active':'')}
@@ -7858,23 +7858,49 @@ let unlockOnce=()=>WorldAudio.unlock()
 window.addEventListener('pointerdown',unlockOnce,{once:true,passive:true})
 window.addEventListener('keydown',unlockOnce,{once:true,passive:true})}
 if(typeof MayorOnboarding!=='undefined')MayorOnboarding.init()
-ft.innerHTML='<span id=distance></span><button id=less>−</button><input id=depth type=range step=.001 min="-8.3" max="8.188" value=0 aria-label="Масштаб"><button id=more>+</button><b id=factor></b><button id=rotate title="Поворот">↻</button><button id=all title="Планета / система">Система</button>'
+ft.innerHTML='<span id=distance></span><button id=less>−</button><input id=depth type=range step=.001 min="-8.3" max="8.188" value=0 aria-label="Масштаб"><button id=more>+</button><b id=factor></b><button id=rotate title="Поворот на 30° · Q / E · правая кнопка мыши" aria-label="Повернуть на 30 градусов">↻</button><button id=all title="Планета / система">Система</button>'
 $('#more').onclick=()=>wheel(1.85,dx,dy);$('#less').onclick=()=>wheel(.54,dx,dy)
-$('#all').onclick=()=>fly(center,zoom>=.14&&zoom<2?Math.exp(-8.3):1);$('#rotate').onclick=()=>{bearing+=pi/6;dirty=true}
+$('#all').onclick=()=>fly(center,zoom>=.14&&zoom<2?Math.exp(-8.3):1);$('#rotate').onclick=()=>orbitYaw(pi/6)
 $('#depth').oninput=e=>{openingSelection=false;flight=zoomAt=null;following=-1;goal=zoom=Math.exp(+e.target.value);dirty=true}
 $('#clock').hidden=false;timeButtons();panel();initMobileGuards()}
 const touches=new Map()
+let yawPointer=null,twistSum=0,twisting=false
+function orbitYaw(angle){
+flight=null;lastActivity=performance.now()
+if(zoom<2.55){
+chartAngle+=angle
+center.applyAxisAngle(up,angle)
+right.applyAxisAngle(up,angle)
+if(previousNormal)previousNormal.applyAxisAngle(up,angle)
+}else bearing+=angle
+dirty=true}
+function fingerAngle(){
+let [a,b]=touches.values()
+return Math.atan2(b[1]-a[1],b[0]-a[0])}
+cv.oncontextmenu=e=>e.preventDefault()
 let lastTapX=-100,lastTapY=-100,tap=0,drag=99
 cv.onwheel=e=>{e.preventDefault();wheel(Math.exp(Math.min(.52,Math.max(-.52,-e.deltaY*(e.deltaMode?.07:.0035)))),e.clientX,e.clientY)}
-cv.onpointerdown=e=>{openingSelection=false;satPress=satelliteAt(e.clientX,e.clientY,e.pointerType!=='mouse');skyMouse=null;cv.setPointerCapture(e.pointerId);flight=zoomAt=null;goal=zoom;following=-1;touches.set(e.pointerId,[e.clientX,e.clientY]);drag=touches.size===1?0:99}
+cv.onpointerdown=e=>{openingSelection=false
+twistSum=0;twisting=false
+if(e.button===2||e.button===1||e.shiftKey&&e.pointerType==='mouse'){yawPointer=e.pointerId;tap=0}
+satPress=yawPointer===e.pointerId?null:satelliteAt(e.clientX,e.clientY,e.pointerType!=='mouse');skyMouse=null;cv.setPointerCapture(e.pointerId);flight=zoomAt=null;goal=zoom;following=-1;touches.set(e.pointerId,[e.clientX,e.clientY]);drag=touches.size===1?0:99}
 function gap(){let [a,b]=touches.values();return Math.hypot(a[0]-b[0],a[1]-b[1])}
 cv.onpointermove=e=>{skyMouse=e.pointerType==='mouse'&&!e.buttons?[e.clientX,e.clientY]:null;
 if(!touches.has(e.pointerId))return
-let [x,y]=touches.get(e.pointerId),a=e.clientX,b=e.clientY,pinch=touches.size===2,prior=pinch?gap():0
+let [x,y]=touches.get(e.pointerId),a=e.clientX,b=e.clientY,pinch=touches.size===2,prior=pinch?gap():0,oldAngle=pinch?fingerAngle():0
 touches.set(e.pointerId,[a,b]);drag+=Math.hypot(x-a,y-b)
+if(yawPointer===e.pointerId){
+drag=99;orbitYaw((x-a)*2*pi/Math.max(560,innerWidth*.75));return}
 if(pinch&&prior>2){
+if(Math.min(prior,gap())>32){
+let delta=fingerAngle()-oldAngle
+twistSum+=Math.atan2(Math.sin(delta),Math.cos(delta))
+if(twisting||Math.abs(twistSum)>.065){
+twisting=true;orbitYaw(twistSum);twistSum=0}}
+else{twisting=false;twistSum=0}
 let [u,v]=touches.values(),cx=(u[0]+v[0])/2,cy=(u[1]+v[1])/2
-if(zoom>.7&&!zoomAt)zoomAt={v:ground(cx-(a-x)*.5,cy-(b-y)*.5),x:cx,y:cy}
+if(twisting)zoomAt=null
+if(!twisting&&zoom>.7&&!zoomAt)zoomAt={v:ground(cx-(a-x)*.5,cy-(b-y)*.5),x:cx,y:cy}
 if(!zoomAt?.v)zoomAt=null
 goal=Math.min(3600,Math.max(Math.exp(-8.3),goal*gap()/prior))
 if(zoomAt){zoomAt.x=cx;zoomAt.y=cy
@@ -7883,9 +7909,12 @@ drag=99;dirty=true;return}
 if(drag<(e.pointerType==="touch"?8:4)||satPress&&e.pointerType!=='mouse'&&drag<=12)return
 if(zoom<2.55){chartAngle-=(a-x)*.005;chartPitch=Math.min(1.48,Math.max(-1.48,chartPitch+(b-y)*.005));if(zoom<.045)return}
 center.addScaledVector(right,(x-a)/Math.max(scale*R,160)).addScaledVector(north,(b-y)/Math.max(scale*R,160)/Math.cos(tilt)).normalize();basis();dirty=true}
-cv.onpointercancel=e=>touches.delete(e.pointerId)
+cv.onpointercancel=cv.onlostpointercapture=e=>{
+if(yawPointer===e.pointerId)yawPointer=null
+if(touches.delete(e.pointerId)){drag=99;satPress=zoomAt=null}}
 cv.onpointerup=e=>{
 if(!touches.has(e.pointerId))return;touches.delete(e.pointerId)
+if(yawPointer===e.pointerId){yawPointer=null;return}
 if(zoom<.14||chartHits.some(p=>Math.hypot(e.clientX-p.x,e.clientY-p.y)<Math.max(17,p.r))){if(drag<6)chartTap(e.clientX,e.clientY);return}
 let hit=satPress;satPress=null
 if(touches.size||dlg.open)return
@@ -7908,7 +7937,10 @@ if(p.k){let mid=surface(p._spot||p.v,(p.h||0)*.55).applyMatrix4(d.root.matrixWor
 if(m<dist){dist=m;idx=i}})
 if(tool?.op==='map'){let h=E.network(cur()),a=E.stats(cur(),s);$('#hint').textContent='№ '+(idx+1)+' · '+(lens==='traffic'?'Перегружено сегментов '+a.jam:lens==='value'?h.value[idx]+'/100':lens==='smog'?h.smog[idx]?'Загрязнение':'Чисто':lens==='access'?h.access[idx]&&a.power>=0?'Есть свет':'Нет света':lens==='wet'?h.wet[idx]&&a.water>=0&&a.sewer>=0?'Сети работают':'Нет воды или стоков':h[lens]?.[idx]?'В зоне обслуживания':'Вне охвата');return}if(!own()){inspectLot(idx);return}
 lot(idx)}
-onkeydown=e=>{if(dlg.open)return;if(e.code==='Home'){e.preventDefault();openingView();return}if(e.code==='Escape'){endTool();following=-1;streetCam=false;dirty=true;return}if(e.code==='KeyV'&&following>=0){e.preventDefault();streetCam=!streetCam;goal=streetCam?Math.max(zoom,1900):Math.min(zoom,1200);dirty=true;return}if(e.code==='KeyM'&&typeof WorldAudio!=='undefined'){e.preventDefault();WorldAudio.toggleMute();return}if(e.code==='Slash'||e.key==='/'){e.preventDefault();find();return}if(e.key==='+'||e.key==='=')wheel(1.7,dx,dy);if(e.key==='-')wheel(.58,dx,dy);if(!online&&e.code==='Space'){e.preventDefault();rate=rate?0:1;timeButtons()}}
+onkeydown=e=>{if(dlg.open)return
+if((e.code==='KeyQ'||e.code==='KeyE')&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!e.target?.closest?.('input,textarea,[contenteditable=true]')){
+if(!e.repeat){zoomAt=null;orbitYaw((e.code==='KeyQ'?-1:1)*pi/6)}return}
+if(e.code==='Home'){e.preventDefault();openingView();return}if(e.code==='Escape'){endTool();following=-1;streetCam=false;dirty=true;return}if(e.code==='KeyV'&&following>=0){e.preventDefault();streetCam=!streetCam;goal=streetCam?Math.max(zoom,1900):Math.min(zoom,1200);dirty=true;return}if(e.code==='KeyM'&&typeof WorldAudio!=='undefined'){e.preventDefault();WorldAudio.toggleMute();return}if(e.code==='Slash'||e.key==='/'){e.preventDefault();find();return}if(e.key==='+'||e.key==='=')wheel(1.7,dx,dy);if(e.key==='-')wheel(.58,dx,dy);if(!online&&e.code==='Space'){e.preventDefault();rate=rate?0:1;timeButtons()}}
 let previous=0,prevStage=0,frameTick=0
 let mobileDpr=1.65,frameCost=17,qualityAt=0,motionUntil=0
 function tuneResolution(ms,dt){
