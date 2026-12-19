@@ -2220,6 +2220,43 @@ if(p.strained)h.burden++}}
 h.history=[{day:t.day,rent:h.avg,burden:h.burden},...h.history.slice(0,5)]
 }
 // Compare reachable businesses once per home. Loyalty and queues affect the next choice.
+// The shop's operating reserve is separate from the proprietor's household.
+const shopStyles=['Доступные цены','Быстрая выдача','Постоянные гости']
+function releaseShop(t,i,bankrupt=false){
+let firm=t.business?.[i]
+if(!firm?.owner)return
+let j=t.families.findIndex(p=>socialKey(p)===firm.owner)
+if(j>=0){
+let back=bankrupt?0:Math.min(24,firm.capital)
+t.wallets[j]+=back
+remember(t.families[j],t.day,(bankrupt?'Банкротство':'Выход из бизнеса · возврат '+back+' ◈')+' · № '+(+i+1))
+firm.capital-=back}
+delete firm.owner;delete firm.style}
+function shopPartners(t,ps,shops){
+let byKey=new Map(ps.map((p,i)=>[socialKey(p),i])),taken=new Set()
+for(let firm of Object.values(t.business||{})){
+if(!firm.owner)continue
+let p=ps[byKey.get(firm.owner)]
+if(p)taken.add(p.house)
+else{delete firm.owner;delete firm.style}}
+if(t.permits===false||t.day<10||t.day%3!==1)return byKey
+let candidates=shops.filter(b=>!t.business?.[b.i]?.owner&&b.capacity>0)
+if(!candidates.length)return byKey
+let best=-1,high=-Infinity
+for(let [i,p] of ps.entries()){
+if(p.age<21||p.age>=68||p.home<0||p.strained||taken.has(p.house)||t.wallets[i]<76)continue
+let score=(p.practice?.[5]||0)+(p.practice?.[11]||0)+Math.min(20,(t.wallets[i]-76)/5)+(trait(p)===3?4:0)
+if(score>high){best=i;high=score}}
+if(best<0)return byKey
+let p=ps[best],score=b=>(t.business?.[b.i]?.newUntil>=t.day?100:0)+(b.i===p.job?40:0)+(b.i===p.shop?10:0)+(t.business?.[b.i]?.until?30:0)+Math.min(24,b.capacity)
+let b=candidates.sort((a,b)=>score(b)-score(a))[0]
+t.wallets[best]-=64
+let firm=(t.business??={})[b.i]??={kind:t.lots[b.i][0]}
+Object.assign(firm,{owner:socialKey(p),style:trait(p)%3,capital:24,until:0,since:t.day,paid:0})
+t.cash+=40;logTx(t,'trade',40,'Аренда помещения № '+(b.i+1))
+remember(p,t.day,'Свой бизнес · № '+(b.i+1)+' · вложено 64 ◈')
+t.housing.opened={i:b.i,house:p.house}
+return byKey}
 function retail(t,ps,customers,sites,net,nav,travel){
 let shops=t.housing.shops,cache=new Map(),served=0
 let members=new Map()
@@ -2231,13 +2268,17 @@ shops.push({i,level,clients:0,capacity:(t.inv[i]?.[1]||0)*12+(former?.kind===t.l
 let supply=shops.reduce((sum,b)=>sum+b.capacity,0)
 let scarce=supply<customers.length
 t.housing.supply=supply;t.housing.premium=0
-for(let b of shops)b.price=scarce&&b.capacity>0&&b.reputation>=2?2:1
+let owners=shopPartners(t,ps,shops)
+t.housing.dividends=0;t.housing.shopTax=0
+for(let b of shops){
+b.style=t.business?.[b.i]?.style
+b.price=scarce&&b.capacity>0&&b.reputation>=2&&b.style!==0?2:1}
 for(let j of customers){
 let p=ps[j],home=p.home
 if(!cache.has(home))cache.set(home,shops.map(b=>commute(nav,net.gates[home],net.gates[b.i]).time))
 let times=cache.get(home),best=null,low=Infinity
 for(let [n,b] of shops.entries())if(b.clients<b.capacity){
-let score=times[n]+(b.price-1)*(p.tier===0?12:4)+b.clients/(4*b.level)-b.reputation-(p.shop===b.i?1:0)
+let score=times[n]+(b.price-1)*(p.tier===0?12:4)+b.clients/((b.style===1?8:4)*b.level)-b.reputation-(p.shop===b.i?(b.style===2?3:1):0)
 if(score<low){best=b;low=score}}
 if(!best)continue
 best.clients++;p.meal=true;p.shop=best.i
@@ -2257,13 +2298,22 @@ t.inv[b.i][1]=Math.floor(left/12)
 b.reputation=Math.max(0,Math.min(4,b.reputation+(b.clients>=12*b.level?1:-1)))
 b.margin=b.clients*b.price-6*b.level
 let prev=previous[b.i],capital=prev?.until?24:prev?.capital??24
-b.capital=Math.min(90,capital+b.margin)
+let proprietor=owners.get(prev?.owner)
+let profit=Math.max(0,Math.min(b.margin,capital+b.margin-24))
+b.payout=proprietor==null?0:Math.ceil(profit*.5)
+b.tax=Math.floor(b.payout/5)
+if(b.payout){
+t.wallets[proprietor]+=b.payout-b.tax
+t.housing.dividends+=b.payout-b.tax;t.housing.shopTax+=b.tax}
+b.capital=Math.min(90,capital+b.margin-b.payout)
 let until=0
 if(b.capital<=0&&open>1){
+if(prev?.owner){t.housing.failed=b.i;releaseShop(t,b.i,true)}
 until=t.day+5;open--;b.reputation=0;b.capital=0
 for(let p of ps)if(p.job===b.i)remember(p,t.day,'Закрытие предприятия № '+(b.i+1))}
 b.capital=Math.max(0,b.capital)
-t.business[b.i]={capital:b.capital,until,portions:left%12,kind:t.lots[b.i][0],reputation:b.reputation,bonus:b.margin>=12?1:0}}
+t.business[b.i]={...(prev?.newUntil>=t.day&&!prev.owner?{newUntil:prev.newUntil}:{}),...(prev?.owner?{owner:prev.owner,style:prev.style,since:prev.since,paid:prev.paid+b.payout-b.tax}:{}),capital:b.capital,until,portions:left%12,kind:t.lots[b.i][0],reputation:b.reputation,bonus:b.margin>=12?1:0}}
+if(t.housing.shopTax){t.cash+=t.housing.shopTax;logTx(t,'tax',t.housing.shopTax,'Налог на прибыль магазинов')}
 return served}
 
 function career(p,kind){
@@ -2445,7 +2495,10 @@ if(strained)discCap=Math.max(1,discCap-1)
 let growth=health<38?-2:health>=60&&water>=0&&sewer>=0&&fed>=0?Math.max(0,Math.min(beds-t.pop,margin,food-t.pop,water,sewer,discCap)):0
 return {metroCost,transit,busMood,strained,subsidy,water,sewer,jam,trafficFlow,offline,trade,power,imported,beds,jobs,food,cost,levels,staff,fed,margin,health,income,growth}}
 function capacityRoad(t,key){return (t.roads[key]===3?90:48)*t.fund[2]/100}
-function demand(t,a){return {1:Math.max(0,Math.ceil(t.pop*1.35)+12-a.beds),4:Math.max(0,25-a.margin),2:Math.max(0,t.pop+45-a.food),10:Math.max(0,35-t.goods[1]),11:Math.max(0,t.pop-95*a.levels[11])}}
+function commercialDemand(t,a){
+let growing=t.permits!==false&&t.housing?.shops?.some(b=>b.clients>=18*b.level&&t.business?.[b.i]?.owner)
+return Math.max(0,t.pop-(growing?65:95)*a.levels[11])}
+function demand(t,a){return {1:Math.max(0,Math.ceil(t.pop*1.35)+12-a.beds),4:Math.max(0,25-a.margin),2:Math.max(0,t.pop+45-a.food),10:Math.max(0,35-t.goods[1]),11:commercialDemand(t,a)}}
 function command(s,t,op,n,k){
 if(op==='ward'){
 if(!Array.isArray(n)||!n.length||n.length>96||![0,1,2,3].includes(k)||!n.every(i=>Number.isInteger(i)&&t.lots[i]))return 'Укажи границы района'
@@ -2688,6 +2741,8 @@ t.freight={from:n,qty:offer.qty,due:t.day+1}
 return ''}
 function publishDay(t,ps,served,active,masters){
 let h=t.housing,day=t.day,stories=[],add=(title,text,lot,house)=>stories.push({title,text,lot,house})
+if(h.opened)add('Новый предприниматель','Открыл дело в помещении № '+(h.opened.i+1)+' · в казну поступило 40 ◈',h.opened.i,h.opened.house)
+if(h.failed!=null)add('Банкротство','Предприятие № '+(h.failed+1)+' исчерпало резерв.',h.failed)
 if(t.exportsToday){add('Заказы соседей','Выручка грузового терминала · +'+t.exportsToday+' ◈');t.exportsToday=0}
 let gap=ps.length-served
 if(gap)add('Без обеда · '+gap,'Проверь запасы и дорогу от склада до магазинов.',h.shops[0]?.i)
@@ -2766,9 +2821,10 @@ if(promoted>rank)remember(p,t.day,types[kind][0]+' · '+(promoted===1?'спец�
 if(home>=0&&p.bus==null){if(p.job>=0)travel(home,p.job,1);else if(p.remote)travel(home,p.remote.stop,1)}
 p.meal=false;if(t.day%24===0){p.age++;if(p.age===68)remember(p,t.day,'Выход на пенсию')
 if(p.age>=78){
+let inherited=Object.values(t.business||{}).find(f=>f.owner===socialKey(p))
 p.ancestors=[{generation:p.generation||1,edu:p.edu,fulfilled:p.fulfilled||0,profession:Object.keys(p.practice||{}).find(k=>p.practice[k]>=24)},...(p.ancestors||[]).slice(0,3)]
 delete p.partner;delete p.friend;delete p.meeting;delete p.fulfilled;p.bond=0
-delete p.practice;delete p.intern;p.course=0;p.age=16;p.edu=0;p.job=-1;p.generation=(p.generation||1)+1;remember(p,t.day,'Следующее поколение · наследство семьи')}}
+delete p.practice;delete p.intern;p.course=0;p.age=16;p.edu=0;p.job=-1;p.generation=(p.generation||1)+1;if(inherited)inherited.owner=socialKey(p);remember(p,t.day,'Следующее поколение · наследство семьи')}}
 if(p.course){
 if(p.age>=68)p.course=0
 else if(a.levels[8]&&a.power>=0&&!--p.course){
@@ -2856,7 +2912,9 @@ logTx(t,'tax',a.income+popBonus,popBonus?'Бюджет и рост города'
 if(cf.debt>0){let intr=Math.max(1,Math.ceil(cf.debt*.025));if(t.cash>=intr){t.cash-=intr;logTx(t,'debt',-intr,'Проценты по займу')}else{cf.debt+=intr;logTx(t,'debt',-intr,'Проценты (в долг)')}}
 for(let k in t.buffs)if(--t.buffs[k]===0)delete t.buffs[k]
 t.poweredLab=a.power>=0;publishDay(t,ps,served,active,masters)
-t.pop=Math.max(12,t.pop+a.growth);if(served>=ps.length)t.served=Math.max(t.served,t.pop);peopleOf(t);while(t.wallets.length<t.pop)t.wallets.push(12+t.wallets.length%9);t.wallets.length=t.pop;t.day++;t.peak=Math.max(t.peak,population(t))
+let remainingPop=Math.max(12,t.pop+a.growth)
+if(remainingPop<t.pop){let departed=new Set(ps.slice(remainingPop).map(socialKey));for(let [i,f] of Object.entries(t.business||{}))if(departed.has(f.owner))releaseShop(t,i)}
+t.pop=remainingPop;if(served>=ps.length)t.served=Math.max(t.served,t.pop);peopleOf(t);while(t.wallets.length<t.pop)t.wallets.push(12+t.wallets.length%9);t.wallets.length=t.pop;t.day++;t.peak=Math.max(t.peak,population(t))
 if(cf.vault>0&&t.day-(cf.lastVaultDay||0)>=6){let y=Math.max(1,Math.round(cf.vault*.04));cf.vault+=y;cf.lastVaultDay=t.day;logTx(t,'invest',y,'Доход Подушки +4%')}
 let needZone=demand(t,a),g=graph(t),projects=t.sites??={}
 let crews=1+Math.min(3,Math.floor(t.pop/150))
@@ -2866,6 +2924,7 @@ if(g.fit[j]<.35||!net.wet[j]||a.power<0||a.water<0||a.sewer<0)continue
 if(projects[j]){
 if(--projects[j]===0){
 if(k===1)t.settled=true
+if(k===11)(t.business??={})[j]={kind:k,newUntil:t.day+9}
 t.lots[j]=[k,1];delete t.zones[j];delete projects[j];points(t,3)}
 continue}
 if(Object.keys(projects).length>=crews||!needZone[k]||locked(t,k)||k===1&&net.value[j]<40)continue
@@ -3165,6 +3224,7 @@ let {b,family,reason}=choice,count=0
 for(let i=t.families.length-1;i>=0;i--){
 let p=t.families[i];if(p.house!==family)continue
 if(p.deed){let u=t.housing.units.find(x=>x.i===p.home);sellHome(t,p,i,u?homePrice(u):undefined);t.housing.sold++}
+for(let [lot,firm] of Object.entries(t.business||{}))if(firm.owner===socialKey(p))releaseShop(t,lot)
 remember(p,t.day,'Новый город · '+reason)
 delete p.bus;delete p.transfer;delete p.remote;p.stay=0;t.families.splice(i,1);p.job=-1;p.home=-1;p.meal=false;p.movedAt=ep;delete p.shop;p.rent=0;p.aid=0
 b.families.push(p);b.wallets.push(t.wallets.splice(i,1)[0]??12);count++;t.pop--;b.pop++}
@@ -3328,6 +3388,7 @@ if(op==='rescue'){
 let firm=t.business?.[n]
 if(!Number.isInteger(n)||!firm||![5,11].includes(t.lots[n]?.[0])||firm.kind!==t.lots[n][0]||firm.capital>=18||t.cash<30)return 'Поддержка недоступна'
 firm.capital=30;firm.until=0;t.cash-=30;logTx(t,'build',-30,'Поддержка предприятия № '+(n+1));return ''}
+if(op==='permits'){if(n!==0&&n!==1)return 'Выбери режим';t.permits=!!n;return ''}
 if(op==='rentAid'){
 if(n!==0&&n!==1)return 'Проверь размер компенсации'
 t.rentAid=!!n;return ''}
@@ -3381,7 +3442,7 @@ if(old&&k!==old||l>=4)return 'Недоступно'
 if(t.cash<cost)return 'Недостаточно монет'
 t.cash-=cost;logTx(t,'build',-cost,(l?'Улучш.: ':'Стройка: ')+types[k][0]);points(t,l?9:5);delete t.zones[n];if(t.sites)delete t.sites[n];t.lots[n]=[k,l+1];t.projectsBuilt=(t.projectsBuilt||0)+1
 }else if(op==='remove'){if(!Number.isInteger(n)||!t.lots[n]?.[0])return 'Нет здания';let [k,l]=t.lots[n];if(k===29&&t.mission&&!['done','lost'].includes(t.mission.phase))return 'Сначала заверши экспедицию';if(t.lines?.some(b=>b.i===n||b.j===n))return 'Сначала закрой автобусную линию в мэрии';if(types[k][3]&&a.beds-l*types[k][3]<t.pop)return 'Сначала построй другое жильё';if([5,6,30,31].includes(k)&&a.levels[5]+a.levels[6]+(a.levels[30]||0)+(a.levels[31]||0)===l)return 'Оставь хотя бы одно место отдыха';if(types[k][3])t.families.forEach((p,i)=>{if(p.deed?.lot===n)sellHome(t,p,i)})
-let ref=Math.floor(types[k][1]*l*.35);t.cash+=ref;logTx(t,'build',ref,'Снос: '+types[k][0]);t.lots[n]=[0,0];if(t.business)delete t.business[n];delete t.inv[n] }else if(op==='route'){
+releaseShop(t,n);let ref=Math.floor(types[k][1]*l*.35);t.cash+=ref;logTx(t,'build',ref,'Снос: '+types[k][0]);t.lots[n]=[0,0];if(t.business)delete t.business[n];delete t.inv[n] }else if(op==='route'){
 if(!Number.isInteger(n)||!s.towns[n]||n===id||t.cash<laneCost(t)||t.routes?.includes(n))return 'Линия недоступна'
 for(let [a,b] of [[t,s.towns[n]],[s.towns[n],t]]){
 let tile=groundMap(a),j=tile.c.near.findIndex(c=>c.id===b.id),path=tile.optional[j]
@@ -3405,7 +3466,7 @@ if(t.cash>24||a.income>0||t.relief===t.day)return 'Резерв доступен
 t.relief=t.day;t.cash+=60;logTx(t,'tax',60,'Резерв бюджета')
 }else return advanced(s,p,t,op,n,k)
 return ''}
-return {trait,socialKey,socialTraits,aspirations,tenders,councilTown,councilRound,suppliers,priority,shareReserve,busUpgrade,busOptions,charters,neighbourhoods,blockPlans,districtPreview,homePrice,closed,parcel,strata,densityPlan,mayorAdvice,suggestLot,programmes,mayorPath,cityOrder,expansion,survey,groundMap,navigatorFor,commute,streetGraph,starter,proposal,impact,layout,design,previewFlight,runFlights,flightLive,lunarBody,earthBody,rocketParts:S.PARTS,sfsParts:S.SFS_PARTS,partById:S.PART_BY_ID,compileBlueprint:S.compileBlueprint,rocketPresets:S.PRESETS,orbitInfo:S.orbitInfo,predictEncounter:S.predictEncounter,conicPoints:S.conicPoints,normalizeConfig:S.normalizeConfig,G0:S.G0,AU_M:S.AU_M,SUN:S.SUN,PLANETS:S.PLANETS,BODY_BY_ID:S.BODY_BY_ID,MOON:S.MOON,MARS:S.MARS,EARTH:S.EARTH,CELL_M:S.CELL_M,marsBody:S.marsBody,planetPos:S.planetPos,targetBody:S.targetBody,bodyOf:S.bodyOf,qRot:S.qRot,qConj:S.qConj,computeInertia:S.computeInertia,CofferChain:C,cofferSnapshot,COLONY_MODULES,colonyStats,spaceportAllowed,initMarket,extent,zoneReason,configure,advance,network,link,plan,population,locks,locked,demand,resources,recipe,peopleOf,scales,hiring,tier,capacity,kindOf,districts,medals,price,laneCost,goods,quote,rate,bonus,town,resident,rawPower,act,fresh,cities,stats,tasks,ready,types,owner,governor,count}
+return {shopStyles,trait,socialKey,socialTraits,aspirations,tenders,councilTown,councilRound,suppliers,priority,shareReserve,busUpgrade,busOptions,charters,neighbourhoods,blockPlans,districtPreview,homePrice,closed,parcel,strata,densityPlan,mayorAdvice,suggestLot,programmes,mayorPath,cityOrder,expansion,survey,groundMap,navigatorFor,commute,streetGraph,starter,proposal,impact,layout,design,previewFlight,runFlights,flightLive,lunarBody,earthBody,rocketParts:S.PARTS,sfsParts:S.SFS_PARTS,partById:S.PART_BY_ID,compileBlueprint:S.compileBlueprint,rocketPresets:S.PRESETS,orbitInfo:S.orbitInfo,predictEncounter:S.predictEncounter,conicPoints:S.conicPoints,normalizeConfig:S.normalizeConfig,G0:S.G0,AU_M:S.AU_M,SUN:S.SUN,PLANETS:S.PLANETS,BODY_BY_ID:S.BODY_BY_ID,MOON:S.MOON,MARS:S.MARS,EARTH:S.EARTH,CELL_M:S.CELL_M,marsBody:S.marsBody,planetPos:S.planetPos,targetBody:S.targetBody,bodyOf:S.bodyOf,qRot:S.qRot,qConj:S.qConj,computeInertia:S.computeInertia,CofferChain:C,cofferSnapshot,COLONY_MODULES,colonyStats,spaceportAllowed,initMarket,extent,zoneReason,configure,advance,network,link,plan,population,locks,locked,demand,resources,recipe,peopleOf,scales,hiring,tier,capacity,kindOf,districts,medals,price,laneCost,goods,quote,rate,bonus,town,resident,rawPower,act,fresh,cities,stats,tasks,ready,types,owner,governor,count}
 })()
 if(typeof module!=='undefined')module.exports=Engine
 
@@ -4941,7 +5002,7 @@ function zoneMenu(n){
 let t=cur()
 box('Зонирование','<p>Отметь район вокруг участка № '+(n+1)+'. До шести ближайших пустых участков. Разметка стоит 18 ◈. Жители застраивают при наличии спроса. Дом строится один день, офис или завод — два.</p>')
 let ids=current().lots.map((p,i)=>[i,p.v.distanceTo(current().lots[n].v)]).filter(([i,d])=>!t.zones[i]&&!t.lots[i][0]&&d<current().step*2.3).sort((a,b)=>a[1]-b[1]).slice(0,6).map(a=>a[0])
-for(let [k,name,rule] of [[1,'Жилая','Если свободно меньше 12 мест'],[11,'Торговая','Если на рынок приходится более 60 жителей'],[10,'Промышленная','Если запас деталей ниже 30'],[4,'Деловая','Если осталось менее 10 вакансий']]){
+for(let [k,name,rule] of [[1,'Жилая','Если свободно меньше 12 мест'],[11,'Торговая','Свыше 95 жителей на уровень рынка или 65 при высоком спросе у предпринимателей'],[10,'Промышленная','Если запас деталей ниже 30'],[4,'Деловая','Если осталось менее 10 вакансий']]){
 btn(dlg,'<div>'+name+' · '+ids.length+'<br><span class=muted>'+rule+'</span></div>',async()=>{if(await act('zone',ids,k)){dlg.close();rebuild();note('Разметка района завершена')}}).disabled=!ids.length||t.cash<18}}
 function workplaces(){
 let t=cur(),work=E.hiring(t),open=E.stats(t,s).jobs-t.pop
@@ -7391,6 +7452,9 @@ dlg.scrollTop=0
 let el=$('#ecoData'),out=x=>el.insertAdjacentHTML('beforeend',x)
 out('<small>ПОКОЛЕНИЕ '+(p.generation||1)+' · ВОЗРАСТ '+p.age+'</small><strong>'+E.socialTraits[kind]+'</strong><p>'+['Чаще встречается с друзьями в парке.','Ищет доступное жильё, пока копит на своё.','Учится вдвое быстрее рядом со школой.','Раз в пять дней получает дополнительный опыт за самостоятельную работу.'][kind]+'</p>')
 out('<div class=cell>Личная цель<b>'+E.aspirations[kind]+'</b>'+(p.fulfilled?'Выполнено · день '+p.fulfilled:'В процессе')+'</div>')
+for(let [i,f] of Object.entries(t.business||{}))if(f.owner===E.socialKey(p)){
+out('<br><small>СВОЁ ДЕЛО · С '+f.since+' ДНЯ</small><strong>'+E.types[f.kind][0]+' № '+(+i+1)+'</strong><p>'+E.shopStyles[f.style]+' · резерв '+f.capital+' ◈ · выплаты '+f.paid+' ◈ · вклад 64 ◈</p>')
+btn(el,'Открыть отчёт о бизнесе ↗',()=>marketReport(2),'slim')}
 if(peer){
 out('<br><small>'+(p.partner?'СЕМЬЯ':p.bond>=5?'БЛИЗКАЯ ДРУЖБА':'ЗНАКОМСТВО')+'</small><strong>'+residentName(peer)+'</strong><div class=ecoMeter><i style="width:'+p.bond*5+'%"></i></div><p>'+(p.friendCity!==id?'На связи из города '+nameOf(p.friendCity):p.meeting!=null?'Планы на вечер · парк № '+(p.meeting+1):'Знакомы уже '+Math.max(1,s.epoch-p.met+1)+' дн.')+'</p>')
 if(p.friendCity===id)btn(el,'История · '+residentName(peer),()=>lifeStory(peer),'slim')
@@ -7531,7 +7595,19 @@ if(!t.events.length)out('<p>По торговым маршрутам семьи 
 for(let e of t.events)row((e.from===id?'В ':'Из ')+nameOf(e.from===id?e.to:e.from)+' · '+(e.reason||'Переезд'),e.count+' чел.')
 btn(page,'Торговые маршруты ↗',()=>{box('Маршруты');routesMenu()},'slim')
 }else{
-out('<small>РЫНКИ И КАФЕ · ВЧЕРА</small><p>Покупатели сравнивают время в пути, очереди и репутацию. При остатке от 12 ◈ каждый сотрудник получает +1 ◈ к зарплате.</p>')
+let privateShops=Object.entries(t.business||{}).filter(([,f])=>f.owner)
+out('<small>ЧАСТНЫЙ БИЗНЕС · ВЛАДЕЛЬЦЕВ '+privateShops.length+'</small><strong>Семьям +'+(h.dividends||0)+' ◈ за день</strong>')
+row('Налог с выплат',(h.shopTax||0)+' ◈')
+out('<p>С 10-го дня раз в три дня жители могут арендовать кафе или рынок. Взнос 64 ◈. Из него 40 ◈ получает город, 24 ◈ остаются в резерве бизнеса.</p>')
+btn(page,t.permits===false?'Разрешить новые договоры':'Приостановить новые договоры',async()=>{if(await act('permits',t.permits===false?1:0))marketReport(2)},'slim').id='shopPolicy'
+for(let [lotId,f] of privateShops){
+let p=t.families.find(p=>E.socialKey(p)===f.owner)
+if(!p)continue
+btn(page,residentName(p)+' ↗<b>№ '+(+lotId+1)+'</b>',()=>lifeStory(p),'slim')
+row(E.shopStyles[f.style],'Получено '+f.paid+' ◈')}
+out('<p>Выдели торговую зону. При высоком спросе рынок появится раньше и получит приоритет при аренде на 9 дней.</p>')
+btn(page,'План города ↗',()=>{dlg.close();planMenu()},'slim')
+out('<small>РЫНКИ И КАФЕ · ВЧЕРА</small><p>Покупатели сравнивают цены, время в пути, очереди и репутацию. При прибыли от 12 ◈ сотрудники получают премию.</p>')
 let sum=h.shops.reduce((v,b)=>v+b.clients,0)
 for(let [key,firm] of Object.entries(t.business||{})){
 let i=Number(key)
@@ -7545,6 +7621,8 @@ for(let b of [...h.shops].sort((x,y)=>y.clients-x.clients)){
 let k=t.lots[b.i]?.[0];if(![5,11].includes(k))continue
 btn(page,E.types[k][0]+' № '+(b.i+1)+' ↗<b>'+Math.round(100*b.clients/Math.max(1,sum))+'%</b>',()=>lot(b.i),'slim')
 row('Покупатели / запас порций',b.clients+' / '+b.capacity)
+row('Цена обеда',(b.price||1)+' ◈')
+if(b.style!=null)row('Владельцу после налога',(b.payout-b.tax)+' ◈')
 row('Репутация',b.reputation+' / 4')
 row('Выручка минус содержание',b.margin+' ◈');if(b.capital!=null)row('Резерв на конец дня',b.capital+' ◈')}
 btn(page,'Поставки и задержки ↗',logistics,'action')}

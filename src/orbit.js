@@ -724,7 +724,7 @@ function zoneMenu(n){
 let t=cur()
 box('Зонирование','<p>Отметь район вокруг участка № '+(n+1)+'. До шести ближайших пустых участков. Разметка стоит 18 ◈. Жители застраивают при наличии спроса. Дом строится один день, офис или завод — два.</p>')
 let ids=current().lots.map((p,i)=>[i,p.v.distanceTo(current().lots[n].v)]).filter(([i,d])=>!t.zones[i]&&!t.lots[i][0]&&d<current().step*2.3).sort((a,b)=>a[1]-b[1]).slice(0,6).map(a=>a[0])
-for(let [k,name,rule] of [[1,'Жилая','Если свободно меньше 12 мест'],[11,'Торговая','Если на рынок приходится более 60 жителей'],[10,'Промышленная','Если запас деталей ниже 30'],[4,'Деловая','Если осталось менее 10 вакансий']]){
+for(let [k,name,rule] of [[1,'Жилая','Если свободно меньше 12 мест'],[11,'Торговая','Свыше 95 жителей на уровень рынка или 65 при высоком спросе у предпринимателей'],[10,'Промышленная','Если запас деталей ниже 30'],[4,'Деловая','Если осталось менее 10 вакансий']]){
 btn(dlg,'<div>'+name+' · '+ids.length+'<br><span class=muted>'+rule+'</span></div>',async()=>{if(await act('zone',ids,k)){dlg.close();rebuild();note('Разметка района завершена')}}).disabled=!ids.length||t.cash<18}}
 function workplaces(){
 let t=cur(),work=E.hiring(t),open=E.stats(t,s).jobs-t.pop
@@ -3174,6 +3174,9 @@ dlg.scrollTop=0
 let el=$('#ecoData'),out=x=>el.insertAdjacentHTML('beforeend',x)
 out('<small>ПОКОЛЕНИЕ '+(p.generation||1)+' · ВОЗРАСТ '+p.age+'</small><strong>'+E.socialTraits[kind]+'</strong><p>'+['Чаще встречается с друзьями в парке.','Ищет доступное жильё, пока копит на своё.','Учится вдвое быстрее рядом со школой.','Раз в пять дней получает дополнительный опыт за самостоятельную работу.'][kind]+'</p>')
 out('<div class=cell>Личная цель<b>'+E.aspirations[kind]+'</b>'+(p.fulfilled?'Выполнено · день '+p.fulfilled:'В процессе')+'</div>')
+for(let [i,f] of Object.entries(t.business||{}))if(f.owner===E.socialKey(p)){
+out('<br><small>СВОЁ ДЕЛО · С '+f.since+' ДНЯ</small><strong>'+E.types[f.kind][0]+' № '+(+i+1)+'</strong><p>'+E.shopStyles[f.style]+' · резерв '+f.capital+' ◈ · выплаты '+f.paid+' ◈ · вклад 64 ◈</p>')
+btn(el,'Открыть отчёт о бизнесе ↗',()=>marketReport(2),'slim')}
 if(peer){
 out('<br><small>'+(p.partner?'СЕМЬЯ':p.bond>=5?'БЛИЗКАЯ ДРУЖБА':'ЗНАКОМСТВО')+'</small><strong>'+residentName(peer)+'</strong><div class=ecoMeter><i style="width:'+p.bond*5+'%"></i></div><p>'+(p.friendCity!==id?'На связи из города '+nameOf(p.friendCity):p.meeting!=null?'Планы на вечер · парк № '+(p.meeting+1):'Знакомы уже '+Math.max(1,s.epoch-p.met+1)+' дн.')+'</p>')
 if(p.friendCity===id)btn(el,'История · '+residentName(peer),()=>lifeStory(peer),'slim')
@@ -3314,7 +3317,19 @@ if(!t.events.length)out('<p>По торговым маршрутам семьи 
 for(let e of t.events)row((e.from===id?'В ':'Из ')+nameOf(e.from===id?e.to:e.from)+' · '+(e.reason||'Переезд'),e.count+' чел.')
 btn(page,'Торговые маршруты ↗',()=>{box('Маршруты');routesMenu()},'slim')
 }else{
-out('<small>РЫНКИ И КАФЕ · ВЧЕРА</small><p>Покупатели сравнивают время в пути, очереди и репутацию. При остатке от 12 ◈ каждый сотрудник получает +1 ◈ к зарплате.</p>')
+let privateShops=Object.entries(t.business||{}).filter(([,f])=>f.owner)
+out('<small>ЧАСТНЫЙ БИЗНЕС · ВЛАДЕЛЬЦЕВ '+privateShops.length+'</small><strong>Семьям +'+(h.dividends||0)+' ◈ за день</strong>')
+row('Налог с выплат',(h.shopTax||0)+' ◈')
+out('<p>С 10-го дня раз в три дня жители могут арендовать кафе или рынок. Взнос 64 ◈. Из него 40 ◈ получает город, 24 ◈ остаются в резерве бизнеса.</p>')
+btn(page,t.permits===false?'Разрешить новые договоры':'Приостановить новые договоры',async()=>{if(await act('permits',t.permits===false?1:0))marketReport(2)},'slim').id='shopPolicy'
+for(let [lotId,f] of privateShops){
+let p=t.families.find(p=>E.socialKey(p)===f.owner)
+if(!p)continue
+btn(page,residentName(p)+' ↗<b>№ '+(+lotId+1)+'</b>',()=>lifeStory(p),'slim')
+row(E.shopStyles[f.style],'Получено '+f.paid+' ◈')}
+out('<p>Выдели торговую зону. При высоком спросе рынок появится раньше и получит приоритет при аренде на 9 дней.</p>')
+btn(page,'План города ↗',()=>{dlg.close();planMenu()},'slim')
+out('<small>РЫНКИ И КАФЕ · ВЧЕРА</small><p>Покупатели сравнивают цены, время в пути, очереди и репутацию. При прибыли от 12 ◈ сотрудники получают премию.</p>')
 let sum=h.shops.reduce((v,b)=>v+b.clients,0)
 for(let [key,firm] of Object.entries(t.business||{})){
 let i=Number(key)
@@ -3328,6 +3343,8 @@ for(let b of [...h.shops].sort((x,y)=>y.clients-x.clients)){
 let k=t.lots[b.i]?.[0];if(![5,11].includes(k))continue
 btn(page,E.types[k][0]+' № '+(b.i+1)+' ↗<b>'+Math.round(100*b.clients/Math.max(1,sum))+'%</b>',()=>lot(b.i),'slim')
 row('Покупатели / запас порций',b.clients+' / '+b.capacity)
+row('Цена обеда',(b.price||1)+' ◈')
+if(b.style!=null)row('Владельцу после налога',(b.payout-b.tax)+' ◈')
 row('Репутация',b.reputation+' / 4')
 row('Выручка минус содержание',b.margin+' ◈');if(b.capital!=null)row('Резерв на конец дня',b.capital+' ◈')}
 btn(page,'Поставки и задержки ↗',logistics,'action')}
