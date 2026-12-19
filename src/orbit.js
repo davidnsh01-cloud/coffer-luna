@@ -2404,6 +2404,7 @@ hd.onpointermove=e=>{if(sy!=null&&e.clientY-sy>36){sy=null;setAsideHidden(true)}
 hd.onpointerup=hd.onpointercancel=()=>{sy=null}}
 syncAsideBtn()}
 function panel(){
+$('#cityHall')?.classList.remove('rewardReady')
 $('#mode').textContent=online?'Сеть · '+Object.keys(s.players).length:'Соло'
 if(currentCell.r<0){side.innerHTML='<div class=asideHead><div><small>Мировой океан</small><h1>Открытое море</h1></div><button type=button class=asideClose aria-label="Закрыть панель" title="Скрыть панель">✕</button></div><p>Отдаляй карту или перемещай её к суше.</p>';bindAsideClose();btn(side,'Ближайший берег',()=>{let c=land.reduce((a,b)=>a.v.dot(center)>b.v.dot(center)?a:b);travel(c.id,36)});return}
 let t=cur(),a=E.stats(t,s),p=me(),delta=n=>n>0?'+'+n:n
@@ -2417,7 +2418,9 @@ let rciHtml=`<div class=rciRow><div class=rciBars title="Спрос RCI: Жил�
 side.innerHTML='<div class=asideHead><div><small>'+nation(region)+' · '+(isOwn?p.region===null?'Мэр':'Губернатор':E.owner(s,id)?'Гость · 🔒':'Свободен')+'</small><h1>'+nameOf(id)+'</h1></div><button type=button class=asideClose aria-label="Закрыть панель" title="Скрыть панель">✕</button></div><span class=muted>'+E.population(t).toLocaleString('ru')+' жителей · '+(currentCell.high?'Горы':currentCell.near.some(v=>v.r<0)?'Побережье':'Равнина')+' · '+t.lots.filter(a=>!a[0]).length+' из '+t.lots.length+' свободно</span><div class=tagline><span>'+urbanStyle(id)+'</span><span>'+['Весна','Лето','Осень','Зима'][Math.floor((t.day-1)/6)%4]+'</span><span>Ур. '+E.tier(t)+'</span></div><div class=bar><div style="width:'+Math.min(100,t.xp/220*100)+'%"></div></div>'+rciHtml+'<div class=grid>'+info.map(([k,v,c])=>'<div class=cell>'+k+'<b class="'+c+'">'+v+'</b></div>').join('')+'</div><p>'+(zoom<20?'Приближай колёсиком или двумя пальцами. Двойной щелчок приближает точку на карте.':a.water<=0?'Недостаточно воды. Построй водоочистку.':a.power<0?'Нужны новые ветрогенераторы.':a.fed<0?a.food<t.pop?'Расширь фермы.':'Проверь пекарню, терминал и доставку на рынок.':'Белый пунктир разделяет города. Золотые линии показывают границы стран.')+'</p>'
 bindAsideClose()
 let tfB=$('#tfBtn');if(tfB)tfB.onclick=()=>{if(isOwn)edit('map','traffic','Трафик');else note('Поток транспорта в городе: '+tf+'%')}
-if(isOwn){side.querySelector('p')?.remove();mayorPanel(t,a);btn(side,'План города',planMenu,'slim action');btn(side,'Космоцентр',spaceProgram,'slim');let colN=Object.keys(s.colonies||{}).length;if(colN>0||t.lots.some(b=>b[0]===29))btn(side,'🏗 Колонии'+(colN?' ('+colN+')':''),()=>openColony('moon'),'slim');if(snap)btn(side,'✦ Coffer · Порядок '+snap.orderScore+'%'+(!snap.todayAttested?' ●':''),()=>openCoffer('overview'),'slim');btn(side,'Службы и логистика',dashboard,'slim');btn(side,'Бюджет и налоги',budget,'slim');btn(side,'Задания · '+t.done.length+' / '+E.tasks.length,quests,'slim action')}
+if(isOwn){side.querySelector('p')?.remove();mayorPanel(t,a);
+if(mayorTab!==1)return
+btn(side,'План города',planMenu,'slim action');btn(side,'Космоцентр',spaceProgram,'slim');let colN=Object.keys(s.colonies||{}).length;if(colN>0||t.lots.some(b=>b[0]===29))btn(side,'🏗 Колонии'+(colN?' ('+colN+')':''),()=>openColony('moon'),'slim');if(snap)btn(side,'✦ Coffer · Порядок '+snap.orderScore+'%'+(!snap.todayAttested?' ●':''),()=>openCoffer('overview'),'slim');btn(side,'Службы и логистика',dashboard,'slim');btn(side,'Бюджет и налоги',budget,'slim');btn(side,'Задания · '+t.done.length+' / '+E.tasks.length,quests,'slim action')}
 else if(!E.owner(s,id))btn(side,'Взять управление',claim,'slim action')
 else btn(side,'Мои города',mine,'slim')
 let evInfo=typeof CityAtmosphere!=='undefined'&&CityAtmosphere.activeEvent();if(evInfo&&evInfo.id===id){let eb=document.createElement('div');eb.className='muted';eb.style.marginTop='4px';eb.textContent=evInfo.label;side.append(eb)}
@@ -2633,9 +2636,9 @@ let fund=t.fund.slice();fund[n]=+e.target.value
 let next=E.stats({...t,fund},s)
 forecast.textContent=fund[n]+'% · '+(n===0?'Энергия '+delta(next.power)+' · вода '+delta(next.water)+' · стоки '+delta(next.sewer):n===1?'Счастье '+next.health+'%':'Перегрузки '+next.jam)+' · бюджет '+delta(next.income)+' ◈/день'}
 el.querySelector('input').onchange=async e=>{if(await act('fund',n,+e.target.value))dashboard()}}
-if(E.scales[t.stage+1]){
+let density=E.densityPlan(t,E.stats(t,s));if(density){
 dlg.insertAdjacentHTML('beforeend','<p>Для повышения плотности нужны счастье от 60%, ресурсы без дефицита, '+(120+t.stage*5)+' представителей и грузовые терминалы суммарного уровня '+(1+Math.floor(t.stage/3))+'.</p>')
-btn(dlg,'Плотность ×'+E.scales[t.stage+1]+' · '+(200+t.stage*150)+' ◈',async()=>{if(await act('scale'))dashboard()},'action')}
+btn(dlg,'Плотность ×'+E.scales[t.stage+1]+' · '+density.cost+' ◈',async()=>{if(await act('scale'))dashboard()},'action')}
 for(let [n,l] of [[100,'Жильё и фермы'],[500,'Школы и клиники'],[1000,'Промышленность и порты'],[5000,'Вокзалы'],[10000,'Университет'],[25000,'Аэропорт'],[50000,'Небоскрёбы'],[100000,'Метрополия'],[1000000,'Мировой центр']])dlg.insertAdjacentHTML('beforeend','<p>'+(t.peak>=n?'✓ ':'○ ')+n.toLocaleString('ru')+' · '+l+'</p>')
 for(let e of t.events)dlg.insertAdjacentHTML('beforeend','<p>День '+e.day+' · Переехали '+e.count+' · '+nameOf(e.from)+' → '+nameOf(e.to)+'</p>')}
 function logistics(){
@@ -3072,52 +3075,56 @@ let n=tool.pick
 if(await act('build',n,k)){endTool();note('Готово · '+E.types[k][0])}},'action')
 b.id='place';b.disabled=true;$('#hint').textContent='Укажи место для проверки охвата'}
 let mayorTab=0,mayorCity=-1
+function openMayor(){
+let home=me()?.ids?.[0]
+if(home==null){
+if(currentCell.r<0||E.owner(s,id)){
+let free=land.reduce((best,c)=>!E.owner(s,c.id)&&(!best||c.v.dot(center)>best.v.dot(center))?c:best,null)
+if(!free)return mine()
+flight=zoomAt=null;center.copy(free.v);zoom=goal=148;activate(free)}
+return claim()}
+if(currentCell.r<0||!own()){
+flight=zoomAt=null;following=-1;center.copy(byId.get(home).v);zoom=goal=148;activate(byId.get(home))}
+mayorTab=0;side.scrollTop=0;panel();setAsideHidden(false)}
+
 function mayorPanel(t,a){
 if(mayorCity!==id){mayorTab=0;mayorCity=id;side.scrollTop=0}
 let path=E.mayorPath(t,a),step=t.mayorStep||0,next=path[step],net=E.network(t)
 let delta=v=>v>0?'+'+v:String(v)
+$('#cityHall')?.classList.toggle('rewardReady',!!next?.ready)
 let content=document.createElement('section');content.id='mayor'
 side.querySelector('.asideHead').after(content);$('#mobile').textContent=(next?.ready?'✓ Награда':'Мэрия')+' · '+nameOf(id)
 let html=(parent,str)=>parent.insertAdjacentHTML('beforeend',str)
-html(content,'<div class="mSummary"><b>'+t.pop+' жителей</b><span>'+delta(a.growth)+' / день</span><span>'+t.cash+' ◈</span></div><div class="mTabs"></div><div class="mPage"></div>')
+let priv=typeof cofferPrivate!=='undefined'&&cofferPrivate
+let scale=E.scales[t.stage]||1
+let programs=E.programmes(t,a),active=programs.find(p=>p.active)
+let go=i=>{mayorTab=i;side.scrollTop=0;panel()}
+html(content,'<div class=mSummary><span>Жители<b>'+E.population(t).toLocaleString('ru')+' <i>'+delta(a.growth*scale)+'</i></b></span><span>Счастье<b>'+a.health+'%</b></span><span>Казна<b>'+(priv?'•••':t.cash)+' ◈</b></span></div><div class=mTabs></div><div class=mPage></div>')
 let page=content.lastElementChild
-;['Сегодня','Город','Цели '+step+'/5'].forEach((label,i)=>btn(content.querySelector('.mTabs'),label,()=>{mayorTab=i;side.scrollTop=0;panel()},i===mayorTab?'selected':''))
+;['Сегодня','Город','Цели','Программы'].forEach((label,i)=>btn(content.querySelector('.mTabs'),label,()=>go(i),i===mayorTab?'selected':''))
 function guide(k){
 if(!k)return dashboard()
 if(E.locked(t,k))return note('Нужно жителей: '+E.locks[k])
-let n=t.lots.findIndex(([type,l],i)=>type===k&&l<4&&net.access[i])
-let map=n<0?E.groundMap(t):null;if(n<0)n=t.lots.findIndex(([type],i)=>!type&&net.access[i]&&!t.zones[i]&&!t.sites?.[i]&&(map.lots[i].fit??1)>=.35)
+let n=E.suggestLot(t,k,net)
+
 if(n<0)return expandDistrict()
 setAsideHidden(true);lot(n)
 let search=$('#catalog input');if(search){search.value=E.types[k][0];search.oninput()}
 note('Выбери «'+E.types[k][0]+'» или улучши здание')}
-let issues=[]
-function need(bad,label,why,k,action){if(bad)issues.push([label,why,k,action])}
-need(a.power<0,'Энергия '+a.power,'Без энергии падают доход и счастье. Увеличь мощность станции.',3)
-need(a.water<=0,'Вода '+delta(a.water),'Семьям нужна свободная мощность водоочистки.',15)
-need(a.sewer<=0,'Стоки '+delta(a.sewer),'Расширь очистные сооружения для новых домов.',17)
-need(a.food<=t.pop,'Нужен запас еды','Фермы должны производить больше, чем съедают жители.',2)
-need(a.fed<0&&a.food>t.pop,'Не всем доставили еду','Еды хватает. Проверь доставку от пекарни до рынка.',0,logistics)
-need(a.beds<=t.pop,'Жильё заполнено','Добавь квартиры для новых семей.',1)
-need(a.margin<=0,'Не хватает рабочих мест','Новые жители ищут работу. Расширь офис.',4)
-need(t.village&&step===0&&a.beds<48,'Первый дом','Сейчас есть место для 40 человек. Построй дом на восемь мест или улучши существующий.',1)
-need(!t.village&&step===0&&!t.projectsBuilt,'Первый проект','Улучши ветряную станцию, чтобы подготовиться к зиме. Подойдёт и любое другое строительство.',3)
-need(step===1&&!t.extended,'Открой новый квартал','Проложи улицу с сетями. В плане города выбери «Освоить новый квартал» или проведи улицу вручную.',0,planMenu)
-need(step===2&&!E.locked(t,8)&&a.levels[8]<2,'Расширь школу','Нужны два уровня школы. Можно улучшить существующую школу или открыть вторую.',8)
-need(a.offline,'Без дороги · '+a.offline,'Эти здания не дают городу ресурсы. Подключи их к сети.',0,planMenu)
-need(t.village&&step===3&&!a.levels[14],'Защити кварталы','Построй пожарное депо. Оно также повысит счастье.',14)
-need(!E.locked(t,7)&&!a.levels[7],'Открыть клинику','Клиника повышает базовый предел притока с 3 до 5 жителей за день.',7)
-need(!E.locked(t,8)&&!a.levels[8],'Открыть школу','Школа повышает доход от занятости.',8)
-need(a.health<60,'Счастье ниже 60%','Проверь охват услуг и устрой парк у жилья.',6)
-need(a.income<0,'Дефицит бюджета','Проверь расходы служб и налоги.',0,budget)
-if(step===1)for(let [v,k] of [[a.beds-t.pop,1],[a.margin,4],[a.food-t.pop,2]])need(v<5,'Резерв для переезда','Подготовь пять свободных мест по каждому показателю.',k)
-need(a.health<80&&a.levels[14]<2,'Пожарная безопасность','Каждый из первых двух уровней депо прибавляет 4 пункта счастья.',14)
-need(a.health<80,'Комфорт кварталов','Большой парк рядом с домами улучшает качество жизни.',30)
+let {first,reserves,limit}=E.mayorAdvice(t,a)
+let tools={logistics,expandDistrict,planMenu,budget}
 function task(q){
 html(page,'<div class=mGoal><small>ЭТАП '+(step+1)+' ИЗ 5 · +'+q.reward+' ◈</small><strong>'+q.title+'</strong></div>')
-for(let [label,v,n] of q.goals)html(page,'<div class=mLine><span>'+label+'</span><b class="'+(v>=n?'good':'bad')+'">'+(v>=n?'✓ ':'')+v+' / '+n+'</b></div>')
-if(q.ready)btn(page,'Получить '+q.reward+' ◈',async()=>{if(await act('milestone',step)){note(step===4?'Цель достигнута! Город продолжает жить.':'Этап завершён · +'+q.reward+' ◈');panel()}},'action')}
+if(q.ready)html(page,'<p>Все условия выполнены. Награда сохранена.</p>');else for(let [label,v,n] of q.goals)html(page,'<div class=mLine><span>'+label+'</span><b class="'+(v>=n?'good':'bad')+'">'+(v>=n?'✓ ':'')+v+' / '+n+'</b></div>')
+if(q.ready)reward(q)}
+function reward(q){btn(page,'Получить '+q.reward+' ◈',async()=>{if(await act('milestone',step)){note(step===4?'Цель достигнута! Город продолжает жить.':'Этап завершён · +'+q.reward+' ◈');panel()}},'action')}
 if(mayorTab===1){
+if(scale>1)html(page,'<p>Расчёты ниже в группах по '+scale+' жителей.</p>')
+html(page,'<small>ПЕРЕЕЗД · '+delta(a.growth)+' ЗА ДЕНЬ</small><p>Семьи приезжают при счастье от 60%, если еда доставлена и есть запас по всем пяти пунктам. Ниже 38% жители уезжают.</p>')
+for(let [v,k,label] of reserves)btn(page,'<span>'+label+'</span><b>'+delta(v)+' ↗</b>',()=>guide(k),'mReserve '+(v<=0?'short':''))
+if(t.reports?.length){
+html(page,'<small>ИТОГИ ДНЕЙ · ЖИТЕЛИ / СЧАСТЬЕ / БАЛАНС</small>')
+for(let d of t.reports)html(page,'<div class=mLine><span>День '+d.day+'</span><b>'+delta(d.change)+' чел.　'+d.health+'%　'+(priv?'•••':delta(d.income))+' ◈</b></div>')}
 let jobs=E.hiring(t,net),ps=E.peopleOf(t)
 let requests=[[ps.findIndex(p=>p.home<0),'Нужно жильё',1],[ps.findIndex(p=>p.meal===false&&t.day>1),'Не получил еду',2],[ps.findIndex((p,i)=>p.age<68&&!Number.isInteger(jobs[i])),'Ищу работу',4]]
 html(page,'<small>ЖИТЕЛИ</small>')
@@ -3130,21 +3137,53 @@ if(!visible)html(page,'<p>У всех есть жильё, работа и ед�
 btn(page,'Соседние города и помощь',neighborsMenu,'slim')}
 if(t.village&&mayorTab===2)html(page,'<p>За каждый из первых четырёх этапов жители посёлка получают +3 к счастью. Сейчас бонус +'+Math.min(step,4)*3+'.</p>')
 if(mayorTab===0){
-let first=issues[0];if(a.growth>0&&(!t.village||a.levels[14])&&step>=3&&a.health>=(step===3?75:80)&&a.income>=1)first=null
-if(next?.ready)task(next)
-else{
-html(page,'<small>СЛЕДУЮЩИЙ ШАГ</small><strong>'+(first?.[0]||'Город готов к росту')+'</strong><p>'+(first?.[1]||'Дождись нового дня. Следи за запасами, пока приезжают семьи.')+'</p>')
-if(first)btn(page,first[2]?E.types[first[2]][0]+' ↗':'Открыть управление ↗',first[3]||(()=>guide(first[2])),'action')}
-html(page,'<p><b>Приток жителей</b> · '+(a.health<38?'Ниже 38% счастья жители уезжают.':'От 60% счастья семьи приезжают, если есть жильё, работа, питание и запас воды и канализации.')+' Сейчас счастье '+a.health+'%.</p>')
-if(next&&!next.ready)task(next)
+let done=next?.ready?next.goals.length:next?.goals.filter(([,v,n])=>v>=n).length
+if(next){
+let head=btn(page,'<small>ЭТАП '+(step+1)+' / 5 · '+next.reward+' ◈</small><span>'+next.title+' ↗</span><div>'+next.goals.map(([,v,n])=>'<i class="'+(next.ready||v>=n?'met':'')+'"></i>').join('')+'</div>',()=>go(2),'mTrack')
+head.title=done+' из '+next.goals.length+' условий выполнено'}
+if(!next){
+let plan=E.densityPlan(t,a)
+if(plan){
+html(page,'<small>ПЛОТНОСТЬ ×'+plan.factor+'</small><strong>'+plan.total.toLocaleString('ru')+' жителей</strong><p>Один персонаж будет представлять '+plan.factor+' жителей.'+(plan.opens.length?' Откроется ещё зданий — '+plan.opens.length+', включая «'+plan.opens[0]+'».':'')+'</p>')
+if(plan.missing.length)html(page,'<p>'+plan.missing.map(([label,v,n])=>label+' '+(priv&&label==='Казна'?'•••':v)+' / '+n).join(' · ')+'</p>')
+else btn(page,'Повысить плотность · '+plan.cost+' ◈',()=>act('scale'),'action')
+if(plan.missing.some(([l])=>l==='Уровни терминалов'))first=['Грузовой терминал','Увеличь пропускную способность для нового масштаба.',12]
+}}
+if(next?.ready){
+html(page,'<strong>Этап пройден</strong><p>'+(path[step+1]?'Дальше — '+path[step+1].title.toLowerCase()+'.':'Город готов к самостоятельной жизни.')+'</p>')
+reward(next)}
+else if(first||next){
+html(page,'<strong>'+(first?.[0]||'Семьи переезжают')+'</strong><p>'+(first?.[1]||'До '+a.growth+' новых жителей за день. Ближайший предел — '+limit[2].toLowerCase()+' (ещё '+limit[0]+' чел.).')+'</p>')
+if(first){
+let k=first[2],n=k?E.suggestLot(t,k,net):-1,l=n>=0?t.lots[n][1]:0
+let label=n<0?'Открыть квартал':(l?'Улучшить':'Построить')+' · '+E.types[k][0]+' · '+E.price(t,k,l)+' ◈'
+btn(page,k?label:first[3]==='expandDistrict'?'Подобрать улицу ↗':'Открыть управление ↗',tools[first[3]]||(()=>guide(first[2])),'action')}}
+let last=t.reports?.[0]
+if(last&&!last.finished)html(page,'<div class=mLast>Вчера　'+delta(last.change*(last.scale||1))+' жит.　'+last.health+'% счастья　'+(priv?'•••':delta(last.income))+' ◈</div>')
+if(last?.finished)html(page,'<p>✓ '+last.finished+' · бонус действует</p>')
+if(step&&programs.some(p=>p.days<3))btn(page,active?active.name+' · '+active.days+'/3 дн. '+(active.ok?'✓':'→'):'Выбрать программу развития →',()=>go(3),'slim')
+btn(page,'День '+t.day+' · '+(priv?'Бюджет':delta(a.income)+' ◈/день')+' · Отчёт ↗',()=>go(1),'slim')
+if(!online)btn(page,'Завершить день и поставить на паузу',()=>{
+if(online||ticking||lock||gesture||hour>=24)return
+let remaining=(24-hour)*2
+ticker+=remaining;s.solarSeconds=((s.solarSeconds||0)+remaining)%720
+hour=24;rate=0;timeButtons();dirty=true
+},'slim').id='finishDay'
+btn(page,'Мои города ↗',mine,'slim')
 }else if(mayorTab===1){
-for(let [label,v,ok] of [['Счастье',a.health+'%',a.health>=60],['Заняты',a.staff+' / '+t.pop,a.staff>=t.pop],['Жильё',t.pop+' / '+a.beds,a.beds>t.pop],['Рабочие места',a.jobs,a.margin>0],['Энергия',a.power],['Вода',a.water],['Стоки',a.sewer],['Запас производства еды',a.food-t.pop],['Еда после доставки',a.fed],['Свободные участки',t.lots.filter(([k],i)=>!k&&!t.zones[i]).length],['Расходы за день',a.cost],['Баланс за день',delta(a.income)+' ◈',a.income>=0]])html(page,'<div class=mLine><span>'+label+'</span><b class="'+((ok??v>=0)?'good':'bad')+'">'+v+'</b></div>')
-for(let [label,,k,action] of issues)btn(page,label+' ↗',action||(()=>guide(k)),'slim')
+for(let [label,v,ok] of [['Заняты',a.staff+' / '+t.pop,true],['Энергия',a.power],['Еда после доставки',a.fed],['Свободные участки',t.lots.filter(([k],i)=>!k&&!t.zones[i]).length],['Расходы за день',priv?'•••':a.cost,true],['Баланс за день',(priv?'•••':delta(a.income))+' ◈',a.income>=0]])html(page,'<div class=mLine><span>'+label+'</span><b class="'+((ok??v>=0)?'good':'bad')+'">'+v+'</b></div>')
+btn(page,'Мои города',mine,'slim')
+}else if(mayorTab===3){
+html(page,'<small>ГОРОДСКИЕ ПРОГРАММЫ</small><p>'+(step?'Выбери одну программу. Выполни условие в любые три дня. При смене программы прогресс сохранится. Бонус останется навсегда.':'Заверши первый этап, чтобы выбрать программу.')+'</p>')
+programs.forEach((p,i)=>{
+let el=btn(page,'<b>'+p.name+' · '+p.days+'/3</b><span>'+p.bonus+'</span><span>'+p.metric+'　'+p.value+' / '+p.target+'</span><em>'+(p.days===3?'✓ Завершено':p.active?p.ok?'Сегодня условие выполнено':'Условие пока не выполнено':step?'Выбрать →':'После этапа 1')+'</em>',()=>act('programme',i),'mProgram'+(p.active?' running':''))
+el.disabled=!step||p.active||p.days===3})
+
 }else{
 html(page,'<small>ЦЕЛЬ МЭРА</small><strong>200 жителей и прибыльный город</strong><p>Достигни 80% счастья и обеспечь всех базовыми услугами. После финала можно играть дальше.</p>')
 path.forEach((q,i)=>{if(i===step)task(q);else html(page,'<div class=mLine><span>'+(q.complete?'✓ ':i+1+'. ')+q.title+'</span><b>'+q.reward+' ◈</b></div>')})
 btn(page,'Дополнительные задания',quests,'slim')}
-if(!next)html(page,'<strong>✓ Город стал самостоятельным</strong>')
+if(!next&&mayorTab===2)html(page,'<strong>✓ Город стал самостоятельным</strong>')
 }
 
 function urbanStyle(i){return ['Радиальный центр','Длинные кварталы','Два центра','Излучина','Кольцевой город','Перекрёсток','Три посёлка','Линейный город'][E.layout(i)]}
@@ -3225,7 +3264,7 @@ let nav=$('nav'),ft=$('footer');let orb=btn($('header'),'Орбита',spaceMenu
 $('#home').innerHTML='<svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M12 12l6 6"/></svg>Город';$('#home').title='Поиск города (/)';$('#home').setAttribute('aria-label','Поиск города');$('#home').onclick=find;$('#help').onclick=info
 $('#mobile').onclick=()=>setAsideHidden(false);syncAsideBtn()
 $('#badge').onclick=()=>{if(zoom<.14){orbitRate=orbitRate===1?4:orbitRate===4?0:1;return}if(following>=0)profile(following);else if(currentCell.r>=0)travel(id,zoom<150?230:1)}
-btn(nav,'Мои города',mine)
+btn(nav,'Мэрия',openMayor).id='cityHall'
 btn(nav,'Строить',()=>{if(!own()||currentCell.r<0)return claim()
 planMenu()})
 btn(nav,'Жители',()=>{if(currentCell.r<0)return note('Здесь океан')

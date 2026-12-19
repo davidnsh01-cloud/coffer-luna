@@ -422,6 +422,36 @@ body:has(aside:not([hidden]) #mayor) #onboardCard,aside:has(#mayor)>:is(.tagline
 #catalog em{color:#f5ca89;font-size:13px}
 #catalog .list button:disabled{opacity:1;color:#bdcbe0;background:#10192a}
 #catalog b{color:#a5e7ce;white-space:nowrap}
+
+body>nav #cityHall{position:relative;color:#b2f7de;background:linear-gradient(145deg,#284a49,#1c323a);border:1px solid #8ce9cd44}
+body>nav #cityHall.rewardReady:after{content:"✓";position:absolute;right:5px;top:3px;background:#ffe5aa;color:#382515;border-radius:50%;width:17px;line-height:17px}
+body>aside:has(#mayor)>.rciRow{display:none}
+body>aside:has(#mayor .mReserve)>.rciRow{display:flex}
+#mayor .mSummary{color:#abbcd2;font-size:12px;margin:14px 0}
+#mayor .mSummary b{display:block;color:white;font-size:16px;margin-top:4px;font-variant-numeric:tabular-nums}
+#mayor i{font-style:normal;color:#a2e8ce;font-size:13px}
+#mayor .mTabs{gap:1px}
+#mayor .mTabs button{padding:0 3px!important;font-size:clamp(11px,3.1vw,13px);flex:auto;min-width:0}
+#mayor .mPage .mTrack,#mayor .mPage .mProgram{display:grid;text-align:left;justify-content:stretch;gap:6px;width:100%;padding:13px!important;border:1px solid #8abfd62e;background:linear-gradient(120deg,#213b46,#1a293e);border-radius:15px;margin:0 0 14px}
+#mayor .mTrack span{font-size:15px;color:#ecf7ff}
+#mayor .mTrack div{display:flex;gap:4px;margin-top:4px}
+#mayor .mTrack i{flex:1;height:5px;border-radius:4px;background:#ffffff24}
+#mayor .mTrack .met{background:#99e5c9}
+#mayor .mPage .mProgram:disabled{opacity:1}
+#mayor .mPage .running{border-color:#99e5c9}
+#mayor .mProgram span{font-size:13px;font-weight:400;color:#c3d2e4}
+#mayor .mProgram em{font-style:normal;color:#a3ead4;font-size:13px}
+#mayor .mPage .mReserve{display:flex;justify-content:space-between;font-size:14px;padding:9px 12px!important;min-height:40px}
+#mayor .mReserve b{color:#a4e4d0}
+#mayor .short b{color:#ffb39d}
+#mayor .mPage small{display:block;margin-top:14px}
+#mayor .mTrack small{margin:0}
+#mayor button.action{justify-content:center;min-height:45px}
+@media(max-width:360px){#mayor .mTabs button{font-size:10px}}
+@media(max-width:980px) and (min-height:521px){body>aside:has(#mayor){bottom:calc(161px + env(safe-area-inset-bottom));max-height:calc(100dvh - 279px - env(safe-area-inset-bottom))}}
+#mayor .mPage button.action{font-size:14px!important;font-weight:700}
+#mayor .mLast{font-size:12px;color:#b9ccde;margin:12px 0 4px}
+#mayor #finishDay{min-height:40px;font-size:13px}
 </style><div id=bg></div><canvas id=sky></canvas><canvas id=view></canvas><canvas id=weatherFx></canvas><div id=labels></div><header><span style="color:#c8b5ff;font-size:28px">◉</span><div>Coffer <span style="color:#c8b5ff">Worlds</span></div><div id=mode></div><button id=home>Страны</button><button id=help>?</button></header><div id=clock hidden></div><aside></aside><button id=mobile>Скрыть</button><nav></nav><footer></footer><div id=badge></div><div id=note hidden></div><div id=onboardCard hidden></div><dialog></dialog>
 <script data-sim>/*THREE*/</script><script data-sim>/*SPACE*/</script><script data-sim>/*CHAIN*/</script><script data-sim>/*ECONOMY*/
 /*GEO*/</script><script>
