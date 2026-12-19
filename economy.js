@@ -723,16 +723,20 @@ let tKeys=Object.entries(t.traffic||{}),exSum=0
 for(let [tk,tv] of tKeys){let cap=capacityRoad(t,tk);if(cap>0)exSum+=Math.max(0,tv/cap-.55)}
 let trafficFlow=tKeys.length?Math.round(Math.max(15,Math.min(100,100-(exSum/tKeys.length)*65-jam*2.5))):96
 let greenAct=s?.chain?.activePolicy==='green'&&(t.coffer?.checks?.length||0)>0
-let health=Math.round(Math.min(100,Math.max(0,(greenAct?8:0)+39+(t.civicDays?.[2]===3?3:0)+(t.village?Math.min(4,t.mayorStep||0)*3:0)+quality/Math.max(1,homes)*.54+Math.min(8,levels[14]*4)+Math.min(6,((levels[30]||0)+(levels[31]||0))*2)+(t.skills.includes(2)?8:0)+(s.pool>=150?6:0)-t.policy*8-(water<0?16:0)-(sewer<0?15:0)-(power<0?30:0)-(fed<0?15:0)-Math.min(15,jam)-Math.max(0,t.pop-staff)*.35)))
+let busMood=Math.min(6,Math.floor((t.lines||[]).reduce((n,b)=>n+(b.riders||0),0)/5))
+let health=Math.round(Math.min(100,Math.max(0,busMood+(greenAct?8:0)+39+(t.civicDays?.[2]===3?3:0)+(t.village?Math.min(4,t.mayorStep||0)*3:0)+quality/Math.max(1,homes)*.54+Math.min(8,levels[14]*4)+Math.min(6,((levels[30]||0)+(levels[31]||0))*2)+(t.skills.includes(2)?8:0)+(s.pool>=150?6:0)-t.policy*8-(water<0?16:0)-(sewer<0?15:0)-(power<0?30:0)-(fed<0?15:0)-Math.min(15,jam)-Math.max(0,t.pop-staff)*.35)))
 cost=Math.ceil((cost+Object.values(t.wards||{}).filter(v=>v===1).length*.25+Object.values(t.signals||{}).filter(v=>v===1).length*.5+Object.keys(t.roads||{}).length*.018*(t.fund?.[2]??100)/100)*(t.buffs[1]?.7:1)*(greenAct?.85:1))
 let subsidy=aidCost(t,t.rentAid?(t.housing?.aid||0):0)+(t.housing?.mealAid||0)
-cost+=subsidy
+let transit=(t.lines||[]).reduce((sum,b)=>sum+12*b.size,0)
+// Regional services grow with density, based on employed representatives.
+let metroCost=Math.floor(staff*Math.max(0,(t.stage||0)-1)*.075)
+cost+=subsidy+transit+metroCost
 let income=Math.floor(staff*(1.69+t.policy*.22)*(power<0?.55:1)*(t.buffs[2]?1.2:1)*(levels[8]?1.18:1)*(levels[13]?1.08:1)+(s.pool>=150?5:0)+(t.sold||0)+levels[16]*8+(t.routes?.length||0)*((t.skills.includes(3)?20:9)+levels[12]*4)-trade*.5)-cost
 let discCap=(levels[7]?5:3)+(t.civicDays?.[0]===3?1:0)+((t.coffer?.influence||0)>0?Math.min(3,Math.floor((t.coffer?.streak||0)/2)+(s?.chain?.activePolicy==='growth'?2:1)):0)
 let strained=(t.housing?.burden||0)>t.pop*.5
 if(strained)discCap=Math.max(1,discCap-1)
 let growth=health<38?-2:health>=60&&water>=0&&sewer>=0&&fed>=0?Math.max(0,Math.min(beds-t.pop,margin,food-t.pop,water,sewer,discCap)):0
-return {strained,subsidy,water,sewer,jam,trafficFlow,offline,trade,power,imported,beds,jobs,food,cost,levels,staff,fed,margin,health,income,growth}}
+return {metroCost,transit,busMood,strained,subsidy,water,sewer,jam,trafficFlow,offline,trade,power,imported,beds,jobs,food,cost,levels,staff,fed,margin,health,income,growth}}
 function capacityRoad(t,key){return (t.roads[key]===3?90:48)*t.fund[2]/100}
 function demand(t,a){return {1:Math.max(0,Math.ceil(t.pop*1.35)+12-a.beds),4:Math.max(0,25-a.margin),2:Math.max(0,t.pop+45-a.food),10:Math.max(0,35-t.goods[1]),11:Math.max(0,t.pop-95*a.levels[11])}}
 function command(s,t,op,n,k){
@@ -774,6 +778,73 @@ s.cargo??={};s.cargo[key]={from:t.id,to:n,mode:k,line}
 for(let [x,y] of [[t,b],[b,t]])if(!x.routes?.includes(y.id))(x.routes??=[]).push(y.id)
 t.cash-=100;logTx(t,'trade',-100,'Междугородняя линия')}
 return ''}
+// Direct commuter services. Catchment distances follow pedestrian links.
+function busRoute(t,net,nav,i,j){
+if(!net.access[i]||!net.access[j]||!types[t.lots[i][0]][3]||!types[t.lots[j][0]][2]||closed(t,j))return null
+let from=net.gates[i],to=net.gates[j],trip=nav(from,to)
+if(trip.path.length<3)return null
+let price=300+12*trip.path.length
+return {i,j,price,path:trip.path,time:trip.time}}
+function busUpgrade(t,index){
+let b=t.lines?.[index]
+if(!b)return null
+let route=busRoute(t,network(t),navigatorFor(t),b.i,b.j)
+if(!route)return null
+let edges=route.path.slice(1).map((v,i)=>link(v,route.path[i])).filter(key=>t.roads[key]!==3)
+if(!edges.length)return null
+return {edges,cost:4*edges.length,quote:route.path.join('/')}}
+function busDemand(net,nav,r,h,j){
+let from=net.gates[h],to=net.gates[j]
+if(!(from>=0&&to>=0))return 0
+let walk=nav(net.gates[r.i],from,true).time+nav(net.gates[r.j],to,true).time
+if(walk>5)return 0
+let solo=commute(nav,from,to)
+if(solo.walk)return 0
+// Allow for avoiding parking and vehicle ownership.
+return Math.max(0,solo.time+3-(walk+1+r.time))}
+function busOptions(t){
+let net=network(t),nav=navigatorFor(t),work=hiring(t,net),pairs=new Map()
+for(let [idx,p] of peopleOf(t).entries()){
+let i=p.home,j=work[idx]
+if(!(i>=0&&j>=0)||p.bus!=null||!net.access[i])continue
+let key=i+'/'+j
+if(!pairs.has(key))pairs.set(key,{i,j,n:0})
+pairs.get(key).n++}
+let list=[...pairs.values()],options=[]
+let existing=t.lines||[]
+for(let {i,j} of list.sort((x,y)=>y.n-x.n).slice(0,64)){
+if(existing.some(b=>b.i===i&&b.j===j))continue
+let r=busRoute(t,net,nav,i,j)
+if(!r)continue
+let demand=0
+for(let pair of list)if(busDemand(net,nav,r,pair.i,pair.j))demand+=pair.n
+if(demand)options.push({...r,demand})}
+let top=[]
+for(let r of options.sort((x,y)=>y.demand-x.demand||x.price-y.price)){
+if(!top.some(b=>b.i===r.i||b.j===r.j))top.push(r)
+if(top.length===3)break}
+return top}
+function runBuses(t,net,nav,ps,work,flow){
+let routes=(t.lines||[]).map(b=>{
+let route=busRoute(t,net,nav,b.i,b.j)
+b.started=true;b.path=route?.path||[];b.avoided=0;b.riders=0;b.suspended=!route;b.waiting=0
+return route})
+for(let [idx,p] of ps.entries()){
+delete p.bus
+let best=-1,value=0
+for(let [n,r] of routes.entries())if(r){
+let score=busDemand(net,nav,r,p.home,work[idx])
+if(score>value){best=n;value=score}}
+if(best<0)continue
+let b=t.lines[best]
+if(b.riders>=b.size*16){b.waiting++;continue}
+p.bus=best;b.riders++;b.avoided+=nav(net.gates[p.home],net.gates[work[idx]]).path.length-1}
+for(let [n,r] of routes.entries())if(r){
+let b=t.lines[n]
+b.avoided-=2*b.size*(r.path.length-1)
+b.history=[{riders:b.riders,avoided:b.avoided,cost:12*b.size},...(b.history||[]).slice(0,5)]
+for(let j=1;j<r.path.length;j++){
+let key=link(r.path[j-1],r.path[j]);flow[key]=(flow[key]||0)+2*b.size}}}
 function simulate(t,a){recordDay(t,a);t.science=(t.science||0)+a.levels[13]*5;
 let net=network(t),work=hiring(t,net),ps=peopleOf(t),active=[],flow={},runs=[],stock=t.inv
 t.lots.forEach(([k,l],i)=>{if(!k||!net.access[i])return
@@ -781,6 +852,7 @@ t.lots.forEach(([k,l],i)=>{if(!k||!net.access[i])return
 if(!closed(t,i)&&(work.includes(i)||!types[k][2]))active.push(i)})
 houseMarket(t,a,net,work,ps)
 let nav=navigatorFor(t)
+runBuses(t,net,nav,ps,work,flow)
 let pending=[],delayed=[]
 let storage=i=>48*Math.max(1,t.lots[i]?.[1]||1)
 for(let trip of t.haul||[]){
@@ -804,7 +876,7 @@ let v=resident(t,i,work),home=p.home
 let nextJob=work[i]??-1
 if(nextJob!==p.job)remember(p,t.day,nextJob<0?'Завершение работы':types[t.lots[nextJob][0]][0]+' № '+(nextJob+1)+' · работа за '+v.wage+' ◈')
 p.job=nextJob;p.home=home
-if(home>=0&&p.job>=0)travel(home,p.job,1)
+if(home>=0&&p.job>=0&&p.bus==null)travel(home,p.job,1)
 p.meal=false;if(t.day%24===0){p.age++;if(p.age===68)remember(p,t.day,'Выход на пенсию')
 if(p.age>=78){p.course=0;p.age=16;p.edu=0;p.job=-1;p.generation=(p.generation||1)+1;remember(p,t.day,'Следующее поколение · наследство семьи')}}
 if(p.course){
@@ -1198,7 +1270,7 @@ for(let i=t.families.length-1;i>=0;i--){
 let p=t.families[i];if(p.house!==family)continue
 if(p.deed){let u=t.housing.units.find(x=>x.i===p.home);sellHome(t,p,i,u?homePrice(u):undefined);t.housing.sold++}
 remember(p,t.day,'Новый город · '+reason)
-p.stay=0;t.families.splice(i,1);p.job=-1;p.home=-1;p.meal=false;p.movedAt=ep;delete p.shop;p.rent=0;p.aid=0
+delete p.bus;p.stay=0;t.families.splice(i,1);p.job=-1;p.home=-1;p.meal=false;p.movedAt=ep;delete p.shop;p.rent=0;p.aid=0
 b.families.push(p);b.wallets.push(t.wallets.splice(i,1)[0]??12);count++;t.pop--;b.pop++}
 b.peak=Math.max(b.peak,population(b))
 for(let v of [t,b])v.events=[{day:v.day,from:t.id,to:b.id,count,reason},...v.events].slice(0,6)
@@ -1292,6 +1364,32 @@ found(s.towns[id]);return ''}
 if(op==='tick'&&p){advance(s);return ''}
 if(!p||!p.ids.includes(id))return 'Нет доступа'
 let t=init(s.towns[id]),a=stats(t,s)
+if(op==='bus'){
+let lines=t.lines||[]
+if(!Number.isInteger(n)||!Number.isInteger(k))return 'Выбери остановки'
+if(lines.length>=3)return 'Уже работают три линии'
+let r=busOptions(t).find(x=>x.i===n&&x.j===k)
+if(!r)return 'Спрос изменился. Обнови варианты.'
+if(t.cash<r.price)return 'Недостаточно средств'
+t.cash-=r.price;logTx(t,'build',-r.price,'Городской автобус')
+t.lines=[...lines,{i:n,j:k,size:1,riders:0,waiting:0}];return ''}
+if(op==='busRoad'){
+if(!Number.isInteger(n))return 'Выбери маршрут'
+let upgrade=busUpgrade(t,n)
+if(!upgrade||upgrade.quote!==k)return 'Маршрут изменился. Проверь проект.'
+if(t.cash<upgrade.cost)return 'Недостаточно средств'
+for(let edge of upgrade.edges)t.roads[edge]=3
+t.cash-=upgrade.cost;logTx(t,'build',-upgrade.cost,'Расширение автобусного маршрута');return ''}
+if(op==='busChange'){
+let b=Number.isInteger(n)&&t.lines?.[n]
+if(!b||![0,1,2].includes(k)||k===b.size)return 'Выбери линию'
+if(!k){
+t.lines.splice(n,1)
+for(let p of t.families)if(p.bus===n)delete p.bus;else if(p.bus>n)p.bus--
+}else{
+if(k===2){if(t.cash<250)return 'Нужно 250 ◈';t.cash-=250;logTx(t,'build',-250,'Дополнительный автобус')}
+b.size=k}
+return ''}
 if(op==='charter'){
 if(t.mayorStep!==5||!Number.isInteger(n)||n<0||n>2)return 'Заверши пять этапов мэрии'
 t.charter=n;return ''}
@@ -1364,7 +1462,7 @@ if(!old&&!network(t).access[n])return 'Проведи дорогу вдоль у
 if(old&&k!==old||l>=4)return 'Недоступно'
 if(t.cash<cost)return 'Недостаточно монет'
 t.cash-=cost;logTx(t,'build',-cost,(l?'Улучш.: ':'Стройка: ')+types[k][0]);points(t,l?9:5);delete t.zones[n];if(t.sites)delete t.sites[n];t.lots[n]=[k,l+1];t.projectsBuilt=(t.projectsBuilt||0)+1
-}else if(op==='remove'){if(!Number.isInteger(n)||!t.lots[n]?.[0])return 'Нет здания';let [k,l]=t.lots[n];if(k===29&&t.mission&&!['done','lost'].includes(t.mission.phase))return 'Сначала заверши экспедицию';if(types[k][3]&&a.beds-l*types[k][3]<t.pop)return 'Сначала построй другое жильё';if([5,6,30,31].includes(k)&&a.levels[5]+a.levels[6]+(a.levels[30]||0)+(a.levels[31]||0)===l)return 'Оставь хотя бы одно место отдыха';if(types[k][3])t.families.forEach((p,i)=>{if(p.deed?.lot===n)sellHome(t,p,i)})
+}else if(op==='remove'){if(!Number.isInteger(n)||!t.lots[n]?.[0])return 'Нет здания';let [k,l]=t.lots[n];if(k===29&&t.mission&&!['done','lost'].includes(t.mission.phase))return 'Сначала заверши экспедицию';if(t.lines?.some(b=>b.i===n||b.j===n))return 'Сначала закрой автобусную линию в мэрии';if(types[k][3]&&a.beds-l*types[k][3]<t.pop)return 'Сначала построй другое жильё';if([5,6,30,31].includes(k)&&a.levels[5]+a.levels[6]+(a.levels[30]||0)+(a.levels[31]||0)===l)return 'Оставь хотя бы одно место отдыха';if(types[k][3])t.families.forEach((p,i)=>{if(p.deed?.lot===n)sellHome(t,p,i)})
 let ref=Math.floor(types[k][1]*l*.35);t.cash+=ref;logTx(t,'build',ref,'Снос: '+types[k][0]);t.lots[n]=[0,0];if(t.business)delete t.business[n];delete t.inv[n] }else if(op==='route'){
 if(!Number.isInteger(n)||!s.towns[n]||n===id||t.cash<laneCost(t)||t.routes?.includes(n))return 'Линия недоступна'
 for(let [a,b] of [[t,s.towns[n]],[s.towns[n],t]]){
@@ -1389,6 +1487,6 @@ if(t.cash>24||a.income>0||t.relief===t.day)return 'Резерв доступен
 t.relief=t.day;t.cash+=60;logTx(t,'tax',60,'Резерв бюджета')
 }else return advanced(s,p,t,op,n,k)
 return ''}
-return {charters,neighbourhoods,blockPlans,districtPreview,homePrice,closed,parcel,strata,densityPlan,mayorAdvice,suggestLot,programmes,mayorPath,cityOrder,expansion,survey,groundMap,navigatorFor,commute,streetGraph,starter,proposal,impact,layout,design,previewFlight,runFlights,flightLive,lunarBody,earthBody,rocketParts:S.PARTS,sfsParts:S.SFS_PARTS,partById:S.PART_BY_ID,compileBlueprint:S.compileBlueprint,rocketPresets:S.PRESETS,orbitInfo:S.orbitInfo,predictEncounter:S.predictEncounter,conicPoints:S.conicPoints,normalizeConfig:S.normalizeConfig,G0:S.G0,AU_M:S.AU_M,SUN:S.SUN,PLANETS:S.PLANETS,BODY_BY_ID:S.BODY_BY_ID,MOON:S.MOON,MARS:S.MARS,EARTH:S.EARTH,CELL_M:S.CELL_M,marsBody:S.marsBody,planetPos:S.planetPos,targetBody:S.targetBody,bodyOf:S.bodyOf,qRot:S.qRot,qConj:S.qConj,computeInertia:S.computeInertia,CofferChain:C,cofferSnapshot,COLONY_MODULES,colonyStats,spaceportAllowed,initMarket,extent,zoneReason,configure,advance,network,link,plan,population,locks,locked,demand,resources,recipe,peopleOf,scales,hiring,tier,capacity,kindOf,districts,medals,price,laneCost,goods,quote,rate,bonus,town,resident,rawPower,act,fresh,cities,stats,tasks,ready,types,owner,governor,count}
+return {busUpgrade,busOptions,charters,neighbourhoods,blockPlans,districtPreview,homePrice,closed,parcel,strata,densityPlan,mayorAdvice,suggestLot,programmes,mayorPath,cityOrder,expansion,survey,groundMap,navigatorFor,commute,streetGraph,starter,proposal,impact,layout,design,previewFlight,runFlights,flightLive,lunarBody,earthBody,rocketParts:S.PARTS,sfsParts:S.SFS_PARTS,partById:S.PART_BY_ID,compileBlueprint:S.compileBlueprint,rocketPresets:S.PRESETS,orbitInfo:S.orbitInfo,predictEncounter:S.predictEncounter,conicPoints:S.conicPoints,normalizeConfig:S.normalizeConfig,G0:S.G0,AU_M:S.AU_M,SUN:S.SUN,PLANETS:S.PLANETS,BODY_BY_ID:S.BODY_BY_ID,MOON:S.MOON,MARS:S.MARS,EARTH:S.EARTH,CELL_M:S.CELL_M,marsBody:S.marsBody,planetPos:S.planetPos,targetBody:S.targetBody,bodyOf:S.bodyOf,qRot:S.qRot,qConj:S.qConj,computeInertia:S.computeInertia,CofferChain:C,cofferSnapshot,COLONY_MODULES,colonyStats,spaceportAllowed,initMarket,extent,zoneReason,configure,advance,network,link,plan,population,locks,locked,demand,resources,recipe,peopleOf,scales,hiring,tier,capacity,kindOf,districts,medals,price,laneCost,goods,quote,rate,bonus,town,resident,rawPower,act,fresh,cities,stats,tasks,ready,types,owner,governor,count}
 })()
 if(typeof module!=='undefined')module.exports=Engine

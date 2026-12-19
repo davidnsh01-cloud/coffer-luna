@@ -1776,13 +1776,20 @@ let activity=main===home?'Дома':!rest&&job!=null?'На работе':[8,13].
 let paths=[pedTrip(home,j),pedTrip(j,park),pedTrip(park,home)]
 let p={personKey:(person?.origin??d.c.id)+'/'+serial,serial,home,job,park,agenda,activity,visit,name:first[(serial+(person?.origin??d.c.id))%16]+' '+last[Math.floor(serial/16)%last.length]+(i>=288?' '+(1+Math.floor(i/288)):''),shopping,role:person?.age>=68?'На пенсии':job==null?'Ищет работу':jobs[t.lots[job][0]],paths,v:V(),walkSpeed:.088+(i%7)*.011,sideSign:i%2?1:-1,shiftOff:((serial*2.71)%8.4)-3.6,showStreet:i<24||(i%streetMod===0),simS:-1,phaseId:-9,carIdx:-1,status:'Дома'}
 let prev=oldPeds.get(p.personKey)
-if(prev?.visible&&prev.simS>=0&&prev.agenda[prev.phaseId+1]!=null){
+let line=t.lines?.[person?.bus]
+if(line&&!line.suspended&&main===job&&net.access[line.i]&&net.access[line.j]){
+p.shuttle={prefix:'bus/'+line.i+'/'+line.j+'/',start:line.i,end:line.j,to:pedTrip(home,line.i),last:pedTrip(line.j,job),phase:'start'}}
+if(prev?.shuttle&&prev.shuttle.phase!=='start'&&prev.shuttle.phase!=='done'&&prev.job===job&&prev.home===home&&prev.shuttle.prefix===p.shuttle?.prefix){
+Object.assign(p.shuttle,{phase:prev.shuttle.phase,coach:prev.shuttle.coach,dist:prev.shuttle.dist})
+p.initialized=true;p.phaseId=0;p.enRoute=true}
+
+if(!p.enRoute&&prev?.visible&&prev.simS>=0&&prev.agenda[prev.phaseId+1]!=null){
 let leg=prev.phaseId
 if(leg>=0&&leg<=2){
 p.agenda[leg]=prev.agenda[leg];p.agenda[leg+1]=prev.agenda[leg+1]
 p.paths[leg]=prev.paths[leg];p.initialized=true;p.enRoute=prev.enRoute;p.simS=prev.simS;p.phaseId=leg;p.lastSeen=prev.lastSeen
 if(leg<2)p.paths[leg+1]=pedTrip(p.agenda[leg+1],p.agenda[leg+2])}}
-if(!(prev?.visible&&prev.simS>=0)&&paths[0]._meta.totalLen>d.step*3.2&&carDrivers.length<Math.min(6,Math.max(2,Math.round(t.pop/43))))carDrivers.push(i)
+if(person?.bus==null&&!(prev?.visible&&prev.simS>=0)&&paths[0]._meta.totalLen>d.step*3.2&&carDrivers.length<Math.min(6,Math.max(2,Math.round(t.pop/43))))carDrivers.push(i)
 people.push(p)}
 if(following>=people.length)following=-1
 let seenRun=new Set(),truckN=0
@@ -1798,6 +1805,16 @@ if(fwd.totalLen<.5)continue
 seenRun.add(rk)
 let cargoCol=['#ffba3a','#ffebaf','#ba8141','#ae7348','#924c37','#888888','#bfd7e2','#3087bf','#624579'][run.r]||'#ffba3a'
 vehicles.push({kind:'truck',identity:'truck'+run.i+'/'+run.j+'/'+run.r,loops:[fwd,rev],leg:0,meta:fwd,s:0,wait:truckN*1.35,dir:1,speed:1.7,col:cargoCol,topCol:cream,w:.17,h:.13,l:.37,braking:false,ownerIdx:-1});truckN++}
+for(let [idx,line] of (t.lines||[]).entries()){
+if(line.suspended||!net.access[line.i]||!net.access[line.j])continue
+let fwd=roadTrip(line.i,line.j),back=roadTrip(line.j,line.i)
+let nodes=line.path?.map(n=>d.nodes[n])
+if(nodes?.length>1&&nodes.every((v,i)=>v&&(!i||d._roadAdj.get(v)?.some(([w])=>w===nodes[i-1])))&&d.lots[line.i].cell.includes(nodes[0])&&d.lots[line.j].cell.includes(nodes.at(-1))){
+let path=curvedTrip(d,buildGaragePath(d.lots[line.i],d.lots[line.j],nodes))
+if(path?.length>1){fwd={_meta:buildPathMeta(path,streets)};back={_meta:buildPathMeta(path.slice().reverse(),streets)}}}
+if(!fwd||!back)continue
+let loops=[fwd._meta,back._meta]
+for(let n=0;n<line.size;n++)vehicles.push({kind:'bus',identity:'bus/'+line.i+'/'+line.j+'/'+n,loops,leg:n,meta:loops[n],s:0,wait:n*.8,dir:1,speed:1.45,col:['#16c8bb','#f7aa3b','#a38bf6'][idx],topCol:'#203554',w:.19,h:.15,l:.42,braking:false,ownerIdx:-1})}
 for(let [ci,pi] of carDrivers.entries()){
 if(!old&&ci%6===0)yield
 let p=people[pi],c0=roadTrip(p.home,p.agenda[1]),c1=roadTrip(p.agenda[1],p.park),c2=roadTrip(p.park,p.home)
@@ -2005,7 +2022,7 @@ let p=d.fleet.people[v.ownerIdx],ht=(solarHour(d.c.v)+p.shiftOff+24)%24
 let slot=ht<6?-1:ht<14.5?0:ht<19?1:2
 let window=v.leg===1&&v.loops.length===2?2:v.leg
 if(v.leg===0?slot!==0:slot>=0&&slot<window)continue}
-let sp=samples[i],maxSpd=sp.drive?.85:(v.kind==='truck'?1.75:v.kind==='service'?2.05:[1.45,1.85,2.55][(sp.lv||2)-1])
+let sp=samples[i],maxSpd=sp.drive?.85:(v.kind==='bus'?1.55:v.kind==='truck'?1.75:v.kind==='service'?2.05:[1.45,1.85,2.55][(sp.lv||2)-1])
 let roadLoad=sp.edgeKey?(t.traffic?.[sp.edgeKey]||0)/((sp.lv===3?90:48)*(t.fund?.[2]||100)/100):0
 if(sp.drive)maxSpd=Math.min(maxSpd,.68)
 let desired=maxSpd/(1+.42*Math.min(2,roadLoad)),braking=false,atSignal=false
@@ -2037,7 +2054,7 @@ if(!ok)continue
 if(v.s>=v.meta.totalLen-1e-7){v.pose=null;v._pos=null
 if(v.retiring){v.parked=true;continue}
 
-v.leg=(v.leg+1)%v.loops.length;v.meta=v.loops[v.leg];v.s=0;v.wait=.8;v.speed=0;continue}
+v.leg=(v.leg+1)%v.loops.length;v.meta=v.loops[v.leg];v.s=0;v.wait=v.kind==='bus'?2.4:.8;v.speed=0;continue}
 let gp=v.pose.local,targetYaw=v.pose.yaw
 if(v.yaw==null)v.yaw=targetYaw
 let da=((targetYaw-v.yaw+pi*3)%tau)-pi
@@ -2048,7 +2065,7 @@ qtn.setFromAxisAngle(up,yaw)
 let isFollow=d===current()&&v.ownerIdx>=0&&v.ownerIdx===following
 vPos.set(gp.x,gp.y+v.h*.5,gp.z);vScl.set(v.w,v.h,v.l);mt.compose(vPos,qtn,vScl)
 carBodyMesh.setMatrixAt(bodyCount,mt);carBodyMesh.setColorAt(bodyCount++,color.set(isFollow?'#ffee48':v.col))
-vPos.set(gp.x-sp.tx*v.l*.08,gp.y+v.h+.028,gp.z-sp.tz*v.l*.08);vScl.set(v.w*.82,.06,v.l*.56);mt.compose(vPos,qtn,vScl)
+vPos.set(gp.x-sp.tx*v.l*.08,gp.y+v.h+.028,gp.z-sp.tz*v.l*.08);vScl.set(v.w*.82,.06,v.l*(v.kind==='bus'?.82:.56));mt.compose(vPos,qtn,vScl)
 carBodyMesh.setMatrixAt(bodyCount,mt);carBodyMesh.setColorAt(bodyCount++,color.set(v.topCol))
 v._pos=gp
 if(nightLights){
@@ -2100,6 +2117,34 @@ let v,moving=p.enRoute||phaseId>=0&&from!==k&&meta.totalLen>0&&(due||elapsed>=0&
 if(p.finished!==phaseId)p.finished=-1
 p.status=moving?['В пути',p.shopping?'За покупками':'По делам','Возвращается домой'][phaseId]:phaseId===0?p.activity:phaseId===1?p.visit:'Дома'
 p.phaseId=phaseId;if(!moving)p.simS=-1
+let transitPosition=null,trip=p.shuttle
+if(trip&&phaseId===0&&trip.phase!=='done'&&vehicles.some(b=>!b.retiring&&b.identity.startsWith(trip.prefix))){
+if(trip.phase==='start'){trip.phase='walk';trip.dist=0}
+p.enRoute=true;p.initialized=true;p.showStreet=true
+if(trip.phase==='ride'){
+let bus=vehicles.find(b=>b.identity===trip.coach)
+if(bus&&bus.leg===0&&!bus.parked){
+p.v.copy(bus.pose?.local||d.lots[trip.start].v);p.visible=false;p.status='В автобусе';continue}
+trip.phase='exit';trip.dist=0}
+if(trip.phase==='walk'||trip.phase==='exit'){
+let leaving=trip.phase==='exit',legPath=leaving?trip.last:trip.to
+let len=legPath._meta.totalLen
+trip.dist=Math.min(len,trip.dist+pedDt*p.walkSpeed)
+if(len>0&&trip.dist<len){
+let pos=samplePath(legPath._meta,trip.dist)
+transitPosition=surface(V(pos.x,0,pos.z),.065);tx=pos.tx;tz=pos.tz
+p.status=leaving?'От остановки до работы':'К остановке'}
+else if(leaving){trip.phase='done';p.enRoute=false;p.finished=0;p.simS=-1;moving=false;p.status=p.activity}
+else trip.phase='wait'}
+if(trip.phase==='wait'){
+let bus=vehicles.find(b=>!b.retiring&&b.identity.startsWith(trip.prefix)&&b.leg===0&&b.s<.3)
+let stop=d.lots[trip.start]
+transitPosition=stop.front?.clone()||stop.v.clone()
+transitPosition.lerp(stop.v,.18+(i%5)*.1)
+p.status='Ждёт автобус'
+if(bus){trip.phase='ride';trip.coach=bus.identity}}
+}
+if(trip&&phaseId===0&&trip.phase==='done'){moving=false;p.enRoute=false;p.status=p.activity}
 let driver=p.carIdx>=0?vehicles[p.carIdx]:null
 if(driver?.pose){p.simS=-1;p.status='За рулём';p.v.copy(driver.pose.local);p.visible=false;continue}
 if(driver){p.simS=-1;k=p.agenda[driver.leg];moving=false;p.status=['Дома',p.activity,p.visit][driver.leg]}
@@ -2107,10 +2152,10 @@ let lotK=d.lots[k]?.k||0,inPark=!moving&&isPark(lotK),inCafe=!moving&&lotK===5&&
 let maxParkVis=(lotK===30||lotK===31)?12:8
 let canWalk=moving&&(p.enRoute||p.visible||p.showStreet||i===following)
 let canIdle=(inPark&&((idleSlot.get(k)||0)<maxParkVis||i===following))||(inCafe&&((idleSlot.get(k)||0)<4||i===following))
-p.visible=canWalk||canIdle||i===following
+p.visible=!!transitPosition||canWalk||canIdle||i===following
 p.initialized=true
 if(!p.visible){p.v.copy(d.lots[k].v);continue}
-if(moving){
+if(transitPosition){v=transitPosition;moving=trip.phase!=='wait'}else if(moving){
 if(!p.enRoute&&isPark(d.lots[from]?.k)&&p.stroll){
 let a=Math.atan2(Math.sin(p.stroll),Math.cos(p.stroll))
 p.stroll=Math.sign(a)*Math.max(0,Math.abs(a)-pedDt*.86)
@@ -2523,6 +2568,7 @@ box('Городской план','<div id="choices"></div><div class="grid" id=
 let tabs=['roads','zones','civic','maps','wards'],tips=['Протяни улицу через пустую землю. Концы дойдут до границ участков. Для изменения уже существующих дорог используй узлы.','Выше число — больше спрос. Проведи кистью по подключённым участкам.','Укажи место на карте. Жёлтая обводка показывает прирост охвата. Подтверди стройку отдельной кнопкой.','Красный отмечает проблемные районы. Нажми на участок, чтобы узнать подробности.','Проведи кистью по земле и зданиям. Новое правило заменяет предыдущее. Число справа показывает площадь в участках.']
 function selectTab(i){tabs.forEach((name,j)=>{$('#'+name).style.display=i===j?'grid':'none';$('#choices').children[j].classList.toggle('active',i===j)});$('#explain').textContent=tips[i]}
 ;['Улицы','Зоны','Службы','Карта','Районы'].forEach((label,i)=>btn($('#choices'),label,()=>selectTab(i)))
+btn($('#roads'),'Автобусы',()=>busMenu())
 btn($('#roads'),'Освоить новый квартал',expandDistrict,'action')
 for(let k of [6,30,31,8,7]){let locked=E.locked(t,k);btn($('#civic'),E.types[k][0]+(locked?' · от '+E.locks[k]+' жителей':' · '+E.price(t,k,0)+' ◈'),()=>services(k)).disabled=locked}
 selectTab(0)
@@ -3174,6 +3220,49 @@ row('Репутация',b.reputation+' / 4')
 row('Выручка минус содержание',b.margin+' ◈');if(b.capital!=null)row('Резерв на конец дня',b.capital+' ◈')}
 btn(page,'Поставки и задержки ↗',logistics,'action')}
 }
+function busMenu(choice=0){
+if(!own()||currentCell.r<0)return
+let t=cur(),city=id,lines=t.lines||[],options=lines.length<3?E.busOptions(t):[],a=E.stats(t,s)
+box('Автобусы','<div id=busPanel></div>');dlg.scrollTop=0
+let el=$('#busPanel'),add=x=>el.insertAdjacentHTML('beforeend',x)
+let endpoint=r=>'Дом № '+(r.i+1)+' → '+E.types[t.lots[r.j][0]][0]+' № '+(r.j+1)
+let change=async(op,n,k)=>{
+if(id!==city)return dlg.close()
+if(cur()!==t){busMenu();return note('Данные обновились. Проверь маршрут.')}
+if(await act(op,n,k)){
+if(op==='busRoad')rebuild();else if(current()?.fleet&&!current().preparingFleet)spawnPeople()
+dirty=true;busMenu()}}
+add('<div class=ecoLine><b>'+lines.length+' / 3 линии</b><span>'+(a.transit?'−':'')+a.transit+' ◈ в день · +'+a.busMood+' к счастью</span></div>')
+if(options.length){
+let r=options[choice]||options[0],map=E.groundMap(t)
+add('<p>Выбери маршрут. Прогноз учитывает дорогу до остановок и время в пути.</p><div id=routeTabs></div>')
+options.forEach((b,i)=>btn($('#routeTabs'),'Вариант '+(i+1),()=>busMenu(i),b===r?'active':''))
+let nodes=r.path.map(i=>map.nodes[i]),xs=nodes.map(v=>v.x),zs=nodes.map(v=>v.z)
+let x=(Math.min(...xs)+Math.max(...xs))/2,z=(Math.min(...zs)+Math.max(...zs))/2
+let scale=Math.min(258/(Math.max(...xs)-Math.min(...xs)||1),105/(Math.max(...zs)-Math.min(...zs)||1))
+let pos=v=>[Math.round(150+(v.x-x)*scale),Math.round(70+(v.z-z)*scale)]
+let svg='<svg viewBox="0 0 300 140" aria-label="Схема автобусной линии">'
+for(let v of map.nodes)for(let w of v.neighbors)if(w.num>v.num&&t.roads[E.link(v.num,w.num)])svg+='<path d="M'+pos(v)+' L'+pos(w)+'" stroke="#35465b" stroke-width="2"/>'
+svg+='<polyline points="'+nodes.map(pos).join(' ')+'" fill="none" stroke="#69e0c3" stroke-width="4" stroke-linejoin="round"/>'
+for(let v of [nodes[0],nodes.at(-1)]){let [a,b]=pos(v);svg+='<circle cx="'+a+'" cy="'+b+'" r="6" fill="#fff" stroke="#18ad9e" stroke-width="3"/>'}
+add(svg+'</svg><b>'+endpoint(r)+'</b><p>Спрос · '+r.demand+' чел.　Мест · 16<br>Баланс за день　'+a.income+' → '+(a.income-12)+' ◈</p>')
+let b=btn(el,t.cash<r.price?'Не хватает '+(r.price-t.cash)+' ◈':'Открыть линию · '+r.price+' ◈',()=>change('bus',r.i,r.j),'action')
+b.id='launchBus';b.disabled=t.cash<r.price
+}else if(!lines.length)add('<p>Пока нет дальних поездок на машине. Проверь спрос после заселения и первого рабочего дня.</p>')
+for(let [i,b] of lines.entries()){
+add('<div class=busLine style="border-color:'+['#16c8bb','#f7aa3b','#a38bf6'][i]+'"><b>№ '+(i+1)+'　'+endpoint(b)+'</b><p>'+(b.suspended?'Нет связи между остановками':b.started?'Пассажиры · '+b.riders+' из '+16*b.size+'　Не сели · '+b.waiting:'Первые рейсы в следующий игровой день')+'</p></div>')
+if(b.started&&!b.suspended){
+let hist=b.history||[],saved=hist.reduce((sum,x)=>sum+x.avoided,0)
+add('<div class=ecoLine><span>Загрузка</span><b>'+Math.round(100*b.riders/(16*b.size))+'%</b></div><p>За '+hist.length+' дн. машины и автобусы вместе проехали на '+Math.abs(saved)+' дорожных отрезков '+(saved>=0?'меньше':'больше')+', чем при поездках на авто.</p>')
+if(b.waiting)add('<p>Не всем хватило мест. Второй автобус добавит 16 мест.</p>')
+else if(saved<=0)add('<p>Линия не разгружает дороги. Проверь другие направления.</p>')}
+let upgrade=E.busUpgrade(t,i)
+if(upgrade)btn(el,'Расширить дороги · '+upgrade.edges.length+' уч. · '+upgrade.cost+' ◈',()=>change('busRoad',i,upgrade.quote),'slim').disabled=t.cash<upgrade.cost
+if(b.size===1)btn(el,'Второй автобус · 250 ◈ и 12 ◈/день',()=>change('busChange',i,2),'slim').disabled=t.cash<250
+else btn(el,'Снять второй автобус',()=>change('busChange',i,1),'slim')
+btn(el,'Показать остановку ↗',()=>{dlg.close();setAsideHidden(true);fly(globalPoint(currentCell,E.groundMap(t).lots[b.i].v),570)},'slim')
+btn(el,'Закрыть линию',()=>{box('Закрыть линию № '+(i+1)+'?','<p>Расходы на обслуживание прекратятся. Стоимость открытия не возвращается.</p>');btn(dlg,'Закрыть линию',()=>change('busChange',i,0),'action');btn(dlg,'Назад',()=>busMenu())},'slim')}
+add('<p>Каждые 5 пассажиров дают +1 к счастью, максимум +6. Один автобус заменяет до 16 поездок и занимает на дороге место двух машин.</p>')}
 function charterMenu(){
 if(!own()||cur().mayorStep!==5)return
 box('Специализация','<p>Выполни условие в любые шесть дней. За каждое направление город один раз получит 300 ◈. Работает только выбранный бонус. Прогресс сохраняется.</p>')
@@ -3291,6 +3380,8 @@ let plan=E.densityPlan(t,a)
 if(plan){
 let modal=()=>{
 box('Плотность ×'+plan.factor,'<p>Один персонаж будет представлять '+plan.factor+' жителей. Число домов и свободных мест останется прежним.</p><div class="cell">Население после перехода<b>'+plan.total.toLocaleString('ru')+'</b></div>')
+let added=E.stats({...t,stage:t.stage+1},s).metroCost-a.metroCost
+dlg.insertAdjacentHTML('beforeend','<p>Дополнительные расходы на городские службы · '+added+' ◈/день. Баланс после перехода · '+(priv?'•••':a.income-added)+' ◈/день.</p>')
 if(plan.opens.length)dlg.insertAdjacentHTML('beforeend','<p>Откроются новые здания</p><div class=tagline>'+plan.opens.map(name=>'<span>'+name+'</span>').join('')+'</div>')
 if(plan.missing.length)for(let [label,v,n] of plan.missing)dlg.insertAdjacentHTML('beforeend','<div class=ecoLine><span>'+label+'</span><b>'+(priv&&label==='Казна'?'•••':v)+' / '+n+'</b></div>')
 else btn(dlg,'Повысить плотность · '+plan.cost+' ◈',async()=>{if(await act('scale')){dlg.close();side.scrollTop=0}},'action').id='confirmScale'}
@@ -3306,6 +3397,7 @@ if(first){
 let k=first[2],n=k?E.suggestLot(t,k,net):-1,l=n>=0?t.lots[n][1]:0
 let label=n<0?'Открыть квартал':(l?'Улучшить':'Построить')+' · '+E.types[k][0]+' · '+E.price(t,k,l)+' ◈'
 btn(page,k?label:(toolText[first[3]]||'Открыть управление')+' ↗',tools[first[3]]||(()=>guide(first[2])),'action')}}
+if(!t.village||step>=2||t.lines?.length)btn(page,'Автобусы · '+(t.lines?.length||0)+'/3 ↗',()=>busMenu(),'slim').id='busOpen'
 if(step>=1)btn(page,'Проекты кварталов ↗',()=>neighbourhoodMenu(),'slim').id='chooseDistrict'
 let last=t.reports?.[0]
 if(last&&!last.finished)html(page,'<div class=mLast>Вчера　'+delta(last.change*(last.scale||1))+' жит.　'+last.health+'% счастья　'+(priv?'•••':delta(last.income))+' ◈</div>')
@@ -3325,7 +3417,7 @@ if(shut)btn(page,'Закрылись точки · '+shut+' ↗',()=>marketRepor
 btn(page,a.strained?'Дорогое жильё · приток −1 ↗':'Жильё · семьи · бизнес ↗',()=>marketReport(a.strained?1:0),'slim').id='ecoOpen'
 btn(page,'Мои города ↗',mine,'slim')
 }else if(mayorTab===1){
-for(let [label,v,ok] of [['Заняты',a.staff+' / '+t.pop,true],['Энергия',a.power],['Еда после доставки',a.fed],['Свободные участки',t.lots.filter(([k],i)=>!k&&!t.zones[i]).length],['Расходы за день',priv?'•••':a.cost,true],['Баланс за день',(priv?'•••':delta(a.income))+' ◈',a.income>=0]])html(page,'<div class=mLine><span>'+label+'</span><b class="'+((ok??v>=0)?'good':'bad')+'">'+v+'</b></div>')
+for(let [label,v,ok] of [['Заняты',a.staff+' / '+t.pop,true],['Энергия',a.power],['Еда после доставки',a.fed],['Свободные участки',t.lots.filter(([k],i)=>!k&&!t.zones[i]).length],['Обслуживание плотной застройки',priv?'•••':a.metroCost,true],['Автобусы',priv?'•••':a.transit,true],['Расходы за день',priv?'•••':a.cost,true],['Баланс за день',(priv?'•••':delta(a.income))+' ◈',a.income>=0]])html(page,'<div class=mLine><span>'+label+'</span><b class="'+((ok??v>=0)?'good':'bad')+'">'+v+'</b></div>')
 btn(page,'Мои города',mine,'slim')
 }else if(mayorTab===3){
 html(page,'<small>ГОРОДСКИЕ ПРОГРАММЫ</small><p>'+(step?'Выбери одну программу. Выполни условие в любые три дня. При смене программы прогресс сохранится. Бонус останется навсегда.':'Заверши первый этап, чтобы выбрать программу.')+'</p>')
