@@ -3075,6 +3075,39 @@ let n=tool.pick
 if(await act('build',n,k)){endTool();note('Готово · '+E.types[k][0])}},'action')
 b.id='place';b.disabled=true;$('#hint').textContent='Укажи место для проверки охвата'}
 let mayorTab=0,mayorCity=-1
+function residentName(p){
+return first[(p.identity+p.origin)%first.length]+' '+last[Math.floor(p.identity/16)%last.length]}
+function pinnedHouse(){
+try{return localStorage.getItem('seleneFamily:'+uid+':'+id)}catch{return null}}
+function familyJournal(house){
+if(!own()||currentCell.r<0)return
+let t=cur(),ps=E.peopleOf(t),a=E.stats(t,s),group=ps.filter(p=>p.house===house)
+if(!group.length)return marketReport(1)
+let h=group[0],u=t.housing?.units.find(x=>x.i===h.home)
+let spare=group.reduce((n,p)=>n+Math.max(0,(t.wallets[ps.indexOf(p)]??0)-12),0)
+box('Семейный дневник','<div id=familyPage></div>');dlg.scrollTop=0
+let el=$('#familyPage'),out=x=>el.insertAdjacentHTML('beforeend',x)
+let pinned=pinnedHouse()===house
+btn(el,pinned?'★ Убрать из мэрии':'☆ Закрепить в мэрии',()=>{
+try{localStorage.setItem('seleneFamily:'+uid+':'+id,pinned?'':house)}catch{return note('Сохранение недоступно')}
+panel();familyJournal(house)},'slim').id='pinFamily'
+out('<p>'+group.map(residentName).join(' · ')+'</p>')
+if(h.deed)out('<strong>Своё жильё · № '+(h.home+1)+'</strong><p>Содержание стоит 1 ◈ за место в день. При продаже другой семье выплачивается полная цена, при выкупе фондом — 90%.</p>')
+else if(u){
+let goal=E.homePrice(u)*group.length
+out('<small>СВОЁ ЖИЛЬЁ · '+spare+' / '+goal+' ◈</small><div class=ecoMeter><i style="width:'+Math.min(100,100*spare/goal)+'%"></i></div><p>Семья может выкупить места после трёх дней в одном доме. Каждый оставит в запасе 12 ◈.</p>')}
+let history=[]
+for(let p of group){
+let j=ps.indexOf(p),name=residentName(p)
+out('<div class=ecoLine><b>'+name+' · '+p.age+' г.</b><span>'+(t.wallets[j]??12)+' ◈</span></div><p>'+(p.age>=68?'На пенсии':p.job>=0?E.types[t.lots[p.job]?.[0]||0][0]+' № '+(p.job+1):'Ищет работу')+' · образование '+p.edu+(p.course?' · курс, осталось дней '+p.course:'')+'</p>')
+if(p.age<68&&!p.course&&p.edu<(a.levels[13]?3:2)&&a.levels[8]){
+let b=btn(el,'Обучение · 2 дня · 25 ◈',async()=>{if(await act('study',p.origin,p.identity))familyJournal(house)},'slim')
+b.disabled=t.cash<25}
+if(people[j]?.personKey===p.origin+'/'+p.identity&&current()?.c.id===id)btn(el,'Наблюдать · '+name,()=>follow(j),'slim')
+for(let e of p.story||[])history.push({...e,name})}
+out('<small>СОБЫТИЯ СЕМЬИ</small>')
+for(let e of history.sort((x,y)=>y.day-x.day).slice(0,12))out('<div class=ecoLine><span>День '+e.day+' · '+e.name+'<br>'+e.text+'</span></div>')
+btn(el,'Все семьи',()=>marketReport(1),'slim')}
 function marketReport(tab=0){
 if(!own()||currentCell.r<0)return
 let t=cur(),h=t.housing,a=E.stats(t,s)
@@ -3091,12 +3124,21 @@ out('<small>АРЕНДА ЗА МЕСТО · ВЧЕРА</small><strong>'+h.avg+' 
 row('Свободно сейчас',Math.max(0,a.beds-t.pop)+' из '+a.beds)
 row('Влияние спроса на цену',(h.pressure>0?'+':'')+h.pressure+'%')
 row('Сменили дом',h.moves+' сем.')
+row('Живут в своём жилье',h.owners||0)
+row('Семьи выкупили жильё',h.bought||0)
+row('Из них у других семей',h.resales||0)
+out('<p>Купить жильё можно после трёх дней в доме. Цена зависит от земли. При нехватке сбережений собственники могут продать жильё другой семье и переехать в более дешёвый дом.</p>')
 out('<p>Парки, школы и клиники повышают цену земли. Новое жильё сдерживает рост аренды.</p>')
 btn(page,'Цены на карте ↗',()=>edit('map','value','Цены на землю'),'action')
 out('<small>АРЕНДА · ДО 6 ДНЕЙ</small><div class=ecoGraph>'+[...h.history].reverse().map(d=>'<div><b>'+d.rent+'</b><i style="height:'+Math.max(3,d.rent*12)+'px"></i>'+d.day+'</div>').join('')+'</div>')
 out('<small>ДОМА · ЗАНЯТО ИЗ ВСЕГО</small>')
 for(let u of [...h.units].sort((x,y)=>y.rent-x.rent))if(E.types[t.lots[u.i]?.[0]]?.[3])btn(page,'№ '+(u.i+1)+' · '+u.used+' / '+u.capacity+'<b>'+u.rent+' ◈ ↗</b>',()=>lot(u.i),'slim')
 }else if(tab===1){
+let families=[...new Map(t.families.map(p=>[p.house,p])).values()]
+let list=btn(page,'Семейные дневники · '+families.length+' ↗',()=>{
+box('Семьи · '+nameOf(id),'<p>Закрепи семью, чтобы следить за её жизнью из мэрии.</p>');dlg.scrollTop=0
+for(let p of families)btn(dlg,(pinnedHouse()===p.house?'★ ':'')+residentName(p)+'<span>'+(p.deed?'Своё жильё':p.home>=0?'Дом № '+(p.home+1):'Заселение')+'</span>',()=>familyJournal(p.house),'slim familyEntry')},'action')
+list.id='openFamilies'
 out('<small>ДОХОД ПОСЛЕ НАЛОГОВ · ЗА ДЕНЬ</small>')
 for(let [i,n] of h.classes.entries()){
 row(E.strata[i]+' · '+['до 7','7–8,49','от 8,5'][i]+' ◈',n+' чел.')
@@ -3115,13 +3157,20 @@ btn(page,'Торговые маршруты ↗',()=>{box('Маршруты');ro
 }else{
 out('<small>РЫНКИ И КАФЕ · ВЧЕРА</small><p>Покупатели сравнивают время в пути, очереди и репутацию. При остатке от 12 ◈ каждый сотрудник получает +1 ◈ к зарплате.</p>')
 let sum=h.shops.reduce((v,b)=>v+b.clients,0)
+for(let [key,firm] of Object.entries(t.business||{})){
+let i=Number(key)
+if(firm.capital==null||firm.capital>=18||!t.lots[i]?.[0])continue
+let closed=E.closed(t,i)
+row(E.types[firm.kind][0]+' № '+(i+1),closed?'Закрыто · '+(firm.until-t.day)+' дн.':'Резерв '+firm.capital+' ◈')
+out('<p>'+(closed?'Новый владелец откроет точку после простоя.':'При нулевом резерве точка закроется на четыре дня. Последняя работающая точка остаётся открытой.')+'</p>')
+btn(page,closed?'Открыть сейчас · 30 ◈':'Поддержать · 30 ◈',async()=>{if(await act('rescue',i))marketReport(2)},'slim').disabled=t.cash<30}
 if(!h.shops.length)out('<p>Нет работающих точек. Проверь дороги и сотрудников.</p>')
 for(let b of [...h.shops].sort((x,y)=>y.clients-x.clients)){
 let k=t.lots[b.i]?.[0];if(![5,11].includes(k))continue
 btn(page,E.types[k][0]+' № '+(b.i+1)+' ↗<b>'+Math.round(100*b.clients/Math.max(1,sum))+'%</b>',()=>lot(b.i),'slim')
 row('Покупатели / запас порций',b.clients+' / '+b.capacity)
 row('Репутация',b.reputation+' / 4')
-row('Выручка минус содержание',b.margin+' ◈')}
+row('Выручка минус содержание',b.margin+' ◈');if(b.capital!=null)row('Резерв на конец дня',b.capital+' ◈')}
 btn(page,'Поставки и задержки ↗',logistics,'action')}
 }
 function openMayor(){
@@ -3219,6 +3268,10 @@ let remaining=(24-hour)*2
 ticker+=remaining;s.solarSeconds=((s.solarSeconds||0)+remaining)%720
 hour=24;rate=0;timeButtons();dirty=true
 },'slim').id='finishDay'
+let house=pinnedHouse(),star=house&&t.families.find(p=>p.house===house)
+if(star)btn(page,'★ '+residentName(star)+' · дневник ↗',()=>familyJournal(house),'slim').id='pinnedJournal'
+let shut=Object.keys(t.business||{}).filter(i=>E.closed(t,i)).length
+if(shut)btn(page,'Закрылись точки · '+shut+' ↗',()=>marketReport(2),'slim')
 btn(page,a.strained?'Дорогое жильё · приток −1 ↗':'Жильё · семьи · бизнес ↗',()=>marketReport(a.strained?1:0),'slim').id='ecoOpen'
 btn(page,'Мои города ↗',mine,'slim')
 }else if(mayorTab===1){

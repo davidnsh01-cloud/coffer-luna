@@ -171,7 +171,7 @@ function desc(j){let [,price,jobs,beds,power,food,cost]=E.types[j];return [({10:
 box(E.types[k][0],'<p>Участок № '+(n+1)+' · В казне '+cur().cash+' ◈</p>')
 if(!own()){dlg.insertAdjacentHTML('beforeend','<p>Строить может только владелец города.</p>');return}
 let parcel=E.parcel(cur(),n)
-dlg.insertAdjacentHTML('beforeend','<div class="cell">Цена земли · '+parcel.price+' ◈'+(parcel.capacity?'　Аренда '+parcel.rent+' ◈ за место в день':'')+'</div>')
+dlg.insertAdjacentHTML('beforeend','<div class="cell">Цена земли · '+parcel.price+' ◈'+(parcel.capacity?' · выкуп места '+E.homePrice(parcel)+' ◈　Аренда '+parcel.rent+' ◈ за место в день':'')+'</div>')
 let buy=j=>async()=>{if(await act('build',n,j)){dlg.close();highlight(n)
 let lot=current()?.lots[n]
 if(lot&&!streetCam){
@@ -227,12 +227,12 @@ btn(dlg,p.name+'<span class=muted>'+p.status+' · '+p.role+' · дом '+(p.home
 function profile(i){
 let p=people[i],v=E.resident(cur(),i),a=E.stats(cur(),s)
 let distance=p.job===undefined?0:Math.round(current().lots[p.home].v.distanceTo(current().lots[p.job].v)/3)
-box(p.name,'<p>'+p.role+' · дом № '+(p.home+1)+(p.job===undefined?'':' · работа № '+(p.job+1))+'</p><div class=grid><div class=cell>Личный счёт<b>'+v.balance+' ◈</b></div><div class=cell>Остаток за день<b>'+v.net+' ◈</b></div></div><p>Зарплата '+v.wage+' · налоги '+v.tax+' · расходы '+v.expense+'. Личные деньги хранятся отдельно от казны.</p><p>'+(p.job===undefined?'Ищу работу. Откройте новые вакансии.':a.power<0?'Опять отключили свет. Нам нужна энергия.':a.fed<0?'В магазинах мало еды. Нужна ферма.':distance>4?'До работы далеко, целых '+distance+' кварталов.':'Вечером встречаемся у места отдыха № '+(p.park+1)+'.')+'</p>')
+box(p.name,'<p>'+p.role+' · дом № '+(p.home+1)+(p.job===undefined?'':' · работа № '+(p.job+1))+'</p><div class=grid><div class=cell>Личный счёт<b>'+v.balance+' ◈</b></div><div class=cell>Остаток за день<b>'+v.net+' ◈</b></div></div><p>'+(cur().families?.[i]?.age>=68?'Пенсия ':'Зарплата ')+v.wage+' · налоги '+v.tax+' · расходы '+v.expense+'. Личные деньги хранятся отдельно от казны.</p><p>'+(p.job===undefined?'Ищу работу. Откройте новые вакансии.':a.power<0?'Опять отключили свет. Нам нужна энергия.':a.fed<0?'В магазинах мало еды. Нужна ферма.':distance>4?'До работы далеко, целых '+distance+' кварталов.':'Вечером встречаемся у места отдыха № '+(p.park+1)+'.')+'</p>')
 let citizen=cur().families?.[i]
 if(citizen?.tier!=null){
 let size=cur().families.filter(x=>x.house===citizen.house).length
-dlg.insertAdjacentHTML('beforeend','<p>'+E.strata[citizen.tier]+' · семья из '+size+' чел.<br>В расходах аренда '+(citizen.rent-citizen.aid)+' ◈'+(citizen.aid?' с компенсацией':'')+' · премия '+v.bonus+' ◈'+(citizen.strained?'<br>На жильё уходит больше 40% дохода семьи.':'')+'</p>')
-if(own())btn(dlg,'Доходы семей ↗',()=>marketReport(1),'slim')}
+dlg.insertAdjacentHTML('beforeend','<p>'+E.strata[citizen.tier]+' · семья из '+size+' чел.<br>'+(citizen.deed?'Своё жильё · содержание 1 ◈':'Аренда '+(citizen.rent-citizen.aid)+' ◈')+(citizen.aid?' с компенсацией':'')+' · премия '+v.bonus+' ◈'+(citizen.strained?'<br>На жильё уходит больше 40% дохода семьи.':'')+'</p>')
+if(own())btn(dlg,'Семейный дневник ↗',()=>familyJournal(citizen.house),'slim')}
 if(p.job!=null&&p.paths[0].minutes){
 let path=p.paths[0]
 let minStr=Math.max(1,Math.round(path.minutes))
