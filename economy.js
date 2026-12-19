@@ -474,6 +474,67 @@ let p=ps[i];delete p.deed;t.wallets[i]+=price;p.home=buyer.u.i;p.stay=0
 remember(p,t.day,'Продажа другой семье · +'+price+' ◈')}
 h.resales++;h.moves+=2;h.bought++;h.sold+=ids.length}}
 // Stable preferences follow a household across municipal borders.
+const socialTraits=['Общительность','Бережливость','Любознательность','Целеустремлённость']
+const aspirations=['Найти близкого друга','Купить жильё','Получить высшее образование','Стать мастером']
+function socialKey(p){return p.origin+'/'+p.identity+'/'+(p.generation||1)}
+function trait(p){return (p.identity*7+p.origin+(p.generation||1)*3)%4}
+function socialDay(towns,epoch,venues){
+let world=new Map()
+for(let t of towns)for(let p of t.families)world.set(socialKey(p),{p,t})
+for(let t of towns){
+let stats=t.social={friends:0,meetings:0,unions:0,goals:0},groups=new Map(),parks=venues.get(t),seats=new Map()
+let vacancy=new Map((t.housing?.units||[]).map(u=>[u.i,u.capacity-u.used]))
+for(let p of t.families){
+delete p.meeting;delete p.meetSlot
+let other=world.get(p.friend)
+if(!other||other.p.friend!==socialKey(p)){
+delete p.friend;delete p.friendCity;p.bond=0
+if(p.home<0)continue
+let place=parks.length&&epoch%3===0?'park'+parks[p.identity%parks.length]:epoch%3===1&&p.job>=0?'job'+p.job:'home'+p.home
+let q=groups.get(place)
+if(!q||q.house===p.house||Math.abs(p.age-q.age)>18){groups.set(place,p);continue}
+groups.delete(place)
+let where=place.startsWith('park')?'в парке':place.startsWith('job')?'на работе':'по соседству'
+for(let [a,b] of [[p,q],[q,p]]){
+a.met=epoch;a.friend=socialKey(b);a.friendCity=t.id;a.bond=1
+remember(a,t.day-1,'Знакомство '+where);a.story[0].peer=socialKey(b)}
+}else p.friendCity=other.t.id}
+for(let p of t.families){
+let other=world.get(p.friend)
+if(!other)continue
+let q=other.p,local=other.t===t
+
+if(socialKey(p)>p.friend)continue
+let social=trait(p)===0||trait(q)===0
+let park=parks[(p.identity+q.identity+epoch)%parks.length],slot=seats.get(park)||0
+let meet=local&&park!=null&&slot<2&&p.home>=0&&q.home>=0&&(epoch+p.identity)%(social?2:3)===0&&![p,q].some(v=>v.age>60&&(t.day+v.identity)%4===0)
+if(meet){
+p.meeting=q.meeting=park;p.meetSlot=slot*2;q.meetSlot=slot*2+1;seats.set(park,slot+1);stats.meetings++}
+let old=p.bond
+let contact=meet||local&&(p.home>=0&&p.home===q.home||p.job>=0&&p.job===q.job)||epoch%5===0
+if(contact)p.bond=q.bond=Math.min(20,old+(meet?2:1))
+if(old<5&&p.bond>=5)for(let [a,b] of [[p,q],[q,p]]){remember(a,world.get(socialKey(a)).t.day-1,'Близкая дружба');a.story[0].peer=socialKey(b)}
+if(!local||epoch-p.met<12||(Math.imul(p.identity+11,37)+q.identity*17+p.origin)%5>1||p.bond<14||!meet||p.house===q.house||p.deed||q.deed||p.partner||q.partner||p.age<21||q.age<21||Math.abs(p.age-q.age)>9||p.job<0||q.job<0)continue
+if((p.lineage||p.house)===(q.lineage||q.house))continue
+let home=p.home
+if(home!==q.home){
+if(!(vacancy.get(home)>0))home=q.home
+if(!(vacancy.get(home)>0))continue
+vacancy.set(home,vacancy.get(home)-1)}
+let house=t.id+'/'+(1000000+(t.unions=(t.unions||0)+1))
+for(let [a,b] of [[p,q],[q,p]]){
+a.lineage??=a.house;a.house=house;a.partner=socialKey(b);a.stay=0
+remember(a,t.day-1,'Создали семью · общий бюджет со следующего дня')}
+stats.unions++;stats.latest=house}
+for(let p of t.families){
+if(p.bond>=5)stats.friends++
+if(p.partner&&!world.has(p.partner))delete p.partner
+if(!p.fulfilled&&[p.bond>=5,!!p.deed,p.edu>=2,Object.values(p.practice||{}).some(x=>x>=24)][trait(p)]){
+p.fulfilled=t.day-1;remember(p,t.day-1,'Цель достигнута · '+aspirations[trait(p)])}
+if(p.fulfilled)stats.goals++}
+let issue=t.paper?.[0]
+if(issue&&stats.unions)issue.stories.unshift({title:'Новые семьи · '+stats.unions,text:'Начинают совместную жизнь.',house:stats.latest})
+}}
 function priority(p){
 let [city,serial]=p.house.split('/').map(Number)
 return ((city||0)+(serial||0))%3}
@@ -509,12 +570,13 @@ let head=ps[ids[0]],income=ids.reduce((sum,i)=>{let v=resident(t,i,work);return 
 let tier=income<7?0:income<8.5?1:2,old=head.home
 h.classes[tier]+=ids.length;h.families++
 let focus=priority(head)
+let savers=ids.some(i=>trait(ps[i])===1&&!ps[i].deed)
 let jobs=ids.map(i=>net.gates[work[i]??ps[i].remote?.stop]).filter(v=>v>=0)
 let score=u=>{
 if(head.deed?.lot===u.i)return 1e6
 let trip=0
 for(let j of jobs){let x=g.nodes[net.gates[u.i]],y=g.nodes[j];if(x&&y)trip+=x.distanceTo(y)/g.step}
-return u.quality*(.15+tier*.18+(focus===2?.22:0))-(u.rent-(t.rentAid&&tier===0&&u.rent>1?1:0))*([16,9,4][tier]+(focus===0?6:0))-trip/Math.max(1,jobs.length)*(focus===1?4:2)+(old===u.i?15:0)}
+return u.quality*(.15+tier*.18+(focus===2?.22:0))-(u.rent-(t.rentAid&&tier===0&&u.rent>1?1:0))*([16,9,4][tier]+(focus===0?6:0)+(savers?2:0))-trip/Math.max(1,jobs.length)*(focus===1?4:2)+(old===u.i?15:0)}
 let best=null,high=-Infinity
 for(let u of h.units)if(u.capacity-u.used>=ids.length){let v=score(u);if(v>high){best=u;high=v}}
 if(old>=0&&best&&best.i!==old)h.moves++
@@ -1036,11 +1098,13 @@ if(!t.foodPrize&&t.foodStreak===3){
 t.foodPrize=true;t.cash+=90;logTx(t,'tax',90,'Обед для каждого')
 add('Обед для каждого · +90 ◈','Три дня без дефицита и экстренных дотаций.')}
 t.paper=[{day,served,total:ps.length,stories},...(t.paper||[]).slice(0,5)]}
-function simulate(t,a){recordDay(t,a);t.science=(t.science||0)+a.levels[13]*5;
+function simulate(t,a,venues){recordDay(t,a);t.science=(t.science||0)+a.levels[13]*5;
 let net=network(t),work=hiring(t,net),ps=peopleOf(t),active=[],flow={},runs=[],stock=t.inv
 t.lots.forEach(([k,l],i)=>{if(!k||!net.access[i])return
 
 if(!closed(t,i)&&(work.includes(i)||t.incoming?.[i]||!types[k][2]))active.push(i)})
+let parks=[];t.lots.forEach(([k],i)=>{if([6,30,31].includes(k)&&net.access[i])parks.push(i)})
+venues.set(t,parks)
 delete t.unloaded
 if(t.freight&&t.freight.due<=t.day){
 let i=active.find(i=>t.lots[i][0]===12&&48*t.lots[i][1]-(stock[i]?.[1]||0)-(t.haul||[]).reduce((n,p)=>n+(p.j===i&&p.r===1?p.num:0),0)>=t.freight.qty)
@@ -1081,19 +1145,22 @@ if(kind&&xp<24&&(nextJob<0||a.power>=0)){
 let trained=nextJob>=0&&masters[nextJob]&&rank===0
 p.practice??={}
 let extra=p.intern?.kind===kind&&a.levels[8]&&a.power>=0
-p.practice[kind]=Math.min(24,xp+(trained?2:1)+(extra?1:0))
+p.practice[kind]=Math.min(24,xp+(trained?2:1)+(extra?1:0)+(!trained&&!extra&&trait(p)===3&&t.day%5===0?1:0))
 if(extra&&(--p.intern.left===0||p.practice[kind]===24)){delete p.intern;remember(p,t.day,'Стажировка завершена')}
 let promoted=career(p,kind).rank
 if(promoted>rank)remember(p,t.day,types[kind][0]+' · '+(promoted===1?'специалист':'мастер')+' · со следующей смены +1 ◈')}
 
 if(home>=0&&p.bus==null){if(p.job>=0)travel(home,p.job,1);else if(p.remote)travel(home,p.remote.stop,1)}
 p.meal=false;if(t.day%24===0){p.age++;if(p.age===68)remember(p,t.day,'Выход на пенсию')
-if(p.age>=78){delete p.practice;delete p.intern;p.course=0;p.age=16;p.edu=0;p.job=-1;p.generation=(p.generation||1)+1;remember(p,t.day,'Следующее поколение · наследство семьи')}}
+if(p.age>=78){
+p.ancestors=[{generation:p.generation||1,edu:p.edu,fulfilled:p.fulfilled||0,profession:Object.keys(p.practice||{}).find(k=>p.practice[k]>=24)},...(p.ancestors||[]).slice(0,3)]
+delete p.partner;delete p.friend;delete p.meeting;delete p.fulfilled;p.bond=0
+delete p.practice;delete p.intern;p.course=0;p.age=16;p.edu=0;p.job=-1;p.generation=(p.generation||1)+1;remember(p,t.day,'Следующее поколение · наследство семьи')}}
 if(p.course){
 if(p.age>=68)p.course=0
 else if(a.levels[8]&&a.power>=0&&!--p.course){
 p.edu=Math.min(3,p.edu+1);remember(p,t.day,'Курс окончен · образование '+p.edu)}
-}else if(net.school[home]&&t.day%8===i%8&&p.edu<(a.levels[13]?3:2)){
+}else if(net.school[home]&&(t.day%8===i%8||trait(p)===2&&t.day%8===(i+4)%8)&&p.edu<(a.levels[13]?3:2)){
 p.edu++;remember(p,t.day,'Образование · уровень '+p.edu)}
 return Math.max(0,v.balance+v.net)})
 // Freight runs after the morning peak. Keep a quarter of commuter traffic.
@@ -1426,7 +1493,7 @@ mk.eth=Math.max(15,Math.min(180,+(mk.eth*(1+.06*hsh(2))).toFixed(1)))
 mk.sel=Math.max(10,Math.min(120,+(mk.sel*(1+.035*hsh(3))+(s.satellites?.length||0)*.4).toFixed(1)))
 for(let k of ['btc','eth','sel']){mk.hist[k].push(mk[k]);if(mk.hist[k].length>30)mk.hist[k].shift()}
 s.satellites=(s.satellites||[]).filter(v=>{let t=s.towns[v.id];t.cash+=25;t.science=(t.science||0)+2;logTx(t,'space',25,'Доход спутника');return --v.left>0})
-let all=Object.values(s.towns),before=new Map(all.map(t=>[t,stats(t,s)]))
+let venues=new Map(),all=Object.values(s.towns),before=new Map(all.map(t=>[t,stats(t,s)]))
 for(let [bodyId,col] of Object.entries(s.colonies||{})){
 let st=colonyStats(col,bodyId)
 if(st.power>=0){
@@ -1445,7 +1512,7 @@ regionalJobs(all,before)
 for(let t of all){
 let a=before.get(t),revenue=t.commuters+Object.values(t.incoming).reduce((n,v)=>n+v,0)
 a.income+=revenue-(t.regionalIncome||0);t.regionalIncome=revenue
-simulate(t,a)
+simulate(t,a,venues)
 let sn=cofferSnapshot(s,null,t.id)
 t.coffer.hist.push([t.day,sn.cash,sn.realEstate,sn.vault+sn.marketVal,sn.debt,sn.netWorth])
 if(t.coffer.hist.length>60)t.coffer.hist.shift()}
@@ -1465,6 +1532,7 @@ if(t.pop<=30||!t.routes?.length)continue
 let candidates=new Map()
 for(let p of t.families){
 let f=candidates.get(p.house)||{size:0,stress:0,cool:false}
+if(p.bond>=5){f.friends??={};f.friends[p.friendCity]=(f.friends[p.friendCity]||0)+1;if(p.friendCity===t.id&&!p.partner)f.stress-=2}
 f.size++;f.stress+=(p.strained?6:0)+(p.job===-1&&!p.remote&&p.age<68?2:0)
 if(p.remote||p.tier==null||p.movedAt!=null&&ep-p.movedAt<9)f.cool=true
 candidates.set(p.house,f)}
@@ -1477,7 +1545,7 @@ let room=Math.min(a.beds,a.jobs,a.food,initial+a.water,initial+a.sewer)-b.pop
 let rent=(t.housing?.avg||0)-(b.housing?.avg||0)
 for(let [family,f] of candidates){
 if(f.cool||room<f.size)continue
-let gain=a.health-before.get(t).health+rent*4+f.stress/f.size
+let gain=a.health-before.get(t).health+rent*4+(f.stress+(f.friends?.[id]||0)*4)/f.size
 if(gain>best){best=gain;choice={b,family,reason:rent>1?'Доступное жильё':a.health>before.get(t).health?'Качество жизни':'Работа и жильё'}}}}
 if(!choice)continue
 let {b,family,reason}=choice,count=0
@@ -1489,7 +1557,8 @@ delete p.bus;delete p.transfer;delete p.remote;p.stay=0;t.families.splice(i,1);p
 b.families.push(p);b.wallets.push(t.wallets.splice(i,1)[0]??12);count++;t.pop--;b.pop++}
 b.peak=Math.max(b.peak,population(b))
 for(let v of [t,b])v.events=[{day:v.day,from:t.id,to:b.id,count,reason},...v.events].slice(0,6)
-}}
+}
+socialDay(all,ep,venues)}
 
 
 function owner(s,id){return Object.keys(s.players).find(u=>s.players[u].ids.includes(id))}
@@ -1723,6 +1792,6 @@ if(t.cash>24||a.income>0||t.relief===t.day)return 'Резерв доступен
 t.relief=t.day;t.cash+=60;logTx(t,'tax',60,'Резерв бюджета')
 }else return advanced(s,p,t,op,n,k)
 return ''}
-return {tenders,councilTown,councilRound,suppliers,priority,shareReserve,busUpgrade,busOptions,charters,neighbourhoods,blockPlans,districtPreview,homePrice,closed,parcel,strata,densityPlan,mayorAdvice,suggestLot,programmes,mayorPath,cityOrder,expansion,survey,groundMap,navigatorFor,commute,streetGraph,starter,proposal,impact,layout,design,previewFlight,runFlights,flightLive,lunarBody,earthBody,rocketParts:S.PARTS,sfsParts:S.SFS_PARTS,partById:S.PART_BY_ID,compileBlueprint:S.compileBlueprint,rocketPresets:S.PRESETS,orbitInfo:S.orbitInfo,predictEncounter:S.predictEncounter,conicPoints:S.conicPoints,normalizeConfig:S.normalizeConfig,G0:S.G0,AU_M:S.AU_M,SUN:S.SUN,PLANETS:S.PLANETS,BODY_BY_ID:S.BODY_BY_ID,MOON:S.MOON,MARS:S.MARS,EARTH:S.EARTH,CELL_M:S.CELL_M,marsBody:S.marsBody,planetPos:S.planetPos,targetBody:S.targetBody,bodyOf:S.bodyOf,qRot:S.qRot,qConj:S.qConj,computeInertia:S.computeInertia,CofferChain:C,cofferSnapshot,COLONY_MODULES,colonyStats,spaceportAllowed,initMarket,extent,zoneReason,configure,advance,network,link,plan,population,locks,locked,demand,resources,recipe,peopleOf,scales,hiring,tier,capacity,kindOf,districts,medals,price,laneCost,goods,quote,rate,bonus,town,resident,rawPower,act,fresh,cities,stats,tasks,ready,types,owner,governor,count}
+return {trait,socialKey,socialTraits,aspirations,tenders,councilTown,councilRound,suppliers,priority,shareReserve,busUpgrade,busOptions,charters,neighbourhoods,blockPlans,districtPreview,homePrice,closed,parcel,strata,densityPlan,mayorAdvice,suggestLot,programmes,mayorPath,cityOrder,expansion,survey,groundMap,navigatorFor,commute,streetGraph,starter,proposal,impact,layout,design,previewFlight,runFlights,flightLive,lunarBody,earthBody,rocketParts:S.PARTS,sfsParts:S.SFS_PARTS,partById:S.PART_BY_ID,compileBlueprint:S.compileBlueprint,rocketPresets:S.PRESETS,orbitInfo:S.orbitInfo,predictEncounter:S.predictEncounter,conicPoints:S.conicPoints,normalizeConfig:S.normalizeConfig,G0:S.G0,AU_M:S.AU_M,SUN:S.SUN,PLANETS:S.PLANETS,BODY_BY_ID:S.BODY_BY_ID,MOON:S.MOON,MARS:S.MARS,EARTH:S.EARTH,CELL_M:S.CELL_M,marsBody:S.marsBody,planetPos:S.planetPos,targetBody:S.targetBody,bodyOf:S.bodyOf,qRot:S.qRot,qConj:S.qConj,computeInertia:S.computeInertia,CofferChain:C,cofferSnapshot,COLONY_MODULES,colonyStats,spaceportAllowed,initMarket,extent,zoneReason,configure,advance,network,link,plan,population,locks,locked,demand,resources,recipe,peopleOf,scales,hiring,tier,capacity,kindOf,districts,medals,price,laneCost,goods,quote,rate,bonus,town,resident,rawPower,act,fresh,cities,stats,tasks,ready,types,owner,governor,count}
 })()
 if(typeof module!=='undefined')module.exports=Engine

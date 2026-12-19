@@ -2087,6 +2087,67 @@ let p=ps[i];delete p.deed;t.wallets[i]+=price;p.home=buyer.u.i;p.stay=0
 remember(p,t.day,'Продажа другой семье · +'+price+' ◈')}
 h.resales++;h.moves+=2;h.bought++;h.sold+=ids.length}}
 // Stable preferences follow a household across municipal borders.
+const socialTraits=['Общительность','Бережливость','Любознательность','Целеустремлённость']
+const aspirations=['Найти близкого друга','Купить жильё','Получить высшее образование','Стать мастером']
+function socialKey(p){return p.origin+'/'+p.identity+'/'+(p.generation||1)}
+function trait(p){return (p.identity*7+p.origin+(p.generation||1)*3)%4}
+function socialDay(towns,epoch,venues){
+let world=new Map()
+for(let t of towns)for(let p of t.families)world.set(socialKey(p),{p,t})
+for(let t of towns){
+let stats=t.social={friends:0,meetings:0,unions:0,goals:0},groups=new Map(),parks=venues.get(t),seats=new Map()
+let vacancy=new Map((t.housing?.units||[]).map(u=>[u.i,u.capacity-u.used]))
+for(let p of t.families){
+delete p.meeting;delete p.meetSlot
+let other=world.get(p.friend)
+if(!other||other.p.friend!==socialKey(p)){
+delete p.friend;delete p.friendCity;p.bond=0
+if(p.home<0)continue
+let place=parks.length&&epoch%3===0?'park'+parks[p.identity%parks.length]:epoch%3===1&&p.job>=0?'job'+p.job:'home'+p.home
+let q=groups.get(place)
+if(!q||q.house===p.house||Math.abs(p.age-q.age)>18){groups.set(place,p);continue}
+groups.delete(place)
+let where=place.startsWith('park')?'в парке':place.startsWith('job')?'на работе':'по соседству'
+for(let [a,b] of [[p,q],[q,p]]){
+a.met=epoch;a.friend=socialKey(b);a.friendCity=t.id;a.bond=1
+remember(a,t.day-1,'Знакомство '+where);a.story[0].peer=socialKey(b)}
+}else p.friendCity=other.t.id}
+for(let p of t.families){
+let other=world.get(p.friend)
+if(!other)continue
+let q=other.p,local=other.t===t
+
+if(socialKey(p)>p.friend)continue
+let social=trait(p)===0||trait(q)===0
+let park=parks[(p.identity+q.identity+epoch)%parks.length],slot=seats.get(park)||0
+let meet=local&&park!=null&&slot<2&&p.home>=0&&q.home>=0&&(epoch+p.identity)%(social?2:3)===0&&![p,q].some(v=>v.age>60&&(t.day+v.identity)%4===0)
+if(meet){
+p.meeting=q.meeting=park;p.meetSlot=slot*2;q.meetSlot=slot*2+1;seats.set(park,slot+1);stats.meetings++}
+let old=p.bond
+let contact=meet||local&&(p.home>=0&&p.home===q.home||p.job>=0&&p.job===q.job)||epoch%5===0
+if(contact)p.bond=q.bond=Math.min(20,old+(meet?2:1))
+if(old<5&&p.bond>=5)for(let [a,b] of [[p,q],[q,p]]){remember(a,world.get(socialKey(a)).t.day-1,'Близкая дружба');a.story[0].peer=socialKey(b)}
+if(!local||epoch-p.met<12||(Math.imul(p.identity+11,37)+q.identity*17+p.origin)%5>1||p.bond<14||!meet||p.house===q.house||p.deed||q.deed||p.partner||q.partner||p.age<21||q.age<21||Math.abs(p.age-q.age)>9||p.job<0||q.job<0)continue
+if((p.lineage||p.house)===(q.lineage||q.house))continue
+let home=p.home
+if(home!==q.home){
+if(!(vacancy.get(home)>0))home=q.home
+if(!(vacancy.get(home)>0))continue
+vacancy.set(home,vacancy.get(home)-1)}
+let house=t.id+'/'+(1000000+(t.unions=(t.unions||0)+1))
+for(let [a,b] of [[p,q],[q,p]]){
+a.lineage??=a.house;a.house=house;a.partner=socialKey(b);a.stay=0
+remember(a,t.day-1,'Создали семью · общий бюджет со следующего дня')}
+stats.unions++;stats.latest=house}
+for(let p of t.families){
+if(p.bond>=5)stats.friends++
+if(p.partner&&!world.has(p.partner))delete p.partner
+if(!p.fulfilled&&[p.bond>=5,!!p.deed,p.edu>=2,Object.values(p.practice||{}).some(x=>x>=24)][trait(p)]){
+p.fulfilled=t.day-1;remember(p,t.day-1,'Цель достигнута · '+aspirations[trait(p)])}
+if(p.fulfilled)stats.goals++}
+let issue=t.paper?.[0]
+if(issue&&stats.unions)issue.stories.unshift({title:'Новые семьи · '+stats.unions,text:'Начинают совместную жизнь.',house:stats.latest})
+}}
 function priority(p){
 let [city,serial]=p.house.split('/').map(Number)
 return ((city||0)+(serial||0))%3}
@@ -2122,12 +2183,13 @@ let head=ps[ids[0]],income=ids.reduce((sum,i)=>{let v=resident(t,i,work);return 
 let tier=income<7?0:income<8.5?1:2,old=head.home
 h.classes[tier]+=ids.length;h.families++
 let focus=priority(head)
+let savers=ids.some(i=>trait(ps[i])===1&&!ps[i].deed)
 let jobs=ids.map(i=>net.gates[work[i]??ps[i].remote?.stop]).filter(v=>v>=0)
 let score=u=>{
 if(head.deed?.lot===u.i)return 1e6
 let trip=0
 for(let j of jobs){let x=g.nodes[net.gates[u.i]],y=g.nodes[j];if(x&&y)trip+=x.distanceTo(y)/g.step}
-return u.quality*(.15+tier*.18+(focus===2?.22:0))-(u.rent-(t.rentAid&&tier===0&&u.rent>1?1:0))*([16,9,4][tier]+(focus===0?6:0))-trip/Math.max(1,jobs.length)*(focus===1?4:2)+(old===u.i?15:0)}
+return u.quality*(.15+tier*.18+(focus===2?.22:0))-(u.rent-(t.rentAid&&tier===0&&u.rent>1?1:0))*([16,9,4][tier]+(focus===0?6:0)+(savers?2:0))-trip/Math.max(1,jobs.length)*(focus===1?4:2)+(old===u.i?15:0)}
 let best=null,high=-Infinity
 for(let u of h.units)if(u.capacity-u.used>=ids.length){let v=score(u);if(v>high){best=u;high=v}}
 if(old>=0&&best&&best.i!==old)h.moves++
@@ -2649,11 +2711,13 @@ if(!t.foodPrize&&t.foodStreak===3){
 t.foodPrize=true;t.cash+=90;logTx(t,'tax',90,'Обед для каждого')
 add('Обед для каждого · +90 ◈','Три дня без дефицита и экстренных дотаций.')}
 t.paper=[{day,served,total:ps.length,stories},...(t.paper||[]).slice(0,5)]}
-function simulate(t,a){recordDay(t,a);t.science=(t.science||0)+a.levels[13]*5;
+function simulate(t,a,venues){recordDay(t,a);t.science=(t.science||0)+a.levels[13]*5;
 let net=network(t),work=hiring(t,net),ps=peopleOf(t),active=[],flow={},runs=[],stock=t.inv
 t.lots.forEach(([k,l],i)=>{if(!k||!net.access[i])return
 
 if(!closed(t,i)&&(work.includes(i)||t.incoming?.[i]||!types[k][2]))active.push(i)})
+let parks=[];t.lots.forEach(([k],i)=>{if([6,30,31].includes(k)&&net.access[i])parks.push(i)})
+venues.set(t,parks)
 delete t.unloaded
 if(t.freight&&t.freight.due<=t.day){
 let i=active.find(i=>t.lots[i][0]===12&&48*t.lots[i][1]-(stock[i]?.[1]||0)-(t.haul||[]).reduce((n,p)=>n+(p.j===i&&p.r===1?p.num:0),0)>=t.freight.qty)
@@ -2694,19 +2758,22 @@ if(kind&&xp<24&&(nextJob<0||a.power>=0)){
 let trained=nextJob>=0&&masters[nextJob]&&rank===0
 p.practice??={}
 let extra=p.intern?.kind===kind&&a.levels[8]&&a.power>=0
-p.practice[kind]=Math.min(24,xp+(trained?2:1)+(extra?1:0))
+p.practice[kind]=Math.min(24,xp+(trained?2:1)+(extra?1:0)+(!trained&&!extra&&trait(p)===3&&t.day%5===0?1:0))
 if(extra&&(--p.intern.left===0||p.practice[kind]===24)){delete p.intern;remember(p,t.day,'Стажировка завершена')}
 let promoted=career(p,kind).rank
 if(promoted>rank)remember(p,t.day,types[kind][0]+' · '+(promoted===1?'специалист':'мастер')+' · со следующей смены +1 ◈')}
 
 if(home>=0&&p.bus==null){if(p.job>=0)travel(home,p.job,1);else if(p.remote)travel(home,p.remote.stop,1)}
 p.meal=false;if(t.day%24===0){p.age++;if(p.age===68)remember(p,t.day,'Выход на пенсию')
-if(p.age>=78){delete p.practice;delete p.intern;p.course=0;p.age=16;p.edu=0;p.job=-1;p.generation=(p.generation||1)+1;remember(p,t.day,'Следующее поколение · наследство семьи')}}
+if(p.age>=78){
+p.ancestors=[{generation:p.generation||1,edu:p.edu,fulfilled:p.fulfilled||0,profession:Object.keys(p.practice||{}).find(k=>p.practice[k]>=24)},...(p.ancestors||[]).slice(0,3)]
+delete p.partner;delete p.friend;delete p.meeting;delete p.fulfilled;p.bond=0
+delete p.practice;delete p.intern;p.course=0;p.age=16;p.edu=0;p.job=-1;p.generation=(p.generation||1)+1;remember(p,t.day,'Следующее поколение · наследство семьи')}}
 if(p.course){
 if(p.age>=68)p.course=0
 else if(a.levels[8]&&a.power>=0&&!--p.course){
 p.edu=Math.min(3,p.edu+1);remember(p,t.day,'Курс окончен · образование '+p.edu)}
-}else if(net.school[home]&&t.day%8===i%8&&p.edu<(a.levels[13]?3:2)){
+}else if(net.school[home]&&(t.day%8===i%8||trait(p)===2&&t.day%8===(i+4)%8)&&p.edu<(a.levels[13]?3:2)){
 p.edu++;remember(p,t.day,'Образование · уровень '+p.edu)}
 return Math.max(0,v.balance+v.net)})
 // Freight runs after the morning peak. Keep a quarter of commuter traffic.
@@ -3039,7 +3106,7 @@ mk.eth=Math.max(15,Math.min(180,+(mk.eth*(1+.06*hsh(2))).toFixed(1)))
 mk.sel=Math.max(10,Math.min(120,+(mk.sel*(1+.035*hsh(3))+(s.satellites?.length||0)*.4).toFixed(1)))
 for(let k of ['btc','eth','sel']){mk.hist[k].push(mk[k]);if(mk.hist[k].length>30)mk.hist[k].shift()}
 s.satellites=(s.satellites||[]).filter(v=>{let t=s.towns[v.id];t.cash+=25;t.science=(t.science||0)+2;logTx(t,'space',25,'Доход спутника');return --v.left>0})
-let all=Object.values(s.towns),before=new Map(all.map(t=>[t,stats(t,s)]))
+let venues=new Map(),all=Object.values(s.towns),before=new Map(all.map(t=>[t,stats(t,s)]))
 for(let [bodyId,col] of Object.entries(s.colonies||{})){
 let st=colonyStats(col,bodyId)
 if(st.power>=0){
@@ -3058,7 +3125,7 @@ regionalJobs(all,before)
 for(let t of all){
 let a=before.get(t),revenue=t.commuters+Object.values(t.incoming).reduce((n,v)=>n+v,0)
 a.income+=revenue-(t.regionalIncome||0);t.regionalIncome=revenue
-simulate(t,a)
+simulate(t,a,venues)
 let sn=cofferSnapshot(s,null,t.id)
 t.coffer.hist.push([t.day,sn.cash,sn.realEstate,sn.vault+sn.marketVal,sn.debt,sn.netWorth])
 if(t.coffer.hist.length>60)t.coffer.hist.shift()}
@@ -3078,6 +3145,7 @@ if(t.pop<=30||!t.routes?.length)continue
 let candidates=new Map()
 for(let p of t.families){
 let f=candidates.get(p.house)||{size:0,stress:0,cool:false}
+if(p.bond>=5){f.friends??={};f.friends[p.friendCity]=(f.friends[p.friendCity]||0)+1;if(p.friendCity===t.id&&!p.partner)f.stress-=2}
 f.size++;f.stress+=(p.strained?6:0)+(p.job===-1&&!p.remote&&p.age<68?2:0)
 if(p.remote||p.tier==null||p.movedAt!=null&&ep-p.movedAt<9)f.cool=true
 candidates.set(p.house,f)}
@@ -3090,7 +3158,7 @@ let room=Math.min(a.beds,a.jobs,a.food,initial+a.water,initial+a.sewer)-b.pop
 let rent=(t.housing?.avg||0)-(b.housing?.avg||0)
 for(let [family,f] of candidates){
 if(f.cool||room<f.size)continue
-let gain=a.health-before.get(t).health+rent*4+f.stress/f.size
+let gain=a.health-before.get(t).health+rent*4+(f.stress+(f.friends?.[id]||0)*4)/f.size
 if(gain>best){best=gain;choice={b,family,reason:rent>1?'Доступное жильё':a.health>before.get(t).health?'Качество жизни':'Работа и жильё'}}}}
 if(!choice)continue
 let {b,family,reason}=choice,count=0
@@ -3102,7 +3170,8 @@ delete p.bus;delete p.transfer;delete p.remote;p.stay=0;t.families.splice(i,1);p
 b.families.push(p);b.wallets.push(t.wallets.splice(i,1)[0]??12);count++;t.pop--;b.pop++}
 b.peak=Math.max(b.peak,population(b))
 for(let v of [t,b])v.events=[{day:v.day,from:t.id,to:b.id,count,reason},...v.events].slice(0,6)
-}}
+}
+socialDay(all,ep,venues)}
 
 
 function owner(s,id){return Object.keys(s.players).find(u=>s.players[u].ids.includes(id))}
@@ -3336,7 +3405,7 @@ if(t.cash>24||a.income>0||t.relief===t.day)return 'Резерв доступен
 t.relief=t.day;t.cash+=60;logTx(t,'tax',60,'Резерв бюджета')
 }else return advanced(s,p,t,op,n,k)
 return ''}
-return {tenders,councilTown,councilRound,suppliers,priority,shareReserve,busUpgrade,busOptions,charters,neighbourhoods,blockPlans,districtPreview,homePrice,closed,parcel,strata,densityPlan,mayorAdvice,suggestLot,programmes,mayorPath,cityOrder,expansion,survey,groundMap,navigatorFor,commute,streetGraph,starter,proposal,impact,layout,design,previewFlight,runFlights,flightLive,lunarBody,earthBody,rocketParts:S.PARTS,sfsParts:S.SFS_PARTS,partById:S.PART_BY_ID,compileBlueprint:S.compileBlueprint,rocketPresets:S.PRESETS,orbitInfo:S.orbitInfo,predictEncounter:S.predictEncounter,conicPoints:S.conicPoints,normalizeConfig:S.normalizeConfig,G0:S.G0,AU_M:S.AU_M,SUN:S.SUN,PLANETS:S.PLANETS,BODY_BY_ID:S.BODY_BY_ID,MOON:S.MOON,MARS:S.MARS,EARTH:S.EARTH,CELL_M:S.CELL_M,marsBody:S.marsBody,planetPos:S.planetPos,targetBody:S.targetBody,bodyOf:S.bodyOf,qRot:S.qRot,qConj:S.qConj,computeInertia:S.computeInertia,CofferChain:C,cofferSnapshot,COLONY_MODULES,colonyStats,spaceportAllowed,initMarket,extent,zoneReason,configure,advance,network,link,plan,population,locks,locked,demand,resources,recipe,peopleOf,scales,hiring,tier,capacity,kindOf,districts,medals,price,laneCost,goods,quote,rate,bonus,town,resident,rawPower,act,fresh,cities,stats,tasks,ready,types,owner,governor,count}
+return {trait,socialKey,socialTraits,aspirations,tenders,councilTown,councilRound,suppliers,priority,shareReserve,busUpgrade,busOptions,charters,neighbourhoods,blockPlans,districtPreview,homePrice,closed,parcel,strata,densityPlan,mayorAdvice,suggestLot,programmes,mayorPath,cityOrder,expansion,survey,groundMap,navigatorFor,commute,streetGraph,starter,proposal,impact,layout,design,previewFlight,runFlights,flightLive,lunarBody,earthBody,rocketParts:S.PARTS,sfsParts:S.SFS_PARTS,partById:S.PART_BY_ID,compileBlueprint:S.compileBlueprint,rocketPresets:S.PRESETS,orbitInfo:S.orbitInfo,predictEncounter:S.predictEncounter,conicPoints:S.conicPoints,normalizeConfig:S.normalizeConfig,G0:S.G0,AU_M:S.AU_M,SUN:S.SUN,PLANETS:S.PLANETS,BODY_BY_ID:S.BODY_BY_ID,MOON:S.MOON,MARS:S.MARS,EARTH:S.EARTH,CELL_M:S.CELL_M,marsBody:S.marsBody,planetPos:S.planetPos,targetBody:S.targetBody,bodyOf:S.bodyOf,qRot:S.qRot,qConj:S.qConj,computeInertia:S.computeInertia,CofferChain:C,cofferSnapshot,COLONY_MODULES,colonyStats,spaceportAllowed,initMarket,extent,zoneReason,configure,advance,network,link,plan,population,locks,locked,demand,resources,recipe,peopleOf,scales,hiring,tier,capacity,kindOf,districts,medals,price,laneCost,goods,quote,rate,bonus,town,resident,rawPower,act,fresh,cities,stats,tasks,ready,types,owner,governor,count}
 })()
 if(typeof module!=='undefined')module.exports=Engine
 
@@ -3794,6 +3863,7 @@ for(let j=1;j<path.length;j++)seg(arr,surface(path[j-1],.27),surface(path[j],.27
 mark=lines(current().root,arr,0xffed67);note('Дом № '+(p.home+1)+' → работа № '+(p.job+1)+' · '+minStr+' мин')})}
 if(p.agenda)dlg.insertAdjacentHTML('beforeend','<p>'+p.status+' · Сегодня</p><div class="cell">Дом № '+(p.home+1)+' → '+p.activity+' № '+(p.agenda[1]+1)+' → '+p.visit+' № '+(p.park+1)+' → Дом</div>')
 let person=E.peopleOf(cur())[i]
+if(own())btn(dlg,'Личная история · '+E.socialTraits[E.trait(person)]+' ↗',()=>lifeStory(person),'slim')
 dlg.insertAdjacentHTML('beforeend','<p>Возраст '+person.age+' · семья № '+(1+Number(person.house.split('/').at(-1)))+' · '+['Базовое','Среднее','Высшее','Научное'][person.edu]+' образование · родом из '+nameOf(person.origin)+' · '+(person.meal?(person.lastMeal===0?'Обед за счёт города':'Продукты · '+(person.lastMeal||1)+' ◈'):'Покупки ещё не было')+'</p>')
 let relatives=E.peopleOf(cur()).map((v,j)=>v.house===person.house&&i!==j?j:-1).filter(j=>j>=0&&people[j])
 for(let j of relatives)btn(dlg,'Семья · '+people[j].name,()=>profile(j))
@@ -5913,15 +5983,17 @@ let age=person?.age??30,day=t.day||0,rest=(day+serial)%7===0,care=age>60&&(day+s
 let shopping=!!person?.meal&&net.access[person.shop]&&(day+serial)%3===0
 let main=rest?choose(home,[6,30,31,5]):job??choose(home,age<23?[8,13]:[6,30,31,5])
 let park=shopping?person.shop:choose(home,care?[7]:(day+serial)%3?[6,30,31]:[5,11]),j=main
+let meeting=person?.meeting
+if(meeting!=null&&net.access[meeting]&&isPark(t.lots[meeting]?.[0])&&!care){park=meeting;shopping=false}
 if(!pedTrip(home,main)._meta.totalLen)j=main=home
 if(!pedTrip(main,park)._meta.totalLen||!pedTrip(park,home)._meta.totalLen){park=home;shopping=false}
 let agenda=[home,main,park,home]
 let pk=t.lots[park][0]
-let visit=shopping?'В магазине':isPark(pk)?'В парке':({5:'В кафе',7:'В клинике',11:'На рынке'})[pk]||'Дома'
+let visit=shopping?'В магазине':isPark(pk)?(park===meeting?'Встреча в парке':'В парке'):({5:'В кафе',7:'В клинике',11:'На рынке'})[pk]||'Дома'
 let activity=main===home?'Дома':!rest&&job!=null?'На работе':[8,13].includes(t.lots[main][0])?'На занятиях':'На прогулке'
 
 let paths=[pedTrip(home,j),pedTrip(j,park),pedTrip(park,home)]
-let p={personKey:(person?.origin??d.c.id)+'/'+serial,serial,home,job,park,agenda,activity,visit,name:first[(serial+(person?.origin??d.c.id))%16]+' '+last[Math.floor(serial/16)%last.length]+(i>=288?' '+(1+Math.floor(i/288)):''),shopping,role:person?.age>=68?'На пенсии':person?.remote?'Работа · '+nameOf(person.remote.id):job==null?'Ищет работу':jobs[t.lots[job][0]],paths,v:V(),walkSpeed:.088+(i%7)*.011,sideSign:i%2?1:-1,shiftOff:((serial*2.71)%8.4)-3.6,showStreet:i<24||(i%streetMod===0),simS:-1,phaseId:-9,carIdx:-1,status:'Дома'}
+let p={personKey:(person?.origin??d.c.id)+'/'+serial,serial,home,job,park,agenda,activity,visit,name:residentName(person||{identity:serial,origin:d.c.id})+(i>=288?' '+(1+Math.floor(i/288)):''),shopping,role:person?.age>=68?'На пенсии':person?.remote?'Работа · '+nameOf(person.remote.id):job==null?'Ищет работу':jobs[t.lots[job][0]],paths,v:V(),walkSpeed:.088+(i%7)*.011,sideSign:i%2?1:-1,meetSlot:park===meeting?person?.meetSlot:undefined,shiftOff:park===meeting?0:((serial*2.71)%8.4)-3.6,showStreet:i<24||(i%streetMod===0),simS:-1,phaseId:-9,carIdx:-1,status:'Дома'}
 let prev=oldPeds.get(p.personKey)
 let line=t.lines?.[person?.bus]
 if(line&&!line.suspended&&main===job&&net.access[line.i]&&net.access[line.j]){
@@ -6302,7 +6374,8 @@ if(driver){p.simS=-1;k=p.agenda[driver.leg];moving=false;p.status=['Дома',p.
 let lotK=d.lots[k]?.k||0,inPark=!moving&&isPark(lotK),inCafe=!moving&&lotK===5&&p.status==='В кафе'
 let maxParkVis=(lotK===30||lotK===31)?12:8
 let canWalk=moving&&(p.enRoute||p.visible||p.showStreet||i===following)
-let canIdle=(inPark&&((idleSlot.get(k)||0)<maxParkVis||i===following))||(inCafe&&((idleSlot.get(k)||0)<4||i===following))
+let paired=inPark&&p.meetSlot!=null&&phaseId===1&&p.park===k
+let canIdle=(inPark&&(paired||(idleSlot.get(k)||0)<maxParkVis||i===following))||(inCafe&&((idleSlot.get(k)||0)<4||i===following))
 p.visible=!!transitPosition||canWalk||canIdle||i===following
 p.initialized=true
 if(!p.visible){p.v.copy(d.lots[k].v);continue}
@@ -6325,8 +6398,8 @@ v=surface(V(sp.x-tz*sw,0,sp.z+tx*sw),.065)}
 let lot=d.lots[k],slot=idleSlot.get(k)||0;idleSlot.set(k,slot+1)
 let sv=lot._spot||lot.v
 if(inPark){
-let mode=slot%6,dir=slot%2?1:-1
-let angle=mode<2?(.80+Math.floor(slot/6)*2.8+(mode?-.14:.14)):mode===2?pi/2:mode===4?-pi/2:(simTime*.24*dir+i)
+let mode=paired?p.meetSlot%2:slot%6,dir=mode%2?1:-1
+let angle=paired?(-.84+Math.floor(p.meetSlot/2)*3.1+(mode?-.15:.15)):mode<2?(.80+Math.floor(slot/6)*2.8+(mode?-.14:.14)):mode===2?pi/2:mode===4?-pi/2:(simTime*.24*dir+i)
 let delta=Math.atan2(Math.sin(angle-(p.stroll||0)),Math.cos(angle-(p.stroll||0)))
 p.stroll=(p.stroll||0)+Math.sign(delta)*Math.min(Math.abs(delta),pedDt*.72)
 v=parkPoint(d,lot,p.stroll)
@@ -7293,7 +7366,30 @@ if(await act('build',n,k)){endTool();note('Готово · '+E.types[k][0])}},'a
 b.id='place';b.disabled=true;$('#hint').textContent='Укажи место для проверки охвата'}
 let mayorTab=0,mayorCity=-1
 function residentName(p){
-return first[(p.identity+p.origin)%first.length]+' '+last[Math.floor(p.identity/16)%last.length]}
+return first[(p.identity+p.origin+5*((p.generation||1)-1))%first.length]+' '+last[Math.floor(p.identity/16)%last.length]}
+function eventText(e){
+if(!e.peer)return e.text
+let [origin,identity,generation]=e.peer.split('/').map(Number)
+return e.text+' · '+residentName({origin,identity,generation})}
+function lifeStory(p){
+if(!own()||!p)return
+let t=cur(),idx=t.families.indexOf(p)
+if(idx<0)return note('Житель переехал')
+let kind=E.trait(p),peer=s.towns[p.friendCity]?.families?.find(q=>E.socialKey(q)===p.friend)
+box(residentName(p),'<div id=ecoBody><div id=ecoData></div></div>')
+dlg.scrollTop=0
+let el=$('#ecoData'),out=x=>el.insertAdjacentHTML('beforeend',x)
+out('<small>ПОКОЛЕНИЕ '+(p.generation||1)+' · ВОЗРАСТ '+p.age+'</small><strong>'+E.socialTraits[kind]+'</strong><p>'+['Чаще встречается с друзьями в парке.','Ищет доступное жильё, пока копит на своё.','Учится вдвое быстрее рядом со школой.','Раз в пять дней получает дополнительный опыт за самостоятельную работу.'][kind]+'</p>')
+out('<div class=cell>Личная цель<b>'+E.aspirations[kind]+'</b>'+(p.fulfilled?'Выполнено · день '+p.fulfilled:'В процессе')+'</div>')
+if(peer){
+out('<br><small>'+(p.partner?'СЕМЬЯ':p.bond>=5?'БЛИЗКАЯ ДРУЖБА':'ЗНАКОМСТВО')+'</small><strong>'+residentName(peer)+'</strong><div class=ecoMeter><i style="width:'+p.bond*5+'%"></i></div><p>'+(p.friendCity!==id?'На связи из города '+nameOf(p.friendCity):p.meeting!=null?'Планы на вечер · парк № '+(p.meeting+1):'Знакомы уже '+Math.max(1,s.epoch-p.met+1)+' дн.')+'</p>')
+if(p.friendCity===id)btn(el,'История · '+residentName(peer),()=>lifeStory(peer),'slim')
+else btn(el,'Посмотреть город ↗',()=>travel(p.friendCity,110),'slim')}
+else out('<p>Знакомится с соседями и коллегами. В парках можно встретить жителей других кварталов.</p>')
+btn(el,'Семейный дневник ↗',()=>familyJournal(p.house),'slim')
+if(current()?.c.id===id&&people[idx]?.personKey===p.origin+'/'+p.identity)btn(el,'Наблюдать на карте',()=>follow(idx),'slim')
+for(let a of p.ancestors||[])out('<div class=cell>Поколение '+a.generation+'<b>'+residentName({...p,generation:a.generation})+'</b>Образование · '+a.edu+(a.profession?' · мастер · '+E.types[a.profession][0]:'')+(a.fulfilled?' · цель достигнута':'')+'</div>')
+for(let e of p.story||[])out('<div class=ecoLine><span>День '+e.day+' · '+eventText(e)+'</span></div>')}
 function pinnedHouse(){
 try{return localStorage.getItem('seleneFamily:'+uid+':'+id)}catch{return null}}
 function regionalOrders(){
@@ -7327,6 +7423,10 @@ if(index){btn(el,'К свежему выпуску',()=>cityPaper());return}}
 out('<small>ЗАДАНИЕ МЭРА · '+(t.foodPrize?'ВЫПОЛНЕНО':'90 ◈')+'</small><strong>Обед для каждого</strong>')
 if(!t.foodPrize)out('<div class=ecoMeter><i style="width:'+100*(t.foodStreak||0)/3+'%"></i></div><p>'+(t.foodStreak||0)+' из 3 дней подряд. Всем жителям нужен обед по 1 ◈ без оплаты из казны. При дефиците популярные магазины берут 2 ◈.</p>')
 btn(el,'Заказы соседей · '+E.tenders(s,t).length+' ↗',regionalOrders,'slim').id='regionalOrders'
+if(t.social){
+out('<div class="cell">Жители с близким другом · '+t.social.friends+'<b>Встречи в парках · '+t.social.meetings+'</b>Личных целей достигнуто · '+t.social.goals+'</div>')
+let hero=t.families.find(p=>p.meeting!=null)||t.families.find(p=>p.friend)
+if(hero)btn(el,'История · '+residentName(hero)+' ↗',()=>lifeStory(hero),'slim').id='storyOpen'}
 btn(el,'Проверить магазины ↗',()=>marketReport(2),'slim')
 btn(el,'Автобусные линии ↗',()=>busMenu(),'slim')
 if(t.lots.some(([k])=>k===29)){
@@ -7365,13 +7465,14 @@ let history=[]
 for(let p of group){
 let j=ps.indexOf(p),name=residentName(p)
 out('<div class=ecoLine><b>'+name+' · '+p.age+' г.</b><span>'+(t.wallets[j]??12)+' ◈</span></div><p>'+(p.age>=68?'На пенсии':p.remote?'Работа · '+nameOf(p.remote.id):p.job>=0?E.types[t.lots[p.job]?.[0]||0][0]+' № '+(p.job+1):'Ищет работу')+' · образование '+p.edu+(p.course?' · курс, осталось дней '+p.course:'')+'</p>')
+btn(el,E.socialTraits[E.trait(p)]+' · история ↗',()=>lifeStory(p),'slim')
 if(p.age<68&&!p.course&&p.edu<(a.levels[13]?3:2)&&a.levels[8]){
 let b=btn(el,'Обучение · 2 дня · 25 ◈',async()=>{if(await act('study',p.origin,p.identity))familyJournal(house)},'slim')
 b.disabled=t.cash<25}
 if(people[j]?.personKey===p.origin+'/'+p.identity&&current()?.c.id===id)btn(el,'Наблюдать · '+name,()=>follow(j),'slim')
 for(let e of p.story||[])history.push({...e,name})}
 out('<small>СОБЫТИЯ СЕМЬИ</small>')
-for(let e of history.sort((x,y)=>y.day-x.day).slice(0,12))out('<div class=ecoLine><span>День '+e.day+' · '+e.name+'<br>'+e.text+'</span></div>')
+for(let e of history.sort((x,y)=>y.day-x.day).slice(0,12))out('<div class=ecoLine><span>День '+e.day+' · '+e.name+'<br>'+eventText(e)+'</span></div>')
 btn(el,'Все семьи',()=>marketReport(1),'slim')}
 function marketReport(tab=0){
 if(!own()||currentCell.r<0)return
