@@ -272,12 +272,13 @@ return ''}
 function streetGraph(d){
 let adj=d.nodes.map(v=>v.neighbors.map(n=>n.num)),length={}
 for(let v of d.nodes)for(let n of v.neighbors)if(n.num>v.num)length[link(v.num,n.num)]=Math.max(.04,v.distanceTo(n)/d.step)
-return {adj,length,nodes:d.nodes,step:d.step,fit:d.lots.map(p=>p.fit??1),lots:d.lots.map(p=>p.cell.map(v=>v.num)),main:d.highways.map(path=>path.slice(0,-1).map(n=>n.num))}}
+return {adj,length,fit:d.lots.map(p=>p.fit??1),lots:d.lots.map(p=>p.cell.map(v=>v.num)),main:d.highways.map(path=>path.slice(0,-1).map(n=>n.num))}}
 function graph(t){
 let id=t.cuts?.length?t.id+JSON.stringify(t.cuts):t.id
 if(!graphs.has(id)){
 if(graphs.size>=32)graphs.delete(graphs.keys().next().value)
-graphs.set(id,streetGraph(groundMap(t)))}
+let d=groundMap(t)
+graphs.set(id,{...streetGraph(d),nodes:d.nodes.map(v=>v.clone()),step:d.step})}
 return graphs.get(id)}
 // Distances are in local block widths. Each route shares one traffic snapshot.
 function search(g,starts,weight,stop,limit=Infinity){
@@ -579,6 +580,18 @@ return [
 ['Чистая энергия','Запас энергии','+5 энергии от городской сети',a.power,10],
 ['Город для людей','Счастье, %','+3 к счастью',a.health,75]
 ].map(([name,metric,bonus,value,target],i)=>({name,metric,bonus,value,target,days:t.civicDays?.[i]||0,active:t.civicFocus===i,ok:value>=target}))}
+function charters(t){
+let h=t.housing,shops=h?.shops?.filter(x=>x.clients>=12).length||0
+let total=h?.classes?.reduce((n,v)=>n+v,0)||0
+let affordable=total?Math.floor(100*(total-h.burden)/total):0
+let shipped=t.lastOrder?.delivered||0
+return [
+['Город для семей','Не менее 90% жителей тратят на аренду не больше 40% дохода. Доставь еду всем.',affordable+'% · '+(t.served>=total?'еда доставлена':'не всем хватило еды'),total>0&&affordable>=90&&t.served>=total,'Город оплачивает вдвое меньше компенсаций за аренду'],
+['Торговый центр','Три рынка или кафе должны обслужить хотя бы по 12 человек.',shops+' из 3 точек',shops>=3,'+4 ◈ за каждую точку с 12 покупателями в день'],
+['Промышленный узел','Выполни весь дневной заказ со склада. Местные заказы получают приоритет.',shipped+' из '+(t.lastOrder?.units||0)+' партий',!!t.lastOrder&&shipped>=t.lastOrder.units,'+25% к выручке от складских заказов']
+].map(([name,goal,summary,ok,bonus],i)=>({name,goal,summary,ok,bonus,days:t.charterDays?.[i]||0,active:t.charter===i}))}
+function hasCharter(t,i){return t.charter===i&&t.charterDays?.[i]===6}
+function aidCost(t,aid){return hasCharter(t,0)?Math.ceil(aid/2):aid}
 function recordDay(t,a){
 let step=t.mayorStep||0
 if(step<5&&t.earnedStage!==step&&mayorPath(t,a)[step].ready)t.earnedStage=step
@@ -594,10 +607,11 @@ function densityPlan(t,a){
 let factor=scales[t.stage+1],cost=Math.round((200+150*t.stage)*((t.coffer?.influence||0)>=40?.6:1))
 if(!factor)return null
 let goals=[['Представители',t.pop,120+5*t.stage],['Счастье',a.health,60],['Энергия',a.power,0],['Вода',a.water,0],['Стоки',a.sewer,0],['Уровни терминалов',a.levels[12],1+Math.floor(t.stage/3)],['Казна',t.cash,cost]]
+if(t.stage&&t.scaleDay!=null)goals.push(['Дни с последнего расширения',t.day-t.scaleDay,Math.min(4,t.stage)])
 let total=t.pop*factor,opens=Object.keys(locks).filter(k=>locked(t,k)&&locks[k]<=total).map(k=>types[k][0])
 return {factor,cost,total,opens,missing:goals.filter(([,v,n])=>v<n)}}
 function mayorAdvice(t,a){
-let step=t.mayorStep||0,delta=v=>v>0?"+"+v:String(v)
+let step=t.mayorStep||0
 let issues=[]
 let room=a.beds-t.pop
 let reserves=[[room,1,'Жильё'],[a.margin,4,'Работа'],[a.food-t.pop,2,'Еда'],[a.water,15,'Вода'],[a.sewer,17,'Стоки']]
@@ -605,15 +619,21 @@ let limit=reserves.reduce((x,y)=>x[0]<=y[0]?x:y)
 
 function need(bad,label,why,k,action){if(bad)issues.push([label,why,k,action])}
 need(a.power<0,'Энергия '+a.power,'Без энергии падают доход и счастье. Увеличь мощность станции.',3)
-need(a.water<=0,'Вода '+delta(a.water),'Семьям нужна свободная мощность водоочистки.',15)
-need(a.sewer<=0,'Стоки '+delta(a.sewer),'Расширь очистные сооружения для новых домов.',17)
+need(a.water<=0,a.water<0?'Не хватает воды':'Водоснабжение на пределе','Расширь водоочистку. До подключения новых домов нужен запас воды.',15)
+need(a.sewer<=0,a.sewer<0?'Перегрузка канализации':'Очистные на пределе','Расширь очистные сооружения, чтобы в город могли переехать новые семьи.',17)
 need(a.food<t.pop,'Нужен запас еды','Фермы должны производить больше, чем съедают жители.',2)
 let packs=Math.ceil((t.pop+Math.max(0,a.growth))/12)
+let seasonDay=(t.day-1)%24
+if(step>=3&&seasonDay>=14&&seasonDay<18){
+let winter=t.pop+Math.max(0,a.growth)*(18-seasonDay)
+need(a.power<Math.ceil(winter/14),'До зимы '+(18-seasonDay)+' дн.','Отоплению понадобится около '+Math.ceil(winter/14)+' энергии. Сейчас запас '+a.power+'.',3)
+need(a.food-2*a.levels[2]<winter,'Запас на зиму','Зимой каждая ферма выпускает на 2 единицы меньше за уровень. Увеличь производство до холодов.',2)}
 need(!a.levels[11]&&!a.levels[5],'Нет места выдачи еды','Построй рынок, чтобы жители могли покупать продукты.',11)
 need(!a.levels[12],'Нет грузового терминала','Подключи склад между пекарней и рынком.',12)
 need(a.levels[12]*18<packs&&a.levels[12]>0,'Расширь терминал','Рынку нужно '+packs+' партий в день. Увеличь объём доставки.',12)
 need(a.levels[18]*16<packs,'Расширь пекарню','Нужно '+packs+' партий хлеба в день. Пекарни выпускают до '+a.levels[18]*16+'.',18)
-need(a.fed<0&&a.food>=t.pop,'Не всем доставили еду','Еды хватает. Проверь доставку от пекарни до рынка.',0,'logistics')
+let onWay=(t.haul||[]).filter(p=>p.r===1&&[5,11].includes(p.kind)).reduce((sum,p)=>sum+p.num*12,0)
+need(a.fed<0&&a.food>=t.pop,'Не хватает порций · '+(-a.fed),onWay>=t.pop?'В пути '+onWay+' порций. Дождись разгрузки в начале дня.':t.delays?.length?'Доставка задержана. Проверь пробки на маршруте до рынка.':'До магазинов едет '+onWay+' порций. Проверь выпуск хлеба и рейсы со склада.',0,'logistics')
 need(a.food===t.pop,'Нет запаса еды','Увеличь выпуск на ферме для новых семей.',2)
 need(a.beds<=t.pop,'Жильё заполнено','Добавь квартиры для новых семей.',1)
 need(a.margin<=0,'Не хватает рабочих мест','Новые жители ищут работу. Расширь офис.',4)
@@ -633,7 +653,7 @@ need(a.health<80&&a.levels[14]<2,'Пожарная безопасность','К
 need(a.health<80&&a.levels[30]+a.levels[31]>=3,'Качество жизни','Проверь налоги и расходы на службы. Бонус больших парков уже максимальный.',0,'budget')
 need(a.health<80,'Комфорт кварталов','Большой парк рядом с домами улучшает качество жизни.',30)
 let first=issues[0]
-if(a.growth>0&&!issues.some(x=>[12,18].includes(x[2]))&&(!t.village||a.levels[14])&&step>=3&&a.health>=(step===3?75:80)&&a.income>=1&&a.power>=0){
+if(a.growth>0&&!issues.some(x=>[2,3,12,18].includes(x[2]))&&(!t.village||a.levels[14])&&step>=3&&a.health>=(step===3?75:80)&&a.income>=1&&a.power>=0){
 first=limit[0]<=a.growth*2?['Малый запас · '+limit[2],'Осталось на '+limit[0]+' чел. Сейчас приезжает до '+a.growth+' за день.',limit[1]]:null}
 return {first,reserves,limit}}
 function suggestLot(t,k,net=network(t)){
@@ -643,6 +663,36 @@ if(n>=0&&price(t,k,t.lots[n][1])<=t.cash)return n
 let g=graph(t)
 let empty=t.lots.findIndex(([type],i)=>!type&&net.access[i]&&!t.zones[i]&&!t.sites?.[i]&&(g.fit[i]??1)>=.35&&!padConflict(t,[i],k))
 return empty<0?n:empty}
+const neighbourhoods=[
+['Садовые улицы',[1,1,6,2],'Два дома, парк и ферма'],
+['Деловой центр',[9,4,4,3],'Башня, два офиса и ветряная станция'],
+['Агропосёлок',[1,2,2,3],'Дом, две фермы и ветряная станция']]
+function blockPlans(t,index){
+let spec=neighbourhoods[index]
+if(!Number.isInteger(index)||!spec||!(t.mayorStep>=1))return []
+let net=network(t),g=graph(t),open=[],pad=t.lots.findIndex(([k])=>k===29),tile=pad>=0?groundMap(t):null
+for(let [i,[k]] of t.lots.entries()){
+if(k||!net.access[i]||!net.wet[i]||g.fit[i]<.35||t.zones[i]||t.sites?.[i])continue
+if(tile&&tile.lots[i].v.distanceTo(tile.lots[pad].v)<tile.step*3.5)continue
+if(spec[1].some(b=>locked(t,b)))continue
+open.push(i)}
+let distance=(i,j)=>g.nodes[net.gates[i]].distanceTo(g.nodes[net.gates[j]])/g.step
+let options=[],cost=spec[1].reduce((sum,k)=>sum+price(t,k,0),0)
+for(let start of open){
+let nearest=open.map(i=>[i,distance(start,i)]).filter(x=>x[1]<=6).sort((a,b)=>a[1]-b[1]||a[0]-b[0]).slice(0,4)
+if(nearest.length<4||nearest[3][1]>6)continue
+let lots=nearest.map(([i])=>i).sort((a,b)=>net.value[b]-net.value[a]||a-b)
+let score=net.value[lots[0]]-nearest[3][1]*10
+options.push({lots,score,cost,token:lots.join('-')})}
+let plans=[]
+for(let p of options.sort((a,b)=>b.score-a.score)){
+if(!plans.some(q=>q.lots.filter(i=>p.lots.includes(i)).length>=2))plans.push(p)
+if(plans.length===3)break}
+return plans}
+function districtPreview(t,s,index,plan){
+let preview={...t,lots:t.lots.slice(),families:t.families.map(p=>({...p}))}
+plan.lots.forEach((i,j)=>preview.lots[i]=[neighbourhoods[index][1][j],1])
+return stats(preview,s)}
 function mayorPath(t,a){
 let step=t.mayorStep||0
 let reserve=Math.min(a.water,a.sewer,a.food-t.pop,a.margin,a.beds-t.pop)
@@ -675,7 +725,7 @@ let trafficFlow=tKeys.length?Math.round(Math.max(15,Math.min(100,100-(exSum/tKey
 let greenAct=s?.chain?.activePolicy==='green'&&(t.coffer?.checks?.length||0)>0
 let health=Math.round(Math.min(100,Math.max(0,(greenAct?8:0)+39+(t.civicDays?.[2]===3?3:0)+(t.village?Math.min(4,t.mayorStep||0)*3:0)+quality/Math.max(1,homes)*.54+Math.min(8,levels[14]*4)+Math.min(6,((levels[30]||0)+(levels[31]||0))*2)+(t.skills.includes(2)?8:0)+(s.pool>=150?6:0)-t.policy*8-(water<0?16:0)-(sewer<0?15:0)-(power<0?30:0)-(fed<0?15:0)-Math.min(15,jam)-Math.max(0,t.pop-staff)*.35)))
 cost=Math.ceil((cost+Object.values(t.wards||{}).filter(v=>v===1).length*.25+Object.values(t.signals||{}).filter(v=>v===1).length*.5+Object.keys(t.roads||{}).length*.018*(t.fund?.[2]??100)/100)*(t.buffs[1]?.7:1)*(greenAct?.85:1))
-let subsidy=(t.rentAid?(t.housing?.aid||0):0)+(t.housing?.mealAid||0)
+let subsidy=aidCost(t,t.rentAid?(t.housing?.aid||0):0)+(t.housing?.mealAid||0)
 cost+=subsidy
 let income=Math.floor(staff*(1.69+t.policy*.22)*(power<0?.55:1)*(t.buffs[2]?1.2:1)*(levels[8]?1.18:1)*(levels[13]?1.08:1)+(s.pool>=150?5:0)+(t.sold||0)+levels[16]*8+(t.routes?.length||0)*((t.skills.includes(3)?20:9)+levels[12]*4)-trade*.5)-cost
 let discCap=(levels[7]?5:3)+(t.civicDays?.[0]===3?1:0)+((t.coffer?.influence||0)>0?Math.min(3,Math.floor((t.coffer?.streak||0)/2)+(s?.chain?.activePolicy==='growth'?2:1)):0)
@@ -711,7 +761,7 @@ if(op==='scale'){
 let plan=densityPlan(t,stats(t,s))
 if(!plan||plan.missing.length)return 'Проверь условия развития'
 let cost=plan.cost
-t.stage++;t.peak=Math.max(t.peak,population(t));t.cash-=cost;logTx(t,'build',-cost,'Рост плотности ×'+scales[t.stage]);points(t,20)}
+t.stage++;t.scaleDay=t.day;t.peak=Math.max(t.peak,population(t));t.cash-=cost;logTx(t,'build',-cost,'Рост плотности ×'+scales[t.stage]);points(t,20)}
 if(op==='freight'){
 let b=s.towns[n],kind=[25,26,28][k]
 if(!Number.isInteger(n)||!b||n===t.id||![0,1,2].includes(k)||![t,b].every(v=>stats(v,s).levels[kind])||k===0&&s.pool<150||t.cash<100)return 'Нужны два действующих терминала, 100 ◈ и для поездов общий ЖД-фонд'
@@ -732,9 +782,10 @@ if(!closed(t,i)&&(work.includes(i)||!types[k][2]))active.push(i)})
 houseMarket(t,a,net,work,ps)
 let nav=navigatorFor(t)
 let pending=[],delayed=[]
+let storage=i=>48*Math.max(1,t.lots[i]?.[1]||1)
 for(let trip of t.haul||[]){
 let {i,j,r,num,kind}=trip
-if(t.lots[j]?.[0]!==kind){if(t.lots[i]?.[0]===trip.source){let inv=stock[i]??={};inv[r]=Math.min(48,(inv[r]||0)+num)}continue}
+if(t.lots[j]?.[0]!==kind){if(t.lots[i]?.[0]===trip.source){let inv=stock[i]??={};inv[r]=Math.min(storage(i),(inv[r]||0)+num)}continue}
 if(!net.access[j]){pending.push(trip);continue}
 let inv=stock[j]??={};inv[r]=(inv[r]||0)+num}
 t.haul=pending;t.delays=delayed
@@ -770,7 +821,7 @@ let sites=k=>active.filter(i=>t.lots[i][0]===k)
 for(let i of active){
 let [k,l]=t.lots[i],b=stock[i]??={},rec=recipe[k]
 if(rec&&a.power>=0&&net.wet[i]&&a.water>=0){
-let [raw,res]=rec,q=Math.min(l*((k===18?16:k===2?3:4)+(t.wards?.[i]===2?1:0)),raw<0?99:b[raw]||0,48-(b[res]||0))
+let [raw,res]=rec,q=Math.min(l*((k===18?16:k===2?3:4)+(t.wards?.[i]===2?1:0)),raw<0?99:b[raw]||0,storage(i)-(b[res]||0))
 if(raw>=0)b[raw]=(b[raw]||0)-q
 b[res]=(b[res]||0)+q}
 if(k===11||k===5){
@@ -780,21 +831,32 @@ b[r]=(b[r]||0)-q
 sold+=q*(r===7?12:r===4?5:1)+(t.wards?.[i]===3?Math.ceil(q*.25):0)}}
 if(k===4||k===11)out[2]+=l}
 served=retail(t,ps,customers,sites,net,nav,travel)
-need=Math.max(0,need-Math.ceil(served/12))
+// Shopping and evening deliveries occupy different time windows.
+// Keep peak usage for congestion reporting, let local traffic clear between waves.
+function nextShift(){
+for(let key in flow){peak[key]=Math.max(peak[key]||0,flow[key]);flow[key]*=.2}}
+nextShift()
+// Tomorrow's deliveries leave today. Reserve enough for expected arrivals,
+ // counting portions still available in the trading outlets.
+let spare=t.housing.shops.reduce((sum,b)=>sum+(closed(t,b.i)?0:b.capacity-b.clients),0)
+need=Math.max(0,Math.ceil((t.pop+Math.max(0,a.growth)-spare)/12))
 sold+=Math.ceil(served/12)
 function move(i,j,r,max){
-let x=stock[i],y=stock[j],reserved=pending.reduce((sum,p)=>sum+(p.j===j&&p.r===r?p.num:0),0),q=Math.min(max,x[r]||0,48-(y[r]||0)-reserved)
+let x=stock[i],y=stock[j],reserved=pending.reduce((sum,p)=>sum+(p.j===j&&p.r===r?p.num:0),0),q=Math.min(max,x[r]||0,Math.max(0,storage(j)-(y[r]||0)-reserved))
 if(q>0&&travel(i,j,3,r,q)){x[r]-=q;pending.push({i,j,r,num:q,kind:t.lots[j][0],source:t.lots[i][0]});return q}return 0}
 // Three-day orders take only warehouse surplus after local reserves.
 let contract=cityOrder(t),delivered=0
 for(let i of sites(12)){
 let b=stock[i],r=contract.item
-let q=Math.min(contract.units-delivered,Math.max(0,(b[r]||0)-(r===1?need:2)))
+let reserve=r===1?Math.min(need,b[r]||0,18*t.lots[i][1]):2
+if(r===1)need-=reserve
+let q=Math.min(contract.units-delivered,Math.max(0,(b[r]||0)-reserve))
 if(q){b[r]-=q;delivered+=q}}
 t.lastOrder={...contract,delivered,day:t.day}
-sold+=delivered*contract.price
+sold+=Math.floor(delivered*contract.price*(hasCharter(t,2)?1.25:1))
+if(hasCharter(t,1))sold+=4*t.housing.shops.filter(b=>b.clients>=12).length
 // Send food to the least stocked shops first, reserving a share for each outlet.
-let outlets=[...sites(11),...sites(5)]
+let outlets=[...sites(11),...sites(5)].filter(i=>!closed(t,i))
 for(let i of sites(12)){
 let stockAt=j=>(stock[j][1]||0)+pending.reduce((n,p)=>n+(p.j===j&&p.r===1?p.num:0),0)
 let queue=outlets.map(j=>[j,stockAt(j)]).sort((a,b)=>a[1]-b[1])
@@ -803,6 +865,7 @@ for(let [n,[j]] of queue.entries()){
 if(!available)break
 available-=move(i,j,1,Math.ceil(available/(queue.length-n)))}
 for(let r of [4,7])for(let j of outlets)move(i,j,r,18)}
+nextShift()
 for(let i of active){
 let rec=recipe[t.lots[i][0]]
 if(!rec)continue
@@ -813,7 +876,15 @@ for(let i of sites(12)){out[1]+=stock[i][8]||0;stock[i][8]=0}
 out[2]=Math.floor(out[2]/2)
 t.output=out;t.goods=t.goods.map((x,i)=>Math.min(100-(t.inbound||[]).filter(p=>p.k===i).length*5,x+out[i]))
 t.moved=[...new Set([...(t.moved||[]),...runs.map(r=>r.r).filter(r=>r>=0)])];for(let k in peak)flow[k]=Math.max(peak[k],flow[k]);t.traffic=flow;t.runs=runs;t.meals=served;t.served=served+Math.max(0,a.trade);t.sold=sold
-let subsidyDelta=t.housing.aid+t.housing.mealAid-a.subsidy
+t.housing.aidCost=aidCost(t,t.housing.aid)
+let subsidyDelta=t.housing.aidCost+t.housing.mealAid-a.subsidy
+if(Number.isInteger(t.charter)){
+let i=t.charter,goal=charters(t)[i]
+if(goal?.ok&&goal.days<6){
+t.charterDays??=[0,0,0]
+if(++t.charterDays[i]===6){
+t.cash+=300;logTx(t,'tax',300,goal.name);t.reports[0].finished=goal.name+' · +300 ◈'
+}}}
 a.income-=subsidyDelta;t.reports[0].income=a.income
 let popBonus=t.buffs[5]?8*Math.max(0,a.growth):0
 t.cash=Math.max(0,t.cash+a.income+popBonus)
@@ -821,7 +892,7 @@ let cf=init(t).coffer
 logTx(t,'tax',a.income+popBonus,popBonus?'Бюджет и рост города':'Налоги и содержание')
 if(cf.debt>0){let intr=Math.max(1,Math.ceil(cf.debt*.025));if(t.cash>=intr){t.cash-=intr;logTx(t,'debt',-intr,'Проценты по займу')}else{cf.debt+=intr;logTx(t,'debt',-intr,'Проценты (в долг)')}}
 for(let k in t.buffs)if(--t.buffs[k]===0)delete t.buffs[k]
-t.pop=Math.max(12,t.pop+a.growth);if(served>=ps.length)t.served=Math.max(t.served,t.pop);peopleOf(t);t.wallets.length=t.pop;t.day++;t.peak=Math.max(t.peak,population(t))
+t.pop=Math.max(12,t.pop+a.growth);if(served>=ps.length)t.served=Math.max(t.served,t.pop);peopleOf(t);while(t.wallets.length<t.pop)t.wallets.push(12+t.wallets.length%9);t.wallets.length=t.pop;t.day++;t.peak=Math.max(t.peak,population(t))
 if(cf.vault>0&&t.day-(cf.lastVaultDay||0)>=6){let y=Math.max(1,Math.round(cf.vault*.04));cf.vault+=y;cf.lastVaultDay=t.day;logTx(t,'invest',y,'Доход Подушки +4%')}
 let needZone=demand(t,a),g=graph(t),projects=t.sites??={}
 let crews=1+Math.min(3,Math.floor(t.pop/150))
@@ -1221,6 +1292,17 @@ found(s.towns[id]);return ''}
 if(op==='tick'&&p){advance(s);return ''}
 if(!p||!p.ids.includes(id))return 'Нет доступа'
 let t=init(s.towns[id]),a=stats(t,s)
+if(op==='charter'){
+if(t.mayorStep!==5||!Number.isInteger(n)||n<0||n>2)return 'Заверши пять этапов мэрии'
+t.charter=n;return ''}
+if(op==='district'){
+let plan=blockPlans(t,n).find(plan=>plan.token===k)
+if(!plan)return 'Участки изменились. Выбери квартал заново.'
+if(t.cash<plan.cost)return 'Недостаточно средств в казне'
+let [title,kinds]=neighbourhoods[n]
+plan.lots.forEach((i,j)=>t.lots[i]=[kinds[j],1])
+t.cash-=plan.cost;t.projectsBuilt=(t.projectsBuilt||0)+kinds.length
+logTx(t,'build',-plan.cost,title);points(t,12*kinds.length);return ''}
 if(op==='study'){
 let p=t.families.find(v=>v.origin===n&&v.identity===k)
 if(!p||p.age>=68||!a.levels[8]||p.edu>=(a.levels[13]?3:2)||t.cash<25||p.course)return 'Обучение недоступно'
@@ -1307,6 +1389,6 @@ if(t.cash>24||a.income>0||t.relief===t.day)return 'Резерв доступен
 t.relief=t.day;t.cash+=60;logTx(t,'tax',60,'Резерв бюджета')
 }else return advanced(s,p,t,op,n,k)
 return ''}
-return {homePrice,closed,parcel,strata,densityPlan,mayorAdvice,suggestLot,programmes,mayorPath,cityOrder,expansion,survey,groundMap,navigatorFor,commute,streetGraph,starter,proposal,impact,layout,design,previewFlight,runFlights,flightLive,lunarBody,earthBody,rocketParts:S.PARTS,sfsParts:S.SFS_PARTS,partById:S.PART_BY_ID,compileBlueprint:S.compileBlueprint,rocketPresets:S.PRESETS,orbitInfo:S.orbitInfo,predictEncounter:S.predictEncounter,conicPoints:S.conicPoints,normalizeConfig:S.normalizeConfig,G0:S.G0,AU_M:S.AU_M,SUN:S.SUN,PLANETS:S.PLANETS,BODY_BY_ID:S.BODY_BY_ID,MOON:S.MOON,MARS:S.MARS,EARTH:S.EARTH,CELL_M:S.CELL_M,marsBody:S.marsBody,planetPos:S.planetPos,targetBody:S.targetBody,bodyOf:S.bodyOf,qRot:S.qRot,qConj:S.qConj,computeInertia:S.computeInertia,CofferChain:C,cofferSnapshot,COLONY_MODULES,colonyStats,spaceportAllowed,initMarket,extent,zoneReason,configure,advance,network,link,plan,population,locks,locked,demand,resources,recipe,peopleOf,scales,hiring,tier,capacity,kindOf,districts,medals,price,laneCost,goods,quote,rate,bonus,town,resident,rawPower,act,fresh,cities,stats,tasks,ready,types,owner,governor,count}
+return {charters,neighbourhoods,blockPlans,districtPreview,homePrice,closed,parcel,strata,densityPlan,mayorAdvice,suggestLot,programmes,mayorPath,cityOrder,expansion,survey,groundMap,navigatorFor,commute,streetGraph,starter,proposal,impact,layout,design,previewFlight,runFlights,flightLive,lunarBody,earthBody,rocketParts:S.PARTS,sfsParts:S.SFS_PARTS,partById:S.PART_BY_ID,compileBlueprint:S.compileBlueprint,rocketPresets:S.PRESETS,orbitInfo:S.orbitInfo,predictEncounter:S.predictEncounter,conicPoints:S.conicPoints,normalizeConfig:S.normalizeConfig,G0:S.G0,AU_M:S.AU_M,SUN:S.SUN,PLANETS:S.PLANETS,BODY_BY_ID:S.BODY_BY_ID,MOON:S.MOON,MARS:S.MARS,EARTH:S.EARTH,CELL_M:S.CELL_M,marsBody:S.marsBody,planetPos:S.planetPos,targetBody:S.targetBody,bodyOf:S.bodyOf,qRot:S.qRot,qConj:S.qConj,computeInertia:S.computeInertia,CofferChain:C,cofferSnapshot,COLONY_MODULES,colonyStats,spaceportAllowed,initMarket,extent,zoneReason,configure,advance,network,link,plan,population,locks,locked,demand,resources,recipe,peopleOf,scales,hiring,tier,capacity,kindOf,districts,medals,price,laneCost,goods,quote,rate,bonus,town,resident,rawPower,act,fresh,cities,stats,tasks,ready,types,owner,governor,count}
 })()
 if(typeof module!=='undefined')module.exports=Engine

@@ -470,6 +470,21 @@ body>aside:has(#mayor .mReserve)>.rciRow{display:flex}
 #familyPage small{display:block;color:#a9e6d4;letter-spacing:.06em;margin:15px 0 9px}
 #familyPage p,#familyPage .ecoLine{font-size:14px;line-height:1.45}
 #familyPage button{min-height:42px}
+
+#blockTabs,#sites{display:flex;gap:5px}
+#blocks :is(#blockTabs,#sites) button{flex:1;justify-content:center;text-align:center;margin:0;min-height:42px;padding:6px;font-size:13px}
+#blocks button.active{color:#a5f3d7;background:#234442;border-color:#699c94}
+#blocks svg{display:block;width:100%;max-height:25dvh;border-radius:14px;background:#112130;margin:10px auto}
+.blockMetrics{display:grid;grid-template-columns:repeat(3,1fr);margin:14px 0;gap:10px;font-size:12px;color:#bccbdd}
+.blockMetrics b{display:block;font-size:17px}
+#blocks p{margin:10px 0;font-size:14px}
+
+dialog .charterOption{display:grid;gap:6px;padding:14px;text-align:left;font-size:14px;line-height:1.4}
+dialog .charterOption b{font-size:18px}
+dialog .charterOption span{font-weight:400;color:#cfdae8}
+dialog .charterOption em,dialog .charterOption small{color:#a0e7ce;font-style:normal}
+dialog .charterOption:disabled{opacity:1;border-color:#a0e7ce;background:#193338}
+@media(max-width:980px){body:has(aside:not([hidden]) #mayor) #note{top:calc(60px + env(safe-area-inset-top));bottom:auto;pointer-events:none}}
 </style><div id=bg></div><canvas id=sky></canvas><canvas id=view></canvas><canvas id=weatherFx></canvas><div id=labels></div><header><span style="color:#c8b5ff;font-size:28px">◉</span><div>Coffer <span style="color:#c8b5ff">Worlds</span></div><div id=mode></div><button id=home>Страны</button><button id=help>?</button></header><div id=clock hidden></div><aside></aside><button id=mobile>Скрыть</button><nav></nav><footer></footer><div id=badge></div><div id=note hidden></div><div id=onboardCard hidden></div><dialog></dialog>
 <script data-sim>/*THREE*/</script><script data-sim>/*SPACE*/</script><script data-sim>/*CHAIN*/</script><script data-sim>/*ECONOMY*/
 /*GEO*/</script><script>
