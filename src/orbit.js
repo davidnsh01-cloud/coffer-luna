@@ -1795,7 +1795,7 @@ if(person?.bus==null&&!(prev?.visible&&prev.simS>=0)&&paths[0]._meta.totalLen>d.
 people.push(p)}
 if(following>=people.length)following=-1
 let seenRun=new Set(),truckN=0
-for(let run of (t.runs||[])){
+for(let run of [...(t.runs||[])].sort((a,b)=>Number(b.i===t.unloaded?.i&&b.r===1)-Number(a.i===t.unloaded?.i&&a.r===1))){
 if(run.r<0)continue
 if(truckN>=4)break
 let rk=run.i+'>'+run.j
@@ -1806,7 +1806,7 @@ let fwd=buildPathMeta(path,streets),rev=buildPathMeta(path.slice().reverse(),str
 if(fwd.totalLen<.5)continue
 seenRun.add(rk)
 let cargoCol=['#ffba3a','#ffebaf','#ba8141','#ae7348','#924c37','#888888','#bfd7e2','#3087bf','#624579'][run.r]||'#ffba3a'
-vehicles.push({kind:'truck',identity:'truck'+run.i+'/'+run.j+'/'+run.r,loops:[fwd,rev],leg:0,meta:fwd,s:0,wait:truckN*1.35,dir:1,speed:1.7,col:cargoCol,topCol:cream,w:.17,h:.13,l:.37,braking:false,ownerIdx:-1});truckN++}
+vehicles.push({kind:'truck',identity:'truck'+run.i+'/'+run.j+'/'+run.r,loops:[fwd,rev],leg:0,meta:fwd,s:0,wait:truckN*1.35,dir:1,speed:1.7,col:run.r===1?'#258e82':cargoCol,topCol:run.r===1?'#fff3cb':cream,w:.17,h:.13,l:.37,braking:false,ownerIdx:-1});truckN++}
 for(let [idx,line] of (t.lines||[]).entries()){
 if(line.suspended||!net.access[line.i]||!net.access[line.j])continue
 let fwd=roadTrip(line.i,line.j),back=roadTrip(line.j,line.i)
@@ -1989,7 +1989,7 @@ vScl.set(v.w,v.h,v.l);mt.scale(vScl)
 mt.setPosition(vPos.x+vUp.x*v.h*.5,vPos.y+vUp.y*v.h*.5,vPos.z+vUp.z*v.h*.5)
 if(bCount+2<=worldCarBody.instanceMatrix.count){
 worldCarBody.setMatrixAt(bCount,mt);worldCarBody.setColorAt(bCount++,color.set(v.col))
-mt.makeBasis(vLeft,vUp,vFwd);vScl.set(v.w*.82,.06,v.l*.56);mt.scale(vScl)
+mt.makeBasis(vLeft,vUp,vFwd);vScl.set(v.w*.82,.06,v.l*(v.kind==='bus'?.82:.56));mt.scale(vScl)
 let topY=v.h+.028
 mt.setPosition(vPos.x+vUp.x*topY-vFwd.x*v.l*.08,vPos.y+vUp.y*topY-vFwd.y*v.l*.08,vPos.z+vUp.z*topY-vFwd.z*v.l*.08)
 worldCarBody.setMatrixAt(bCount,mt);worldCarBody.setColorAt(bCount++,color.set(v.topCol))}
@@ -2067,7 +2067,7 @@ qtn.setFromAxisAngle(up,yaw)
 let isFollow=d===current()&&v.ownerIdx>=0&&v.ownerIdx===following
 vPos.set(gp.x,gp.y+v.h*.5,gp.z);vScl.set(v.w,v.h,v.l);mt.compose(vPos,qtn,vScl)
 carBodyMesh.setMatrixAt(bodyCount,mt);carBodyMesh.setColorAt(bodyCount++,color.set(isFollow?'#ffee48':v.col))
-vPos.set(gp.x-sp.tx*v.l*.08,gp.y+v.h+.028,gp.z-sp.tz*v.l*.08);vScl.set(v.w*.82,.06,v.l*(v.kind==='bus'?.82:.56));mt.compose(vPos,qtn,vScl)
+vPos.set(gp.x-sp.tx*v.l*.08,gp.y+v.h+.028,gp.z-sp.tz*v.l*.08);vScl.set(v.w*(v.kind==='truck'?.96:.82),v.kind==='truck'?.12:.06,v.l*(v.kind==='bus'?.82:v.kind==='truck'?.69:.56));mt.compose(vPos,qtn,vScl)
 carBodyMesh.setMatrixAt(bodyCount,mt);carBodyMesh.setColorAt(bodyCount++,color.set(v.topCol))
 v._pos=gp
 if(nightLights){
@@ -3130,6 +3130,39 @@ function residentName(p){
 return first[(p.identity+p.origin)%first.length]+' '+last[Math.floor(p.identity/16)%last.length]}
 function pinnedHouse(){
 try{return localStorage.getItem('seleneFamily:'+uid+':'+id)}catch{return null}}
+function cityPaper(index=0){
+if(!own()||currentCell.r<0)return
+let t=cur(),issues=t.paper||[],issue=issues[index]
+box('Городской вестник','<div id=ecoBody><div id=ecoTabs></div><div id=ecoData></div></div>')
+dlg.scrollTop=0
+let el=$('#ecoData'),out=html=>el.insertAdjacentHTML('beforeend',html)
+issues.forEach((v,i)=>btn($('#ecoTabs'),String(v.day),()=>cityPaper(i),i===index?'active':''))
+out('<small>'+nameOf(t.id)+' · '+(issue?'ВЫПУСК ЗА ДЕНЬ '+issue.day:'ПЕРВЫЙ ВЫПУСК ЗАВТРА')+'</small>')
+if(issue){
+out('<strong>Обеды · '+issue.served+' из '+issue.total+'</strong>')
+if(!issue.stories.length)out('<p>День прошёл спокойно. Все получили обед.</p>')
+for(let v of issue.stories){
+out('<div class="cell" style="margin:8px 0"><b>'+v.title+'</b>'+v.text+'</div>')
+if(v.house&&t.families.some(p=>p.house===v.house))btn(el,'Дневник семьи ↗',()=>familyJournal(v.house),'slim')
+else if(v.lot>=0&&t.lots[v.lot]?.[0])btn(el,'К участку № '+(v.lot+1)+' ↗',()=>lot(v.lot),'slim')}
+if(index){btn(el,'К свежему выпуску',()=>cityPaper());return}}
+out('<small>ЗАДАНИЕ МЭРА · '+(t.foodPrize?'ВЫПОЛНЕНО':'90 ◈')+'</small><strong>Обед для каждого</strong>')
+if(!t.foodPrize)out('<div class=ecoMeter><i style="width:'+100*(t.foodStreak||0)/3+'%"></i></div><p>'+(t.foodStreak||0)+' из 3 дней подряд. Всем жителям нужен обед по 1 ◈ без оплаты из казны. При дефиците популярные магазины берут 2 ◈.</p>')
+btn(el,'Проверить магазины ↗',()=>marketReport(2),'slim')
+btn(el,'Автобусные линии ↗',()=>busMenu(),'slim')
+if(t.lots.some(([k])=>k===29)){
+out('<br><small>ИСПЫТАТЕЛЬНЫЙ СТЕНД · '+t.goods[1]+' ДЕТАЛЕЙ</small><p>Мастер космического центра может испытать один прототип в день. Производи детали из стали или покупай их у соседей.</p>')
+if(t.labDay===t.day)out('<b>Испытания завершены · +12 науки</b>')
+else btn(el,'Испытать · 3 детали → 12 науки',async()=>{if(await act('labRun'))cityPaper()},'slim')}
+out('<br><small>ПОСТАВКИ СЕГОДНЯ</small>')
+if(t.freight){out('<strong>'+nameOf(t.freight.from)+' · '+t.freight.qty*12+' порций</strong><p>'+(t.day<t.freight.due?'В пути.':'На разгрузке. Нужен работающий грузовой терминал со свободным местом.')+'</p>');return}
+let offers=E.suppliers(s,t)
+if(!offers.length){out('<p>Рядом нет свободных поставщиков.</p>');return}
+out('<p>Отправка на следующий день через грузовой терминал. До магазинов груз везут по дорогам. За каждые 16 проданных партий поставщик растёт до 3 уровня.</p>')
+for(let v of offers){
+let cost=v.price*v.qty
+out('<div class=ecoLine><span>'+nameOf(v.id)+' · ур. '+v.level+'</span><b>'+v.stock+' парт. · +'+v.rate+'/день</b></div>')
+if(v.qty)btn(el,'Заказать '+v.qty*12+' порц. за '+cost+' ◈',async()=>{if(await act('buyFood',v.id,cost))cityPaper()},'slim')}}
 function familyJournal(house){
 if(!own()||currentCell.r<0)return
 let t=cur(),ps=E.peopleOf(t),a=E.stats(t,s),group=ps.filter(p=>p.house===house)
@@ -3143,6 +3176,8 @@ btn(el,pinned?'★ Убрать из мэрии':'☆ Закрепить в мэ
 try{localStorage.setItem('seleneFamily:'+uid+':'+id,pinned?'':house)}catch{return note('Сохранение недоступно')}
 panel();familyJournal(house)},'slim').id='pinFamily'
 out('<p>'+group.map(residentName).join(' · ')+'</p>')
+let support=group.reduce((sum,p)=>sum+Math.max(0,p.support||0),0)
+out('<div class="cell">При выборе жилья важнее всего<b>'+['Доступная аренда','Близость к работе','Качество района'][E.priority(h)]+'</b><small>'+(support?'Сегодня близкие передали друг другу '+support+' ◈ на повседневные расходы.':'Семья помогает тем, у кого осталось меньше 3 ◈. Каждый сохраняет резерв 12 ◈.')+'</small></div>')
 if(h.deed)out('<strong>Своё жильё · № '+(h.home+1)+'</strong><p>Содержание стоит 1 ◈ за место в день. При продаже другой семье выплачивается полная цена, при выкупе фондом — 90%.</p>')
 else if(u){
 let goal=E.homePrice(u)*group.length
@@ -3387,6 +3422,7 @@ if(!visible)html(page,'<p>У всех есть жильё, работа и ед�
 btn(page,'Соседние города и помощь',neighborsMenu,'slim')}
 if(t.village&&mayorTab===2)html(page,'<p>За каждый из первых четырёх этапов жители посёлка получают +3 к счастью. Сейчас бонус +'+Math.min(step,4)*3+'.</p>')
 if(mayorTab===0){
+btn(page,'Вестник · '+(t.paper?.[0]?.stories[0]?.title||'Поставки и события')+' ↗',()=>cityPaper(),'slim').id='openPaper'
 let done=next?.ready?next.goals.length:next?.goals.filter(([,v,n])=>v>=n).length
 if(next){
 let head=btn(page,'<small>ЭТАП '+(step+1)+' / 5 · '+next.reward+' ◈</small><span>'+next.title+' ↗</span><div>'+next.goals.map(([,v,n])=>'<i class="'+(next.ready||v>=n?'met':'')+'"></i>').join('')+'</div>',()=>go(2),'mTrack')

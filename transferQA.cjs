@@ -2,7 +2,7 @@ const T=require('./src/three.js'),geo=require('./src/geo.js'),E=require('./econo
 const {byId}=geo(T)
 E.configure(id=>geo.streetMap(T,E,byId.get(id)),byId)
 let count=0
-for(let id of [11000]){
+for(let id of [11000,4000]){
 let s=E.fresh(),act=(op,n,k)=>E.act(s,'u',{op,id,n,k})
 act('claim');let t=s.towns[id];t.cash=9000
 for(let d=0;d<10;d++){

@@ -249,7 +249,7 @@ for(let j=1;j<path.length;j++)seg(arr,surface(path[j-1],.27),surface(path[j],.27
 mark=lines(current().root,arr,0xffed67);note('Дом № '+(p.home+1)+' → работа № '+(p.job+1)+' · '+minStr+' мин')})}
 if(p.agenda)dlg.insertAdjacentHTML('beforeend','<p>'+p.status+' · Сегодня</p><div class="cell">Дом № '+(p.home+1)+' → '+p.activity+' № '+(p.agenda[1]+1)+' → '+p.visit+' № '+(p.park+1)+' → Дом</div>')
 let person=E.peopleOf(cur())[i]
-dlg.insertAdjacentHTML('beforeend','<p>Возраст '+person.age+' · семья № '+(1+Number(person.house.split('/').at(-1)))+' · '+['Базовое','Среднее','Высшее','Научное'][person.edu]+' образование · родом из '+nameOf(person.origin)+' · '+(person.meal?'Продукты куплены за 1 ◈':'Покупки ещё не было')+'</p>')
+dlg.insertAdjacentHTML('beforeend','<p>Возраст '+person.age+' · семья № '+(1+Number(person.house.split('/').at(-1)))+' · '+['Базовое','Среднее','Высшее','Научное'][person.edu]+' образование · родом из '+nameOf(person.origin)+' · '+(person.meal?(person.lastMeal===0?'Обед за счёт города':'Продукты · '+(person.lastMeal||1)+' ◈'):'Покупки ещё не было')+'</p>')
 let relatives=E.peopleOf(cur()).map((v,j)=>v.house===person.house&&i!==j?j:-1).filter(j=>j>=0&&people[j])
 for(let j of relatives)btn(dlg,'Семья · '+people[j].name,()=>profile(j))
 btn(dlg,'Следовать за жителем →',()=>follow(i),'action')
