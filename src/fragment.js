@@ -229,7 +229,8 @@ let p=people[i],v=E.resident(cur(),i),a=E.stats(cur(),s)
 let distance=p.job===undefined?0:Math.round(current().lots[p.home].v.distanceTo(current().lots[p.job].v)/3)
 box(p.name,'<p>'+p.role+' · дом № '+(p.home+1)+(p.job===undefined?'':' · работа № '+(p.job+1))+'</p><div class=grid><div class=cell>Личный счёт<b>'+v.balance+' ◈</b></div><div class=cell>Остаток за день<b>'+v.net+' ◈</b></div></div><p>'+(cur().families?.[i]?.age>=68?'Пенсия ':'Зарплата ')+v.wage+' · налоги '+v.tax+' · расходы '+v.expense+'. Личные деньги хранятся отдельно от казны.</p><p>'+(p.job===undefined?'Ищу работу. Откройте новые вакансии.':a.power<0?'Опять отключили свет. Нам нужна энергия.':a.fed<0?'В магазинах мало еды. Нужна ферма.':distance>4?'До работы далеко, целых '+distance+' кварталов.':'Вечером встречаемся у места отдыха № '+(p.park+1)+'.')+'</p>')
 let citizen=cur().families?.[i]
-if(citizen?.bus!=null)dlg.insertAdjacentHTML('beforeend','<p>На работу · автобус № '+(citizen.bus+1)+'</p>')
+if(citizen?.remote)dlg.insertAdjacentHTML('beforeend','<p>'+nameOf(citizen.remote.id)+' · '+E.types[citizen.remote.kind][0]+' · '+(citizen.remote.train?'электричка за 1':'автобус за 2')+' ◈</p>')
+if(citizen?.bus!=null)dlg.insertAdjacentHTML('beforeend','<p>На работу · автобус № '+(citizen.bus+1)+(citizen.transfer==null?'':' → № '+(citizen.transfer+1))+'</p>')
 if(citizen?.tier!=null){
 let size=cur().families.filter(x=>x.house===citizen.house).length
 dlg.insertAdjacentHTML('beforeend','<p>'+E.strata[citizen.tier]+' · семья из '+size+' чел.<br>'+(citizen.deed?'Своё жильё · содержание 1 ◈':'Аренда '+(citizen.rent-citizen.aid)+' ◈')+(citizen.aid?' с компенсацией':'')+' · премия '+v.bonus+' ◈'+(citizen.strained?'<br>На жильё уходит больше 40% дохода семьи.':'')+'</p>')

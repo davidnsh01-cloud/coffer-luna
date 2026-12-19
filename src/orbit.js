@@ -1761,7 +1761,7 @@ savedWalkers.delete(d.c.id)
 let carDrivers=[],streetMod=Math.max(1,Math.ceil(t.pop/24))
 for(let i=0;i<t.pop;i++){
 if(!old&&i%5===0)yield
-let person=t.families?.[i],serial=person?.identity??i,home=person?.home>=0&&net.access[person.home]&&E.types[t.lots[person.home][0]][3]?person.home:beds[i]??0,job=work[i]
+let person=t.families?.[i],serial=person?.identity??i,home=person?.home>=0&&net.access[person.home]&&E.types[t.lots[person.home][0]][3]?person.home:beds[i]??0,job=work[i]??person?.remote?.stop
 let age=person?.age??30,day=t.day||0,rest=(day+serial)%7===0,care=age>60&&(day+serial)%4===0
 let shopping=!!person?.meal&&net.access[person.shop]&&(day+serial)%3===0
 let main=rest?choose(home,[6,30,31,5]):job??choose(home,age<23?[8,13]:[6,30,31,5])
@@ -1774,11 +1774,13 @@ let visit=shopping?'В магазине':isPark(pk)?'В парке':({5:'В ка
 let activity=main===home?'Дома':!rest&&job!=null?'На работе':[8,13].includes(t.lots[main][0])?'На занятиях':'На прогулке'
 
 let paths=[pedTrip(home,j),pedTrip(j,park),pedTrip(park,home)]
-let p={personKey:(person?.origin??d.c.id)+'/'+serial,serial,home,job,park,agenda,activity,visit,name:first[(serial+(person?.origin??d.c.id))%16]+' '+last[Math.floor(serial/16)%last.length]+(i>=288?' '+(1+Math.floor(i/288)):''),shopping,role:person?.age>=68?'На пенсии':job==null?'Ищет работу':jobs[t.lots[job][0]],paths,v:V(),walkSpeed:.088+(i%7)*.011,sideSign:i%2?1:-1,shiftOff:((serial*2.71)%8.4)-3.6,showStreet:i<24||(i%streetMod===0),simS:-1,phaseId:-9,carIdx:-1,status:'Дома'}
+let p={personKey:(person?.origin??d.c.id)+'/'+serial,serial,home,job,park,agenda,activity,visit,name:first[(serial+(person?.origin??d.c.id))%16]+' '+last[Math.floor(serial/16)%last.length]+(i>=288?' '+(1+Math.floor(i/288)):''),shopping,role:person?.age>=68?'На пенсии':person?.remote?'Работа · '+nameOf(person.remote.id):job==null?'Ищет работу':jobs[t.lots[job][0]],paths,v:V(),walkSpeed:.088+(i%7)*.011,sideSign:i%2?1:-1,shiftOff:((serial*2.71)%8.4)-3.6,showStreet:i<24||(i%streetMod===0),simS:-1,phaseId:-9,carIdx:-1,status:'Дома'}
 let prev=oldPeds.get(p.personKey)
 let line=t.lines?.[person?.bus]
 if(line&&!line.suspended&&main===job&&net.access[line.i]&&net.access[line.j]){
-p.shuttle={prefix:'bus/'+line.i+'/'+line.j+'/',start:line.i,end:line.j,to:pedTrip(home,line.i),last:pedTrip(line.j,job),phase:'start'}}
+p.shuttle={prefix:'bus/'+line.i+'/'+line.j+'/',start:line.i,end:line.j,to:pedTrip(home,line.i),last:pedTrip(line.j,job),phase:'start'}
+let second=t.lines?.[person.transfer]
+if(second&&!second.suspended)p.shuttle.next={prefix:'bus/'+second.i+'/'+second.j+'/',start:second.i,end:second.j,to:pedTrip(line.j,second.i),last:pedTrip(second.j,job),phase:'walk',dist:0}}
 if(prev?.shuttle&&prev.shuttle.phase!=='start'&&prev.shuttle.phase!=='done'&&prev.job===job&&prev.home===home&&prev.shuttle.prefix===p.shuttle?.prefix){
 Object.assign(p.shuttle,{phase:prev.shuttle.phase,coach:prev.shuttle.coach,dist:prev.shuttle.dist})
 p.initialized=true;p.phaseId=0;p.enRoute=true}
@@ -2125,7 +2127,9 @@ if(trip.phase==='ride'){
 let bus=vehicles.find(b=>b.identity===trip.coach)
 if(bus&&bus.leg===0&&!bus.parked){
 p.v.copy(bus.pose?.local||d.lots[trip.start].v);p.visible=false;p.status='В автобусе';continue}
-trip.phase='exit';trip.dist=0}
+if(trip.next&&vehicles.some(b=>!b.retiring&&b.identity.startsWith(trip.next.prefix))){
+trip=p.shuttle=trip.next
+}else{trip.phase='exit';trip.dist=0}}
 if(trip.phase==='walk'||trip.phase==='exit'){
 let leaving=trip.phase==='exit',legPath=leaving?trip.last:trip.to
 let len=legPath._meta.totalLen
@@ -3146,7 +3150,7 @@ out('<small>СВОЁ ЖИЛЬЁ · '+spare+' / '+goal+' ◈</small><div class=ec
 let history=[]
 for(let p of group){
 let j=ps.indexOf(p),name=residentName(p)
-out('<div class=ecoLine><b>'+name+' · '+p.age+' г.</b><span>'+(t.wallets[j]??12)+' ◈</span></div><p>'+(p.age>=68?'На пенсии':p.job>=0?E.types[t.lots[p.job]?.[0]||0][0]+' № '+(p.job+1):'Ищет работу')+' · образование '+p.edu+(p.course?' · курс, осталось дней '+p.course:'')+'</p>')
+out('<div class=ecoLine><b>'+name+' · '+p.age+' г.</b><span>'+(t.wallets[j]??12)+' ◈</span></div><p>'+(p.age>=68?'На пенсии':p.remote?'Работа · '+nameOf(p.remote.id):p.job>=0?E.types[t.lots[p.job]?.[0]||0][0]+' № '+(p.job+1):'Ищет работу')+' · образование '+p.edu+(p.course?' · курс, осталось дней '+p.course:'')+'</p>')
 if(p.age<68&&!p.course&&p.edu<(a.levels[13]?3:2)&&a.levels[8]){
 let b=btn(el,'Обучение · 2 дня · 25 ◈',async()=>{if(await act('study',p.origin,p.identity))familyJournal(house)},'slim')
 b.disabled=t.cash<25}
@@ -3220,6 +3224,18 @@ row('Репутация',b.reputation+' / 4')
 row('Выручка минус содержание',b.margin+' ◈');if(b.capital!=null)row('Резерв на конец дня',b.capital+' ◈')}
 btn(page,'Поставки и задержки ↗',logistics,'action')}
 }
+function regionPanel(){
+let t=cur(),city=id
+box('Работа у соседей','<p>Оба города должны открыть сообщение. Сначала местные занимают вакансии, затем приезжают соседи. Смены распределяются в начале дня.</p><p>Два грузовых терминала дают 8 мест в каждую сторону. Два вокзала — 32. Проезд стоит работнику 2 или 1 ◈ соответственно.</p>')
+for(let n of t.routes||[]){
+let other=s.towns[n];if(!other)continue
+let active=t.connections?.includes(n),peer=other.connections?.includes(city)
+let stats=E.stats(other,s),free=Math.max(0,stats.jobs-stats.staff-Object.values(other.incoming||{}).reduce((v,x)=>v+x,0))
+let status=active&&peer?'Связь открыта':active?'Ждём согласия соседей':peer?'Соседи приглашают':'Нет соглашения'
+dlg.insertAdjacentHTML('beforeend','<div class=ecoLine><b>'+nameOf(n)+'</b><span>'+status+'</span></div><p>Вакансии · '+free+'　На работу туда · '+t.families.filter(p=>p.remote?.id===n).length+'</p>')
+btn(dlg,active?'Отозвать согласие':'Разрешить поездки',async()=>{if(city===id&&await act('connectJobs',n,active?0:1))regionPanel()},'slim')
+btn(dlg,'Перейти в город ↗',()=>travel(n),'slim')}
+btn(dlg,'Соединить города торговой дорогой',()=>{box('Межгород');routesMenu()},'action')}
 function busMenu(choice=0){
 if(!own()||currentCell.r<0)return
 let t=cur(),city=id,lines=t.lines||[],options=lines.length<3?E.busOptions(t):[],a=E.stats(t,s)
@@ -3233,6 +3249,9 @@ if(await act(op,n,k)){
 if(op==='busRoad')rebuild();else if(current()?.fleet&&!current().preparingFleet)spawnPeople()
 dirty=true;busMenu()}}
 add('<div class=ecoLine><b>'+lines.length+' / 3 линии</b><span>'+(a.transit?'−':'')+a.transit+' ◈ в день · +'+a.busMood+' к счастью</span></div>')
+btn(el,'Работа у соседей · '+(t.commuters||0)+' выезжают ↗',regionPanel,'slim').id='regionJobs'
+let transfers=t.families.filter(p=>p.transfer!=null).length
+if(transfers)add('<p>С пересадкой · '+transfers+' чел.</p>')
 if(options.length){
 let r=options[choice]||options[0],map=E.groundMap(t)
 add('<p>Выбери маршрут. Прогноз учитывает дорогу до остановок и время в пути.</p><div id=routeTabs></div>')
@@ -3357,7 +3376,7 @@ if(t.reports?.length){
 html(page,'<small>ИТОГИ ДНЕЙ · ЖИТЕЛИ / СЧАСТЬЕ / БАЛАНС</small>')
 for(let d of t.reports)html(page,'<div class=mLine><span>День '+d.day+'</span><b>'+delta(d.change)+' чел.　'+d.health+'%　'+(priv?'•••':delta(d.income))+' ◈</b></div>')}
 let jobs=E.hiring(t,net),ps=E.peopleOf(t)
-let requests=[[ps.findIndex(p=>p.home<0),'Нужно жильё',1],[ps.findIndex(p=>p.meal===false&&t.day>1),'Не получил еду',2],[ps.findIndex((p,i)=>p.age<68&&!Number.isInteger(jobs[i])),'Ищу работу',4]]
+let requests=[[ps.findIndex(p=>p.home<0),'Нужно жильё',1],[ps.findIndex(p=>p.meal===false&&t.day>1),'Не получил еду',2],[ps.findIndex((p,i)=>p.age<68&&!p.remote&&!Number.isInteger(jobs[i])),'Ищу работу',4]]
 html(page,'<small>ЖИТЕЛИ</small>')
 let visible=0
 for(let [i,msg,k] of requests)if(i>=0){

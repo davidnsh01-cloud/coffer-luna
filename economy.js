@@ -566,6 +566,7 @@ return served}
 
 function resident(t,i,assign=hiring(t)){
 let k=t.lots[assign[i]]?.[0]||0,p=peopleOf(t)[i],wage=k?7+(p?.edu||0)*2+(k%3):p?.age>=68?4:0,tax=k?2+t.policy:0,expense=2+(p?.deed?1:0)+(p?.rent??(1+i%3))-(p?.aid||0),balance=t.wallets?.[i]??(12+i%9)
+if(!k&&p?.remote&&p.age<68){wage=7+p.edu*2+p.remote.kind%3;tax=2+t.policy;expense+=p.remote.train?1:2}
 let bonus=[5,11].includes(k)&&t.business?.[assign[i]]?.kind===k?t.business?.[assign[i]]?.bonus||0:0
 wage+=bonus
 return {wage,tax,expense,balance,bonus,net:wage-tax-expense}}
@@ -717,21 +718,21 @@ let imported=grid(t,s);power+=imported+(t.civicDays?.[1]===3?5:0)
 food+=levels[2]*((kind===2?4:0)+(t.skills.includes(0)?5:0)-(season===3?2:0))
 let trade=t.routes?.length?exchange(s)[t.id]||0:0;food+=trade
 let water=Math.round((120+100*levels[15])*f)-t.pop,sewer=Math.round(200*levels[17]*f)-t.pop
-let staff=hiring(t,net).filter(Number.isInteger).length,fed=Math.min(food,t.served??food)-t.pop,margin=jobs-t.pop
+let staff=hiring(t,net).filter(Number.isInteger).length,fed=Math.min(food,t.served??food)-t.pop,margin=jobs-t.pop+(t.commuters||0)
 let jam=Object.entries(t.traffic||{}).filter(([key,v])=>v>capacityRoad(t,key)).length
 let tKeys=Object.entries(t.traffic||{}),exSum=0
 for(let [tk,tv] of tKeys){let cap=capacityRoad(t,tk);if(cap>0)exSum+=Math.max(0,tv/cap-.55)}
 let trafficFlow=tKeys.length?Math.round(Math.max(15,Math.min(100,100-(exSum/tKeys.length)*65-jam*2.5))):96
 let greenAct=s?.chain?.activePolicy==='green'&&(t.coffer?.checks?.length||0)>0
-let busMood=Math.min(6,Math.floor((t.lines||[]).reduce((n,b)=>n+(b.riders||0),0)/5))
-let health=Math.round(Math.min(100,Math.max(0,busMood+(greenAct?8:0)+39+(t.civicDays?.[2]===3?3:0)+(t.village?Math.min(4,t.mayorStep||0)*3:0)+quality/Math.max(1,homes)*.54+Math.min(8,levels[14]*4)+Math.min(6,((levels[30]||0)+(levels[31]||0))*2)+(t.skills.includes(2)?8:0)+(s.pool>=150?6:0)-t.policy*8-(water<0?16:0)-(sewer<0?15:0)-(power<0?30:0)-(fed<0?15:0)-Math.min(15,jam)-Math.max(0,t.pop-staff)*.35)))
+let busMood=Math.min(6,Math.floor((t.lines?.length?peopleOf(t).filter(p=>p.bus!=null).length:0)/5))
+let health=Math.round(Math.min(100,Math.max(0,busMood+(greenAct?8:0)+39+(t.civicDays?.[2]===3?3:0)+(t.village?Math.min(4,t.mayorStep||0)*3:0)+quality/Math.max(1,homes)*.54+Math.min(8,levels[14]*4)+Math.min(6,((levels[30]||0)+(levels[31]||0))*2)+(t.skills.includes(2)?8:0)+(s.pool>=150?6:0)-t.policy*8-(water<0?16:0)-(sewer<0?15:0)-(power<0?30:0)-(fed<0?15:0)-Math.min(15,jam)-Math.max(0,t.pop-staff-(t.commuters||0))*.35)))
 cost=Math.ceil((cost+Object.values(t.wards||{}).filter(v=>v===1).length*.25+Object.values(t.signals||{}).filter(v=>v===1).length*.5+Object.keys(t.roads||{}).length*.018*(t.fund?.[2]??100)/100)*(t.buffs[1]?.7:1)*(greenAct?.85:1))
 let subsidy=aidCost(t,t.rentAid?(t.housing?.aid||0):0)+(t.housing?.mealAid||0)
 let transit=(t.lines||[]).reduce((sum,b)=>sum+12*b.size,0)
 // Regional services grow with density, based on employed representatives.
 let metroCost=Math.floor(staff*Math.max(0,(t.stage||0)-1)*.075)
 cost+=subsidy+transit+metroCost
-let income=Math.floor(staff*(1.69+t.policy*.22)*(power<0?.55:1)*(t.buffs[2]?1.2:1)*(levels[8]?1.18:1)*(levels[13]?1.08:1)+(s.pool>=150?5:0)+(t.sold||0)+levels[16]*8+(t.routes?.length||0)*((t.skills.includes(3)?20:9)+levels[12]*4)-trade*.5)-cost
+let income=(t.regionalIncome||0)+Math.floor(staff*(1.69+t.policy*.22)*(power<0?.55:1)*(t.buffs[2]?1.2:1)*(levels[8]?1.18:1)*(levels[13]?1.08:1)+(s.pool>=150?5:0)+(t.sold||0)+levels[16]*8+(t.routes?.length||0)*((t.skills.includes(3)?20:9)+levels[12]*4)-trade*.5)-cost
 let discCap=(levels[7]?5:3)+(t.civicDays?.[0]===3?1:0)+((t.coffer?.influence||0)>0?Math.min(3,Math.floor((t.coffer?.streak||0)/2)+(s?.chain?.activePolicy==='growth'?2:1)):0)
 let strained=(t.housing?.burden||0)>t.pop*.5
 if(strained)discCap=Math.max(1,discCap-1)
@@ -805,7 +806,7 @@ return Math.max(0,solo.time+3-(walk+1+r.time))}
 function busOptions(t){
 let net=network(t),nav=navigatorFor(t),work=hiring(t,net),pairs=new Map()
 for(let [idx,p] of peopleOf(t).entries()){
-let i=p.home,j=work[idx]
+let i=p.home,j=work[idx]??p.remote?.stop
 if(!(i>=0&&j>=0)||p.bus!=null||!net.access[i])continue
 let key=i+'/'+j
 if(!pairs.has(key))pairs.set(key,{i,j,n:0})
@@ -824,21 +825,67 @@ for(let r of options.sort((x,y)=>y.demand-x.demand||x.price-y.price)){
 if(!top.some(b=>b.i===r.i||b.j===r.j))top.push(r)
 if(top.length===3)break}
 return top}
+function regionalJobs(all,before){
+let cities=new Map()
+for(let t of all){
+t.incoming={};t.commuters=0
+if(!t.connections?.length){for(let p of t.families)delete p.remote;continue}
+let net=network(t),work=hiring(t,net),slots=[],used=[]
+for(let j of work)if(j!=null)used[j]=(used[j]||0)+1
+let station=k=>t.lots.findIndex(([b],i)=>b===k&&net.access[i])
+for(let [i,[k,l]] of t.lots.entries()){
+let count=types[k][2]*l-(used[i]||0)
+if(count>0&&net.access[i]&&!closed(t,i))slots.push({i,k,count,edu:[7,13,4].includes(k)?2:[8,15,23,24].includes(k)?1:0})}
+cities.set(t.id,{t,work,slots,rail:station(25),stop:station(12)})}
+for(let {t,work,stop,rail} of cities.values()){
+let remaining=new Map()
+for(let [i,p] of t.families.entries()){
+let prev=p.remote;delete p.remote
+if(work[i]!=null||p.age>=68||before.get(t).power<0)continue
+for(let id of t.connections){
+let dest=cities.get(id)
+if(!dest?.t.connections.includes(t.id)||!t.routes?.includes(id)||before.get(dest.t).power<0)continue
+let train=rail>=0&&dest.rail>=0
+if(!train&&(stop<0||dest.stop<0))continue
+let left=remaining.get(id)??(train?32:8)
+if(!left)continue
+let slot=dest.slots.find(v=>v.count&&v.edu<=p.edu)
+if(!slot)continue
+slot.count--;remaining.set(id,left-1)
+p.remote={id,job:slot.i,kind:slot.k,train,stop:train?rail:stop}
+dest.t.incoming[slot.i]=(dest.t.incoming[slot.i]||0)+1;t.commuters++
+if(prev?.id!==id||prev.job!==slot.i)remember(p,t.day,'Работа в соседнем городе · '+types[slot.k][0])
+break}}}}
 function runBuses(t,net,nav,ps,work,flow){
 let routes=(t.lines||[]).map(b=>{
 let route=busRoute(t,net,nav,b.i,b.j)
 b.started=true;b.path=route?.path||[];b.avoided=0;b.riders=0;b.suspended=!route;b.waiting=0
 return route})
 for(let [idx,p] of ps.entries()){
-delete p.bus
-let best=-1,value=0
+delete p.bus;delete p.transfer
+let best=-1,value=0,second=-1,dest=work[idx]??p.remote?.stop
 for(let [n,r] of routes.entries())if(r){
-let score=busDemand(net,nav,r,p.home,work[idx])
+let score=busDemand(net,nav,r,p.home,dest)
 if(score>value){best=n;value=score}}
+if(best<0&&dest!=null&&p.home>=0){
+for(let [i,x] of routes.entries())for(let [j,y] of routes.entries()){
+if(!x||!y||i===j||t.lines[i].riders>=t.lines[i].size*16||t.lines[j].riders>=t.lines[j].size*16)continue
+let cross=nav(net.gates[x.j],net.gates[y.i],true).time
+if(cross>5)continue
+let a=net.gates[p.home],b=net.gates[dest]
+let solo=commute(nav,a,b)
+if(solo.walk)continue
+let walk=nav(net.gates[x.i],a,true).time+nav(net.gates[y.j],b,true).time
+if(walk>6)continue
+let score=solo.time+5-(x.time+y.time+cross+walk+2)
+if(score>value){best=i;second=j;value=score}}}
 if(best<0)continue
 let b=t.lines[best]
 if(b.riders>=b.size*16){b.waiting++;continue}
-p.bus=best;b.riders++;b.avoided+=nav(net.gates[p.home],net.gates[work[idx]]).path.length-1}
+p.bus=best;b.riders++
+let saved=nav(net.gates[p.home],net.gates[dest]).path.length-1
+if(second>=0){p.transfer=second;let other=t.lines[second];other.riders++;other.avoided+=Math.floor(saved/2);saved=Math.ceil(saved/2)}
+b.avoided+=saved}
 for(let [n,r] of routes.entries())if(r){
 let b=t.lines[n]
 b.avoided-=2*b.size*(r.path.length-1)
@@ -849,7 +896,7 @@ function simulate(t,a){recordDay(t,a);t.science=(t.science||0)+a.levels[13]*5;
 let net=network(t),work=hiring(t,net),ps=peopleOf(t),active=[],flow={},runs=[],stock=t.inv
 t.lots.forEach(([k,l],i)=>{if(!k||!net.access[i])return
 
-if(!closed(t,i)&&(work.includes(i)||!types[k][2]))active.push(i)})
+if(!closed(t,i)&&(work.includes(i)||t.incoming?.[i]||!types[k][2]))active.push(i)})
 houseMarket(t,a,net,work,ps)
 let nav=navigatorFor(t)
 runBuses(t,net,nav,ps,work,flow)
@@ -876,7 +923,7 @@ let v=resident(t,i,work),home=p.home
 let nextJob=work[i]??-1
 if(nextJob!==p.job)remember(p,t.day,nextJob<0?'Завершение работы':types[t.lots[nextJob][0]][0]+' № '+(nextJob+1)+' · работа за '+v.wage+' ◈')
 p.job=nextJob;p.home=home
-if(home>=0&&p.job>=0&&p.bus==null)travel(home,p.job,1)
+if(home>=0&&p.bus==null){if(p.job>=0)travel(home,p.job,1);else if(p.remote)travel(home,p.remote.stop,1)}
 p.meal=false;if(t.day%24===0){p.age++;if(p.age===68)remember(p,t.day,'Выход на пенсию')
 if(p.age>=78){p.course=0;p.age=16;p.edu=0;p.job=-1;p.generation=(p.generation||1)+1;remember(p,t.day,'Следующее поколение · наследство семьи')}}
 if(p.course){
@@ -1229,8 +1276,11 @@ if(sOre+sHe3>0){
 let cash=sOre*12+sHe3*35,sci=sHe3*5+Math.ceil(sOre*.5)
 col.storage.ore-=sOre;col.storage.he3-=sHe3;col.totalShipped=(col.totalShipped||0)+sOre+sHe3
 home.cash+=cash;home.science=(home.science||0)+sci;logTx(home,'space',cash,'Авто-рейс: '+bodyId)}}}}
+regionalJobs(all,before)
 for(let t of all){
-simulate(t,before.get(t))
+let a=before.get(t),revenue=t.commuters+Object.values(t.incoming).reduce((n,v)=>n+v,0)
+a.income+=revenue-(t.regionalIncome||0);t.regionalIncome=revenue
+simulate(t,a)
 let sn=cofferSnapshot(s,null,t.id)
 t.coffer.hist.push([t.day,sn.cash,sn.realEstate,sn.vault+sn.marketVal,sn.debt,sn.netWorth])
 if(t.coffer.hist.length>60)t.coffer.hist.shift()}
@@ -1250,8 +1300,8 @@ if(t.pop<=30||!t.routes?.length)continue
 let candidates=new Map()
 for(let p of t.families){
 let f=candidates.get(p.house)||{size:0,stress:0,cool:false}
-f.size++;f.stress+=(p.strained?6:0)+(p.job===-1&&p.age<68?2:0)
-if(p.tier==null||p.movedAt!=null&&ep-p.movedAt<9)f.cool=true
+f.size++;f.stress+=(p.strained?6:0)+(p.job===-1&&!p.remote&&p.age<68?2:0)
+if(p.remote||p.tier==null||p.movedAt!=null&&ep-p.movedAt<9)f.cool=true
 candidates.set(p.house,f)}
 let choice=null,best=9
 for(let id of t.routes){
@@ -1270,7 +1320,7 @@ for(let i=t.families.length-1;i>=0;i--){
 let p=t.families[i];if(p.house!==family)continue
 if(p.deed){let u=t.housing.units.find(x=>x.i===p.home);sellHome(t,p,i,u?homePrice(u):undefined);t.housing.sold++}
 remember(p,t.day,'Новый город · '+reason)
-delete p.bus;p.stay=0;t.families.splice(i,1);p.job=-1;p.home=-1;p.meal=false;p.movedAt=ep;delete p.shop;p.rent=0;p.aid=0
+delete p.bus;delete p.transfer;delete p.remote;p.stay=0;t.families.splice(i,1);p.job=-1;p.home=-1;p.meal=false;p.movedAt=ep;delete p.shop;p.rent=0;p.aid=0
 b.families.push(p);b.wallets.push(t.wallets.splice(i,1)[0]??12);count++;t.pop--;b.pop++}
 b.peak=Math.max(b.peak,population(b))
 for(let v of [t,b])v.events=[{day:v.day,from:t.id,to:b.id,count,reason},...v.events].slice(0,6)
@@ -1364,6 +1414,11 @@ found(s.towns[id]);return ''}
 if(op==='tick'&&p){advance(s);return ''}
 if(!p||!p.ids.includes(id))return 'Нет доступа'
 let t=init(s.towns[id]),a=stats(t,s)
+if(op==='connectJobs'){
+if(!Number.isInteger(n)||!s.towns[n]||!t.routes?.includes(n)||!s.towns[n].routes?.includes(id)||![0,1].includes(k))return 'Нужна торговая дорога'
+t.connections=(t.connections||[]).filter(x=>x!==n)
+if(k)t.connections.push(n)
+return ''}
 if(op==='bus'){
 let lines=t.lines||[]
 if(!Number.isInteger(n)||!Number.isInteger(k))return 'Выбери остановки'
@@ -1385,7 +1440,7 @@ let b=Number.isInteger(n)&&t.lines?.[n]
 if(!b||![0,1,2].includes(k)||k===b.size)return 'Выбери линию'
 if(!k){
 t.lines.splice(n,1)
-for(let p of t.families)if(p.bus===n)delete p.bus;else if(p.bus>n)p.bus--
+for(let p of t.families){if(p.bus===n||p.transfer===n){delete p.bus;delete p.transfer}else{if(p.bus>n)p.bus--;if(p.transfer>n)p.transfer--}}
 }else{
 if(k===2){if(t.cash<250)return 'Нужно 250 ◈';t.cash-=250;logTx(t,'build',-250,'Дополнительный автобус')}
 b.size=k}
