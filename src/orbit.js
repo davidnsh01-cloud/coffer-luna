@@ -2371,6 +2371,7 @@ function fly(v,z){
 following=-1;zoomAt=null;flight={from:center.clone(),to:v.clone(),z0:zoom,z1:z,t:performance.now(),duration:Math.min(2100,620+center.angleTo(v)*850+Math.abs(Math.log(z/zoom))*122)};goal=z;dirty=true}
 function travel(i,z=148){dlg.close();fly(byId.get(i).v,z)}
 function wheel(f,x,y){
+openingSelection=false
 following=-1;flight=null;goal=Math.max(Math.exp(-8.3),Math.min(3600,goal*f))
 if(zoom<140&&Math.hypot(x-dx,y-dy)<44){x=dx;y=dy}let hit=goal>.7&&zoom>.7&&ground(x,y);zoomAt=hit?{v:hit,x,y}:null;dirty=true}
 let zoomAt=null
@@ -2413,7 +2414,7 @@ dirty=true}
 if(following>=0&&people[following]&&current()){
 center.lerp(globalPoint(currentCell,people[following].v),1-Math.exp(-dt*9)).normalize();dirty=true}
 if(dirty){
-camera();activate(hitCell(center));lod();labels(!zoomingFast);dirty=false}
+camera();if(!openingSelection||zoom>.69||flight||touches.size){openingSelection=false;activate(hitCell(center))}lod();labels(!zoomingFast);dirty=false}
 else if(!zoomingFast&&wasZoomingFast)labels(true)
 wasZoomingFast=zoomingFast
 if(handheld){
@@ -3643,12 +3644,12 @@ if(typeof MayorOnboarding!=='undefined')MayorOnboarding.init()
 ft.innerHTML='<span id=distance></span><button id=less>−</button><input id=depth type=range step=.001 min="-8.3" max="8.188" value=0 aria-label="Масштаб"><button id=more>+</button><b id=factor></b><button id=rotate title="Поворот">↻</button><button id=all title="Планета / система">Система</button>'
 $('#more').onclick=()=>wheel(1.85,dx,dy);$('#less').onclick=()=>wheel(.54,dx,dy)
 $('#all').onclick=()=>fly(center,zoom>=.14&&zoom<2?Math.exp(-8.3):1);$('#rotate').onclick=()=>{bearing+=pi/6;dirty=true}
-$('#depth').oninput=e=>{flight=zoomAt=null;following=-1;goal=zoom=Math.exp(+e.target.value);dirty=true}
+$('#depth').oninput=e=>{openingSelection=false;flight=zoomAt=null;following=-1;goal=zoom=Math.exp(+e.target.value);dirty=true}
 $('#clock').hidden=false;timeButtons();panel();initMobileGuards()}
 const touches=new Map()
 let lastTapX=-100,lastTapY=-100,tap=0,drag=99
 cv.onwheel=e=>{e.preventDefault();wheel(Math.exp(Math.min(.52,Math.max(-.52,-e.deltaY*(e.deltaMode?.07:.0035)))),e.clientX,e.clientY)}
-cv.onpointerdown=e=>{satPress=satelliteAt(e.clientX,e.clientY,e.pointerType!=='mouse');skyMouse=null;cv.setPointerCapture(e.pointerId);flight=zoomAt=null;goal=zoom;following=-1;touches.set(e.pointerId,[e.clientX,e.clientY]);drag=touches.size===1?0:99}
+cv.onpointerdown=e=>{openingSelection=false;satPress=satelliteAt(e.clientX,e.clientY,e.pointerType!=='mouse');skyMouse=null;cv.setPointerCapture(e.pointerId);flight=zoomAt=null;goal=zoom;following=-1;touches.set(e.pointerId,[e.clientX,e.clientY]);drag=touches.size===1?0:99}
 function gap(){let [a,b]=touches.values();return Math.hypot(a[0]-b[0],a[1]-b[1])}
 cv.onpointermove=e=>{skyMouse=e.pointerType==='mouse'&&!e.buttons?[e.clientX,e.clientY]:null;
 if(!touches.has(e.pointerId))return
@@ -3690,7 +3691,7 @@ if(p.k){let mid=surface(p._spot||p.v,(p.h||0)*.55).applyMatrix4(d.root.matrixWor
 if(m<dist){dist=m;idx=i}})
 if(tool?.op==='map'){let h=E.network(cur()),a=E.stats(cur(),s);$('#hint').textContent='№ '+(idx+1)+' · '+(lens==='traffic'?'Перегружено сегментов '+a.jam:lens==='value'?h.value[idx]+'/100':lens==='smog'?h.smog[idx]?'Загрязнение':'Чисто':lens==='access'?h.access[idx]&&a.power>=0?'Есть свет':'Нет света':lens==='wet'?h.wet[idx]&&a.water>=0&&a.sewer>=0?'Сети работают':'Нет воды или стоков':h[lens]?.[idx]?'В зоне обслуживания':'Вне охвата');return}if(!own()){inspectLot(idx);return}
 lot(idx)}
-onkeydown=e=>{if(dlg.open)return;if(e.code==='Home'){e.preventDefault();streetCam=false;fly(center,1);return}if(e.code==='Escape'){endTool();following=-1;streetCam=false;dirty=true;return}if(e.code==='KeyV'&&following>=0){e.preventDefault();streetCam=!streetCam;goal=streetCam?Math.max(zoom,1900):Math.min(zoom,1200);dirty=true;return}if(e.code==='KeyM'&&typeof WorldAudio!=='undefined'){e.preventDefault();WorldAudio.toggleMute();return}if(e.code==='Slash'||e.key==='/'){e.preventDefault();find();return}if(e.key==='+'||e.key==='=')wheel(1.7,dx,dy);if(e.key==='-')wheel(.58,dx,dy);if(!online&&e.code==='Space'){e.preventDefault();rate=rate?0:1;timeButtons()}}
+onkeydown=e=>{if(dlg.open)return;if(e.code==='Home'){e.preventDefault();openingView();return}if(e.code==='Escape'){endTool();following=-1;streetCam=false;dirty=true;return}if(e.code==='KeyV'&&following>=0){e.preventDefault();streetCam=!streetCam;goal=streetCam?Math.max(zoom,1900):Math.min(zoom,1200);dirty=true;return}if(e.code==='KeyM'&&typeof WorldAudio!=='undefined'){e.preventDefault();WorldAudio.toggleMute();return}if(e.code==='Slash'||e.key==='/'){e.preventDefault();find();return}if(e.key==='+'||e.key==='=')wheel(1.7,dx,dy);if(e.key==='-')wheel(.58,dx,dy);if(!online&&e.code==='Space'){e.preventDefault();rate=rate?0:1;timeButtons()}}
 let previous=0,prevStage=0,frameTick=0
 let mobileDpr=1.65,frameCost=17,qualityAt=0,motionUntil=0
 function tuneResolution(ms,dt){
@@ -3776,6 +3777,27 @@ renderer.setScissor(innerWidth/2,innerHeight/2,2,2)
 renderer.shadowMap.needsUpdate=true
 try{renderer.render(scene,cam)}
 finally{renderer.setScissorTest(false);g.removeFromParent();clear(g);geo.dispose()}}
+let openingSelection=false
+function openingView(){
+openingSelection=true
+flight=zoomAt=null;following=-1;streetCam=false;lastActivity=performance.now()
+if(online)ticker=(s.epoch||0)*48+serverHour*2
+updateSun()
+let aspect=innerWidth/innerHeight
+let base=Math.min((mobile?innerWidth:innerWidth-260)*.414,innerHeight*(mobile?.295:.365))
+bearing=-.96;zoom=goal=Math.max(.32,Math.min(.68,Math.min(innerWidth*(aspect<.78?.226:.148),innerHeight*.191)/base))
+let skyD=Space.EARTH.r*1e-5*innerHeight/(2*Math.tan(22*pi/180)*base*.30)
+let depth=1+skyD/(Space.EARTH.orbitR*1e-5)
+let orbit=Space.planetPos("earth",systemTime)
+chartAngle=pi/2+Math.atan2(orbit.y,orbit.x)+Math.atan(Math.min(.53,aspect*(aspect<.78?.164:.26))*depth)
+chartPitch=Math.atan((aspect<.78?.188:.144)*depth)
+dirty=true
+// Transform the desired sky pose into the rotating globe's coordinate frame.
+let pose=globeToMap.clone().invert().multiply(new T.Quaternion().setFromEuler(new T.Euler(-chartPitch,chartAngle,0,'YXZ')))
+center.set(0,0,1).applyQuaternion(pose)
+right.set(1,0,0).applyQuaternion(pose)
+previousNormal=center.clone();lastBearing=bearing
+camera()}
 async function start(){
 if(online){if(!token){let a=new Uint8Array(24);crypto.getRandomValues(a);token=Array.from(a,x=>x.toString(16).padStart(2,'0')).join('');localStorage.setItem(location.pathname,token)}
 if(!await send())return
@@ -3795,12 +3817,5 @@ if(movedPad){try{localStorage.setItem(key,JSON.stringify(s))}catch{}note('🚀 �
 id=me()?.ids?.[0]??47084
 currentCell=byId.get(id);region=currentCell.r;center.copy(currentCell.v)
 resize()
-let aspect=innerWidth/innerHeight
-let base=Math.min((mobile?innerWidth:innerWidth-260)*.414,innerHeight*(mobile?.295:.365))
-bearing=-.96;zoom=goal=Math.min(.68,Math.min(innerWidth*(aspect<.78?.226:.148),innerHeight*.191)/base)
-let skyD=Space.EARTH.r*1e-5*innerHeight/(2*Math.tan(22*pi/180)*base*.30)
-let depth=1+skyD/(Space.EARTH.orbitR*1e-5)
-chartAngle=pi/2+Space.EARTH.phase0+Math.atan(Math.min(.53,aspect*(aspect<.78?.164:.26))*depth)
-chartPitch=Math.atan((aspect<.78?.188:.144)*depth)
-dirty=true
+openingView()
 primeStreets(currentCell);primeCityShaders();setup();setAsideHidden(true);lastActivity=performance.now();if(typeof cfCheckDeepLink==='function')cfCheckDeepLink();requestAnimationFrame(frame)}
