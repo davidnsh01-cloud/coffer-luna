@@ -1652,9 +1652,10 @@ ent.orbit.visible=true}
 toMapVec(moon.x,moon.y,0,mapMoon.position).add(mapEarth.position)
 mapMoon.rotation.y=moon.angle;mapMoonOrbit.position.copy(mapEarth.position);mapMoonOrbit.visible=distance<500;mapMoonSoi.visible=false
 for(let m of [mapTrajLine,mapEncSoi,mapEncDot,mapApDot,mapPeDot,mapTliRing])if(m)m.visible=false
+pitch=cl(pitch,.08,1.32)
 mapCam.aspect=ratio;mapCam.near=Math.max(.1,distance*.001);mapCam.far=140000;mapCam.updateProjectionMatrix()
 mapCam.position.set(Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch)).multiplyScalar(distance).add(focus)
-mapCam.lookAt(focus)
+mapCam.up.set(0,1,0);mapCam.lookAt(focus)
 if(frameQ){mapCam.quaternion.copy(frameQ);mapCam.position.set(0,0,distance).applyQuaternion(frameQ).add(focus)}
 mapCam.updateMatrixWorld()
 // The main view supplies its own live planet and moon in a second pass.

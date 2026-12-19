@@ -6590,7 +6590,7 @@ function travel(i,z=148){dlg.close();fly(byId.get(i).v,z)}
 function wheel(f,x,y){
 openingSelection=false
 following=-1;flight=null;goal=Math.max(Math.exp(-8.3),Math.min(3600,goal*f))
-if(zoom<140&&Math.hypot(x-dx,y-dy)<44){x=dx;y=dy}let hit=goal>.7&&zoom>.7&&ground(x,y);zoomAt=hit?{v:hit,x,y}:null;dirty=true}
+if(zoom<140&&Math.hypot(x-dx,y-dy)<44){x=dx;y=dy}let hit=f>1&&goal>1.2&&zoom>1.2&&ground(x,y);zoomAt=hit?{v:hit,x,y}:null;dirty=true}
 let zoomAt=null
 // A stationary tile needs no matrix traversal when its entire footprint is offscreen.
 let viewFrustum=new T.Frustum(),viewMatrix=new T.Matrix4(),tileMatrix=new T.Matrix4()
@@ -6626,7 +6626,7 @@ if(flight.direct||a<.0004)zoom=Math.exp(Math.log(z0)*(1-f)+Math.log(z1)*f)
 if(l===1){center.copy(to);zoom=z1;flight=null}dirty=true}
 else if(Math.abs(Math.log(zoom/goal))>.0001){
 zoom*=Math.pow(goal/zoom,1-Math.exp(-dt*10));camera()
-if(zoomAt){let {v,x,y}=zoomAt;let after=ground(x,y);if(after)center.applyQuaternion(new T.Quaternion().setFromUnitVectors(after,v)).normalize()}
+if(zoomAt){let {v,x,y}=zoomAt;let after=ground(x,y);if(after&&after.dot(v)>.85){center.applyQuaternion(new T.Quaternion().setFromUnitVectors(after,v)).normalize();if(Math.abs(center.y)>.985){center.y=Math.sign(center.y)*.985;center.normalize()}}}
 dirty=true}
 if(following>=0&&people[following]&&current()){
 center.lerp(globalPoint(currentCell,people[following].v),1-Math.exp(-dt*9)).normalize();dirty=true}
@@ -7231,9 +7231,18 @@ globeToMap.premultiply(new T.Quaternion().setFromAxisAngle(up,orbitalAngle))
 solarRay.set(-e.x,0,e.y).normalize().applyQuaternion(globeToMap.clone().invert())
 localSunHour=solarHour(currentCell.v)
 mapFrame.copy(globeToMap).multiply(cam.quaternion)
-if(zoom<.14){
+let eul=new T.Euler().setFromQuaternion(mapFrame,'YXZ')
+if(zoom>=.14){
+chartAngle=eul.y
+chartPitch=Math.min(1.22,Math.max(.12,-eul.x))}
+else{
 let weight=1-smooth(.045,.14,zoom)
-mapFrame.slerp(new T.Quaternion().setFromEuler(new T.Euler(-chartPitch,chartAngle,0,'YXZ')),weight)}
+let dyaw=Math.atan2(Math.sin(chartAngle-eul.y),Math.cos(chartAngle-eul.y))
+let targetPitch=Math.min(1.22,Math.max(.12,chartPitch))
+let blendedYaw=eul.y+dyaw*weight
+let blendedPitch=(-eul.x)*(1-weight)+targetPitch*weight
+let blendedRoll=eul.z*(1-weight)
+mapFrame.setFromEuler(new T.Euler(-blendedPitch,blendedYaw,blendedRoll,'YXZ'))}
 let lightDir=solarRay.clone().addScaledVector(center,Math.max(0,.25-center.dot(solarRay))).normalize()
 sun.position.copy(target).addScaledVector(lightDir,82)
 lightSpot.value.copy(center).add(solarRay).normalize()}
@@ -7861,6 +7870,7 @@ if(typeof MayorOnboarding!=='undefined')MayorOnboarding.init()
 ft.innerHTML='<span id=distance></span><button id=less>−</button><input id=depth type=range step=.001 min="-8.3" max="8.188" value=0 aria-label="Масштаб"><button id=more>+</button><b id=factor></b><button id=rotate title="Поворот на 30° · Q / E · правая кнопка мыши" aria-label="Повернуть на 30 градусов">↻</button><button id=all title="Планета / система">Система</button>'
 $('#more').onclick=()=>wheel(1.85,dx,dy);$('#less').onclick=()=>wheel(.54,dx,dy)
 $('#all').onclick=()=>fly(center,zoom>=.14&&zoom<2?Math.exp(-8.3):1);$('#rotate').onclick=()=>orbitYaw(pi/6)
+$('#rotate').ondblclick=()=>{bearing=0;let geo=V().crossVectors(up,center);if(geo.lengthSq()>1e-6){right.copy(geo).normalize();previousNormal=center.clone();lastBearing=0}dirty=true}
 $('#depth').oninput=e=>{openingSelection=false;flight=zoomAt=null;following=-1;goal=zoom=Math.exp(+e.target.value);dirty=true}
 $('#clock').hidden=false;timeButtons();panel();initMobileGuards()}
 const touches=new Map()
@@ -7907,8 +7917,17 @@ if(zoomAt){zoomAt.x=cx;zoomAt.y=cy
 let after=ground(cx,cy);if(after)center.applyQuaternion(new T.Quaternion().setFromUnitVectors(after,zoomAt.v)).normalize()}
 drag=99;dirty=true;return}
 if(drag<(e.pointerType==="touch"?8:4)||satPress&&e.pointerType!=='mouse'&&drag<=12)return
-if(zoom<2.55){chartAngle-=(a-x)*.005;chartPitch=Math.min(1.48,Math.max(-1.48,chartPitch+(b-y)*.005));if(zoom<.045)return}
-center.addScaledVector(right,(x-a)/Math.max(scale*R,160)).addScaledVector(north,(b-y)/Math.max(scale*R,160)/Math.cos(tilt)).normalize();basis();dirty=true}
+if(zoom<.14){
+chartAngle-=(a-x)*.005
+chartPitch=Math.min(1.22,Math.max(.12,chartPitch+(b-y)*.005))
+let pose=globeToMap.clone().invert().multiply(new T.Quaternion().setFromEuler(new T.Euler(-chartPitch,chartAngle,0,'YXZ')))
+center.set(0,0,1).applyQuaternion(pose)
+right.set(1,0,0).applyQuaternion(pose)
+previousNormal=center.clone();lastBearing=bearing
+dirty=true;return}
+center.addScaledVector(right,(x-a)/Math.max(scale*R,160)).addScaledVector(north,(b-y)/Math.max(scale*R,160)/Math.cos(tilt)).normalize()
+if(Math.abs(center.y)>.985){center.y=Math.sign(center.y)*.985;center.normalize()}
+basis();dirty=true}
 cv.onpointercancel=cv.onlostpointercapture=e=>{
 if(yawPointer===e.pointerId)yawPointer=null
 if(touches.delete(e.pointerId)){drag=99;satPress=zoomAt=null}}
@@ -9722,9 +9741,10 @@ ent.orbit.visible=true}
 toMapVec(moon.x,moon.y,0,mapMoon.position).add(mapEarth.position)
 mapMoon.rotation.y=moon.angle;mapMoonOrbit.position.copy(mapEarth.position);mapMoonOrbit.visible=distance<500;mapMoonSoi.visible=false
 for(let m of [mapTrajLine,mapEncSoi,mapEncDot,mapApDot,mapPeDot,mapTliRing])if(m)m.visible=false
+pitch=cl(pitch,.08,1.32)
 mapCam.aspect=ratio;mapCam.near=Math.max(.1,distance*.001);mapCam.far=140000;mapCam.updateProjectionMatrix()
 mapCam.position.set(Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch)).multiplyScalar(distance).add(focus)
-mapCam.lookAt(focus)
+mapCam.up.set(0,1,0);mapCam.lookAt(focus)
 if(frameQ){mapCam.quaternion.copy(frameQ);mapCam.position.set(0,0,distance).applyQuaternion(frameQ).add(focus)}
 mapCam.updateMatrixWorld()
 // The main view supplies its own live planet and moon in a second pass.
