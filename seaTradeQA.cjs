@@ -1,0 +1,27 @@
+const assert=require('node:assert/strict'),T=require('./src/three'),geo=require('./src/geo'),E=require('./economy')
+const {byId,land}=geo(T)
+E.configure(i=>geo.streetMap(T,E,byId.get(i)),byId)
+let s=E.fresh()
+const coast=c=>c.near.some(v=>v.r<0)
+let a=land.find(c=>coast(c)&&c.near.some(v=>v.r>=0&&coast(v)&&v.near.some(n=>n.r<0&&c.near.includes(n))))
+let b=a.near.find(v=>v.r>=0&&v.near.some(n=>n.r<0&&a.near.includes(n)))
+function act(id,op,n,k){return E.act(s,'u',{id,op,n,k})}
+for(let c of [a,b]){
+ assert(!act(c.id,'claim','village',0))
+ const t=s.towns[c.id];t.peak=1000
+ assert(!act(c.id,'build',E.suggestLot(t,28),28))
+ assert(!act(c.id,'seaside',0))
+ assert(act(c.id,'seaside',0))
+ assert(!act(c.id,'seaside',1))
+}
+assert(!act(a.id,'freight',b.id,2))
+assert(!act(a.id,'trade',b.id,0))
+assert(s.towns[a.id].inbound[0].sea)
+s=JSON.parse(JSON.stringify(s))
+for(let i=0;i<4;i++)E.advance(s)
+assert.equal(s.towns[a.id].seaDelivered,5)
+let inland=land.find(c=>!coast(c))
+s=E.fresh()
+assert(!act(inland.id,'claim','village',0))
+assert(act(inland.id,'seaside',0))
+console.log('Beach validation, two ports and 5 units delivered OK')

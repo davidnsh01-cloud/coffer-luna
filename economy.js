@@ -57,7 +57,7 @@ let b=init(s.towns[n]),air=s.air?.[[n,t.id].sort((a,b)=>a-b).join(':')]
 if(!air&&!t.routes?.includes(n))return 'Сначала нужна наземная линия или рейс'
 let cost=quote(b,k)*5
 if(t.cash<cost||b.goods[k]<5||t.goods[k]+5*(t.inbound||[]).filter(p=>p.k===k).length>95)return 'Не хватает денег, товара или места'
-b.goods[k]-=5;let line=s.cargo?.[[t.id,n].sort((a,b)=>a-b).join(':')];(t.inbound??=[]).push({from:n,k,qty:5,due:t.day+(line?.mode===2?3:air||line?.mode===1?1:2)});b.cash+=cost;t.cash-=cost
+b.goods[k]-=5;let line=s.cargo?.[[t.id,n].sort((a,b)=>a-b).join(':')];(t.inbound??=[]).push({from:n,k,qty:5,sea:line?.mode===2,due:t.day+(line?.mode===2?3:air||line?.mode===1?1:2)});b.cash+=cost;t.cash-=cost
 logTx(t,'trade',-cost,'Импорт: '+goods[k]);logTx(b,'trade',cost,'Экспорт: '+goods[k])
 if(t.dealDay!==t.day){points(t,4);t.dealDay=t.day}
 return ''}
@@ -935,14 +935,14 @@ for(let [tk,tv] of tKeys){let cap=capacityRoad(t,tk);if(cap>0)exSum+=Math.max(0,
 let trafficFlow=tKeys.length?Math.round(Math.max(15,Math.min(100,100-(exSum/tKeys.length)*65-jam*2.5))):96
 let greenAct=s?.chain?.activePolicy==='green'&&(t.coffer?.checks?.length||0)>0
 let busMood=Math.min(6,Math.floor((t.lines?.length?peopleOf(t).filter(p=>p.bus!=null).length:0)/5))
-let health=Math.round(Math.min(100,Math.max(0,busMood+(greenAct?8:0)+39+(t.civicDays?.[2]===3?3:0)+(t.village?Math.min(4,t.mayorStep||0)*3:0)+quality/Math.max(1,homes)*.54+Math.min(8,levels[14]*4)+Math.min(6,((levels[30]||0)+(levels[31]||0))*2)+(t.skills.includes(2)?8:0)+(s.pool>=150?6:0)-t.policy*8-(water<0?16:0)-(sewer<0?15:0)-(power<0?30:0)-(fed<0?15:0)-Math.min(15,jam)-Math.max(0,t.pop-staff-(t.commuters||0))*.35)))
+let health=Math.round(Math.min(100,Math.max(0,(t.beach>=2?4:0)+busMood+(greenAct?8:0)+39+(t.civicDays?.[2]===3?3:0)+(t.village?Math.min(4,t.mayorStep||0)*3:0)+quality/Math.max(1,homes)*.54+Math.min(8,levels[14]*4)+Math.min(6,((levels[30]||0)+(levels[31]||0))*2)+(t.skills.includes(2)?8:0)+(s.pool>=150?6:0)-t.policy*8-(water<0?16:0)-(sewer<0?15:0)-(power<0?30:0)-(fed<0?15:0)-Math.min(15,jam)-Math.max(0,t.pop-staff-(t.commuters||0))*.35)))
 cost=Math.ceil((cost+Object.values(t.wards||{}).filter(v=>v===1).length*.25+Object.values(t.signals||{}).filter(v=>v===1).length*.5+Object.keys(t.roads||{}).length*.018*(t.fund?.[2]??100)/100)*(t.buffs[1]?.7:1)*(greenAct?.85:1))
 let subsidy=aidCost(t,t.rentAid?(t.housing?.aid||0):0)+(t.housing?.mealAid||0)
 let transit=(t.lines||[]).reduce((sum,b)=>sum+12*b.size,0)
 // Regional services grow with density, based on employed representatives.
 let metroCost=Math.floor(staff*Math.max(0,(t.stage||0)-1)*.075)
 cost+=subsidy+transit+metroCost
-let income=(t.regionalIncome||0)+Math.floor(staff*(1.69+t.policy*.22)*(power<0?.55:1)*(t.buffs[2]?1.2:1)*(levels[8]?1.18:1)*(levels[13]?1.08:1)+(s.pool>=150?5:0)+(t.sold||0)+levels[16]*8+(t.routes?.length||0)*((t.skills.includes(3)?20:9)+levels[12]*4)-trade*.5)-cost
+let income=(t.beach>=2?(t.beach===3&&levels[5]?9:4)*(season===3?0:1)-2:0)+(t.regionalIncome||0)+Math.floor(staff*(1.69+t.policy*.22)*(power<0?.55:1)*(t.buffs[2]?1.2:1)*(levels[8]?1.18:1)*(levels[13]?1.08:1)+(s.pool>=150?5:0)+(t.sold||0)+levels[16]*8+(t.routes?.length||0)*((t.skills.includes(3)?20:9)+levels[12]*4)-trade*.5)-cost
 let discCap=(levels[7]?5:3)+(t.civicDays?.[0]===3?1:0)+((t.coffer?.influence||0)>0?Math.min(3,Math.floor((t.coffer?.streak||0)/2)+(s?.chain?.activePolicy==='growth'?2:1)):0)
 let strained=(t.housing?.burden||0)>t.pop*.5
 if(strained)discCap=Math.max(1,discCap-1)
@@ -1665,7 +1665,7 @@ if(C.addressOf(pl[0])===blk.validator&&pl[1].ids?.length&&s.towns[pl[1].ids[0]])
 let vt=init(s.towns[pl[1].ids[0]]);vt.coffer.influence=(vt.coffer.influence||0)+blk.rewardInf;vt.coffer.cof=(vt.coffer.cof||0)+blk.rewardCof;ch.validators[blk.validator].influence=vt.coffer.influence;break}}}}
 for(let t of all){
 for(let n of t.orders)if(s.towns[n])deliver(t,s.towns[n],s)
-for(let parcel of t.inbound||[]){if(parcel.due<=t.day)t.goods[parcel.k]+=parcel.qty}
+for(let parcel of t.inbound||[]){if(parcel.due<=t.day){t.goods[parcel.k]+=parcel.qty;if(parcel.sea)t.seaDelivered=(t.seaDelivered||0)+parcel.qty}}
 t.inbound=(t.inbound||[]).filter(p=>p.due>t.day)
 if(t.day%3!==0)continue
 if(t.pop<=30||!t.routes?.length)continue
@@ -1848,6 +1848,15 @@ if(op==='field'){
  else for(let i of lots)delete t.fields[i]
  if(sum){t.cash-=sum;logTx(t,'build',-sum,'Посевная')}
  return ''
+}
+if(op==='seaside'){
+ if(!generator(id).c.near.some(v=>v.r<0))return 'Нужен выход к морю'
+ if(n!==(t.beach||0)||![0,1,2].includes(n))return 'Берег уже изменился'
+ let cost=[35,75,90][n]
+ if(t.cash<cost)return 'Нужно '+cost+' ◈'
+ if(n===2&&!a.levels[5])return 'Сначала открой кафе с подъездом'
+ t.cash-=cost;logTx(t,'build',-cost,['Спуск к морю','Спасательная станция','Променад'][n])
+ t.beach=n+1;points(t,5);return ''
 }
 if(op==='streetChapter'){
  let q=streetChapter(t,a)

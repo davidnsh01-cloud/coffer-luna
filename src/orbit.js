@@ -161,6 +161,8 @@ let bL=new T.Color(jL.r*k1+kL.r*k2,jL.g*k1+kL.g*k2,jL.b*k1+kL.b*k2)
 let bD=new T.Color(jD.r*k1+kD.r*k2,jD.g*k1+kD.g*k2,jD.b*k1+kD.b*k2)
 cL.lerp(bL,eW);cD.lerp(bD,eW)}
 return cL.lerp(cD,f)}
+function shoreIndex(c){return c.near.findIndex(n=>n.r<0)}
+function lakeIndex(c){return shoreIndex(c)<0&&(c.id===0||c.i%3===1)&&!c.high&&(c._arid||0)<.62?Math.floor(c.i/4)%c.near.length:-1}
 function* countryRing(tile,band,P,C,meadow,streets,syncNeighbors=true,allowPass=true){
 tile._meadow=meadow
 streets=streets||tile._streets||{}
@@ -241,8 +243,8 @@ let rows=Math.min(18,Math.max(6,Math.ceil(poly[0].length()*(1-extent)*(alpine?.7
 for(let j=0;j<nP;j++){
 let k=(j+1)%nP,a=poly[j],b=poly[k],u=city[j],v=city[k]
 let coast=c.near[j].r<0,[jL,jD]=cornerBiome(c.pts[j]),[kL,kD]=cornerBiome(c.pts[k])
-let waterKind=coast&&j===c.near.findIndex(n=>n.r<0)?1+((c.i*13)%9)*.1:
- !coast&&!alpine&&aridF<.48&&c.i%4===1&&j===Math.floor(c.i/4)%nP?2:0
+let waterKind=coast&&j===shoreIndex(c)?1+((c.i*13)%9)*.1:
+ j===lakeIndex(c)?2:0
 for(let l=0;l<=rows;l++){
 if(l%4===0)yield
 let r=l/rows,eW=1-smooth(0,.62,1-r)
@@ -258,12 +260,12 @@ X*=unit;Y*=unit;Z*=unit
 let grain=granite(X*.122,Y*.122,Z*.122),broad=granite(X*.032,Y*.032,Z*.032),detail=granite(X*.47,Y*.47,Z*.47)
 let gate=l===rows?sampleClearExact(X,Y,Z):sampleClear(x,z)
 let initialGate=gate
-basinData.push(t,r,waterKind)
+basinData.push(t,r,waterKind|| (coast?-1:0))
 let bank=0
 if(waterKind){
  let bend=.48+.11*Math.sin(8*r+waterKind)+.035*Math.sin(17*r)
  let dist=waterKind===2?Math.hypot((t-.5)*4.8,(r-.53)*3.95):
- Math.min(Math.max(Math.abs(t-bend)/(.025+.037*r*r),(.14-r)*13),Math.max(Math.abs(t-bend-.64*(.63-r))/.019,(r-.64)*30,(.29-r)*24))
+ Math.min(Math.max(Math.abs(t-bend)/(.047+.059*r*r),(.14-r)*13),Math.max(Math.abs(t-bend-.64*(.63-r))/.032,(r-.64)*30,(.29-r)*24))
  bank=1-smooth(1.25,2.45,dist)
 }
 if(crossing&&l>0&&l<rows){
@@ -280,7 +282,8 @@ let height=(.45+rise*12.5)*crest(X,Y,Z)*foot*gate*(.15+1.06*broad)*(.53+.89*gran
 if(coast)height*=1-smooth(.68,1,r)
 if(bank)height*=1-bank
 if(crossing)original.push(gate>0?height*initialGate/gate:0)
-let effH=height-.045*(1-smooth(0,.22,height))
+let shoreMask=coast?smooth(.65,.87,r):0
+let effH=blend(height-.045*(1-smooth(0,.22,height)),.009,Math.max(bank,shoreMask))
 effHs.push(effH)
 let n=pos.length/3,y
 if(l===rows){
@@ -321,14 +324,14 @@ if(i<cols&&l<rows){
 let grove=smooth(.34,.68,granite(X*.055+7,Y*.055-3,Z*.055+11)*.62+granite(X*.16,Y*.16,Z*.16)*.38)
 let edgeFade=smooth(.18,.52,gate)
 let prob=(.075+.76*grove)*edgeFade*(1-smooth(1.55,2.85,height))*(1-aridF*.65)
-if(!bank&&gate>.18&&height<2.75&&random()<prob&&pines.length<1200){
+if(!bank&&!shoreMask&&gate>.18&&height<2.75&&random()<prob&&pines.length<1200){
 let fu=.08+random()*.84,fv=.08+random()*.84,i00=(m-1)*3,i01=m*3,i10=(n-1)*3,i11=n*3
 let tx=blend(blend(pos[i00],pos[i01],fu),blend(pos[i10],pos[i11],fu),fv)
 let ty=blend(blend(pos[i00+1],pos[i01+1],fu),blend(pos[i10+1],pos[i11+1],fu),fv)
 let tz=blend(blend(pos[i00+2],pos[i01+2],fu),blend(pos[i10+2],pos[i11+2],fu),fv)
 let species=coldF>.55||height>line-1.5?6+Math.floor(random()*2):aridF>.45?8:height<1.35&&random()<.52?3+Math.floor(random()*3):Math.floor(random()*3)
 pines.push([tx,ty,tz,.56+random()*.78,species])
-}else if(!bank&&gate>.35&&height>1.55&&height<line+.35&&random()<.042){
+}else if(!bank&&!shoreMask&&gate>.35&&height>1.55&&height<line+.35&&random()<.042){
 let fu=.12+random()*.76,fv=.12+random()*.76,i00=(m-1)*3,i01=m*3,i10=(n-1)*3,i11=n*3
 let rx=blend(blend(pos[i00],pos[i01],fu),blend(pos[i10],pos[i11],fu),fv)
 let ry=blend(blend(pos[i00+1],pos[i01+1],fu),blend(pos[i10+1],pos[i11+1],fu),fv)
@@ -875,7 +878,7 @@ let t=cur(),prod=E.rate(t)
 box('Торговая палата','<small>'+nameOf(id)+' · '+t.cash+' ◈</small><div class="goods">'+E.goods.map((g,i)=>'<div>'+g+'<strong>'+t.goods[i]+'</strong>'+(prod[i]>0?'+':'')+prod[i]+' в день</div>').join('')+'</div><p>Зерно дают фермы, детали — заводы со сталью, текстиль — офисы и рынки. Вместимость каждого склада 100 единиц. Цена у продавца растёт при дефиците.</p>')
 for(let p of t.inbound||[])dlg.insertAdjacentHTML('beforeend','<p>В пути из '+nameOf(p.from)+' · '+E.goods[p.k]+' × '+p.qty+' · прибытие в день '+p.due+'</p>')
 btn(dlg,'Производство и грузовые линии',logistics,'action')
-for(let i of Object.keys(s.towns).map(Number))if(i!==id)btn(dlg,'<div>'+nameOf(i)+'<br><span class=muted>'+playerName(E.owner(s,i))+'</span></div><b>'+(s.air?.[airKey(id,i)]?'✈ Рейс':t.routes?.includes(i)?'Трасса':'Связаться')+'</b>',()=>partner(i))
+for(let i of Object.keys(s.towns).map(Number))if(i!==id)btn(dlg,'<div>'+nameOf(i)+'<br><span class=muted>'+playerName(E.owner(s,i))+'</span></div><b>'+(s.air?.[airKey(id,i)]?'✈ Рейс':s.cargo?.[airKey(id,i)]?.mode===2?'Морская линия':t.routes?.includes(i)?'Трасса':'Связаться')+'</b>',()=>partner(i))
 btn(dlg,'Соседние города ↗',neighborsMenu)
 btn(dlg,'Энергосеть и железная дорога',union)}
 function partner(i){
@@ -1089,13 +1092,18 @@ vec3 alpineCol=col*alpineTint*(.94+.12*a.b+.08*b.b+.24*rock*(d.g-.5));
 float mtnBlend=smoothstep(.72,2.15,v+slope*2.8);
 diffuseColor.rgb=mix(col*baseGain,alpineCol,mtnBlend);
 // Interpolate sector coordinates across the terrain, keeping banks sharp at street zoom.
+if(basin.z<-.5||(basin.z>.5&&basin.z<2.)){
+ float sand=smoothstep(.72,.89,basin.y+.065*(b.g-.5));
+ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.93,.73,.43)*(.87+.25*d.r),sand);
+ totalEmissiveRadiance+=vec3(.39,.27,.13)*sand;
+}
 if(basin.z>.5){
  float x=basin.x,y=basin.y;
  float bend=.48+.11*sin(8.*y+basin.z)+.035*sin(y*17.);
  float branch=bend+.64*(.63-y);
- float channel=max(abs(x-bend)/(.025+.037*y*y),(.14-y)*13.);
- float fork=max(abs(x-branch)/.019,max((y-.64)*30.,(.29-y)*24.));
- float pool=length(vec2((x-.5)*4.8,(y-.53)*3.95));
+ float channel=max(abs(x-bend)/(.047+.059*y*y),(.14-y)*13.);
+ float fork=max(abs(x-branch)/.032,max((y-.64)*30.,(.29-y)*24.));
+ float pool=length(vec2((x-.5)*4.6,(y-.53)*3.75))+.16*sin(x*15.+basin.z*6.)+.09*cos(y*16.);
  float distWater=(basin.z<2.?min(channel,fork):pool)+.18*(a.g-.5)+.10*(d.g-.5);
  float bank=1.-smoothstep(1.07,1.38,distWater);
  float wet=1.-smoothstep(.94,1.,distWater);
@@ -1103,6 +1111,7 @@ if(basin.z>.5){
  vec3 lake=mix(vec3(.021,.134,.235),vec3(.086,.46,.49),smoothstep(.14,1.,distWater));
  lake+=vec3(.08,.12,.13)*smoothstep(.84,1.,ripple)*smoothstep(.43,.68,b.r);
  diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(.51,.43,.24),lake,wet),bank);
+totalEmissiveRadiance=mix(totalEmissiveRadiance,vec3(.015,.115,.15),wet);
 }
 `)}}
 
@@ -1170,6 +1179,7 @@ tile.root=root
 root.visible=false
 let initial=signature(town)
 yield* paint(tile,town)
+estuary(tile)
 if(cache.has(c.id)||initial!==signature(townOf(c.id))){dispose(root);dirty=true;return cache.get(c.id)}
 cache.set(c.id,tile);connectNearby(tile);root.visible=zoom>32;syncTileRoutes(tile);return tile}
 function route(a,b){
@@ -1416,6 +1426,124 @@ indexPavement(tile,town);tile.root.updateMatrix()
 trafficRevision++
 tile.signature=signature(town)}
 function isTownValidator(town){let ow=E.owner(s,town.id);return !!(ow&&E.CofferChain&&s.chain?.validators?.[E.CofferChain.addressOf(ow)]?.active)}
+function shorePoint(d,j,u,r){
+ const k=(j+1)%d.poly.length
+ return mix(mix(d.city[j],d.city[k],u),mix(d.poly[j],d.poly[k],u),r)
+}
+function estuary(d){
+ const j=shoreIndex(d.c)
+ if(j<0)return
+ const u=.48+.11*Math.sin(9+(d.c.i*13)%9*.1)+.035*Math.sin(17)
+ const P=[],C=[],deep=new T.Color('#268ca4'),foam=new T.Color('#63d9da')
+ const at=(i,sign)=>{
+  let ratio=i/10
+  return surface(shorePoint(d,j,u+sign*(.097+ratio*ratio*.031)+ratio*.028,.964+ratio*.26),.17)
+ }
+ for(let i=0;i<10;i++){
+  const a=at(i,-1),b=at(i,1),c=at(i+1,1),e=at(i+1,-1)
+  const col=deep.clone().lerp(foam,i/10)
+  tri(a,b,c,col,P,C);tri(a,c,e,col,P,C)
+ }
+ const mouth=mesh(d.root,P,C)
+ const colors=[]
+ for(let n=0;n<10;n++)for(let f of [0,0,1,0,1,1]){
+  let ratio=(n+f)/10
+  const tint=deep.clone().lerp(foam,ratio)
+  colors.push(tint.r,tint.g,tint.b,1-smooth(.55,1,ratio))
+ }
+ mouth.geometry.setAttribute('color',new T.Float32BufferAttribute(colors,4))
+ mouth.material.transparent=true;mouth.material.depthWrite=false;mouth.renderOrder=-4
+ d.mouth=mouth
+}
+function waterfront(d,t,m){
+ const j=shoreIndex(d.c)
+ if(j<0)return
+ const port=t.lots.some(b=>b[0]===28)
+ if(!t.beach&&!port)return
+ const span=d.poly[j].distanceTo(d.poly[(j+1)%d.poly.length])
+ function site(u){
+  const v=shorePoint(d,j,u,.965),p=group(m,...surface(v,.037).toArray())
+  const out=shorePoint(d,j,u,1).sub(shorePoint(d,j,u,0)).normalize()
+  p.rotation.y=Math.atan2(out.x,out.z)
+  p.scale.setScalar(Math.min(2.3,span*.028))
+  return (c,x,y,z,w,h,l,g)=>shape(p,c,x,y,z,w,h,l,g)
+ }
+ const wood='#ad7046',white='#fff5d9',red='#e0533d',navy='#234e64'
+ if(t.beach){
+  let b=site(.18)
+  for(let i=0;i<42;i++)b(i%2?wood:'#d8a570',0,.125,4.25-i*.23,1,.12,.211)
+  for(let x of [-.54,.54])for(let z of [-4.9,-3,-1,1,3,4.2])b(wood,x,.23,z,.08,.53,.08)
+  if(t.beach>=2){
+   for(let x of [-1.8,-1])for(let z of [-1.5,-.8])b(wood,x,.46,z,.1,.94,.1)
+   b(white,-1.4,1,-1.15,1.25,.21,1.14);b(red,-1.4,1.26,-1.15,1,.4,.91)
+   b('#4f96aa',-1.4,1.6,-1.15,.88,.36,.82);b(white,-1.4,1.84,-1.15,1.29,.15,1.2)
+   b(white,-1,2.25,-1.15,.045,.87,.045);b(red,-.74,2.49,-1.15,.51,.27,.04)
+   for(let i=0;i<14;i++){
+    let a=i*Math.PI/13
+    b(i%2?white:'#ff782d',3.6*Math.cos(a),.05,4.6+2.35*Math.sin(a),.154,.16,.154,sphere)
+   }
+   for(let [x,z,col] of [[1.5,-.45,'#ffbd48'],[2.7,-1.65,'#22b2ab'],[-2.75,-2.48,red]]){
+    b(white,x,.48,z,.055,.97,.055)
+    b(col,x,.94,z,.65,.31,.65,cone)
+    b(white,x+.14,.055,z+.44,.46,.07,1)
+    b(col,x+.14,.105,z+.22,.42,.05,.33)
+   }
+  }
+  if(t.beach===3){
+   b(wood,0,.05,-3.85,7.8,.12,1.1)
+   b('#32b8a8',1.9,.65,-3.85,1.9,1,1.05)
+   for(let i=0;i<9;i++)b(i%2?red:white,1+i*.225,1.26,-3.75,.225,.2,1.6)
+  }
+ }
+ if(port){
+  const build=site(.84)
+  let b=(color,x,y,z,w,h,l)=>build(color,x,y,z+3.1,w,h,l)
+  build('#75818a',0,.15,-.13,1.7,.4,3.05)
+  b('#75818a',0,.15,1.4,2.5,.4,6.6)
+  for(let x of [-.94,.94])for(let z of [-1,0,1,2,3,4])b('#ffd56a',x,.42,z,.14,.24,.14)
+  for(let i=0;i<6;i++)b([red,navy,'#58a998'][i%3],(i%2-.5)*1.02,.62,-1+Math.floor(i/2)*.68,.98,.53,.61)
+  b('#ffb145',.7,1.46,2,.24,2.45,.24);b('#ffb145',1.33,2.68,2,2.53,.21,.24)
+  b(navy,2.37,2.2,2,.045,.88,.05)
+  b(navy,2.14,.23,3.1,1.28,.62,3.8);b(white,2.14,.6,3.1,1.21,.17,3.74)
+  b(white,2.14,1,1.9,1,.86,.91);b('#2d7286',2.14,1.21,1.9,1.04,.19,.94)
+  for(let i=0;i<3;i++)b([red,'#53ac97','#f6b947'][i],2.14,.96,2.85+i*.68,1.05,.53,.62)
+ }
+}
+function waterView(c,place){
+ dlg.close();setAsideHidden(true)
+ const d=district(c),j=shoreIndex(c),lake=j<0
+ const v=shorePoint(d,lake?lakeIndex(c):j,place==='port'?.84:place==='beach'?.18:.5,lake?.53:place==='river'?.61:.92)
+ fly(globalPoint(c,v),place==='river'?184:lake?260:550)
+}
+function seasideMenu(){
+ const c=currentCell,t=cur(),level=t.beach||0,a=E.stats(t,s),mine=own()
+ const coast=shoreIndex(c)>=0
+ box(coast?'Морская набережная':'Лесное озеро','<p>'+nameOf(id)+' · '+(coast?'Устье реки и два берега. На одном пляж, на другом грузовая пристань.':'Пресная вода на окраине города.')+'</p>')
+ if(!coast){btn(dlg,'Показать озеро',()=>waterView(c,'lake'),'action');return}
+ btn(dlg,'Показать устье реки',()=>waterView(c,'river'))
+ btn(dlg,'Показать пляж',()=>waterView(c,'beach'))
+ if(!mine&&!E.owner(s,id))return btn(dlg,'Взять управление',claim,'action')
+ if(!mine)return
+ const names=['Спуск к воде','Спасательный пост','Оживлённая набережная','Купальный сезон']
+ const tasks=['Начнём с деревянного настила и ограждения у воды.','Перед открытием нужны вышка, буйки и места отдыха. Пляж даст +4 к счастью.','Доберёмся до кафе по променаду. Сначала городу нужно работающее кафе.','Променад открыт. Проверь, хватает ли городу энергии и рабочих мест.']
+ dlg.insertAdjacentHTML('beforeend','<section class="voice">'+portrait(2)+'<small>Берег · '+level+' / 3</small><h3>'+names[level]+'</h3><p>'+tasks[level]+'</p><div>Казна '+t.cash+' ◈'+(level>=2?' · доход до зимы '+(level===3&&a.levels[5]?9:4)+' ◈/день · содержание 2 ◈/день':'')+'</div></section>')
+ if(level<3){
+  if(level===2&&!a.levels[5])btn(dlg,'Найти место для кафе',()=>guideBuilding(5),'action')
+  else btn(dlg,['Построить настил · 35 ◈','Открыть пляж · 75 ◈','Построить променад · 90 ◈'][level],async()=>{
+   if(await act('seaside',level,0)){rebuild();waterView(c,'beach');note(['Спуск к воде готов','Пляж открыт · +4 к счастью','Променад открыт'][level])}
+  },'action').id='beachBuild'
+ }
+ dlg.insertAdjacentHTML('beforeend','<p>Морской груз · доставлено '+(t.seaDelivered||0)+' ед. · в пути '+(t.inbound||[]).filter(x=>x.sea).reduce((sum,x)=>sum+x.qty,0)+' ед.</p>')
+ if(a.levels[28]){
+  btn(dlg,'К причалу',()=>waterView(c,'port'))
+  btn(dlg,'Открыть линию между портами',logistics)
+  for(let route of Object.values(s.cargo||{}))if(route.mode===2&&[route.from,route.to].includes(id)){
+   let other=route.from===id?route.to:route.from
+   btn(dlg,'Заказать груз · '+nameOf(other),()=>partner(other))
+  }
+ }else if(E.locked(t,28))dlg.insertAdjacentHTML('beforeend','<p>Морской порт откроется при 1 000 жителей. Сейчас '+E.population(t)+'.</p>')
+ else btn(dlg,'Морской порт · выбрать участок',()=>guideBuilding(28))
+}
 function cropRows(tile,town,m){
  const P=[],C=[],step=tile.step
  for(let key in town.fields){
@@ -1437,7 +1565,7 @@ function cropRows(tile,town,m){
  }
  if(P.length)mesh(m,P,C).name='cropRows'
 }
-function signature(t){return JSON.stringify([t.lots,t.fields,t.zones,t.roads,t.walk,t.cuts,t.sites,t.wards,t.signals,t.routes,lens?t.day:0,isTownValidator(t)])}
+function signature(t){return JSON.stringify([t.lots,t.beach,t.fields,t.zones,t.roads,t.walk,t.cuts,t.sites,t.wards,t.signals,t.routes,lens?t.day:0,isTownValidator(t)])}
 function dispose(o){o.removeFromParent();o.traverse(m=>{if(m.isInstancedMesh)m.dispose();else if(m.geometry&&![cube,cone,cyl,sphere].includes(m.geometry)){m.geometry.dispose();m.material.dispose()}})}
 function buildModels(tile){drain(modelSteps(tile))}
 function* modelSteps(tile){
@@ -1497,7 +1625,7 @@ let angle=j*2.4+i,r=.3+Math.sqrt(j)*.45
 tree(p,Math.cos(angle)*r,Math.sin(angle)*r,.6+rand()*1.03)}}}}
 let fs=rotors.map(f=>{let mat=new T.Matrix4();f.updateWorldMatrix(true,false);m.updateWorldMatrix(true,false);mat.copy(m.matrixWorld).invert().multiply(f.matrixWorld);f.removeFromParent();return [f,mat]})
 tile.blockBounds=null
-batch(m);if(town.fields)cropRows(tile,town,m);if(tile.popGroup)batch(tile.popGroup);fs.forEach(([f,mat])=>{let hub=group(m);mat.decompose(hub.position,hub.quaternion,hub.scale);hub.add(f);f.position.set(0,0,0)})
+waterfront(tile,town,m);batch(m);if(town.fields)cropRows(tile,town,m);if(tile.popGroup)batch(tile.popGroup);fs.forEach(([f,mat])=>{let hub=group(m);mat.decompose(hub.position,hub.quaternion,hub.scale);hub.add(f);f.position.set(0,0,0)})
 for(let [key,mode] of Object.entries(town.signals||{})){
 let v=tile.nodes[+key];if(!v)continue
 let sp=surface(v,.061),lp=group(m,sp.x,sp.y,sp.z);lp.scale.setScalar(step*.28)
@@ -2553,12 +2681,21 @@ side.innerHTML='<div class=asideHead><div><small>'+nation(region)+' · '+(isOwn?
 bindAsideClose()
 let tfB=$('#tfBtn');if(tfB)tfB.onclick=()=>{if(isOwn)edit('map','traffic','Трафик');else note('Поток транспорта в городе: '+tf+'%')}
 if(isOwn){side.querySelector('p')?.remove();mayorPanel(t,a);
+if(shoreIndex(currentCell)>=0||lakeIndex(currentCell)>=0){
+ const b=btn(side,shoreIndex(currentCell)>=0?'Пляж · река · порт ↗':'Показать озеро ↗',seasideMenu,'slim')
+ b.id='waterMenu';side.querySelector('.asideHead').after(b)
+}
 if(mayorTab!==1)return
 btn(side,'План города',planMenu,'slim action');btn(side,'Космоцентр',spaceProgram,'slim');let colN=Object.keys(s.colonies||{}).length;if(colN>0||t.lots.some(b=>b[0]===29))btn(side,'🏗 Колонии'+(colN?' ('+colN+')':''),()=>openColony('moon'),'slim');if(snap)btn(side,'✦ Coffer · Порядок '+snap.orderScore+'%'+(!snap.todayAttested?' ●':''),()=>openCoffer('overview'),'slim');btn(side,'Службы и логистика',dashboard,'slim');btn(side,'Бюджет и налоги',budget,'slim');btn(side,'Задания · '+t.done.length+' / '+E.tasks.length,quests,'slim action')}
 else if(!E.owner(s,id)){
 btn(side,'Взять управление',claim,'slim action')
 if(t.council)btn(side,'ИИ-мэр · '+t.council.title+' ↗',()=>councilReport(id),'slim').id='councilReport'}
 else btn(side,'Мои города',mine,'slim')
+if(!isOwn)if(shoreIndex(currentCell)>=0||lakeIndex(currentCell)>=0){
+ const b=btn(side,shoreIndex(currentCell)>=0?'Пляж · река · порт ↗':'Показать озеро ↗',seasideMenu,'slim')
+ b.id='waterMenu';side.querySelector('.asideHead').after(b)
+}
+
 let evInfo=typeof CityAtmosphere!=='undefined'&&CityAtmosphere.activeEvent();if(evInfo&&evInfo.id===id){let eb=document.createElement('div');eb.className='muted';eb.style.marginTop='4px';eb.textContent=evInfo.label;side.append(eb)}
 btn(side,'Соседи · '+currentCell.near.filter(n=>n.r>=0).length,neighborsMenu,'slim')}
 function councilReport(city){
@@ -2606,8 +2743,15 @@ const cleanPlace=v=>v.toLowerCase().replaceAll('ё','е').replace(/[^а-яa-z0-9
 function find(){
 if(tool)endTool()
 box('Поиск города','<input type=search autocomplete=off id=find aria-label="Название города" placeholder="Название города или его часть"><div id=placesCount role=status></div><div id=list></div>')
+let quick=document.createElement('div');quick.className='row';$('#find').after(quick)
+for(let [label,place] of [['Пляж','beach'],['Река','river'],['Озеро','lake']]){
+ btn(quick,label,()=>{
+ let near=land.reduce((a,c)=>((place==='lake'?lakeIndex(c):shoreIndex(c))>=0&&(!a||a.v.dot(center)<c.v.dot(center)))?c:a,null)
+ if(near)waterView(near,place)
+ },'slim').id='view_'+place
+}
 let input=$('#find'),list=$('#list'),status=$('#placesCount'),rows=[],cursor=0,limit=0
-placeIndex??=[...byId.values()].map(c=>{let name=nameOf(c.id),country=nation(c.r),kind=terrainName(c)
+placeIndex??=[...byId.values()].map(c=>{let name=nameOf(c.id),country=nation(c.r),kind=terrainName(c)+(shoreIndex(c)>=0?" · пляж · река":lakeIndex(c)>=0?" · озеро":"")
 return {c,name,country,kind,key:cleanPlace(name),region:cleanPlace(country),tags:cleanPlace(kind+(E.extent(c.id)<.45?' посёлок':E.extent(c.id)>.78?' крупный':''))}})
 function jump(row){if(row)travel(row.c.id,row.group?6:225)}
 function more(){
@@ -2673,6 +2817,7 @@ box('Городской план','<div id="choices"></div><div class="grid" id=
 let tabs=['roads','zones','civic','maps','wards'],tips=['Протяни улицу через пустую землю. Концы дойдут до границ участков. Для изменения уже существующих дорог используй узлы.','Выше число — больше спрос. Проведи кистью по подключённым участкам.','Укажи место на карте. Жёлтая обводка показывает прирост охвата. Подтверди стройку отдельной кнопкой.','Красный отмечает проблемные районы. Нажми на участок, чтобы узнать подробности.','Проведи кистью по земле и зданиям. Новое правило заменяет предыдущее. Число справа показывает площадь в участках.']
 function selectTab(i){tabs.forEach((name,j)=>{$('#'+name).style.display=i===j?'grid':'none';$('#choices').children[j].classList.toggle('active',i===j)});$('#explain').textContent=tips[i]}
 ;['Улицы','Зоны','Службы','Карта','Районы'].forEach((label,i)=>btn($('#choices'),label,()=>selectTab(i)))
+if(shoreIndex(currentCell)>=0)btn($('#roads'),'Пляж и порт',seasideMenu,'action')
 btn($('#roads'),'Автобусы',()=>busMenu())
 btn($('#roads'),'Освоить новый квартал',expandDistrict,'action')
 for(let k of [6,30,31,8,7]){let locked=E.locked(t,k);btn($('#civic'),E.types[k][0]+(locked?' · от '+E.locks[k]+' жителей':' · '+E.price(t,k,0)+' ◈'),()=>services(k)).disabled=locked}
@@ -4052,7 +4197,7 @@ if(materials[lamp2])materials[lamp2].emissiveIntensity=.08+night*1.13
 if(materials[lampCool])materials[lampCool].emissiveIntensity=.05+night*.48
 for(let d of cache.values())if(d.root.visible){
 let opacity=smooth(32,64,zoom)*smooth(0,235,ms-d.born)
-d.fringe[0].material.opacity=.39*opacity;d.fringe[1].material.opacity=.94*opacity;d.range.material.opacity=opacity;d.pavement.material.opacity=opacity;d.hint.material.opacity=opacity
+d.fringe[0].material.opacity=.39*opacity;d.fringe[1].material.opacity=.94*opacity;d.range.material.opacity=opacity;if(d.mouth)d.mouth.material.opacity=opacity;d.pavement.material.opacity=opacity;d.hint.material.opacity=opacity
 d.details[0].material.opacity=.14*opacity;d.details[1].material.opacity=.82*opacity
 d.signs.visible=zoom>280&&!!ownId(d.c.id)
 let bFade=smooth(66,105,zoom)
