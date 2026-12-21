@@ -1,0 +1,146 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Первая улица · Coffer Selene</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:1220px;padding:3vw;background:radial-gradient(ellipse at top left,#213948,#0b1321 65%);min-height:100vh;color:#f5f6fc;font:16px/1.45 system-ui}header,nav,.row{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}main{display:grid;grid-template-columns:1.65fr 1fr;gap:18px}article,aside,section{background:#172337;border:1px solid #324158;border-radius:21px;overflow:hidden}aside,section{padding:20px}section{margin-top:14px}h1,h2,p{margin:0 0 12px}h1{font-size:clamp(24px,3vw,42px);letter-spacing:-.05em}h2{font-size:21px}small,p{color:#bdcbdd}small{display:block;font-size:14px}b,em{color:#acebd3;font-style:normal}button{cursor:pointer;font:inherit;font-weight:600;color:inherit;background:#263650;border:1px solid #41506b;border-radius:14px;padding:11px 14px;text-align:left;min-height:44px}button:hover,button:focus-visible{border-color:#aff6cc}button:disabled{opacity:.58;cursor:default}aside button{width:100%;margin:4px 0}button.go{background:#a7e2ca;color:#102d2d}button.go small{color:#25403e}nav{margin:15px 0;display:grid;grid-template-columns:repeat(4,1fr)}nav div{padding:10px 15px;background:#1c2d42;border-radius:12px;font-size:21px;font-weight:700}svg{display:block;width:100%}article footer{padding:15px}summary{cursor:pointer;padding:10px 0;color:#b6e7dc}strong{color:#ffdb9b}aside p{font-size:15px}.quote{border-left:3px solid #9ddbc6;padding-left:12px;color:white}#story{margin-top:12px} @media(max-width:760px){main{display:flex;flex-direction:column;gap:10px}#left{display:contents}section{order:3}article{order:1}aside{order:2;padding:14px}nav div{padding:6px;font-size:17px}small{font-size:12px}nav{gap:4px;margin:8px 0}header button{font-size:13px;padding:6px}h1{margin:0}article footer{font-size:14px;padding:9px}section{margin:0}}
+</style>
+<header><div><b>Coffer Selene</b>　<small style="display:inline">Пробная глава 01</small><h1>Первая улица</h1></div><div><button id="undo">↶ Назад</button> <button id="reset">Сначала</button></div></header>
+<nav id="stats"></nav><main><div id="left"><article><svg viewBox="0 0 700 420" id="map" role="img" aria-label="Участок у реки"></svg><footer id="caption"></footer></article><section id="people"></section></div><aside id="panel"></aside></main>
+<script>
+const $=id=>document.getElementById(id), key='selene.street.2'
+let historyList=[]
+try{historyList=JSON.parse(localStorage.getItem(key)||'[]')}catch{}
+const initial={week:0,money:230,food:4,homes:0,families:0,stable:0,log:[]}
+const current=()=>historyList.at(-1)||initial
+const winter=s=>s.week>=9
+function calc(s){
+ const minutes=s.direct?7:s.path?9:18
+ const jobs=1+Number(!!s.farm||!!s.imports)+Number(!!s.shop)
+ const water=s.well?3:1
+ const supply=(s.farm?(winter(s)?2:4):0)+(s.imports?(s.week===9?0:3):0)
+ const demand=s.families+(winter(s)&&s.families&&!s.reserve?1:0)
+ const income=10+6*s.families+(s.shop?6:0)-(s.imports?8:0)-(s.around?3:0)-(s.shift&&!s.path?4:0)-(s.classroom&&!s.hall?4:0)
+ return {minutes,jobs,water,supply,demand,income}
+}
+function choices(s){
+ const a=[],add=(id,name,cost,desc)=>a.push({id,name,cost,desc})
+ if(!s.direct&&!s.around){
+ add('direct','Через поле',40,'7 минут до пекарни. Поле займёт дорога. Еду придётся ввозить.')
+ add('around','Вдоль реки',65,'18 минут пешком. Поле останется под ферму. Содержание 3 ◈ в неделю.')
+ return a}
+ if(s.homes<3)add('home',s.homes?'Дом у рощи':'Дом для Лены',s.homes?55:45,'+1 место для семьи. Условия заселения под картой.')
+ if(s.homes===1&&s.around&&!s.imports)add('annex','Пристройка на площади',30,'+1 место для семьи. Займёт место грузового двора.')
+ if(s.around&&!s.farm)add('farm','Ферма',65,'+1 работа в снабжении. 4 ящика в неделю, зимой 2.')
+ if(!s.annex&&!s.imports&&!s.farm)add('imports','Грузовой двор',40,'+1 работа. 3 ящика за 8 ◈ в неделю. На 10-й неделе перевал закрыт.')
+ if(s.around&&!s.path)add('path','Пешеходный мостик',25,'Путь до пекарни сократится до 9 минут.')
+ if(!s.well)add('well','Второй колодец',35,'Воды хватит на три семьи вместо одной.')
+ if(!s.shop)add('shop','Мастерская',50,'+1 работа и 6 ◈ в неделю от заказов.')
+ if(!s.hall)add('hall','Тёплый клуб',35,'Откроет вечерние встречи. Зимой соседи смогут собираться в тепле.')
+ if(s.families&& !s.shift &&s.around&&!s.path)add('shift','Лена · перенести смену',0,'Пекарня откроется позже. Лена успеет за 18 минут, доход снизится на 4 ◈ в неделю до открытия мостика.')
+ if(s.families>=2&&!s.reserve)add('reserve','Тимур · заготовить соленья',20,'Вместе с соседями снизит зимний расход на 1 ящик в неделю.')
+ if(s.families===3&&s.shop&&!s.hall&&!s.classroom)add('classroom','Вера · уроки в мастерской',0,'Вечером здесь будет клуб. Мастерская потеряет 4 ◈ дохода в неделю до открытия клуба.')
+ if(s.food<12)add('food','Купить 5 ящиков',12,'Разовая поставка. Склад вмещает 12 ящиков.')
+ add('wait','Пропустить неделю',0,'Получить доход и проверить заселение.')
+ return a
+}
+function missing(s){
+ const c=calc(s),n=s.families+1,r=[]
+ if(n>3)return r
+ if(s.homes<n)r.push('дом')
+ if(c.water<n)r.push('вода')
+ if(c.jobs<n)r.push('работа')
+ if(s.food<n+(winter(s)&&!s.reserve?1:0))r.push('запас еды')
+ return r
+}
+const names=['Лена','Тимур','Вера']
+function turn(s,a){
+ const t={...s,money:s.money-a.cost}
+ if(['annex','home'].includes(a.id))t.homes++
+ if(a.id==='food')t.food=Math.min(12,t.food+5)
+ else if(a.id!=='wait')t[a.id]=true
+ const c=calc(t)
+ t.money+=c.income
+ let msg=a.name+' · '+(c.income-a.cost>=0?'+':'')+(c.income-a.cost)+' ◈'
+ const shortage=t.food+c.supply<c.demand
+ t.food=Math.max(0,Math.min(12,t.food+c.supply-c.demand))
+ if(shortage)msg+=' · Не хватило еды, соседи открыли аварийный запас'
+ if(!shortage&&t.families<3&&!missing(t).length){msg+=' · Приехала семья — '+names[t.families];t.families++}
+ t.stable=winter(t)&&s.families===3&&!shortage&&(c.minutes<=10||t.shift)&&(t.hall||t.classroom)&&t.food>=3?t.stable+1:0
+ t.week++
+ t.log=[msg,...s.log.slice(0,19)]
+ return t
+}
+function map(s,preview){
+ let seed=83,rand=()=>((seed=seed*16807%2147483647)/2147483647)
+ let v='<rect width="700" height="420" fill="'+(winter(s)?'#c9dbdd':'#91b882')+'"/>'
+ const line=(d,color,w,dash='')=>v+='<path d="'+d+'" fill="none" stroke="'+color+'" stroke-width="'+w+'" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="'+dash+'"/>'
+ const road=(d,p=false)=>{line(d,p?'#fff2b0':'#d5c7ac',27);line(d,p?'#958360':'#505f67',21);line(d,'#faf1d3',2,'9 11')}
+ const label=(x,y,str)=>v+='<text x="'+x+'" y="'+y+'" text-anchor="middle" fill="white" stroke="#24393a" stroke-width="6" paint-order="stroke" font-size="21" font-weight="600">'+str+'</text>'
+ for(let i=0;i<350;i++)v+='<circle cx="'+rand()*700+'" cy="'+rand()*420+'" r="'+rand()*9+'" fill="#456746" opacity=".08"/>'
+ line('M-10 45 Q145 115 305 63 T720 60','#73a7b2',76);line('M-10 36 Q145 106 305 54 T720 51','#b5e4df',3)
+ for(let i=0;i<115;i++){
+ let x=rand()*700,y=rand()*420
+ if(y<114||y<359&&x>38&&x<666||Math.abs(y-229)<35)continue
+ v+='<g transform="translate('+x+' '+y+')"><ellipse rx="13" ry="5" fill="#325444" opacity=".3"/><path d="M-12 0L0 -32L12 0" fill="#306858"/><path d="M-9 -10L0 -32L9 -10" fill="'+(winter(s)?'#f3faf8':'#518365')+'"/></g>'}
+ if(!s.direct)for(let i=0;i<15;i++)line('M'+(252+i*14)+' 186l-23 102',s.farm?'#e7bc60':'#aec674',12)
+ road('M0 229H105 M585 229H700')
+ if(s.direct||preview==='direct')road('M105 229H585',!s.direct)
+ if(s.around||preview==='around')road('M105 229L215 133H490L585 229',!s.around)
+ if(s.path||preview==='path')line('M105 229L224 301H466L585 229','#f6e0ac',9,'6 5')
+ function house(x,y,color){
+ v+='<g transform="translate('+x+' '+y+')"><path d="M-26 1L8 14L54 0L22 -19" fill="#304a48" opacity=".25"/><path d="M-25 0V-32H23V0" fill="#ffe3b3"/><path d="M-25 -32L-12 -50H37L23 -32" fill="'+color+'"/><path d="M23 0V-32L37 -50V-15" fill="#976951"/><path d="M-17 -22h12v12h-12M5 0v-23h10V0" fill="#3b5261"/><path d="M-15 -19h8v6h-8" fill="#ffd765"/></g>'}
+ house(616,202,'#9d6551');label(610,165-25,'Пекарня')
+ if(s.homes)house(92,205,'#ae5944')
+ if(s.homes>1)house(s.annex?144:202,s.annex?205:328,'#875644')
+ if(s.homes>2)house(s.annex?202:315,328,'#a96247')
+ if(s.imports)house(158,206,'#536777')
+ if(s.farm)house(334,251,'#9f5b35')
+ if(s.shop)house(548,328,'#567587')
+ if(s.hall)house(435,345,'#bc784d')
+ if(s.well)v+='<circle cx="110" cy="300" r="13" stroke="#fbecd5" stroke-width="7" fill="#477990"/>'
+ label(94,267,s.homes?'Дома':'Въезд')
+ if(!s.direct)label(342,277,s.farm?'Ферма':'Поле')
+ if(s.shop)label(548,354,s.classroom&&!s.hall?'Класс':'Мастерская')
+ if(s.hall)label(435,374,'Клуб')
+ if(s.imports)label(174,136,'Двор')
+ if(s.well)label(103,346,'Колодец')
+ $('map').innerHTML=v
+}
+let preview=''
+function render(){
+ const s=current(),c=calc(s),r=missing(s),won=s.stable>=3
+ map(s,preview)
+ $('undo').disabled=!historyList.length
+ $('stats').innerHTML=[['Казна',s.money+' ◈'],['Семьи',s.families+' / 3'],['Еда · ящ.',s.food+' / 12'],['Зима',s.stable+' / 3']].map(([k,v])=>'<div><small>'+k+'</small>'+v+'</div>').join('')
+ $('caption').innerHTML='<b>'+(winter(s)?'Зима':'До зимы '+(9-s.week)+' нед.')+' · Неделя '+(s.week+1)+'</b>　'+(s.families===3?'Все дома заселены':names[s.families]+' ждёт • '+(r.join(', ')||'проверка в конце недели'))+'<br><small>Мест для семей　Жильё '+s.homes+' · Работа '+c.jobs+' · Вода '+c.water+'</small>'
+ const needs=[
+ [c.minutes<=10||s.shift,'Лена · пекарь',s.shift&&!s.path?'Смену перенесли. Теперь я успеваю.':c.minutes<=10?'До смены '+c.minutes+' минут. Теперь успеваю к завтраку.':'Моя смена начинается через 10 минут. В обход идти 18. Нужен короткий путь.'],
+ [c.supply+s.food>=c.demand&&s.food>=3,'Тимур · кладовщик',s.reserve?'Запас солений готов. Зимой расход обычный. Держите 3 ящика в запасе.':'Оставьте хотя бы 3 ящика на складе. Зимой тратим на один больше в неделю.'],
+ [s.hall||s.classroom,'Вера · учитель',s.hall?'У детей теперь свой клуб.':s.classroom?'Вечерами занимаемся в мастерской.':'Нужен тёплый клуб. Зимой детям негде собраться после занятий.']]
+ $('people').innerHTML='<h2>Голоса улицы</h2>'+needs.map(([ok,n,m],i)=>'<b>'+(ok?'✓ ':'○ ')+n+'</b><small>'+(i<s.families?'Живёт здесь':'Планирует переезд')+'</small><p>'+m+'</p>').join('')+'<details><summary>Летопись · '+s.week+'</summary>'+s.log.map((m,i)=>'<p>'+(s.week-i)+' · '+m+'</p>').join('')+'</details>'
+ const list=choices(s),a=list.find(x=>x.id===preview)
+ let html='<b>'+(won?'Итоги первой зимы':!s.week?'01　Выбери маршрут':s.families<3?'02　Засели три семьи':'03　Первая зима')+'</b>'
+ if(won)html+='<h2>Улица пережила зиму</h2><p>'+s.week+' недель · '+s.money+' ◈ · '+s.food+' ящ.</p><p>'+(s.direct?'Поле уступило место короткой дороге.':'Вы сохранили поле у реки.')+' '+(s.farm?'Ферма кормит соседей.':s.imports?'Еда приезжает через перевал.':'Еду покупали вручную.')+'</p><button id="again">Попробовать другой маршрут</button>'
+ else{
+ html+='<p>С 10-й недели продержись три недели подряд с тремя семьями, приходом Лены вовремя, местом для занятий и запасом от 3 ящиков после расхода.</p>'
+ if(s.week&&s.stable<3)html+='<small>Осталось　'+[...needs.filter(x=>!x[0]).map(x=>x[1].split(' ')[0]),s.families<3?'заселение':'',!winter(s)?'дождаться зимы':''].filter(Boolean).join(' · ').replace(/^$/, 'удержать условия')+'</small>';if(!s.week)html+='<p class="quote">«Я пеку хлеб у реки. Где будет наш первый дом?»<br>Лена · будущая соседка</p>'
+ if(s.imports&&s.week<=9)html+='<strong>На 10-й неделе перевал закрыт. Поставки не будет.</strong>'
+ html+='<p>За неделю　<b>+'+c.income+' ◈</b><br>Ящики　+'+c.supply+' поставка　−'+c.demand+' расход</p>'
+ if(s.log.length)html+='<p class="quote">'+s.log[0]+'</p>'
+ if(a){
+ const t=turn(s,a)
+ html+='<h2>'+a.name+'</h2><p>'+a.desc+'</p><strong>После недели</strong><p>'+t.money+' ◈ · '+t.food+' ящ. · Семей '+t.families+'<br>'+t.log[0]+'</p><button id="confirm" class="go">Подтвердить · 1 неделя</button><button id="cancel">Изменить решение</button>'
+ }else html+=list.map(o=>'<button id="'+o.id+'" '+(s.money<o.cost?'disabled':'')+'>'+o.name+'　'+(o.cost?o.cost+' ◈':'')+(s.money<o.cost?'<small>Не хватает '+(o.cost-s.money)+' ◈ · около '+Math.ceil((o.cost-s.money)/c.income)+' нед.</small>':'')+'<small>'+o.desc+'</small></button>').join('')
+ }
+ html+='<details><summary>Как идут недели</summary>Одно решение за неделю. Доход 10 ◈ от района, по 6 за каждую живущую семью и мастерскую. Перенос смены и вечерний класс стоят по 4 ◈ в неделю до появления мостика и клуба соответственно. Из него вычитаются содержание обхода и импорт. Еда поступает до расхода. Каждая семья съедает один ящик. После расчёта может приехать одна новая семья. Нехватка еды сбрасывает серию. Сохранение на этом устройстве.</details>'
+ $('panel').innerHTML=html
+ for(const o of list)if($(o.id))$(o.id).onclick=()=>{preview=o.id;render()}
+ if($('confirm'))$('confirm').onclick=()=>{historyList.push(turn(s,a));if(historyList.length>50)historyList.shift();save()}
+ if($('cancel'))$('cancel').onclick=()=>{preview='';render()}
+ if($('again'))$('again').onclick=restart
+}
+function save(){preview='';try{localStorage.setItem(key,JSON.stringify(historyList))}catch{}render()}
+function restart(){if(confirm('Начать эту главу заново?')){historyList=[];save()}}
+$('reset').onclick=restart
+$('undo').onclick=()=>{historyList.pop();save()}
+render()
+</script></html>
