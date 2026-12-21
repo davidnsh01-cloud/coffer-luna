@@ -816,7 +816,8 @@ let n=-1
 t.lots.forEach(([type,l],i)=>{if(type===k&&l<4&&net.access[i]&&(n<0||l<t.lots[n][1]))n=i})
 if(n>=0&&price(t,k,t.lots[n][1])<=t.cash)return n
 let g=graph(t)
-let empty=t.lots.findIndex(([type],i)=>!type&&net.access[i]&&!t.zones[i]&&!t.sites?.[i]&&(g.fit[i]??1)>=.35&&!padConflict(t,[i],k))
+let empty=t.lots.findIndex(([type],i)=>!type&&net.access[i]&&!t.zones[i]&&!t.sites?.[i]&&(g.fit[i]??1)>=.55&&!padConflict(t,[i],k))
+if(empty<0)empty=t.lots.findIndex(([type],i)=>!type&&net.access[i]&&!t.zones[i]&&!t.sites?.[i]&&(g.fit[i]??1)>=.35&&!padConflict(t,[i],k))
 return empty<0?n:empty}
 const neighbourhoods=[
 ['Садовые улицы',[1,1,6,2],'Два дома, парк и ферма'],
