@@ -3162,6 +3162,7 @@ tool.day=t.day;tool.pick=idx;tool.valid=false;$('#place').disabled=true
 if(trace){dispose(trace);trace=null}
 let hint=$('#hint'),before=E.network(t)
 if(idx<0||t.lots[idx][0]||!before.access[idx]){hint.textContent='Выбери свободное место у дороги';return}
+if(!E.serviceFit(t,idx)){hint.textContent='Участок слишком узкий. Выбери соседний.';return}
 let copy={...t,lots:t.lots.slice()};copy.lots[idx]=[k,1]
 let after=E.network(copy),count=0,total=0,covered=0,arr=[]
 for(let [i,p] of d.lots.entries()){
@@ -3174,12 +3175,16 @@ for(let j=0;j<p.cell.length;j++)seg(arr,surface(p.cell[j],.22),surface(p.cell[(j
 trace=lines(d.root,arr,0xffed84);trace.material.depthTest=false;trace.renderOrder=50
 highlight(idx)
 hint.textContent='Новых домов в охвате +'+count+' · мест '+covered+'/'+total
+if(t.request?.k===k){
+ let home=t.request.home,yes=after[field][home]
+ hint.textContent='Дом № '+(home+1)+(yes?' · ✓ получит доступ':' · вне охвата')+' · новых домов '+count
+}
 tool.valid=true;$('#place').disabled=false}
 function services(k){
 edit('service',k,E.types[k][0]+' · '+E.price(cur(),k,0)+' ◈')
 let b=btn($('#editor'),'Строить',async()=>{if(!tool?.valid)return
 let n=tool.pick
-if(await act('build',n,k)){endTool();note('Готово · '+E.types[k][0])}},'action')
+if(await act('build',n,k)){endTool();if(cur().request&&E.streetRequest(cur()).ready)meetResident();else note('Готово · '+E.types[k][0])}},'action')
 b.id='place';b.disabled=true;$('#hint').textContent='Укажи место для проверки охвата'}
 let mayorTab=0,mayorCity=-1
 function residentName(p){
@@ -3485,6 +3490,80 @@ flight=zoomAt=null;following=-1;center.copy(byId.get(home).v);zoom=goal=148;acti
 if(zoom<45)fly(currentCell.v,230)
 mayorTab=0;side.scrollTop=0;panel();setAsideHidden(false)}
 
+const requestText={
+ 6:['Место для прогулок','После дел хочется пройтись пешком. У нашего дома нет парка в шаговой доступности.','Теперь можно гулять рядом с домом. Спасибо за парк!'],
+ 7:['Врач рядом','Наш дом не обслуживает ни одна клиника. Поможете нам попасть на приём поближе к дому?','Наш адрес появился в списке клиники. Спасибо!'],
+ 8:['Дорога в школу','Нашему дому не хватает доступных мест в школе. Можно открыть школу рядом или расширить ту, что уже есть?','Теперь у нашего дома есть доступ к школе. Спасибо!']
+}
+function meetResident(index=-1){
+ if(!own())return
+ const t=cur(),q=E.streetRequest(t,index)
+ if(!q)return note('У этого дома пока нет просьб')
+ const done=q.ready,who=t.families[q.i],text=requestText[q.k]
+ const name=q.gone?'Городской архив':residentName(who)
+ const speaker=people.findIndex(p=>p.personKey===who?.origin+'/'+who?.identity)
+ const home='Дом № '+(q.home+1)
+ box(name,'<section class="voice"><small>'+home+' · '+(done?'Выполнено':text[0])+'</small><p>'+(q.gone?'Житель сменил адрес. Можно закрыть обращение.':text[done?2:1])+'</p><div>'+(q.gone?'Адрес изменился':done?'Дом обслуживается · +8 науки':'Дом вне зоны обслуживания · +8 науки за помощь')+'</div></section>')
+ if(q.gone||done){
+  btn(dlg,done?'Принять благодарность':'Закрыть обращение',async()=>{if(await act(done?'replyResident':'deferResident',q.key,q.k)){dlg.close();note(done?'В дневнике жителя появилась запись · +8 науки':'Обращение снято')}},'action').id='voiceFinish'
+  return
+ }
+ btn(dlg,(q.active?'Выбрать участок':'Помогу')+' · '+E.types[q.k][0]+' · '+E.price(t,q.k,0)+' ◈',async()=>{
+  if(!q.active&&!await act('askResident',q.key,q.k))return
+  const d=district(currentCell)
+  fly(globalPoint(currentCell,d.lots[q.home].v),680)
+  services(q.k)
+  $('#hint').textContent=home+' · выбери участок рядом. Проверь охват перед стройкой.'
+ },'action').id='voiceBuild'
+ if(!q.active)btn(dlg,'Взять просьбу · решить позже',async()=>{if(await act('askResident',q.key,q.k))dlg.close()},'slim').id='voiceAccept'
+ if(speaker>=0&&current()?.fleet?.people===people)btn(dlg,'Наблюдать за жителем',()=>follow(speaker),'slim')
+ btn(dlg,'Показать дом',()=>{dlg.close();setAsideHidden(true);fly(globalPoint(currentCell,district(currentCell).lots[q.home].v),850)},'slim')
+ if(q.active)btn(dlg,'Отложить и освободить список',async()=>{if(await act('deferResident',q.key,q.k))dlg.close()},'slim')
+}
+const voicePin=btn(document.body,'',()=>meetResident(voiceIndex),'voicePin')
+const addressTag=document.createElement('div')
+addressTag.className='voicePin'
+addressTag.style.pointerEvents='none'
+addressTag.hidden=true
+document.body.append(addressTag)
+let voiceIndex=-1,voiceNext=0,voiceTown,voiceKey
+voicePin.hidden=true
+function streetVoice(ms){
+ const d=current()
+ const request=tool?.op==='service'&&tool.id===id&&cur().request
+ addressTag.hidden=true
+ if(request&&request.k===tool.k&&d?.lots[request.home]&&!dlg.open){
+  const p=d.lots[request.home],v=p.v.clone().applyMatrix4(d.root.matrixWorld).project(cam)
+  if(Math.abs(v.x)<.8&&Math.abs(v.y)<.75){
+   addressTag.hidden=false
+   addressTag.textContent='Дом № '+(request.home+1)
+   addressTag.style.transform='translate('+Math.round(innerWidth*(1+v.x)/2)+'px,'+Math.round(innerHeight*(1-v.y)/2)+'px) translate(-50%,-130%)'
+  }
+ }
+ if(zoom<175||!own()||tool||dlg.open||!d||flight||!people.length||d.fleet?.people!==people){voicePin.hidden=true;return}
+ const t=cur()
+ if(ms>=voiceNext||t!==voiceTown||voiceKey!==t.request){
+  voiceTown=t;voiceKey=t.request;voiceNext=ms+1700
+  const net=E.network(t)
+  let q=t.request?E.streetRequest(t,-1,net):null
+  if(!q){
+   for(let i of [voiceIndex,...people.map((_,i)=>i)]){
+    if(!people[i]?.visible||people[i].personKey!==t.families?.[i]?.origin+'/'+t.families?.[i]?.identity)continue
+    let v=people[i].v.clone().applyMatrix4(d.root.matrixWorld).project(cam)
+    if(Math.abs(v.x)>.78||Math.abs(v.y)>.57)continue
+    q=E.streetRequest(t,i,net)
+    if(q)break
+   }
+  }
+  voiceIndex=q?.i??-1
+  if(q&&!q.gone)voicePin.textContent=(q.ready?'✓ Спасибо':q.active?'Моя просьба':'… '+residentName(t.families[q.i]).split(' ')[0])
+ }
+ const p=people[voiceIndex]
+ if(!p?.visible){voicePin.hidden=true;return}
+ const pos=p.v.clone().addScaledVector(up,.19).applyMatrix4(d.root.matrixWorld).project(cam)
+ voicePin.hidden=Math.abs(pos.x)>.82||Math.abs(pos.y)>.61||pos.z>1
+ if(!voicePin.hidden)voicePin.style.transform='translate('+Math.round(innerWidth*(1+pos.x)/2)+'px,'+Math.round(innerHeight*(1-pos.y)/2)+'px) translate(-50%,-110%)'
+}
 function mayorPanel(t,a){
 if(mayorCity!==id){mayorTab=0;mayorCity=id;side.scrollTop=0}
 let path=E.mayorPath(t,a),step=t.mayorStep||0,next=path[step],net=E.network(t)
@@ -3499,6 +3578,11 @@ let programs=E.programmes(t,a),active=programs.find(p=>p.active)
 let go=i=>{mayorTab=i;side.scrollTop=0;panel()}
 html(content,'<div class=mSummary><span>Жители<b>'+E.population(t).toLocaleString('ru')+' <i>'+delta(a.growth*scale)+'</i></b></span><span>Счастье<b>'+a.health+'%</b></span><span>Казна<b>'+(priv?'•••':t.cash)+' ◈</b></span></div><div class=mTabs></div><div class=mPage></div>')
 let page=content.lastElementChild
+let letter=E.streetRequest(t,-1,net)
+if(letter){
+ const b=btn(content,letter.gone?'Закрыть обращение':(letter.ready?'✓ Благодарность':requestText[letter.k][0])+'<span>'+residentName(t.families[letter.i]).split(' ')[0]+' ↗</span>',()=>meetResident(letter.i))
+ b.id='voiceOpen';content.insertBefore(b,content.querySelector('.mTabs'))
+}
 ;['Сегодня','Город','Цели','Программы'].forEach((label,i)=>btn(content.querySelector('.mTabs'),label,()=>go(i),i===mayorTab?'selected':''))
 function guide(k){
 if(!k)return dashboard()
@@ -3804,7 +3888,7 @@ if(me()&&!online){ticking=true;let mid=me().ids[0],prevPop=E.population(s.towns[
 let _tmEl=$('#time'),_tmTxt=(me()?'День '+(online?(s.epoch||0)+1:s.towns[me().ids[0]].day)+' · ':'')+String(Math.floor(hour)).padStart(2,'0')+':'+String(Math.floor(hour%1*60)).padStart(2,'0')
 if(zoom>0.14)_tmTxt=(me()?'День '+(online?(s.epoch||0)+1:s.towns[me().ids[0]].day)+' · ':'')+(sunlight(currentCell.v)>.4?'☼ ':'☾ ')+String(Math.floor(localSunHour)).padStart(2,'0')+':'+String(Math.floor(localSunHour%1*60)).padStart(2,'0')
 if(_tmEl.textContent!==_tmTxt)_tmEl.textContent=_tmTxt
-if(dlg.open&&flightPage){missionFrame(ms,dt);return}
+if(dlg.open&&flightPage){voicePin.hidden=true;missionFrame(ms,dt);return}
 idleOrbit(ms,dt);animateCamera(ms,dt);turnMoon(dt);drawAtlas();tide.value=ticker;missionFrame(ms,dt);logEncounters(ms)
 if(dlg?.open&&typeof flightPage!=='undefined'&&flightPage)return
 if(tool&&(tool.id!==id||currentCell.r<0))endTool()
@@ -3835,6 +3919,7 @@ if(d.popRing&&d.popRingMat){d.popRing.scale.setScalar(1+pt*.55);d.popRingMat.opa
 if(pt>=1)d.popBorn=0}}
 if(zoom>60)for(let d of cache.values())if(d.root.visible)for(let f of d.rotors)f.rotation.z=ticker*1.55
 animatePeople(dt)
+streetVoice(ms)
 if(typeof CityAtmosphere!=='undefined')CityAtmosphere.update(dt,zoom,localSunHour,light,currentCell.r>=0?cur():null,currentCell,current(),skyVisible(),!!dlg?.open,simTime)
 if(typeof WorldAudio!=='undefined')WorldAudio.update(zoom,light,currentCell.r<0,rate===0,CityAtmosphere.weather())
 if(typeof MayorOnboarding!=='undefined')MayorOnboarding.tick(zoom)

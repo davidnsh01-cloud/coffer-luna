@@ -1740,6 +1740,28 @@ if(k===0){t.cash+=q*55;logTx(t,'space',q*55,'Лунная руда ×'+q)}else{t
 t.minerals[k]=0;return ''}
 return 'Действие недоступно'}
 const runFlights=(s,dt)=>S.runFlights(s,dt,t=>points(t,35))
+function streetRequest(t,index=-1,net=network(t)){
+ const ps=peopleOf(t),q=t.request
+ if(q)index=ps.findIndex(p=>socialKey(p)===q.key)
+ let beds=[]
+ if(index<0||ps[index]?.home==null)for(let i=0;i<t.lots.length;i++){
+  let [k,l]=t.lots[i]
+  if(net.access[i]&&types[k][3])for(let j=0;j<types[k][3]*l;j++)beds.push(i)
+ }
+ if(q&&index<0)return {...q,gone:true}
+ const fields={6:'park',7:'care',8:'school'}
+ for(let i=index<0?0:index;i<(index<0?ps.length:index+1);i++){
+  let p=ps[i];if(!p)continue
+  let home=p.home>=0?p.home:beds[i],key=socialKey(p)
+  if(q&&home!==q.home)return {...q,gone:true}
+  if(!types[t.lots[home]?.[0]]?.[3]){if(q)return {...q,gone:true};continue}
+  for(let k of q?[q.k]:p.age>=60?[7,6,8]:p.age<18?[8,6,7]:[6,7,8]){
+   let ready=!!net[fields[k]]?.[home]
+   if(!q&&(ready||locked(t,k)||t.requestsDone?.includes(home+'/'+k)))continue
+   return {key,home,k,ready,i,active:!!q}
+  }
+ }
+}
 function act(s,u,x){
 initMarket(s);C.initChain(s)
 let {op,id,n,k}=x,r=Math.floor(id/1000),p=s.players[u]
@@ -1760,6 +1782,26 @@ found(s.towns[id]);return ''}
 if(op==='tick'&&p){advance(s);return ''}
 if(!p||!p.ids.includes(id))return 'Нет доступа'
 let t=init(s.towns[id]),a=stats(t,s)
+if(op==='askResident'){
+ if(t.request)return 'Уже есть обращение'
+ let i=peopleOf(t).findIndex(p=>socialKey(p)===n)
+ let q=i>=0&&streetRequest(t,i)
+ if(!q||q.k!==k)return 'Обнови обращение'
+ t.request={key:q.key,home:q.home,k}
+ return ''
+}
+if(op==='replyResident'||op==='deferResident'){
+ if(!t.request||n!==t.request.key||k!==t.request.k)return 'Обращение изменилось'
+ if(op==='replyResident'){
+  let q=streetRequest(t)
+  if(!q.ready)return 'Дом ещё вне зоны обслуживания'
+  ;(t.requestsDone??=[]).push(q.home+'/'+k)
+  remember(t.families[q.i],t.day,'Мэр помог нашему дому № '+(q.home+1)+' · '+types[k][0])
+  points(t,8)
+ }
+ delete t.request
+ return ''
+}
 if(op==='connectJobs'){
 if(!Number.isInteger(n)||!s.towns[n]||!t.routes?.includes(n)||!s.towns[n].routes?.includes(id)||![0,1].includes(k))return 'Нужна торговая дорога'
 t.connections=(t.connections||[]).filter(x=>x!==n)
@@ -1905,6 +1947,6 @@ if(t.cash>24||a.income>0||t.relief===t.day)return 'Резерв доступен
 t.relief=t.day;t.cash+=60;logTx(t,'tax',60,'Резерв бюджета')
 }else return advanced(s,p,t,op,n,k)
 return ''}
-return {canWork,canOpenShop,jobSeeker,workStatus,shopStyles,trait,socialKey,socialTraits,aspirations,tenders,councilTown,councilRound,suppliers,priority,shareReserve,busUpgrade,busOptions,charters,neighbourhoods,blockPlans,districtPreview,homePrice,closed,parcel,strata,densityPlan,mayorAdvice,suggestLot,programmes,mayorPath,cityOrder,expansion,survey,groundMap,navigatorFor,commute,streetGraph,starter,proposal,impact,layout,design,previewFlight,runFlights,flightLive,lunarBody,earthBody,rocketParts:S.PARTS,sfsParts:S.SFS_PARTS,partById:S.PART_BY_ID,compileBlueprint:S.compileBlueprint,rocketPresets:S.PRESETS,orbitInfo:S.orbitInfo,predictEncounter:S.predictEncounter,conicPoints:S.conicPoints,normalizeConfig:S.normalizeConfig,G0:S.G0,AU_M:S.AU_M,SUN:S.SUN,PLANETS:S.PLANETS,BODY_BY_ID:S.BODY_BY_ID,MOON:S.MOON,MARS:S.MARS,EARTH:S.EARTH,CELL_M:S.CELL_M,marsBody:S.marsBody,planetPos:S.planetPos,targetBody:S.targetBody,bodyOf:S.bodyOf,qRot:S.qRot,qConj:S.qConj,computeInertia:S.computeInertia,CofferChain:C,cofferSnapshot,COLONY_MODULES,colonyStats,spaceportAllowed,initMarket,extent,zoneReason,configure,advance,network,link,plan,population,locks,locked,demand,resources,recipe,peopleOf,scales,hiring,tier,capacity,kindOf,districts,medals,price,laneCost,goods,quote,rate,bonus,town,resident,rawPower,act,fresh,cities,stats,tasks,ready,types,owner,governor,count}
+return {serviceFit:(t,i)=>graph(t).fit[i]>=.52,streetRequest,canWork,canOpenShop,jobSeeker,workStatus,shopStyles,trait,socialKey,socialTraits,aspirations,tenders,councilTown,councilRound,suppliers,priority,shareReserve,busUpgrade,busOptions,charters,neighbourhoods,blockPlans,districtPreview,homePrice,closed,parcel,strata,densityPlan,mayorAdvice,suggestLot,programmes,mayorPath,cityOrder,expansion,survey,groundMap,navigatorFor,commute,streetGraph,starter,proposal,impact,layout,design,previewFlight,runFlights,flightLive,lunarBody,earthBody,rocketParts:S.PARTS,sfsParts:S.SFS_PARTS,partById:S.PART_BY_ID,compileBlueprint:S.compileBlueprint,rocketPresets:S.PRESETS,orbitInfo:S.orbitInfo,predictEncounter:S.predictEncounter,conicPoints:S.conicPoints,normalizeConfig:S.normalizeConfig,G0:S.G0,AU_M:S.AU_M,SUN:S.SUN,PLANETS:S.PLANETS,BODY_BY_ID:S.BODY_BY_ID,MOON:S.MOON,MARS:S.MARS,EARTH:S.EARTH,CELL_M:S.CELL_M,marsBody:S.marsBody,planetPos:S.planetPos,targetBody:S.targetBody,bodyOf:S.bodyOf,qRot:S.qRot,qConj:S.qConj,computeInertia:S.computeInertia,CofferChain:C,cofferSnapshot,COLONY_MODULES,colonyStats,spaceportAllowed,initMarket,extent,zoneReason,configure,advance,network,link,plan,population,locks,locked,demand,resources,recipe,peopleOf,scales,hiring,tier,capacity,kindOf,districts,medals,price,laneCost,goods,quote,rate,bonus,town,resident,rawPower,act,fresh,cities,stats,tasks,ready,types,owner,governor,count}
 })()
 if(typeof module!=='undefined')module.exports=Engine

@@ -491,6 +491,13 @@ dialog .charterOption:disabled{opacity:1;border-color:#a0e7ce;background:#193338
 #routeTabs button{flex:1;padding:8px 3px;justify-content:center;font-size:12px}
 #routeTabs .active{background:#234442;color:#a5f3d7}
 .busLine{margin-top:18px;padding-left:12px;border-left:3px solid}
+.voicePin{position:fixed;left:0;top:0;z-index:3;background:#10273cef;color:#b5f9d8;border:1px solid #98ebcc94;border-radius:18px 18px 18px 3px;font-size:13px;padding:9px 14px;box-shadow:0 6px 20px #07172955}
+.voicePin[hidden]{display:none!important}
+.voice{background:linear-gradient(120deg,#21453f88,#23315580);padding:19px;border-radius:6px 20px 20px;border:1px solid #97e1c52e}
+.voice p{font-size:17px;line-height:1.48;margin:12px 0;color:#f2f7ff}
+.voice div{font-size:13px;color:#b0e9d4}
+#voiceOpen{width:100%;background:linear-gradient(115deg,#254443,#232e49);color:#b4edd6;justify-content:space-between;text-align:left;padding:11px 14px}
+@media(prefers-reduced-motion:no-preference){.voice,.voicePin:not([hidden]){animation:voiceIn .32s ease-out both}@keyframes voiceIn{from{opacity:0;translate:0 9px}to{opacity:1;translate:0 0}}}
 </style><div id=bg></div><canvas id=sky></canvas><canvas id=view></canvas><canvas id=weatherFx></canvas><div id=labels></div><header><span style="color:#c8b5ff;font-size:28px">◉</span><div>Coffer <span style="color:#c8b5ff">Worlds</span></div><div id=mode></div><button id=home>Страны</button><button id=help>?</button></header><div id=clock hidden></div><aside></aside><button id=mobile>Скрыть</button><nav></nav><footer></footer><div id=badge></div><div id=note hidden></div><div id=onboardCard hidden></div><dialog></dialog>
 <script data-sim>/*THREE*/</script><script data-sim>/*SPACE*/</script><script data-sim>/*CHAIN*/</script><script data-sim>/*ECONOMY*/
 /*GEO*/</script><script>
