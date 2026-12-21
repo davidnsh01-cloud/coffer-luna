@@ -727,11 +727,16 @@ let ids=current().lots.map((p,i)=>[i,p.v.distanceTo(current().lots[n].v)]).filte
 for(let [k,name,rule] of [[1,'Жилая','Если свободно меньше 12 мест'],[11,'Торговая','Свыше 95 жителей на уровень рынка или 65 при высоком спросе у предпринимателей'],[10,'Промышленная','Если запас деталей ниже 30'],[4,'Деловая','Если осталось менее 10 вакансий']]){
 btn(dlg,'<div>'+name+' · '+ids.length+'<br><span class=muted>'+rule+'</span></div>',async()=>{if(await act('zone',ids,k)){dlg.close();rebuild();note('Разметка района завершена')}}).disabled=!ids.length||t.cash<18}}
 function workplaces(){
-let t=cur(),work=E.hiring(t),open=E.stats(t,s).jobs-t.pop
-box('Рынок труда','<p>'+Math.max(0,open)+' вакансий · '+Math.max(0,-open)+' ищут работу. Предприятия нанимают сотрудников по всему городу. Нехватка кадров снижает выпуск товаров.</p>')
+let t=cur(),net=E.network(t),work=E.hiring(t,net),ps=E.peopleOf(t)
+let seeking=ps.filter((p,i)=>E.jobSeeker(p,work[i]??-1)).length
+let local=work.filter(Number.isInteger).length
+let incoming=Object.values(t.incoming||{}).reduce((sum,n)=>sum+n,0)
+let open=E.stats(t,s).jobs-local-incoming
+box('Рынок труда','<p>'+Math.max(0,open)+' вакансий · '+seeking+' ищут работу. Предприятия нанимают сотрудников по всему городу. Нехватка кадров снижает выпуск товаров.</p>')
 E.types.forEach(([label,cost,slots],k)=>{
 if(!slots)return
-let count=work.filter(i=>t.lots[i][0]===k).length,total=t.lots.reduce((a,[j,l])=>a+(k===j?l*slots:0),0)
+let count=work.filter(i=>t.lots[i][0]===k).length,total=0
+t.lots.forEach(([type,l],i)=>{if(k===type&&net.access[i]&&!E.closed(t,i)){total+=l*slots;count+=t.incoming?.[i]||0}})
 if(!total)return
 btn(dlg,'<div>'+label+'<br><span class=muted>'+jobs[k]+'</span></div><b>'+count+' / '+total+'</b>',()=>{let i=t.lots.findIndex(x=>x[0]===k);if(!current())district(currentCell);if(!people.length)spawnPeople();residents(i)})})}
 
@@ -1761,10 +1766,10 @@ savedWalkers.delete(d.c.id)
 let carDrivers=[],streetMod=Math.max(1,Math.ceil(t.pop/24))
 for(let i=0;i<t.pop;i++){
 if(!old&&i%5===0)yield
-let person=t.families?.[i],serial=person?.identity??i,home=person?.home>=0&&net.access[person.home]&&E.types[t.lots[person.home][0]][3]?person.home:beds[i]??0,job=work[i]??person?.remote?.stop
+let person=t.families?.[i],serial=person?.identity??i,home=person?.home>=0&&net.access[person.home]&&E.types[t.lots[person.home][0]][3]?person.home:beds[i]??0,job=person&&!E.canWork(person)?undefined:work[i]??person?.remote?.stop
 let age=person?.age??30,day=t.day||0,rest=(day+serial)%7===0,care=age>60&&(day+serial)%4===0
 let shopping=!!person?.meal&&net.access[person.shop]&&(day+serial)%3===0
-let main=rest?choose(home,[6,30,31,5]):job??choose(home,age<23?[8,13]:[6,30,31,5])
+let main=rest?choose(home,[6,30,31,5]):job??choose(home,age<6?[6,30,31]:age<16?[8]:age<23?[8,13]:[6,30,31,5])
 let park=shopping?person.shop:choose(home,care?[7]:(day+serial)%3?[6,30,31]:[5,11]),j=main
 let meeting=person?.meeting
 if(meeting!=null&&net.access[meeting]&&isPark(t.lots[meeting]?.[0])&&!care){park=meeting;shopping=false}
@@ -1776,9 +1781,9 @@ let visit=shopping?'В магазине':isPark(pk)?(park===meeting?'Встре�
 let activity=main===home?'Дома':!rest&&job!=null?'На работе':[8,13].includes(t.lots[main][0])?'На занятиях':'На прогулке'
 
 let paths=[pedTrip(home,j),pedTrip(j,park),pedTrip(park,home)]
-let p={personKey:(person?.origin??d.c.id)+'/'+serial,serial,home,job,park,agenda,activity,visit,name:residentName(person||{identity:serial,origin:d.c.id})+(i>=288?' '+(1+Math.floor(i/288)):''),shopping,role:person?.age>=68?'На пенсии':person?.remote?'Работа · '+nameOf(person.remote.id):job==null?'Ищет работу':jobs[t.lots[job][0]],paths,v:V(),walkSpeed:.088+(i%7)*.011,sideSign:i%2?1:-1,meetSlot:park===meeting?person?.meetSlot:undefined,shiftOff:park===meeting?0:((serial*2.71)%8.4)-3.6,showStreet:i<24||(i%streetMod===0),simS:-1,phaseId:-9,carIdx:-1,status:'Дома'}
+let p={personKey:(person?.origin??d.c.id)+'/'+serial,serial,home,job,park,agenda,activity,visit,name:residentName(person||{identity:serial,origin:d.c.id})+(i>=288?' '+(1+Math.floor(i/288)):''),shopping,role:E.workStatus(person)||(person?.remote?'Работа · '+nameOf(person.remote.id):job==null?'Ищет работу':jobs[t.lots[job][0]]),paths,v:V(),walkSpeed:.088+(i%7)*.011,sideSign:i%2?1:-1,meetSlot:park===meeting?person?.meetSlot:undefined,shiftOff:park===meeting?0:((serial*2.71)%8.4)-3.6,showStreet:i<24||(i%streetMod===0),simS:-1,phaseId:-9,carIdx:-1,status:'Дома'}
 let prev=oldPeds.get(p.personKey)
-let line=t.lines?.[person?.bus]
+let line=E.canWork(person)&&t.lines?.[person?.bus]
 if(line&&!line.suspended&&main===job&&net.access[line.i]&&net.access[line.j]){
 p.shuttle={prefix:'bus/'+line.i+'/'+line.j+'/',start:line.i,end:line.j,to:pedTrip(home,line.i),last:pedTrip(line.j,job),phase:'start'}
 let second=t.lines?.[person.transfer]
@@ -2698,8 +2703,8 @@ if(id===tool.id&&n.length&&await act(tool.op,n,tool.k)){rebuild();if(tool){side.
 cv.addEventListener('pointercancel',()=>{gesture=null;anchor=null;if(trace){dispose(trace);trace=null}})
 window.addEventListener('keydown',e=>{if(e.key==='Escape'&&tool)endTool()})
 function dashboard(){
-let t=cur(),a=E.stats(t,s),ps=E.peopleOf(t),pop=E.population(t)
-box(pop>=1e6?'Мировой центр':pop>=100000?'Метрополия':'Городские службы','<p>'+pop.toLocaleString('ru')+' жителей · '+t.pop+' представителей × '+E.scales[t.stage]+'. Рабочие места, жильё и ресурсы считаются на представителя. Один год проходит за 24 дня.</p><div class=grid>'+[['Без дороги',a.offline],['Перегрузки',a.jam],['Питьевая вода',a.water],['Стоки',a.sewer],['Продажи за день',t.sold+' ◈'],['Ищут работу',ps.filter(p=>p.age<68).length-a.staff]].map(([l,n])=>'<div class=cell>'+l+'<b>'+n+'</b></div>').join('')+'</div>')
+let t=cur(),a=E.stats(t,s),ps=E.peopleOf(t),pop=E.population(t),assigned=E.hiring(t)
+box(pop>=1e6?'Мировой центр':pop>=100000?'Метрополия':'Городские службы','<p>'+pop.toLocaleString('ru')+' жителей · '+t.pop+' представителей × '+E.scales[t.stage]+'. Рабочие места, жильё и ресурсы считаются на представителя. Один год проходит за 24 дня.</p><div class=grid>'+[['Без дороги',a.offline],['Перегрузки',a.jam],['Питьевая вода',a.water],['Стоки',a.sewer],['Продажи за день',t.sold+' ◈'],['Ищут работу',ps.filter((p,i)=>E.jobSeeker(p,assigned[i]??-1)).length]].map(([l,n])=>'<div class=cell>'+l+'<b>'+n+'</b></div>').join('')+'</div>')
 btn(dlg,'План, дороги и слои →',planMenu,'action')
 btn(dlg,'Склады и перевозки →',logistics)
 for(let [n,label] of ['Энергия, вода, стоки','Охват школ и клиник','Пропускная способность улиц'].entries()){
@@ -3260,9 +3265,9 @@ out('<small>СВОЁ ЖИЛЬЁ · '+spare+' / '+goal+' ◈</small><div class=ec
 let history=[]
 for(let p of group){
 let j=ps.indexOf(p),name=residentName(p)
-out('<div class=ecoLine><b>'+name+' · '+p.age+' г.</b><span>'+(t.wallets[j]??12)+' ◈</span></div><p>'+(p.age>=68?'На пенсии':p.remote?'Работа · '+nameOf(p.remote.id):p.job>=0?E.types[t.lots[p.job]?.[0]||0][0]+' № '+(p.job+1):'Ищет работу')+' · образование '+p.edu+(p.course?' · курс, осталось дней '+p.course:'')+'</p>')
+out('<div class=ecoLine><b>'+name+' · '+p.age+' г.</b><span>'+(t.wallets[j]??12)+' ◈</span></div><p>'+(E.workStatus(p)||(p.remote?'Работа · '+nameOf(p.remote.id):p.job>=0?E.types[t.lots[p.job]?.[0]||0][0]+' № '+(p.job+1):'Ищет работу'))+' · образование '+p.edu+(p.course?' · курс, осталось дней '+p.course:'')+'</p>')
 btn(el,E.socialTraits[E.trait(p)]+' · история ↗',()=>lifeStory(p),'slim')
-if(p.age<68&&!p.course&&p.edu<(a.levels[13]?3:2)&&a.levels[8]){
+if(E.canWork(p)&&!p.course&&p.edu<(a.levels[13]?3:2)&&a.levels[8]){
 let b=btn(el,'Обучение · 2 дня · 25 ◈',async()=>{if(await act('study',p.origin,p.identity))familyJournal(house)},'slim')
 b.disabled=t.cash<25}
 if(people[j]?.personKey===p.origin+'/'+p.identity&&current()?.c.id===id)btn(el,'Наблюдать · '+name,()=>follow(j),'slim')
@@ -3501,7 +3506,7 @@ if(t.reports?.length){
 html(page,'<small>ИТОГИ ДНЕЙ · ЖИТЕЛИ / СЧАСТЬЕ / БАЛАНС</small>')
 for(let d of t.reports)html(page,'<div class=mLine><span>День '+d.day+'</span><b>'+delta(d.change)+' чел.　'+d.health+'%　'+(priv?'•••':delta(d.income))+' ◈</b></div>')}
 let jobs=E.hiring(t,net),ps=E.peopleOf(t)
-let requests=[[ps.findIndex(p=>p.home<0),'Нужно жильё',1],[ps.findIndex(p=>p.meal===false&&t.day>1),'Не получил еду',2],[ps.findIndex((p,i)=>p.age<68&&!p.remote&&!Number.isInteger(jobs[i])),'Ищу работу',4]]
+let requests=[[ps.findIndex(p=>p.home<0),'Нужно жильё',1],[ps.findIndex(p=>p.meal===false&&t.day>1),'Не получил еду',2],[ps.findIndex((p,i)=>E.jobSeeker(p,jobs[i]??-1)),'Ищу работу',4]]
 html(page,'<small>ЖИТЕЛИ</small>')
 let visible=0
 for(let [i,msg,k] of requests)if(i>=0){

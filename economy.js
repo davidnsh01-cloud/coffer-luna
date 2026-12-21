@@ -429,16 +429,27 @@ function peopleOf(t){
 let arr=t.families||[]
 while(arr.length<t.pop){let i=arr.length;arr.push({identity:(t.serial=(t.serial??0)+1)-1,age:16+(i*13+t.id)%48,edu:i%3,house:t.id+'/'+Math.floor(((t.serial||i+1)-1)/3),job:-1,origin:t.id})}
 arr.length=t.pop;return arr}
+const canWork=p=>p?.age>=16&&p.age<68
+const canOpenShop=p=>canWork(p)&&p.age>=21
+const jobSeeker=(p,assigned=p.job)=>canWork(p)&&!(assigned>=0)&&!p.remote
+function workStatus(p){
+if(p?.age>=68)return 'На пенсии'
+if(p?.age<6)return 'Дошкольник'
+if(p?.age<16)return 'Учится'
+return ''}
+function clearEmployment(p){
+p.job=-1
+delete p.remote;delete p.bus;delete p.transfer;delete p.intern}
 function hiring(t,net=network(t)){
 let slots=[],jobs=[],ps=peopleOf(t)
 t.lots.forEach(([k,l],i)=>{if(net.access[i]&&!closed(t,i)&&types[k][2])slots.push({i,n:types[k][2]*l,edu:[7,13,4].includes(k)?2:[8,15,23,24].includes(k)?1:0})})
 let by=new Map(slots.map(a=>[a.i,a]))
 for(let a of slots.filter(a=>recipe[t.lots[a.i][0]]||[11,12,5,7,8,15,17,3].includes(t.lots[a.i][0])).sort((a,b)=>b.edu-a.edu)){
-let j=ps.findIndex((p,i)=>p.job===a.i&&jobs[i]==null&&p.age<68&&p.edu>=a.edu)
-if(j<0)j=ps.findIndex((p,i)=>jobs[i]==null&&p.age<68&&p.edu>=a.edu)
+let j=ps.findIndex((p,i)=>p.job===a.i&&jobs[i]==null&&canWork(p)&&p.edu>=a.edu)
+if(j<0)j=ps.findIndex((p,i)=>jobs[i]==null&&canWork(p)&&p.edu>=a.edu)
 if(j>=0){jobs[j]=a.i;a.n--}}
-ps.forEach((p,i)=>{if(jobs[i]!=null)return;let a=by.get(p.job);if(a?.n&&p.edu>=a.edu&&p.age<68){jobs[i]=a.i;a.n--}})
-for(let [i,p] of ps.entries())if(jobs[i]==null&&p.age<68){
+ps.forEach((p,i)=>{if(jobs[i]!=null)return;let a=by.get(p.job);if(a?.n&&p.edu>=a.edu&&canWork(p)){jobs[i]=a.i;a.n--}})
+for(let [i,p] of ps.entries())if(jobs[i]==null&&canWork(p)){
 let best
 for(let a of slots)if(a.n&&a.edu<=p.edu&&(!best||a.edu>best.edu||a.edu===best.edu&&a.n>best.n))best=a
 if(best){jobs[i]=best.i;best.n--}}
@@ -631,7 +642,7 @@ let candidates=shops.filter(b=>!t.business?.[b.i]?.owner&&b.capacity>0)
 if(!candidates.length)return byKey
 let best=-1,high=-Infinity
 for(let [i,p] of ps.entries()){
-if(p.age<21||p.age>=68||p.home<0||p.strained||taken.has(p.house)||t.wallets[i]<76)continue
+if(!canOpenShop(p)||p.home<0||p.strained||taken.has(p.house)||t.wallets[i]<76)continue
 let score=(p.practice?.[5]||0)+(p.practice?.[11]||0)+Math.min(20,(t.wallets[i]-76)/5)+(trait(p)===3?4:0)
 if(score>high){best=i;high=score}}
 if(best<0)return byKey
@@ -707,10 +718,10 @@ function career(p,kind){
 let xp=p?.practice?.[kind]||0
 return {kind,xp,rank:xp>=24?2:xp>=8?1:0}}
 function resident(t,i,assign=hiring(t)){
-let k=t.lots[assign[i]]?.[0]||0,p=peopleOf(t)[i],wage=k?7+(p?.edu||0)*2+(k%3):p?.age>=68?4:0,tax=k?2+t.policy:0,expense=2+(p?.deed?1:0)+(p?.rent??(1+i%3))-(p?.aid||0),balance=t.wallets?.[i]??(12+i%9)
-if(!k&&p?.remote&&p.age<68){wage=7+p.edu*2+p.remote.kind%3;tax=2+t.policy;expense+=p.remote.train?1:2}
+let p=peopleOf(t)[i],k=canWork(p)?t.lots[assign[i]]?.[0]||0:0,wage=k?7+(p?.edu||0)*2+(k%3):p?.age>=68?4:0,tax=k?2+t.policy:0,expense=2+(p?.deed?1:0)+(p?.rent??(1+i%3))-(p?.aid||0),balance=t.wallets?.[i]??(12+i%9)
+if(!k&&p?.remote&&canWork(p)){wage=7+p.edu*2+p.remote.kind%3;tax=2+t.policy;expense+=p.remote.train?1:2}
 let bonus=[5,11].includes(k)&&t.business?.[assign[i]]?.kind===k?t.business?.[assign[i]]?.bonus||0:0
-let profession=career(p,k||(p?.age<68?p?.remote?.kind:0))
+let profession=career(p,k||(canWork(p)?p.remote?.kind:0))
 wage+=bonus+profession.rank
 return {profession,wage,tax,expense,balance,bonus,net:wage-tax-expense}}
 function rate(t){return t.output||[0,0,0]}
@@ -953,6 +964,7 @@ return Math.max(0,solo.time+3-(walk+1+r.time))}
 function busOptions(t){
 let net=network(t),nav=navigatorFor(t),work=hiring(t,net),pairs=new Map()
 for(let [idx,p] of peopleOf(t).entries()){
+if(!canWork(p))continue
 let i=p.home,j=work[idx]??p.remote?.stop
 if(!(i>=0&&j>=0)||p.bus!=null||!net.access[i])continue
 let key=i+'/'+j
@@ -988,7 +1000,7 @@ for(let {t,work,stop,rail} of cities.values()){
 let remaining=new Map()
 for(let [i,p] of t.families.entries()){
 let prev=p.remote;delete p.remote
-if(work[i]!=null||p.age>=68||before.get(t).power<0)continue
+if(work[i]!=null||!canWork(p)||before.get(t).power<0)continue
 for(let id of t.connections){
 let dest=cities.get(id)
 if(!dest?.t.connections.includes(t.id)||!t.routes?.includes(id)||before.get(dest.t).power<0)continue
@@ -1011,6 +1023,7 @@ b.started=true;b.path=route?.path||[];b.avoided=0;b.riders=0;b.suspended=!route;
 return route})
 for(let [idx,p] of ps.entries()){
 delete p.bus;delete p.transfer
+if(!canWork(p))continue
 let best=-1,value=0,second=-1,dest=work[idx]??p.remote?.stop
 for(let [n,r] of routes.entries())if(r){
 let score=busDemand(net,nav,r,p.home,dest)
@@ -1207,7 +1220,7 @@ let promoted=career(p,kind).rank
 if(promoted>rank)remember(p,t.day,types[kind][0]+' · '+(promoted===1?'специалист':'мастер')+' · со следующей смены +1 ◈')}
 
 if(home>=0&&p.bus==null){if(p.job>=0)travel(home,p.job,1);else if(p.remote)travel(home,p.remote.stop,1)}
-p.meal=false;if(t.day%24===0){p.age++;if(p.age===68)remember(p,t.day,'Выход на пенсию')
+p.meal=false;if(t.day%24===0){p.age++;if(p.age===68){clearEmployment(p);remember(p,t.day,'Выход на пенсию')}
 if(p.age>=78){
 let inherited=Object.values(t.business||{}).find(f=>f.owner===socialKey(p))
 p.ancestors=[{generation:p.generation||1,edu:p.edu,fulfilled:p.fulfilled||0,profession:Object.keys(p.practice||{}).find(k=>p.practice[k]>=24)},...(p.ancestors||[]).slice(0,3)]
@@ -1217,7 +1230,7 @@ if(p.course){
 if(p.age>=68)p.course=0
 else if(a.levels[8]&&a.power>=0&&!--p.course){
 p.edu=Math.min(3,p.edu+1);remember(p,t.day,'Курс окончен · образование '+p.edu)}
-}else if(net.school[home]&&(t.day%8===i%8||trait(p)===2&&t.day%8===(i+4)%8)&&p.edu<(a.levels[13]?3:2)){
+}else if(p.age>=6&&p.age<68&&net.school[home]&&(t.day%8===i%8||trait(p)===2&&t.day%8===(i+4)%8)&&p.edu<(a.levels[13]?3:2)){
 p.edu++;remember(p,t.day,'Образование · уровень '+p.edu)}
 return Math.max(0,v.balance+v.net)})
 // Freight runs after the morning peak. Keep a quarter of commuter traffic.
@@ -1557,6 +1570,7 @@ s.satellites=(s.satellites||[]).filter(v=>{let t=s.towns[v.id];t.cash+=25;t.scie
 // only for this day, before construction and migration change the city.
 let venues=new Map(),all=Object.values(s.towns),before=new Map(),morning=new Map()
 for(let t of all){
+for(let p of peopleOf(t))if(!canWork(p))clearEmployment(p)
 let net=network(t),work=hiring(t,net)
 morning.set(t,{net,work})
 before.set(t,cityStats(t,s,net,work))}
@@ -1599,7 +1613,7 @@ let candidates=new Map()
 for(let p of t.families){
 let f=candidates.get(p.house)||{size:0,stress:0,cool:false}
 if(p.bond>=5){f.friends??={};f.friends[p.friendCity]=(f.friends[p.friendCity]||0)+1;if(p.friendCity===t.id&&!p.partner)f.stress-=2}
-f.size++;f.stress+=(p.strained?6:0)+(p.job===-1&&!p.remote&&p.age<68?2:0)
+f.size++;f.stress+=(p.strained?6:0)+(jobSeeker(p)?2:0)
 if(p.remote||p.tier==null||p.movedAt!=null&&ep-p.movedAt<9)f.cool=true
 candidates.set(p.house,f)}
 let choice=null,best=9
@@ -1759,7 +1773,7 @@ t.cash-=plan.cost;t.projectsBuilt=(t.projectsBuilt||0)+kinds.length
 logTx(t,'build',-plan.cost,title);points(t,12*kinds.length);return ''}
 if(op==='supplyCouncil')return fillTender(s,t,n,k)
 if(op==='labRun'){
-let lab=t.lots.findIndex(([kind],i)=>kind===29&&t.families.some(p=>p.job===i&&career(p,29).rank===2&&p.age<68))
+let lab=t.lots.findIndex(([kind],i)=>kind===29&&t.families.some(p=>p.job===i&&career(p,29).rank===2&&canWork(p)))
 if(lab<0||a.power<0||!network(t).access[lab])return 'Нужны мастер в космическом центре, дорога и энергия'
 if(t.labDay===t.day||t.goods[1]<3)return 'Нужны 3 детали и свободный стенд'
 t.labDay=t.day;t.goods[1]-=3;t.science=(t.science||0)+12
@@ -1768,14 +1782,14 @@ return ''}
 if(op==='buyFood')return buyFood(s,t,n,k)
 if(op==='intern'){
 let i=t.families.findIndex(v=>v.origin===n&&v.identity===k),p=t.families[i]
-if(!p||p.age>=68||!a.levels[8]||a.power<0||t.cash<20)return 'Нужны школа, энергия и 20 ◈'
+if(!canWork(p)||!a.levels[8]||a.power<0||t.cash<20)return 'Нужны школа, энергия и 20 ◈'
 let {kind,xp}=resident(t,i).profession
 if(!kind||xp>20||p.intern)return 'Стажировка недоступна'
 p.intern={kind,left:4};t.cash-=20;logTx(t,'build',-20,'Практика · '+types[kind][0])
 remember(p,t.day,'Стажировка · '+types[kind][0]);return ''}
 if(op==='study'){
 let p=t.families.find(v=>v.origin===n&&v.identity===k)
-if(!p||p.age>=68||!a.levels[8]||p.edu>=(a.levels[13]?3:2)||t.cash<25||p.course)return 'Обучение недоступно'
+if(!canWork(p)||!a.levels[8]||p.edu>=(a.levels[13]?3:2)||t.cash<25||p.course)return 'Обучение недоступно'
 p.course=2;t.cash-=25;logTx(t,'build',-25,'Курс подготовки')
 remember(p,t.day,'Начало обучения за счёт города');return ''}
 if(op==='rescue'){
@@ -1860,6 +1874,6 @@ if(t.cash>24||a.income>0||t.relief===t.day)return 'Резерв доступен
 t.relief=t.day;t.cash+=60;logTx(t,'tax',60,'Резерв бюджета')
 }else return advanced(s,p,t,op,n,k)
 return ''}
-return {shopStyles,trait,socialKey,socialTraits,aspirations,tenders,councilTown,councilRound,suppliers,priority,shareReserve,busUpgrade,busOptions,charters,neighbourhoods,blockPlans,districtPreview,homePrice,closed,parcel,strata,densityPlan,mayorAdvice,suggestLot,programmes,mayorPath,cityOrder,expansion,survey,groundMap,navigatorFor,commute,streetGraph,starter,proposal,impact,layout,design,previewFlight,runFlights,flightLive,lunarBody,earthBody,rocketParts:S.PARTS,sfsParts:S.SFS_PARTS,partById:S.PART_BY_ID,compileBlueprint:S.compileBlueprint,rocketPresets:S.PRESETS,orbitInfo:S.orbitInfo,predictEncounter:S.predictEncounter,conicPoints:S.conicPoints,normalizeConfig:S.normalizeConfig,G0:S.G0,AU_M:S.AU_M,SUN:S.SUN,PLANETS:S.PLANETS,BODY_BY_ID:S.BODY_BY_ID,MOON:S.MOON,MARS:S.MARS,EARTH:S.EARTH,CELL_M:S.CELL_M,marsBody:S.marsBody,planetPos:S.planetPos,targetBody:S.targetBody,bodyOf:S.bodyOf,qRot:S.qRot,qConj:S.qConj,computeInertia:S.computeInertia,CofferChain:C,cofferSnapshot,COLONY_MODULES,colonyStats,spaceportAllowed,initMarket,extent,zoneReason,configure,advance,network,link,plan,population,locks,locked,demand,resources,recipe,peopleOf,scales,hiring,tier,capacity,kindOf,districts,medals,price,laneCost,goods,quote,rate,bonus,town,resident,rawPower,act,fresh,cities,stats,tasks,ready,types,owner,governor,count}
+return {canWork,canOpenShop,jobSeeker,workStatus,shopStyles,trait,socialKey,socialTraits,aspirations,tenders,councilTown,councilRound,suppliers,priority,shareReserve,busUpgrade,busOptions,charters,neighbourhoods,blockPlans,districtPreview,homePrice,closed,parcel,strata,densityPlan,mayorAdvice,suggestLot,programmes,mayorPath,cityOrder,expansion,survey,groundMap,navigatorFor,commute,streetGraph,starter,proposal,impact,layout,design,previewFlight,runFlights,flightLive,lunarBody,earthBody,rocketParts:S.PARTS,sfsParts:S.SFS_PARTS,partById:S.PART_BY_ID,compileBlueprint:S.compileBlueprint,rocketPresets:S.PRESETS,orbitInfo:S.orbitInfo,predictEncounter:S.predictEncounter,conicPoints:S.conicPoints,normalizeConfig:S.normalizeConfig,G0:S.G0,AU_M:S.AU_M,SUN:S.SUN,PLANETS:S.PLANETS,BODY_BY_ID:S.BODY_BY_ID,MOON:S.MOON,MARS:S.MARS,EARTH:S.EARTH,CELL_M:S.CELL_M,marsBody:S.marsBody,planetPos:S.planetPos,targetBody:S.targetBody,bodyOf:S.bodyOf,qRot:S.qRot,qConj:S.qConj,computeInertia:S.computeInertia,CofferChain:C,cofferSnapshot,COLONY_MODULES,colonyStats,spaceportAllowed,initMarket,extent,zoneReason,configure,advance,network,link,plan,population,locks,locked,demand,resources,recipe,peopleOf,scales,hiring,tier,capacity,kindOf,districts,medals,price,laneCost,goods,quote,rate,bonus,town,resident,rawPower,act,fresh,cities,stats,tasks,ready,types,owner,governor,count}
 })()
 if(typeof module!=='undefined')module.exports=Engine
