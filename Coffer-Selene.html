@@ -1749,6 +1749,12 @@ let path=[]
 for(let v=b;v;v=seen.get(v))path.unshift(v.i)
 return path}
 const link=(a,b)=>Math.min(a,b)+'/'+Math.max(a,b)
+function polyFit(cell,step){
+if(cell.length<3)return 0
+let cx=0,cz=0;for(let q of cell){cx+=q.x;cz+=q.z};cx/=cell.length;cz/=cell.length
+let r=Infinity,a=cell.at(-1)
+for(let b of cell){let dx=b.x-a.x,dz=b.z-a.z;r=Math.min(r,Math.abs(dx*(cz-a.z)-dz*(cx-a.x))/Math.max(1e-8,Math.hypot(dx,dz)));a=b}
+return Math.min(1,r/(step*.36))}
 // A survey records stable edge and parcel IDs. Replay never depends on current occupancy.
 function survey(d,t,n,k){
 if(!Array.isArray(n)||n.length!==4||!n.every(v=>Number.isFinite(v)&&Math.abs(v)<500)||![1,2,3,4].includes(k))return {error:'Выбери две точки на земле'}
@@ -1764,7 +1770,7 @@ let [x,z]=snap(n[0],n[1]),[u,v]=snap(n[2],n[3]),len=Math.hypot(u-x,v-z),step=d.s
 if(len<step*.28)return {error:'Протяни линию через свободную землю'}
 let dx=(u-x)/len,dz=(v-z)/len
 let side=p=>(p.z-z)*dx-(p.x-x)*dz,along=p=>(p.x-x)*dx+(p.z-z)*dz
-let crossings=new Map(),jobs=[],splits=[],nodes=[],front=[],protectedLots=[],eps=step*1e-6
+let crossings=new Map(),jobs=[],splits=[],nodes=[],front=[],protectedLots=[],narrowLots=[],edges=[],edgeSet=new Set(),previewGood=[],previewVerge=[],buildableCount=0,vergeCount=0,eps=step*1e-6,minBuildFit=.52
 function crossing(a,b){
 let key=link(a.num,b.num)
 if(crossings.has(key))return crossings.get(key)
@@ -1773,8 +1779,8 @@ let hit={key,a:a.num,b:b.num,f,p,t:along(p)}
 crossings.set(key,hit);return hit}
 function assign(h){
 if(h.index!=null)return h.index
-if(h.f<1e-6)return h.a
-if(h.f>1-1e-6)return h.b
+if(h.f<.20)return h.a
+if(h.f>.80)return h.b
 h.index=d.nodes.length+nodes.length;nodes.push(h.p);splits.push([h.a,h.b,h.f]);return h.index}
 let dist=0
 for(let [i,p] of d.lots.entries()){
@@ -1785,19 +1791,43 @@ a=b}
 if(hits.length!==2)continue
 let [l,r]=hits.sort((a,b)=>a.t-b.t)
 if(r.t<=eps||l.t>=len-eps||r.t-l.t<eps)continue
-if(t.lots[i][0]||t.sites?.[i]){protectedLots.push(i);continue}
 let left=assign(l),right=assign(r)
 if(left===right)continue
-if(p.cell.some((a,j)=>link(a.num,p.cell[(j+1)%p.cell.length].num)===link(left,right)))continue
-jobs.push([i,left,right]);front.push([l.p,r.p]);dist+=(r.t-l.t)/step}
+let ek=link(left,right)
+if(p.cell.some((a,j)=>link(a.num,p.cell[(j+1)%p.cell.length].num)===ek)){
+if(!edgeSet.has(ek)){edgeSet.add(ek);edges.push([left,right]);front.push([d.nodes[left],d.nodes[right]]);dist+=d.nodes[left].distanceTo(d.nodes[right])/step}
+continue}
+if(t.lots[i][0]||t.sites?.[i]){protectedLots.push(i);continue}
+let leftPt=left<d.nodes.length?d.nodes[left]:l.p,rightPt=right<d.nodes.length?d.nodes[right]:r.p
+let simCell=[]
+for(let j=0;j<p.cell.length;j++){
+let ca=p.cell[j],cb=p.cell[(j+1)%p.cell.length],ck=link(ca.num,cb.num)
+simCell.push(ca)
+if(left>=d.nodes.length&&ck===l.key)simCell.push(leftPt)
+else if(right>=d.nodes.length&&ck===r.key)simCell.push(rightPt)}
+let li=simCell.indexOf(leftPt),ri=simCell.indexOf(rightPt)
+if(li<0||ri<0)continue
+if(li>ri)[li,ri]=[ri,li]
+let first=simCell.slice(li,ri+1),second=simCell.slice(ri).concat(simCell.slice(0,li+1))
+if(first.length<3||second.length<3){
+if(!edgeSet.has(ek)){edgeSet.add(ek);edges.push([left,right]);front.push([leftPt,rightPt]);dist+=leftPt.distanceTo(rightPt)/step}
+continue}
+let fitA=polyFit(first,step),fitB=polyFit(second,step)
+if(k!==4&&((p.fit??1)<.62||Math.max(fitA,fitB)<.50)){narrowLots.push(i);continue}
+for(let [poly,fit] of [[first,fitA],[second,fitB]]){
+if(fit>=minBuildFit){buildableCount++;previewGood.push(poly)}
+else{vergeCount++;previewVerge.push(poly)}}
+jobs.push([i,left,right]);front.push([leftPt,rightPt]);dist+=leftPt.distanceTo(rightPt)/step}
 if(protectedLots.length)return {error:'Мешает здание № '+(protectedLots[0]+1),protectedLots}
-if(!jobs.length)return {error:'Проведи линию поперёк участка'}
+if(narrowLots.length)return {error:'Слишком узкий участок — здание не влезет. Сдвинь линию или веди по границе',protectedLots:narrowLots,narrowLots}
+if(jobs.length>0&&k!==4&&buildableCount===0)return {error:'Слишком узкие участки — ни одно здание не влезет. Сдвинь линию или веди по границе',protectedLots:jobs.map(j=>j[0]),narrowLots:jobs.map(j=>j[0])}
+if(!jobs.length&&!edges.length)return {error:'Проведи линию поперёк участка'}
 if(jobs.length>60||t.lots.length+jobs.length>2000)return {error:'Слишком много участков для одной улицы'}
 let cost=Math.ceil(dist*[0,2,3,6,1][k])
 let queue=[d.lots[0].cell[0]],reach=new Set(queue.map(a=>a.num))
 for(let a of queue)for(let b of a.neighbors)if(!reach.has(b.num)&&(t.roads[link(a.num,b.num)]||k===4&&t.walk?.[link(a.num,b.num)])){reach.add(b.num);queue.push(b)}
-let connected=jobs.some(([,a,b])=>reach.has(a)||reach.has(b))||splits.some(([a,b])=>reach.has(a)&&(t.roads[link(a,b)]||k===4&&t.walk?.[link(a,b)]))
-return {cut:{jobs,splits},front,cost,connected}}
+let connected=jobs.some(([,a,b])=>reach.has(a)||reach.has(b))||edges.some(([a,b])=>reach.has(a)||reach.has(b))||splits.some(([a,b])=>reach.has(a)&&(t.roads[link(a,b)]||k===4&&t.walk?.[link(a,b)]))
+return {cut:edges.length?{jobs,splits,edges}:{jobs,splits},front,cost,connected,buildable:buildableCount,verge:vergeCount,previewGood,previewVerge}}
 function subdivide(d,cut,t=null,k=0){
 let split=new Map(),changed=new Map(cut.jobs.map(([i,a,b])=>[i,[a,b]]))
 for(let [a,b,f] of cut.splits){
@@ -1814,10 +1844,7 @@ let m=split.get(link(a.num,b.num));if(m)out.push(m)}
 return out}
 function update(p,cell){
 p.cell=cell;p.gate=cell[0];p.v=cell.reduce((v,n)=>v.add(n),cell[0].clone().set(0,0,0)).multiplyScalar(1/cell.length)
-let radius=Infinity,a=cell.at(-1)
-for(let b of cell){let dx=b.x-a.x,dz=b.z-a.z
-radius=Math.min(radius,Math.abs(dx*(p.v.z-a.z)-dz*(p.v.x-a.x))/Math.max(1e-8,Math.hypot(dx,dz)));a=b}
-p.fit=Math.min(1,radius/(d.step*.36))}
+p.fit=polyFit(cell,d.step)}
 let count=d.lots.length
 for(let i=0;i<count;i++){
 let p=d.lots[i],cell=p.cell=insert(p.cell,true)
@@ -1833,6 +1860,9 @@ if(t.zones[i])t.zones[j]=t.zones[i]
 if(t.wards?.[i])t.wards[j]=t.wards[i]
 if(k===4)(t.walk??={})[link(a,b)]=1
 else t.roads[link(a,b)]=k}}
+if(t&&cut.edges?.length)for(let [a,b] of cut.edges){
+if(k===4)(t.walk??={})[link(a,b)]=1
+else t.roads[link(a,b)]=Math.max(t.roads[link(a,b)]||0,k)}
 for(let list of [d.highways,d.optional])list.forEach((path,i)=>{if(path)list[i]=insert(path,false)})}
 function reconnect(d){
 for(let a of d.nodes)a.neighbors=[]
@@ -2430,7 +2460,7 @@ t.lots.forEach(([type,l],i)=>{if(type===k&&l<4&&net.access[i]&&(n<0||l<t.lots[n]
 if(n>=0&&price(t,k,t.lots[n][1])<=t.cash)return n
 let g=graph(t)
 let empty=t.lots.findIndex(([type],i)=>!type&&net.access[i]&&!t.zones[i]&&!t.sites?.[i]&&(g.fit[i]??1)>=.55&&!padConflict(t,[i],k))
-if(empty<0)empty=t.lots.findIndex(([type],i)=>!type&&net.access[i]&&!t.zones[i]&&!t.sites?.[i]&&(g.fit[i]??1)>=.35&&!padConflict(t,[i],k))
+if(empty<0)empty=t.lots.findIndex(([type],i)=>!type&&net.access[i]&&!t.zones[i]&&!t.sites?.[i]&&(g.fit[i]??1)>=.52&&!padConflict(t,[i],k))
 return empty<0?n:empty}
 const neighbourhoods=[
 ['Садовые улицы',[1,1,6,2],'Два дома, парк и ферма'],
@@ -2441,7 +2471,7 @@ let spec=neighbourhoods[index]
 if(!Number.isInteger(index)||!spec||!(t.mayorStep>=1))return []
 let net=network(t),g=graph(t),open=[],pad=t.lots.findIndex(([k])=>k===29),tile=pad>=0?groundMap(t):null
 for(let [i,[k]] of t.lots.entries()){
-if(k||!net.access[i]||!net.wet[i]||g.fit[i]<.35||t.zones[i]||t.sites?.[i])continue
+if(k||!net.access[i]||!net.wet[i]||g.fit[i]<.52||t.zones[i]||t.sites?.[i])continue
 if(tile&&tile.lots[i].v.distanceTo(tile.lots[pad].v)<tile.step*3.5)continue
 if(spec[1].some(b=>locked(t,b)))continue
 open.push(i)}
@@ -2935,7 +2965,7 @@ let needZone=demand(t,a),g=graph(t),projects=t.sites??={}
 let crews=1+Math.min(3,Math.floor(t.pop/150))
 for(let j of Object.keys(t.zones).sort((a,b)=>Number(!!projects[b])-Number(!!projects[a])||net.value[b]-net.value[a])){
 let k=t.zones[j]
-if(g.fit[j]<.35||!net.wet[j]||a.power<0||a.water<0||a.sewer<0)continue
+if(g.fit[j]<.52||!net.wet[j]||a.power<0||a.water<0||a.sewer<0)continue
 if(projects[j]){
 if(--projects[j]===0){
 if(k===1)t.settled=true
@@ -2947,7 +2977,7 @@ projects[j]=[10,4].includes(k)?2:1;needZone[k]=Math.max(0,needZone[k]-Math.max(1
 
 function zoneReason(t,i,s){
 let a=stats(t,s),h=network(t),k=t.zones[i]
-return graph(t).fit[i]<.35?'Зелёная полоса · слишком узко':!h.access[i]?'Нужна дорога':!h.wet[i]?'Подведи трубы по улице':a.power<0?'Не хватает энергии':a.water<0||a.sewer<0?'Проверь воду и стоки':t.sites?.[i]?'Идёт стройка · осталось дней '+t.sites[i]:k===1&&h.value[i]<40?'Низкая цена земли':!demand(t,a)[k]?'Пока нет спроса':'В очереди застройщика'}
+return graph(t).fit[i]<.52?'Зелёная полоса · слишком узко':!h.access[i]?'Нужна дорога':!h.wet[i]?'Подведи трубы по улице':a.power<0?'Не хватает энергии':a.water<0||a.sewer<0?'Проверь воду и стоки':t.sites?.[i]?'Идёт стройка · осталось дней '+t.sites[i]:k===1&&h.value[i]<40?'Низкая цена земли':!demand(t,a)[k]?'Пока нет спроса':'В очереди застройщика'}
 function cofferSnapshot(s,u,cityId){
 let mk=initMarket(s),ch=C.initChain(s),t=s.towns[cityId]
 if(!t)return null
@@ -3127,7 +3157,7 @@ function findBestOutskirtsPad(t){
 let tile=groundMap(t),g=graph(t),net=network(t),conn=-1,connR=-1,unconn=-1,unconnScore=-1e9
 let maxR=0;for(let j=0;j<tile.lots.length;j++){let r=tile.lots[j].v.length();if(r>maxR)maxR=r}
 for(let j=0;j<tile.lots.length;j++){
-if(t.lots[j]?.[0]||t.zones?.[j]||g.fit[j]<.35||!spaceportAllowed(t,j,tile,maxR))continue
+if(t.lots[j]?.[0]||t.zones?.[j]||g.fit[j]<.52||!spaceportAllowed(t,j,tile,maxR))continue
 let r=tile.lots[j].v.length()
 if(net.access[j]){if(r>connR){connR=r;conn=j}}
 else{let sc=r-tile.lots[j].v.distanceTo(tile.lots[0].v)*.1;if(sc>unconnScore){unconnScore=sc;unconn=j}}}
@@ -3458,7 +3488,7 @@ let [old,l]=t.lots[n],cost=price(t,k,l);if(k===29&&!old&&t.lots.some(b=>b[0]===2
 if(!old&&k!==29&&padConflict(t,[n],k))return 'Слишком близко к космоцентру'
 if(!old&&k===29&&!spaceportAllowed(t,n))return 'Космоцентр строят за городом — вдали от жилых домов'
 if(!old&&k===28&&!generator(t.id).c.near.some(c=>c.r<0))return "Порт нужен в прибрежном городе";if(!old&&locked(t,k))return 'Откроется при населении '+locks[k]
-if(!old&&graph(t).fit[n]<.35)return 'Слишком узко для здания. Здесь останется зелёная полоса'
+if(!old&&graph(t).fit[n]<.52)return 'Слишком узко для здания. Здесь останется зелёная полоса'
 if(!old&&!network(t).access[n])return 'Проведи дорогу вдоль участка'
 if(old&&k!==old||l>=4)return 'Недоступно'
 if(t.cash<cost)return 'Недостаточно монет'
@@ -6956,19 +6986,24 @@ for(let b of p.cell){let cross=(b.x-a.x)*(v.z-a.z)-(b.z-a.z)*(v.x-a.x);pos||=cro
 return !(pos&&neg)}
 function sketch(d,a){
 gesture.start??=a
-let v=gesture.start,n=[v.x,v.z,a.x,a.z],p=E.survey(d,cur(),n,tool.k),arr=[],lots=[]
+let v=gesture.start,n=[v.x,v.z,a.x,a.z],p=E.survey(d,cur(),n,tool.k),arr=[],lots=[],verge=[]
 gesture.line=p.error?null:n
 if(trace)dispose(trace)
 if(p.error)seg(arr,surface(v,.24),surface(a,.24))
 else for(let [u,w] of p.front){
 let r=V(w.z-u.z,0,u.x-w.x).normalize().multiplyScalar(d.step*.061)
 for(let sign of [-1,1])seg(arr,surface(u.clone().addScaledVector(r,sign),.21),surface(w.clone().addScaledVector(r,sign),.21))}
-for(let i of p.protectedLots||p.cut?.jobs.map(j=>j[0])||[]){
+if(p.error){
+for(let i of p.protectedLots||[]){
 let cell=d.lots[i].cell
-cell.forEach((u,j)=>seg(lots,surface(u,.15),surface(cell[(j+1)%cell.length],.15)))}
+cell.forEach((u,j)=>seg(lots,surface(u,.15),surface(cell[(j+1)%cell.length],.15)))}}
+else{
+for(let poly of p.previewGood||[])poly.forEach((u,j)=>seg(lots,surface(u,.15),surface(poly[(j+1)%poly.length],.15)))
+for(let poly of p.previewVerge||[])poly.forEach((u,j)=>seg(verge,surface(u,.15),surface(poly[(j+1)%poly.length],.15)))}
 trace=lines(d.root,arr,p.error?0xff604b:0xfff7c4)
 if(lots.length)lines(trace,lots,p.error?0xff512c:p.connected?0x74ffed:0xffbf6a)
-$('#hint').textContent=p.error||p.cost+' ◈ · Новых участков '+p.cut.jobs.length+' · '+(!p.connected?'Нет связи с центром':tool.k===4?'Только пешком':'Есть выезд')}
+if(verge.length)lines(trace,verge,0x5ca86c)
+$('#hint').textContent=p.error||p.cost+' ◈ · '+(p.cut.jobs.length===0&&p.cut.edges?.length?'Улица по границе участков':'Под застройку '+p.buildable+(p.verge?' · газон '+p.verge:''))+' · '+(!p.connected?'Нет связи с центром':tool.k===4?'Только пешком':'Есть выезд')}
 function preview(e){if(tool.op==='service')return testService(e)
 let d=current(),v=ground(e.clientX,e.clientY)
 if(!v||!d||tool.id!==id){if(gesture)gesture.line=null;return}

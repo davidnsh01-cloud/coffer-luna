@@ -2655,19 +2655,24 @@ for(let b of p.cell){let cross=(b.x-a.x)*(v.z-a.z)-(b.z-a.z)*(v.x-a.x);pos||=cro
 return !(pos&&neg)}
 function sketch(d,a){
 gesture.start??=a
-let v=gesture.start,n=[v.x,v.z,a.x,a.z],p=E.survey(d,cur(),n,tool.k),arr=[],lots=[]
+let v=gesture.start,n=[v.x,v.z,a.x,a.z],p=E.survey(d,cur(),n,tool.k),arr=[],lots=[],verge=[]
 gesture.line=p.error?null:n
 if(trace)dispose(trace)
 if(p.error)seg(arr,surface(v,.24),surface(a,.24))
 else for(let [u,w] of p.front){
 let r=V(w.z-u.z,0,u.x-w.x).normalize().multiplyScalar(d.step*.061)
 for(let sign of [-1,1])seg(arr,surface(u.clone().addScaledVector(r,sign),.21),surface(w.clone().addScaledVector(r,sign),.21))}
-for(let i of p.protectedLots||p.cut?.jobs.map(j=>j[0])||[]){
+if(p.error){
+for(let i of p.protectedLots||[]){
 let cell=d.lots[i].cell
-cell.forEach((u,j)=>seg(lots,surface(u,.15),surface(cell[(j+1)%cell.length],.15)))}
+cell.forEach((u,j)=>seg(lots,surface(u,.15),surface(cell[(j+1)%cell.length],.15)))}}
+else{
+for(let poly of p.previewGood||[])poly.forEach((u,j)=>seg(lots,surface(u,.15),surface(poly[(j+1)%poly.length],.15)))
+for(let poly of p.previewVerge||[])poly.forEach((u,j)=>seg(verge,surface(u,.15),surface(poly[(j+1)%poly.length],.15)))}
 trace=lines(d.root,arr,p.error?0xff604b:0xfff7c4)
 if(lots.length)lines(trace,lots,p.error?0xff512c:p.connected?0x74ffed:0xffbf6a)
-$('#hint').textContent=p.error||p.cost+' ◈ · Новых участков '+p.cut.jobs.length+' · '+(!p.connected?'Нет связи с центром':tool.k===4?'Только пешком':'Есть выезд')}
+if(verge.length)lines(trace,verge,0x5ca86c)
+$('#hint').textContent=p.error||p.cost+' ◈ · '+(p.cut.jobs.length===0&&p.cut.edges?.length?'Улица по границе участков':'Под застройку '+p.buildable+(p.verge?' · газон '+p.verge:''))+' · '+(!p.connected?'Нет связи с центром':tool.k===4?'Только пешком':'Есть выезд')}
 function preview(e){if(tool.op==='service')return testService(e)
 let d=current(),v=ground(e.clientX,e.clientY)
 if(!v||!d||tool.id!==id){if(gesture)gesture.line=null;return}
