@@ -168,8 +168,15 @@ selected=n;following=-1
 highlight(n)
 let [k,l]=cur().lots[n]
 function desc(j){let [,price,jobs,beds,power,food,cost]=E.types[j];return [({10:'выпуск деталей',11:'доход и текстиль',12:'+4 за трассу',13:'продуктивность +8%',14:'счастье +4, до +8',15:'+100 воды',16:'доход от туризма'})[j],jobs&&jobs+' вакансий',beds&&beds+' мест для жилья',power&&'энергия '+(power>0?'+':'')+power,food&&'еда +'+food,'расход '+cost+'/день',({5:'счастье +3',6:'малый парк · счастье +5',7:'счастье +6, быстрее заселение',8:'счастье +4, рост продуктивности',30:'большой парк · счастье +8, широкий охват',31:'ботанический сад · счастье +8, оранжерея'})[j]].filter(Boolean).join(' · ')}
-box(E.types[k][0],'<p>Участок № '+(n+1)+' · В казне '+cur().cash+' ◈</p>')
+box(cur().fields?.[n]?'Посевное поле':E.types[k][0],'<p>Участок № '+(n+1)+' · В казне '+cur().cash+' ◈</p>')
 if(!own()){dlg.insertAdjacentHTML('beforeend','<p>Строить может только владелец города.</p>');return}
+if(!k){
+ let t=cur(),area=t.fields?.[n],crops=E.fieldSupply(t)
+ if(area||!t.zones[n]&&!t.sites?.[n])btn(dlg,area?'Убрать посевы · '+area+' м²':'Засеять поле · 12 ◈',async()=>{if(await act('field',[n],area?0:1)){dlg.close();rebuild()}},'slim').id='fieldLot'
+ if(area){
+ dlg.insertAdjacentHTML('beforeend','<p>'+(E.network(t).access[n]?'Есть подъезд':'Проведи дорогу по краю поля')+' · В работе '+crops.used+' из '+crops.area+' м² подключённых полей города. Агроферма обслуживает 400 м² за уровень. Зимой урожай вдвое ниже.</p>')
+ return
+ }}
 let parcel=E.parcel(cur(),n)
 dlg.insertAdjacentHTML('beforeend','<div class="cell">Цена земли · '+parcel.price+' ◈'+(parcel.capacity?' · выкуп места '+E.homePrice(parcel)+' ◈　Аренда '+parcel.rent+' ◈ за место в день':'')+'</div>')
 let buy=j=>async()=>{if(await act('build',n,j)){dlg.close();highlight(n)

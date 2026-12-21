@@ -236,11 +236,13 @@ let extent=E.extent(c.id),strength=c.pts.map(summit),alpine=Math.max(...strength
 let seed=(c.i+43)*311,random=()=>((seed=seed*16807%2147483647)/2147483647)
 let coldF=c._cold||0,aridF=c._arid||0
 let [ownL,ownD]=biomeColors(c)
-let county=[],state=[],pos=[],rgb=[],idx=[],effHs=[],pines=tile.pines=[],rocks=tile.rocks=[],cols=24
+let basinData=[],county=[],state=[],pos=[],rgb=[],idx=[],effHs=[],pines=tile.pines=[],rocks=tile.rocks=[],cols=24
 let rows=Math.min(18,Math.max(6,Math.ceil(poly[0].length()*(1-extent)*(alpine?.78:.52))))
 for(let j=0;j<nP;j++){
 let k=(j+1)%nP,a=poly[j],b=poly[k],u=city[j],v=city[k]
 let coast=c.near[j].r<0,[jL,jD]=cornerBiome(c.pts[j]),[kL,kD]=cornerBiome(c.pts[k])
+let waterKind=coast&&j===c.near.findIndex(n=>n.r<0)?1+((c.i*13)%9)*.1:
+ !coast&&!alpine&&aridF<.48&&c.i%4===1&&j===Math.floor(c.i/4)%nP?2:0
 for(let l=0;l<=rows;l++){
 if(l%4===0)yield
 let r=l/rows,eW=1-smooth(0,.62,1-r)
@@ -256,6 +258,14 @@ X*=unit;Y*=unit;Z*=unit
 let grain=granite(X*.122,Y*.122,Z*.122),broad=granite(X*.032,Y*.032,Z*.032),detail=granite(X*.47,Y*.47,Z*.47)
 let gate=l===rows?sampleClearExact(X,Y,Z):sampleClear(x,z)
 let initialGate=gate
+basinData.push(t,r,waterKind)
+let bank=0
+if(waterKind){
+ let bend=.48+.11*Math.sin(8*r+waterKind)+.035*Math.sin(17*r)
+ let dist=waterKind===2?Math.hypot((t-.5)*4.8,(r-.53)*3.95):
+ Math.min(Math.max(Math.abs(t-bend)/(.025+.037*r*r),(.14-r)*13),Math.max(Math.abs(t-bend-.64*(.63-r))/.019,(r-.64)*30,(.29-r)*24))
+ bank=1-smooth(1.25,2.45,dist)
+}
 if(crossing&&l>0&&l<rows){
 let {axis:dir,mid,half}=crossing,dx=x-mid.x,dz=z-mid.z
 let along=Math.abs(dx*dir.x+dz*dir.z),across=Math.abs(dx*dir.z-dz*dir.x)
@@ -268,6 +278,7 @@ let mass=blend(strength[j],strength[k],smooth(0,1,t))
 let rise=blend(c.massif,mass,smooth(.05,.94,r)),foot=smooth(0,.66+grain*.28,r)
 let height=(.45+rise*12.5)*crest(X,Y,Z)*foot*gate*(.15+1.06*broad)*(.53+.89*granite(X*.014,Y*.014,Z*.014))
 if(coast)height*=1-smooth(.68,1,r)
+if(bank)height*=1-bank
 if(crossing)original.push(gate>0?height*initialGate/gate:0)
 let effH=height-.045*(1-smooth(0,.22,height))
 effHs.push(effH)
@@ -309,15 +320,15 @@ else idx.push(m-1,m,n-1,n-1,m,n)
 if(i<cols&&l<rows){
 let grove=smooth(.34,.68,granite(X*.055+7,Y*.055-3,Z*.055+11)*.62+granite(X*.16,Y*.16,Z*.16)*.38)
 let edgeFade=smooth(.18,.52,gate)
-let prob=(.055+.62*grove)*edgeFade*(1-smooth(1.55,2.85,height))*(1-aridF*.65)
-if(gate>.18&&height<2.75&&random()<prob&&pines.length<1200){
+let prob=(.075+.76*grove)*edgeFade*(1-smooth(1.55,2.85,height))*(1-aridF*.65)
+if(!bank&&gate>.18&&height<2.75&&random()<prob&&pines.length<1200){
 let fu=.08+random()*.84,fv=.08+random()*.84,i00=(m-1)*3,i01=m*3,i10=(n-1)*3,i11=n*3
 let tx=blend(blend(pos[i00],pos[i01],fu),blend(pos[i10],pos[i11],fu),fv)
 let ty=blend(blend(pos[i00+1],pos[i01+1],fu),blend(pos[i10+1],pos[i11+1],fu),fv)
 let tz=blend(blend(pos[i00+2],pos[i01+2],fu),blend(pos[i10+2],pos[i11+2],fu),fv)
 let species=coldF>.55||height>line-1.5?6+Math.floor(random()*2):aridF>.45?8:height<1.35&&random()<.52?3+Math.floor(random()*3):Math.floor(random()*3)
 pines.push([tx,ty,tz,.56+random()*.78,species])
-}else if(gate>.35&&height>1.55&&height<line+.35&&random()<.042){
+}else if(!bank&&gate>.35&&height>1.55&&height<line+.35&&random()<.042){
 let fu=.12+random()*.76,fv=.12+random()*.76,i00=(m-1)*3,i01=m*3,i10=(n-1)*3,i11=n*3
 let rx=blend(blend(pos[i00],pos[i01],fu),blend(pos[i10],pos[i11],fu),fv)
 let ry=blend(blend(pos[i00+1],pos[i01+1],fu),blend(pos[i10+1],pos[i11+1],fu),fv)
@@ -327,7 +338,7 @@ if(crossing&&!continuousRidge(crossing,tile.step,pos,idx,effHs,original)){
 yield* countryRing(tile,band,P,C,meadow,streets,syncNeighbors,false);return}
 if(tile.range){dispose(tile.range);tile.range=null}
 if(tile.fringe){tile.fringe.forEach(o=>dispose(o));tile.fringe=null}
-tile.fringe=[lines(tile.root,county,0xfff8d5,.38),lines(tile.root,state,0xffc537,.87)];let geom=new T.BufferGeometry();geom.setAttribute('position',new T.Float32BufferAttribute(pos,3));geom.setIndex(idx);geom.computeVertexNormals()
+tile.fringe=[lines(tile.root,county,0xfff8d5,.38),lines(tile.root,state,0xffc537,.87)];let geom=new T.BufferGeometry();geom.setAttribute('position',new T.Float32BufferAttribute(pos,3));geom.setAttribute("basinUV",new T.Float32BufferAttribute(basinData,3));geom.setIndex(idx);geom.computeVertexNormals()
 let normals=geom.attributes.normal.array,ptsPerFace=(rows+1)*(cols+1)
 for(let j=0;j<nP;j++){
 let pj=(j+nP-1)%nP
@@ -551,6 +562,16 @@ for(let [x,y,z,h,j] of tile.pines){
 if(!tile.clearSpace(x,z,h*.41+.08))continue
 let hs=stoneHash(Math.floor(x*13),Math.floor(z*13),37)
 let hs2=stoneHash(Math.floor(x*19),Math.floor(z*19),71)
+if(hs2>.73&&tile.clearSpace(x+.56*h,z-.39*h,.49*h)){
+ let bx=x+.56*h,bz=z-.39*h
+ if(hs>.71&&!aridTile){
+  boxL.push([bx,y+.073*h,bz,.71*h,.135*h,.14*h,.42,'#634432'])
+  for(let sign of [-1,1])boxL.push([bx+sign*.357*h*Math.cos(.42),y+.074*h,bz-sign*.357*h*Math.sin(.42),.018*h,.11*h,.12*h,.42,'#cca06c'])
+ }else{
+  for(let n=0;n<3;n++){
+   let radius=(.09+.07*(n%2))*h
+   sphL.push([bx+(n-1)*.18*h,y+radius*.6,bz+.13*h*(n%2),radius*1.31,radius,radius,hs*4,snowTile?'#b0bec6':hs>.36?'#83918a':'#658942'])}
+ }}
 if(j<6&&!snowTile&&!aridTile&&hs2<.22&&tile.clearSpace(x-.48*h,z+.25*h,.31*h)){
 for(let r=0;r<3;r++){
 let bx=x+(-.62+r*.13)*h,bz=z+(.2+.1*(r%2))*h
@@ -1029,11 +1050,11 @@ float gB=texture2D(crags,wPos.xz*.16).b*bw.y+texture2D(crags,wPos.xy*.16).b*bw.z
 diffuseColor.rgb*=.955+.09*(gA*.6+gB*.4);
 `)}}
 function rockDetail(mat){
-mat.customProgramCacheKey=()=>'selene_rock_v6'
+mat.customProgramCacheKey=()=>'selene_rock_v7'
 mat.onBeforeCompile=sh=>{
 sh.uniforms.crags={value:cragMap}
-sh.vertexShader='varying vec3 hill,wPos,vNormalW;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nhill=position;\nwPos=(modelMatrix*vec4(position,1.)).xyz;\nvNormalW=normalize(mat3(modelMatrix)*normal);')
-sh.fragmentShader='varying vec3 hill,wPos,vNormalW;uniform sampler2D crags;\n'+sh.fragmentShader.replace('#include <color_fragment>',`
+sh.vertexShader='attribute vec3 basinUV;varying vec3 basin;varying vec3 hill,wPos,vNormalW;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nbasin=basinUV;hill=position;\nwPos=(modelMatrix*vec4(position,1.)).xyz;\nvNormalW=normalize(mat3(modelMatrix)*normal);')
+sh.fragmentShader='varying vec3 basin;varying vec3 hill,wPos,vNormalW;uniform sampler2D crags;\n'+sh.fragmentShader.replace('#include <color_fragment>',`
 #include <color_fragment>
 vec3 upDir=normalize(wPos);
 vec3 sNorm=normalize(vNormalW);
@@ -1067,6 +1088,22 @@ col=mix(col,snowTone,snowCap*.82);
 vec3 alpineCol=col*alpineTint*(.94+.12*a.b+.08*b.b+.24*rock*(d.g-.5));
 float mtnBlend=smoothstep(.72,2.15,v+slope*2.8);
 diffuseColor.rgb=mix(col*baseGain,alpineCol,mtnBlend);
+// Interpolate sector coordinates across the terrain, keeping banks sharp at street zoom.
+if(basin.z>.5){
+ float x=basin.x,y=basin.y;
+ float bend=.48+.11*sin(8.*y+basin.z)+.035*sin(y*17.);
+ float branch=bend+.64*(.63-y);
+ float channel=max(abs(x-bend)/(.025+.037*y*y),(.14-y)*13.);
+ float fork=max(abs(x-branch)/.019,max((y-.64)*30.,(.29-y)*24.));
+ float pool=length(vec2((x-.5)*4.8,(y-.53)*3.95));
+ float distWater=(basin.z<2.?min(channel,fork):pool)+.18*(a.g-.5)+.10*(d.g-.5);
+ float bank=1.-smoothstep(1.07,1.38,distWater);
+ float wet=1.-smoothstep(.94,1.,distWater);
+ float ripple=sin(hill.x*3.7+hill.z*12.+d.r*12.);
+ vec3 lake=mix(vec3(.021,.134,.235),vec3(.086,.46,.49),smoothstep(.14,1.,distWater));
+ lake+=vec3(.08,.12,.13)*smoothstep(.84,1.,ripple)*smoothstep(.43,.68,b.r);
+ diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(.51,.43,.24),lake,wet),bank);
+}
 `)}}
 
 
@@ -1313,7 +1350,7 @@ let a=sv.clone().addScaledVector(axis,-sz),b=sv.clone().addScaledVector(axis,sz)
 band(a,b,sz*2.02,.011,sidewalk)}
 if(k&&p.front)band(sv,p.front,step*(k===1?.064:isPark(k)?.054:.105),.019,kerb)
 
-if(h&&!k&&tool?.op==='paint'&&!town.zones[i]&&i<tile.lots.length)color=new T.Color(h.wet[i]?'#8de4d2':'#727f83');if(lens&&lens!=='traffic'&&h)color=tint(town,h,i)||color;p.k=k;let center=surface(p.v)
+if(h&&!k&&tool?.op==='field'&&!town.zones[i]&&!town.sites?.[i])color=new T.Color(h.access[i]?'#a9ce87':'#8d9b96');if(h&&!k&&tool?.op==='paint'&&!town.zones[i]&&i<tile.lots.length)color=new T.Color(h.wet[i]?'#8de4d2':'#727f83');if(lens&&lens!=='traffic'&&h)color=tint(town,h,i)||color;p.k=k;let center=surface(p.v)
 for(let h=0;h<p.cell.length;h++){let a=p.cell[h],b=p.cell[(h+1)%p.cell.length]
 if(natural){for(let v of [p.v,a,b]){P.push(...surface(v).toArray());let tone=meadow(v);C.push(tone.r,tone.g,tone.b)}}
 else tri(center,surface(a),surface(b),color,P,C)
@@ -1379,7 +1416,28 @@ indexPavement(tile,town);tile.root.updateMatrix()
 trafficRevision++
 tile.signature=signature(town)}
 function isTownValidator(town){let ow=E.owner(s,town.id);return !!(ow&&E.CofferChain&&s.chain?.validators?.[E.CofferChain.addressOf(ow)]?.active)}
-function signature(t){return JSON.stringify([t.lots,t.zones,t.roads,t.walk,t.cuts,t.sites,t.wards,t.signals,t.routes,lens?t.day:0,isTownValidator(t)])}
+function cropRows(tile,town,m){
+ const P=[],C=[],step=tile.step
+ for(let key in town.fields){
+  let parcel=tile.lots[key],cell=parcel.cell
+  // Clip the furrows to the lot, leaving a shoulder along every street.
+  for(let [i,a] of parcel.cell.entries()){
+   let b=parcel.cell[(i+1)%parcel.cell.length],x=b.z-a.z,z=a.x-b.x
+   if(x*(parcel.v.x-a.x)+z*(parcel.v.z-a.z)>0){x=-x;z=-z}
+   cell=clip(cell,x,z,x*a.x+z*a.z-.102*step*Math.hypot(x,z))
+  }
+  if(cell.length<3)continue
+  let angle=tile.c.i*1.7,x=Math.cos(angle),z=Math.sin(angle),w=step*.082
+  let values=cell.map(v=>(v.x*x+v.z*z)/w)
+  for(let i=Math.floor(Math.min(...values));i<Math.max(...values);i++){
+   let row=clip(clip(cell,x,z,(i+1)*w),-x,-z,-i*w)
+   let shade=new T.Color((+key%3===0?['#97ac4b','#67883c']:['#efc766','#c29343'])[i&1])
+   for(let j=2;j<row.length;j++)tri(surface(row[0],.045),surface(row[j-1],.045),surface(row[j],.045),shade,P,C)
+  }
+ }
+ if(P.length)mesh(m,P,C).name='cropRows'
+}
+function signature(t){return JSON.stringify([t.lots,t.fields,t.zones,t.roads,t.walk,t.cuts,t.sites,t.wards,t.signals,t.routes,lens?t.day:0,isTownValidator(t)])}
 function dispose(o){o.removeFromParent();o.traverse(m=>{if(m.isInstancedMesh)m.dispose();else if(m.geometry&&![cube,cone,cyl,sphere].includes(m.geometry)){m.geometry.dispose();m.material.dispose()}})}
 function buildModels(tile){drain(modelSteps(tile))}
 function* modelSteps(tile){
@@ -1397,6 +1455,7 @@ shape(post,'#253042',.27,.84,0,.16,.4,.14)}
 for(let [i,parcel] of tile.ps.entries()){
 if(i%40===39){let saved=seed;yield;seed=saved}
 let [k,l]=town.lots[i]||[0,0],v=k?(parcel._spot||parcel.v):parcel.v
+if(town.fields?.[i])continue
 let isPop=k>0&&tile._focusLot===i
 let sFactor=parcel._spotSetback??parcel.setback??parcel.fit??1
 let size=step*(k===1?.294:isPark(k)?.378:k===29?.38:(k===11||k===9)?.38:.36)*sFactor
@@ -1438,7 +1497,7 @@ let angle=j*2.4+i,r=.3+Math.sqrt(j)*.45
 tree(p,Math.cos(angle)*r,Math.sin(angle)*r,.6+rand()*1.03)}}}}
 let fs=rotors.map(f=>{let mat=new T.Matrix4();f.updateWorldMatrix(true,false);m.updateWorldMatrix(true,false);mat.copy(m.matrixWorld).invert().multiply(f.matrixWorld);f.removeFromParent();return [f,mat]})
 tile.blockBounds=null
-batch(m);if(tile.popGroup)batch(tile.popGroup);fs.forEach(([f,mat])=>{let hub=group(m);mat.decompose(hub.position,hub.quaternion,hub.scale);hub.add(f);f.position.set(0,0,0)})
+batch(m);if(town.fields)cropRows(tile,town,m);if(tile.popGroup)batch(tile.popGroup);fs.forEach(([f,mat])=>{let hub=group(m);mat.decompose(hub.position,hub.quaternion,hub.scale);hub.add(f);f.position.set(0,0,0)})
 for(let [key,mode] of Object.entries(town.signals||{})){
 let v=tile.nodes[+key];if(!v)continue
 let sp=surface(v,.061),lp=group(m,sp.x,sp.y,sp.z);lp.scale.setScalar(step*.28)
@@ -2631,6 +2690,9 @@ $('#roads').insertAdjacentHTML('beforeend','<details><summary>Изменить �
 ;['Бульдозер','Улица · 1','С сетями · 2','Проспект · 4','Тропа · 1'].forEach((label,i)=>btn($('#edgesList'),label,()=>edit('road',i,label)))
 $('#roads').insertAdjacentHTML('beforeend','<small>Перекрёстки</small>')
 ;['Убрать регулировку','Светофор','Приоритет проспекта'].forEach((name,k)=>btn($('#roads'),name,()=>edit('signal',k,name)))
+let crops=E.fieldSupply(t)
+btn($('#zones'),'Поле · 12 ◈ за участок<br>+ '+crops.food+' еды · + '+crops.grain+' зерна в день по городу',()=>edit('field',1,'Поле · 12 ◈ за участок'),'action').id='plantFields'
+btn($('#zones'),'Убрать посевы',()=>edit('field',0,'Убрать посевы'))
 for(let k of [1,11,4,2,10,0]){
 let label=['Стереть зону','Жильё','Агро',null,'Офисы',,,,,,'Заводы','Торговля'][k]
 let b=btn($('#zones'),label+(k?' · '+need[k]:''),()=>edit('paint',k,label))
@@ -2646,7 +2708,7 @@ dlg.close();if(tool)endTool()
 if(zoom<175)travel(id,260)
 tool={op,k,id};lens=op==='map'?k:op==='service'?({6:'park',30:'park',31:'park',7:'care',8:'school'})[k]:'';side.hidden=true
 let bar=document.createElement('div');bar.id='editor';document.body.append(bar)
-bar.innerHTML='<div><b>'+label+'</b><br><span id=hint>'+(op==='signal'?'Выбери отмеченный перекрёсток':op==='ward'?'Закрась территорию района':op==='avenue'?'Проведи линию через пустые участки':op==='road'?'Начало → конец · цена за сегмент':op==='paint'?'Проведи кистью по участкам':k==='value'?'Красный — дешевле · бирюза — дороже':'Красный — проблема · бирюза — норма')+'</span></div>'
+bar.innerHTML='<div><b>'+label+'</b><br><span id=hint>'+(op==='field'?'Проведи по свободной земле. Нужны дорога и агроферма.':op==='signal'?'Выбери отмеченный перекрёсток':op==='ward'?'Закрась территорию района':op==='avenue'?'Проведи линию через пустые участки':op==='road'?'Начало → конец · цена за сегмент':op==='paint'?'Проведи кистью по участкам':k==='value'?'Красный — дешевле · бирюза — дороже':'Красный — проблема · бирюза — норма')+'</span></div>'
 btn(bar,'План',()=>{endTool();planMenu()});btn(bar,'Готово',endTool,'action')
 if(current())rebuild()}
 function insideLot(p,v){
@@ -2672,7 +2734,7 @@ for(let poly of p.previewVerge||[])poly.forEach((u,j)=>seg(verge,surface(u,.15),
 trace=lines(d.root,arr,p.error?0xff604b:0xfff7c4)
 if(lots.length)lines(trace,lots,p.error?0xff512c:p.connected?0x74ffed:0xffbf6a)
 if(verge.length)lines(trace,verge,0x5ca86c)
-$('#hint').textContent=p.error||p.cost+' ◈ · '+(p.cut.jobs.length===0&&p.cut.edges?.length?'Улица по границе участков':'Под застройку '+p.buildable+(p.verge?' · газон '+p.verge:''))+' · '+(!p.connected?'Нет связи с центром':tool.k===4?'Только пешком':'Есть выезд')}
+$('#hint').textContent=p.error||p.cost+' ◈ · '+(p.cropLoss?'Потеря посевов −'+p.cropLoss+' м² · ':'')+(p.cut.jobs.length===0&&p.cut.edges?.length?'Улица по границе участков':'Под застройку '+p.buildable+(p.verge?' · газон '+p.verge:''))+' · '+(!p.connected?'Нет связи с центром':tool.k===4?'Только пешком':'Есть выезд')}
 function preview(e){if(tool.op==='service')return testService(e)
 let d=current(),v=ground(e.clientX,e.clientY)
 if(!v||!d||tool.id!==id){if(gesture)gesture.line=null;return}
@@ -2697,6 +2759,7 @@ for(let n of lots){let cell=d.lots[n].cell;cell.forEach((u,i)=>seg(outline,surfa
 if(outline.length)arr.overlays=(arr.overlays||[]).concat([{outline,color}])}
 $('#hint').textContent=path.length<2?'Выбери конец улицы':proposal.cost+' ◈ · '+(tool.k===4?'Только пешком':('Новых участков +'+impact.gain.length))+(impact.lost.length?' · Потеряют доступ или воду '+impact.lost.length:'')}
 else for(let n of gesture.lots){let cell=d.lots[n].cell;cell.forEach((u,i)=>seg(arr,surface(u,.15),surface(cell[(i+1)%cell.length],.15)))}
+if(tool.op==='field')$('#hint').textContent=tool.k?'Посев · '+[...gesture.lots].filter(i=>!cur().fields?.[i]).length*12+' ◈ · отпусти для подтверждения':'Снять посевы · '+gesture.lots.size
 if(trace)dispose(trace);trace=lines(d.root,arr,0xfff57d);for(let {outline,color} of arr.overlays||[])lines(trace,outline,color)}
 cv.addEventListener('pointerdown',e=>{
 if(!tool||tool.op==='map'||zoom<100||e.button!==0||e.shiftKey)return
@@ -2707,14 +2770,19 @@ if(first)touches.set(first.id,[first.x,first.y])
 return}
 if(touches.size)return
 e.stopImmediatePropagation();cv.setPointerCapture(e.pointerId);gesture={lots:new Set(),touch:{id:e.pointerId,x:e.clientX,y:e.clientY}};preview(e)},true)
-cv.addEventListener('pointermove',e=>{if(gesture?.touch){gesture.touch.x=e.clientX;gesture.touch.y=e.clientY}if(gesture||tool?.op==='service'&&e.pointerType==='mouse'&&!e.buttons)preview(e)},true)
+cv.addEventListener('pointermove',e=>{if(gesture?.touch){gesture.touch.x=e.clientX;gesture.touch.y=e.clientY}if(tool?.op==='service'&&tool.fixed)return;if(gesture||tool?.op==='service'&&e.pointerType==='mouse'&&!e.buttons)preview(e)},true)
 cv.addEventListener('pointerup',async e=>{
 if(!gesture)return
 e.stopImmediatePropagation()
 if(tool.op==='avenue'&&gesture.start)preview(e)
 let {lots,end,line,pick}=gesture;gesture=null
 if(tool.op==='signal'){if(pick==null)return note('Нажми на цветную точку в центре перекрёстка');if(await act('signal',pick,tool.k)){rebuild();side.hidden=true;note('Режим перекрёстка изменён')}return}
-if(tool.op==='service')return
+if(tool.op==='service'){
+ testService(e)
+ tool.fixed=!!tool.valid
+ if(tool.fixed)$('#hint').textContent='№ '+(tool.pick+1)+' закреплён · '+$('#hint').textContent
+ return
+}
 if(tool.op==='road'&&(end==null||anchor===end))return
 let n=tool.op==='avenue'?(line||[]):tool.op==='road'?[anchor,end]:[...lots]
 anchor=null;if(trace)dispose(trace);trace=null
@@ -3157,10 +3225,11 @@ if(!d||!v||tool.id!==id)return
 let near=localPoint(currentCell,v),idx=-1,best=3*d.step**2
 d.lots.forEach((p,i)=>{let q=insideLot(p,near)?-1:p.v.distanceToSquared(near);if(q<best){best=q;idx=i}})
 let t=cur(),k=tool.k,field=({6:'park',30:'park',31:'park',7:'care',8:'school'})[k]
-if(idx===tool.pick&&tool.day===t.day)return
+if(idx===tool.pick&&tool.day===t.day&&e.type!=='pointerup')return
 tool.day=t.day;tool.pick=idx;tool.valid=false;$('#place').disabled=true
 if(trace){dispose(trace);trace=null}
 let hint=$('#hint'),before=E.network(t)
+if(idx>=0&&t.fields?.[idx]){hint.textContent='Сначала убери посевы';return}
 if(idx<0||t.lots[idx][0]||!before.access[idx]){hint.textContent='Выбери свободное место у дороги';return}
 if(!E.serviceFit(t,idx)){hint.textContent='Участок слишком узкий. Выбери соседний.';return}
 let copy={...t,lots:t.lots.slice()};copy.lots[idx]=[k,1]
@@ -3179,13 +3248,14 @@ if(t.request?.k===k){
  let home=t.request.home,yes=after[field][home]
  hint.textContent='Дом № '+(home+1)+(yes?' · ✓ получит доступ':' · вне охвата')+' · новых домов '+count
 }
-tool.valid=true;$('#place').disabled=false}
+tool.valid=true;$('#place').disabled=e.type!=='pointerup'}
 function services(k){
 edit('service',k,E.types[k][0]+' · '+E.price(cur(),k,0)+' ◈')
 let b=btn($('#editor'),'Строить',async()=>{if(!tool?.valid)return
 let n=tool.pick
+if(!tool.fixed)return note('Сначала нажми на участок')
 if(await act('build',n,k)){endTool();if(cur().request&&E.streetRequest(cur()).ready)meetResident();else note('Готово · '+E.types[k][0])}},'action')
-b.id='place';b.disabled=true;$('#hint').textContent='Укажи место для проверки охвата'}
+b.id='place';b.disabled=true;$('#hint').textContent='Нажми на участок, чтобы закрепить выбор'}
 let mayorTab=0,mayorCity=-1
 function residentName(p){
 return first[(p.identity+p.origin+5*((p.generation||1)-1))%first.length]+' '+last[Math.floor(p.identity/16)%last.length]}
@@ -3490,6 +3560,81 @@ flight=zoomAt=null;following=-1;center.copy(byId.get(home).v);zoom=goal=148;acti
 if(zoom<45)fly(currentCell.v,230)
 mayorTab=0;side.scrollTop=0;panel();setAsideHidden(false)}
 
+function portrait(i){
+ const color=['#ea5d42','#7c4cee','#16836e','#ffca45','#287abb'][i%5],skin=['#fbd69a','#ba825f','#f2b383'][i%3]
+ return '<div class="speaker" aria-hidden="true" style="--coat:'+color+';--skin:'+skin+';--hair:'+(i%2?'#23354d':'#59331d')+'"><i><b></b></i></div>'
+}
+const cityPulse=btn(document.body,'',()=>openMayor())
+cityPulse.id='cityPulse'
+const streetGuide=btn(document.body,'',()=>chapterWindow())
+streetGuide.id='streetGuide'
+cityPulse.hidden=streetGuide.hidden=true
+let guideStamp='',guideCheck=0
+function guideTick(ms){
+ const visible=zoom>=135&&own()&&!dlg.open&&!tool
+ cityPulse.hidden=!visible
+ streetGuide.hidden=!visible||!side.hidden
+ if(!visible||ms<guideCheck)return
+ guideCheck=ms+350
+ const t=cur(),stamp=[id,t.day,t.pop,t.cash,t.projectsBuilt,t.streetStep,t.streetBase?.pop,t.request?.key,t.requestsDone?.length,t.mayorStep,t.xp].join('/')
+ if(stamp===guideStamp)return
+ guideStamp=stamp
+ const a=E.stats(t,s),q=E.streetChapter(t,a),letter=E.streetRequest(t)
+ const item=(label,value,bad)=>'<span'+(bad?' class="warning"':'')+'>'+label+'<b>'+value+'</b></span>'
+ cityPulse.innerHTML=item('Жители',E.population(t).toLocaleString('ru'))+item('Казна',typeof cofferPrivate!=='undefined'&&cofferPrivate?'•••':t.cash+' ◈',t.cash<50)+item('Счастье',a.health+'%',a.health<50)+item('Свет ±',a.power,a.power<0)+item('Еда ±',a.fed,a.fed<0)
+ streetGuide.innerHTML='<small>'+(letter?.ready?'✓ Ответ жителя':q?'Первая улица · '+(q.step+1)+'/5':'Жизнь города')+'</small><b>'+(letter?.ready?'Забрать благодарность':q?(q.ready?'✓ ':'' )+q.title:letter?'Просьба соседей':E.mayorAdvice(t,a).first?.[0]||'Мэрия')+' ↗</b>'+(q&&!letter?.ready?'<span>'+q.label+' · '+q.value+' / '+q.goal+'</span>':'')
+}
+function chapterWindow(){
+ if(!own())return
+ const t=cur(),a=E.stats(t,s),q=E.streetChapter(t,a),letter=E.streetRequest(t)
+ if(letter?.ready||letter?.gone)return meetResident()
+ if(!q){
+  if(letter)return meetResident()
+  let goal=E.mayorPath(t,a)[t.mayorStep||0],advice=E.mayorAdvice(t,a).first
+  if(!goal)return charterMenu()
+  box(goal.title,'<section class="voice">'+portrait(0)+'<small>После новоселья · совет города</small><p>'+(goal.ready?'Условия выполнены. Загляни в мэрию за наградой.':advice?.[1]||'Открой цели города.')+'</p><div>'+goal.goals.map(([label,v,n])=>label+' · '+v+' / '+n).join('<br>')+'</div></section>')
+  if(!goal.ready&&advice?.[2])btn(dlg,advice[0],()=>guideBuilding(advice[2]),'action')
+  return btn(dlg,'Открыть цели мэра',()=>{dlg.close();openMayor();mayorTab=2;panel()})
+ }
+ const ps=E.peopleOf(t),jobs=[0,2,18,1,11]
+ let i=ps.findIndex(p=>p.job>=0&&t.lots[p.job]?.[0]===jobs[q.step])
+ if(i<0)i=ps.findIndex(p=>E.canWork(p))
+ const narrator=ps[i],name=narrator?residentName(narrator):'Мэрия'
+ box(name,'<section class="voice">'+portrait(Math.max(i,0))+'<small>Первая улица · '+(q.step+1)+' из 5</small><h3>'+q.title+'</h3><p>'+q.line+'</p><div>'+q.label+' · '+q.value+' / '+q.goal+'</div><progress max="'+q.goal+'" value="'+q.value+'"></progress></section>')
+ if(q.ready)btn(dlg,'Завершить главу · +12 науки',async()=>{
+  if(await act('streetChapter',q.step,0)){
+   guideStamp=''
+   if(q.step===4){
+    box('Улица ожила','<section class="voice">'+portrait(Math.max(i,0))+'<p>Соседи справились с посевной, наладили обеды и встретили новосёлов. В городе уже '+E.population(cur())+' жителей. Какой район возьмём следующим?</p></section>')
+    btn(dlg,'К целям мэра',()=>{dlg.close();openMayor()},'action')
+   }else chapterWindow()
+  }
+ },'action').id='chapterReward'
+ else if(q.action==='voice')btn(dlg,'Выслушать просьбу',()=>meetResident(),'action')
+ else if(q.action==='field'){
+  let crops=E.fieldSupply(t)
+  dlg.insertAdjacentHTML('beforeend','<p>Подключено '+crops.area+' м². Агроферма обслуживает 400 м² на уровень. Проведи кистью по пустой земле у дороги.</p>')
+  btn(dlg,'Засеять поле · 12 ◈ за участок',()=>edit('field',1,'Посевная'),'action').id='chapterPlant'
+  btn(dlg,'Построить или улучшить ферму',()=>guideBuilding(2))
+ }else if(q.action==='food'){
+  btn(dlg,'Проверить цепочку поставок',logistics,'action')
+  for(let k of [2,18,11])btn(dlg,E.types[k][0]+' · '+a.levels[k]+' ур.',()=>guideBuilding(k),'slim')
+ }else if(q.action==='house')btn(dlg,'Показать участок или дом',()=>guideBuilding(1),'action')
+ else{
+  const advice=E.mayorAdvice(t,a).first
+  dlg.insertAdjacentHTML('beforeend','<p>Свободно мест '+(a.beds-t.pop)+' · вакансии '+a.margin+' · еда '+a.fed+'</p>')
+  if(advice)btn(dlg,advice[0],()=>advice[2]?guideBuilding(advice[2]):dashboard(),'action')
+  btn(dlg,'Городские показатели',dashboard)
+ }
+ if(letter&&q.step>0)btn(dlg,'Ещё просьба · '+requestText[letter.k][0],()=>meetResident(),'slim')
+}
+function guideBuilding(k){
+ const n=E.suggestLot(cur(),k)
+ if(n<0)return expandDistrict()
+ district(currentCell);setAsideHidden(true);lot(n)
+ const filter=$('#catalog input')
+ if(filter){filter.value=E.types[k][0];filter.oninput()}
+}
 const requestText={
  6:['Место для прогулок','После дел хочется пройтись пешком. У нашего дома нет парка в шаговой доступности.','Теперь можно гулять рядом с домом. Спасибо за парк!'],
  7:['Врач рядом','Наш дом не обслуживает ни одна клиника. Поможете нам попасть на приём поближе к дому?','Наш адрес появился в списке клиники. Спасибо!'],
@@ -3503,9 +3648,9 @@ function meetResident(index=-1){
  const name=q.gone?'Городской архив':residentName(who)
  const speaker=people.findIndex(p=>p.personKey===who?.origin+'/'+who?.identity)
  const home='Дом № '+(q.home+1)
- box(name,'<section class="voice"><small>'+home+' · '+(done?'Выполнено':text[0])+'</small><p>'+(q.gone?'Житель сменил адрес. Можно закрыть обращение.':text[done?2:1])+'</p><div>'+(q.gone?'Адрес изменился':done?'Дом обслуживается · +8 науки':'Дом вне зоны обслуживания · +8 науки за помощь')+'</div></section>')
+ box(name,'<section class="voice">'+portrait(q.i||0)+'<small>'+home+' · '+(done?'Выполнено':text[0])+'</small><p>'+(q.gone?'Житель сменил адрес. Можно закрыть обращение.':text[done?2:1])+'</p><div>'+(q.gone?'Адрес изменился':done?'Дом обслуживается · +8 науки':'Дом вне зоны обслуживания · +8 науки за помощь')+'</div></section>')
  if(q.gone||done){
-  btn(dlg,done?'Принять благодарность':'Закрыть обращение',async()=>{if(await act(done?'replyResident':'deferResident',q.key,q.k)){dlg.close();note(done?'В дневнике жителя появилась запись · +8 науки':'Обращение снято')}},'action').id='voiceFinish'
+  btn(dlg,done?'Принять благодарность':'Закрыть обращение',async()=>{if(await act(done?'replyResident':'deferResident',q.key,q.k)){dlg.close();note(done?'В дневнике жителя появилась запись · +8 науки':'Обращение снято');if(done&&cur().streetStep!==5)chapterWindow()}},'action').id='voiceFinish'
   return
  }
  btn(dlg,(q.active?'Выбрать участок':'Помогу')+' · '+E.types[q.k][0]+' · '+E.price(t,q.k,0)+' ◈',async()=>{
@@ -3578,6 +3723,8 @@ let programs=E.programmes(t,a),active=programs.find(p=>p.active)
 let go=i=>{mayorTab=i;side.scrollTop=0;panel()}
 html(content,'<div class=mSummary><span>Жители<b>'+E.population(t).toLocaleString('ru')+' <i>'+delta(a.growth*scale)+'</i></b></span><span>Счастье<b>'+a.health+'%</b></span><span>Казна<b>'+(priv?'•••':t.cash)+' ◈</b></span></div><div class=mTabs></div><div class=mPage></div>')
 let page=content.lastElementChild
+let chapter=E.streetChapter(t,a)
+if(chapter){let story=btn(content,'Первая улица · '+(chapter.step+1)+'/5 · '+chapter.title+' ↗',chapterWindow,'slim');content.insertBefore(story,content.querySelector('.mTabs'))}
 let letter=E.streetRequest(t,-1,net)
 if(letter){
  const b=btn(content,letter.gone?'Закрыть обращение':(letter.ready?'✓ Благодарность':requestText[letter.k][0])+'<span>'+residentName(t.families[letter.i]).split(' ')[0]+' ↗</span>',()=>meetResident(letter.i))
@@ -3920,6 +4067,7 @@ if(pt>=1)d.popBorn=0}}
 if(zoom>60)for(let d of cache.values())if(d.root.visible)for(let f of d.rotors)f.rotation.z=ticker*1.55
 animatePeople(dt)
 streetVoice(ms)
+guideTick(ms)
 if(typeof CityAtmosphere!=='undefined')CityAtmosphere.update(dt,zoom,localSunHour,light,currentCell.r>=0?cur():null,currentCell,current(),skyVisible(),!!dlg?.open,simTime)
 if(typeof WorldAudio!=='undefined')WorldAudio.update(zoom,light,currentCell.r<0,rate===0,CityAtmosphere.weather())
 if(typeof MayorOnboarding!=='undefined')MayorOnboarding.tick(zoom)

@@ -498,6 +498,29 @@ dialog .charterOption:disabled{opacity:1;border-color:#a0e7ce;background:#193338
 .voice div{font-size:13px;color:#b0e9d4}
 #voiceOpen{width:100%;background:linear-gradient(115deg,#254443,#232e49);color:#b4edd6;justify-content:space-between;text-align:left;padding:11px 14px}
 @media(prefers-reduced-motion:no-preference){.voice,.voicePin:not([hidden]){animation:voiceIn .32s ease-out both}@keyframes voiceIn{from{opacity:0;translate:0 9px}to{opacity:1;translate:0 0}}}
+#cityPulse,#streetGuide{position:fixed;z-index:6;top:132px;padding:13px 16px;background:linear-gradient(130deg,#152438f7,#101b2fee);border:1px solid #92c8d742;box-shadow:0 8px 25px #08132644;border-radius:17px;font-size:13px}
+#cityPulse{right:3%;gap:16px}
+#cityPulse span{font-size:11px;color:#bfcee1;text-align:left}
+#cityPulse b{display:block;font-size:14px;color:#a6efd2}
+#cityPulse .warning b{color:#ffae97}
+#streetGuide{left:3%;display:grid;text-align:left;gap:4px}
+#streetGuide span{color:#c5d2e1;font-size:12px}
+#streetGuide[hidden],#cityPulse[hidden],body:has(#cityPulse:not([hidden])) #onboardCard,body:has(dialog[open]) :is(#cityPulse,#streetGuide),body:has(#editor) :is(#cityPulse,#streetGuide){display:none!important}
+.voice progress{width:100%;accent-color:#a8e9cb;height:7px}
+.voice h3{margin:5px 0}
+.speaker{width:78px;height:86px;float:left;margin:0 15px 8px 0;border-radius:19px;background:radial-gradient(ellipse at bottom,#94d7bb88,#172937);overflow:hidden;position:relative;box-shadow:inset 0 0 0 1px #e1ffec26}
+.speaker:before{content:"";position:absolute;bottom:-12px;left:8px;width:62px;height:38px;background:var(--coat);border-radius:16px 16px 0 0;box-shadow:inset -12px 0 #12213c30}
+.speaker i{position:absolute;top:15px;left:16px;width:45px;height:47px;background:var(--skin);border-radius:6px 6px 12px 12px;box-shadow:inset -7px -5px #73453730}
+.speaker i:before,.speaker i:after,.speaker b{position:absolute;content:"";background:#312634}
+.speaker i:before{top:-5px;left:-2px;width:49px;height:15px;border-radius:7px 7px 2px 2px;background:var(--hair);box-shadow:-2px 8px 0 -4px var(--hair)}
+.speaker i:after{left:11px;top:19px;width:5px;height:7px;box-shadow:19px 0 #312634}
+.speaker b{left:18px;bottom:8px;width:11px;height:3px;border-radius:1px 1px 5px 5px}
+@media(prefers-reduced-motion:no-preference){.speaker i{animation:talkHead 3s ease-in-out infinite}.speaker i:after{animation:blinkNPC 4s infinite}.speaker b{animation:talkNPC .34s ease-in-out 10}}
+@keyframes talkHead{50%{transform:translateY(2px) rotate(4deg)}}
+@keyframes blinkNPC{0%,90%,96%,100%{transform:scaleY(1)}93%{transform:scaleY(.1)}}
+@keyframes talkNPC{50%{transform:scaleY(2.5)}}
+@media(max-width:760px){#cityPulse{top:109px;gap:10px;padding:7px 11px}#cityPulse b{font-size:12px}#streetGuide{top:168px;padding:9px 12px;max-width:80vw}}
+@media(max-height:510px){#streetGuide{top:96px}#cityPulse{display:none}}
 </style><div id=bg></div><canvas id=sky></canvas><canvas id=view></canvas><canvas id=weatherFx></canvas><div id=labels></div><header><span style="color:#c8b5ff;font-size:28px">◉</span><div>Coffer <span style="color:#c8b5ff">Worlds</span></div><div id=mode></div><button id=home>Страны</button><button id=help>?</button></header><div id=clock hidden></div><aside></aside><button id=mobile>Скрыть</button><nav></nav><footer></footer><div id=badge></div><div id=note hidden></div><div id=onboardCard hidden></div><dialog></dialog>
 <script data-sim>/*THREE*/</script><script data-sim>/*SPACE*/</script><script data-sim>/*CHAIN*/</script><script data-sim>/*ECONOMY*/
 /*GEO*/</script><script>

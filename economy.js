@@ -144,6 +144,7 @@ for(let b of cell){let dx=b.x-a.x,dz=b.z-a.z;r=Math.min(r,Math.abs(dx*(cz-a.z)-d
 return Math.min(1,r/(step*.36))}
 // A survey records stable edge and parcel IDs. Replay never depends on current occupancy.
 function survey(d,t,n,k){
+let cropLoss=0
 if(!Array.isArray(n)||n.length!==4||!n.every(v=>Number.isFinite(v)&&Math.abs(v)<500)||![1,2,3,4].includes(k))return {error:'Выбери две точки на земле'}
 function snap(x,z){
 let near=[x,z],radius=d.step*.29
@@ -204,7 +205,7 @@ if(k!==4&&((p.fit??1)<.62||Math.max(fitA,fitB)<.50)){narrowLots.push(i);continue
 for(let [poly,fit] of [[first,fitA],[second,fitB]]){
 if(fit>=minBuildFit){buildableCount++;previewGood.push(poly)}
 else{vergeCount++;previewVerge.push(poly)}}
-jobs.push([i,left,right]);front.push([leftPt,rightPt]);dist+=leftPt.distanceTo(rightPt)/step}
+cropLoss+=fieldLoss(t,i,leftPt.distanceTo(rightPt),step,k);jobs.push([i,left,right]);front.push([leftPt,rightPt]);dist+=leftPt.distanceTo(rightPt)/step}
 if(protectedLots.length)return {error:'Мешает здание № '+(protectedLots[0]+1),protectedLots}
 if(narrowLots.length)return {error:'Слишком узкий участок — здание не влезет. Сдвинь линию или веди по границе',protectedLots:narrowLots,narrowLots}
 if(jobs.length>0&&k!==4&&buildableCount===0)return {error:'Слишком узкие участки — ни одно здание не влезет. Сдвинь линию или веди по границе',protectedLots:jobs.map(j=>j[0]),narrowLots:jobs.map(j=>j[0])}
@@ -214,7 +215,7 @@ let cost=Math.ceil(dist*[0,2,3,6,1][k])
 let queue=[d.lots[0].cell[0]],reach=new Set(queue.map(a=>a.num))
 for(let a of queue)for(let b of a.neighbors)if(!reach.has(b.num)&&(t.roads[link(a.num,b.num)]||k===4&&t.walk?.[link(a.num,b.num)])){reach.add(b.num);queue.push(b)}
 let connected=jobs.some(([,a,b])=>reach.has(a)||reach.has(b))||edges.some(([a,b])=>reach.has(a)||reach.has(b))||splits.some(([a,b])=>reach.has(a)&&(t.roads[link(a,b)]||k===4&&t.walk?.[link(a,b)]))
-return {cut:edges.length?{jobs,splits,edges}:{jobs,splits},front,cost,connected,buildable:buildableCount,verge:vergeCount,previewGood,previewVerge}}
+return {cropLoss,cut:edges.length?{jobs,splits,edges}:{jobs,splits},front,cost,connected,buildable:buildableCount,verge:vergeCount,previewGood,previewVerge}}
 function subdivide(d,cut,t=null,k=0){
 let split=new Map(),changed=new Map(cut.jobs.map(([i,a,b])=>[i,[a,b]]))
 for(let [a,b,f] of cut.splits){
@@ -243,6 +244,13 @@ if(first.length<3||second.length<3)throw Error('Invalid subdivision')
 let q={...p};update(p,first);update(q,second);d.lots.push(q)
 if(t){
 let j=t.lots.length;t.lots.push([0,0])
+if(t.fields?.[i]){
+ let left=t.fields[i]-fieldLoss(t,i,d.nodes[a].distanceTo(d.nodes[b]),d.step,k)
+ let portion=Math.round(left*plotSize(first)/(plotSize(first)+plotSize(second)))
+ delete t.fields[i]
+ if(portion)t.fields[i]=portion
+ if(left>portion)t.fields[j]=left-portion
+}
 if(t.zones[i])t.zones[j]=t.zones[i]
 if(t.wards?.[i])t.wards[j]=t.wards[i]
 if(k===4)(t.walk??={})[link(a,b)]=1
@@ -265,7 +273,7 @@ return reconnect(d)}
 // Preview through the same road planner and subdivision validator used by act.
 function expansion(t){
 let d=groundMap(t),net=network(t),best=null
-let empty=i=>!t.lots[i][0]&&!t.sites?.[i]&&!t.zones?.[i]
+let empty=i=>!t.lots[i][0]&&!t.fields?.[i]&&!t.sites?.[i]&&!t.zones?.[i]
 let free=d.lots.map((p,i)=>i).filter(i=>empty(i)&&(d.lots[i].fit??1)>.5)
 let gates=net.gates.filter(g=>g>=0)
 for(let i of free.filter(i=>!net.access[i]).slice(-10)){
@@ -289,6 +297,21 @@ let copy=groundMap(t);subdivide(copy,plan.cut)
 if(Math.min(copy.lots[i].fit,copy.lots.at(-1).fit)<.5)continue
 return {op:'avenue',line,lot:i,gain:1,cost:plan.cost}}}
 return null}
+function plotSize(cell){
+ let area=0,a=cell.at(-1)
+ for(let b of cell){area+=a.x*b.z-b.x*a.z;a=b}
+ return Math.abs(area)*.5
+}
+function fieldLoss(t,i,length,step,k){
+ return Math.min(t.fields?.[i]||0,Math.ceil(100*length/step*[0,.11,.15,.21,.05][k]))
+}
+function fieldSupply(t,net=network(t)){
+ let area=0,farms=0
+ for(let i in t.fields)if(net.access[i])area+=t.fields[i]
+ if(area)for(let [i,[k,l]] of t.lots.entries())if(k===2&&net.access[i]&&!closed(t,i))farms+=l
+ let used=Math.min(area,farms*400),winter=Math.floor((t.day-1)/6)%4===3
+ return {area,used,food:Math.floor(used*(winter?3:6)/100),grain:Math.floor(used*(winter?1:2)/100)}
+}
 function avenue(t,n,k){
 let d=groundMap(t),p=survey(d,t,n,k)
 if(p.error)return p.error
@@ -846,8 +869,8 @@ let n=-1
 t.lots.forEach(([type,l],i)=>{if(type===k&&l<4&&net.access[i]&&(n<0||l<t.lots[n][1]))n=i})
 if(n>=0&&price(t,k,t.lots[n][1])<=t.cash)return n
 let g=graph(t)
-let empty=t.lots.findIndex(([type],i)=>!type&&net.access[i]&&!t.zones[i]&&!t.sites?.[i]&&(g.fit[i]??1)>=.55&&!padConflict(t,[i],k))
-if(empty<0)empty=t.lots.findIndex(([type],i)=>!type&&net.access[i]&&!t.zones[i]&&!t.sites?.[i]&&(g.fit[i]??1)>=.52&&!padConflict(t,[i],k))
+let empty=t.lots.findIndex(([type],i)=>!type&&!t.fields?.[i]&&net.access[i]&&!t.zones[i]&&!t.sites?.[i]&&(g.fit[i]??1)>=.55&&!padConflict(t,[i],k))
+if(empty<0)empty=t.lots.findIndex(([type],i)=>!type&&!t.fields?.[i]&&net.access[i]&&!t.zones[i]&&!t.sites?.[i]&&(g.fit[i]??1)>=.52&&!padConflict(t,[i],k))
 return empty<0?n:empty}
 const neighbourhoods=[
 ['Садовые улицы',[1,1,6,2],'Два дома, парк и ферма'],
@@ -858,7 +881,7 @@ let spec=neighbourhoods[index]
 if(!Number.isInteger(index)||!spec||!(t.mayorStep>=1))return []
 let net=network(t),g=graph(t),open=[],pad=t.lots.findIndex(([k])=>k===29),tile=pad>=0?groundMap(t):null
 for(let [i,[k]] of t.lots.entries()){
-if(k||!net.access[i]||!net.wet[i]||g.fit[i]<.52||t.zones[i]||t.sites?.[i])continue
+if(k||t.fields?.[i]||!net.access[i]||!net.wet[i]||g.fit[i]<.52||t.zones[i]||t.sites?.[i])continue
 if(tile&&tile.lots[i].v.distanceTo(tile.lots[pad].v)<tile.step*3.5)continue
 if(spec[1].some(b=>locked(t,b)))continue
 open.push(i)}
@@ -902,6 +925,7 @@ let kind=kindOf(t.id),season=Math.floor((t.day-1)/6)%4,f=(t.fund?.[0]??100)/100
 power+=Math.round(levels[3]*(18*(f-1)+(kind===4?3:0)+(t.skills.includes(1)?6:0)))-(season===3?Math.ceil(t.pop/14):0)
 let imported=grid(t,s);power+=imported+(t.civicDays?.[1]===3?5:0)
 food+=levels[2]*((kind===2?4:0)+(t.skills.includes(0)?5:0)-(season===3?2:0))
+if(t.fields)food+=fieldSupply(t,net).food
 let trade=t.routes?.length?exchange(s)[t.id]||0:0;food+=trade
 let water=Math.round((120+100*levels[15])*f)-t.pop,sewer=Math.round(200*levels[17]*f)-t.pop
 let staff=(work??hiring(t,net)).filter(Number.isInteger).length,fed=Math.min(food,t.served??food)-t.pop,margin=jobs-t.pop+(t.commuters||0)
@@ -947,6 +971,7 @@ if((k===2||k===3)&&path.some((v,i)=>i&&!t.roads[link(path[i-1],v)]))t.extended=t
 for(let v in t.signals||{})if(graph(t).adj[v].filter(n=>roads[link(+v,n)]).length<3)delete t.signals[v]
 t.runs=t.runs.filter(({path})=>path.every((v,i)=>!i||t.roads[link(path[i-1],v)]));for(let key of edges)delete t.traffic[key]}
 if(op==='paint'){
+if(Array.isArray(n)&&n.some(i=>t.fields?.[i]))return 'Сначала убери посевы'
 if(!Array.isArray(n)||!n.length||n.length>96||![0,1,2,4,10,11].includes(k)||!n.every(i=>Number.isInteger(i)&&t.lots[i]?.[0]===0))return 'Нужны пустые участки'
 if(locked(t,k))return 'Нужно жителей: '+locks[k]
 if(padConflict(t,n,k))return 'Участок в защитной зоне космоцентра'
@@ -1267,11 +1292,15 @@ return Math.max(0,v.balance+v.net)})
 // Freight runs after the morning peak. Keep a quarter of commuter traffic.
 let peak={...flow};for(let k in flow)flow[k]*=.25
 let out=[0,0,0],sold=0,served=0,customers=ps.map((p,i)=>i).filter(i=>ps[i].home>=0),need=Math.ceil(customers.length/12)
+let harvest=t.fields?fieldSupply(t,net).grain:0
 let sites=k=>active.filter(i=>t.lots[i][0]===k)
 for(let i of active){
 let [k,l]=t.lots[i],b=stock[i]??={},rec=recipe[k]
 if(rec&&a.power>=0&&net.wet[i]&&a.water>=0){
 let [raw,res]=rec,q=Math.min(l*((k===18?16:k===2?3:4)+(t.wards?.[i]===2?1:0))+(masters[i]?1:0),raw<0?99:b[raw]||0,storage(i)-(b[res]||0))
+if(k===2&&harvest){
+ let extra=Math.min(harvest,8*l,Math.max(0,storage(i)-(b[res]||0)-q))
+ q+=extra;harvest-=extra}
 if(raw>=0)b[raw]=(b[raw]||0)-q
 b[res]=(b[res]||0)+q}
 if(k===11||k===5){
@@ -1544,7 +1573,7 @@ function findBestOutskirtsPad(t){
 let tile=groundMap(t),g=graph(t),net=network(t),conn=-1,connR=-1,unconn=-1,unconnScore=-1e9
 let maxR=0;for(let j=0;j<tile.lots.length;j++){let r=tile.lots[j].v.length();if(r>maxR)maxR=r}
 for(let j=0;j<tile.lots.length;j++){
-if(t.lots[j]?.[0]||t.zones?.[j]||g.fit[j]<.52||!spaceportAllowed(t,j,tile,maxR))continue
+if(t.fields?.[j]||t.lots[j]?.[0]||t.zones?.[j]||g.fit[j]<.52||!spaceportAllowed(t,j,tile,maxR))continue
 let r=tile.lots[j].v.length()
 if(net.access[j]){if(r>connR){connR=r;conn=j}}
 else{let sc=r-tile.lots[j].v.distanceTo(tile.lots[0].v)*.1;if(sc>unconnScore){unconnScore=sc;unconn=j}}}
@@ -1740,6 +1769,26 @@ if(k===0){t.cash+=q*55;logTx(t,'space',q*55,'Лунная руда ×'+q)}else{t
 t.minerals[k]=0;return ''}
 return 'Действие недоступно'}
 const runFlights=(s,dt)=>S.runFlights(s,dt,t=>points(t,35))
+function streetChapter(t,a){
+ const step=t.streetStep||0
+ if(step>=5)return null
+ const prev=t.streetBase||{},plots=fieldSupply(t),scale=scales[t.stage]||1
+ const recent=(t.paper||[]).slice(0,3)
+ const days=recent.filter(e=>e.served>=e.total).length
+ const rows=[
+ ['Знакомство с улицей', 'Соседи попросили меня собрать адреса, до которых не доходят услуги. Начнём с одного дома. Если все уже обеспечены, хватит встречи в мэрии.', 'Помочь соседям', (t.requestsDone?.length||!streetRequest(t))?1:0,1,'voice'],
+ ['Земля за домами','Утром на рынке спорили, где брать зерно. Отведём землю под посевы. Если провести улицу вдоль края, останется больше урожая.', 'Площадь в работе, м²',plots.used,100,'field'],
+ ['Хлеб к ужину','Зерно есть. Теперь проверим, доходит ли еда до людей. Нужны работающие пекарня, рынок и подъезды к ним.','Дней без голодных из последних трёх',days,3,'food'],
+ ['Соседи возвращаются','Знакомые ищут жильё на нашей улице. Можно достроить этаж или отдать под дом свободный участок.','Новых мест в домах',Math.max(0,a.beds-(prev.beds??a.beds)),8,'house'],
+ ['Новоселье','Дома готовы. Посмотрим, приедут ли соседи. Нужны вакансии, еда и исправные сети.','Новых жителей',Math.max(0,population(t)-(prev.pop??population(t))),4*scale,'growth']
+ ]
+ let [title,line,label,value,goal,action]=rows[step]
+ if(step===0&&!t.requestsDone?.length&&!streetRequest(t)){
+  line='Пока у всех соседей есть доступ к услугам. Начнём с посевной.'
+  label='Дома проверены'
+ }
+ return {step,title,line,label,value,goal,action,ready:value>=goal}
+}
 function streetRequest(t,index=-1,net=network(t)){
  const ps=peopleOf(t),q=t.request
  if(q)index=ps.findIndex(p=>socialKey(p)===q.key)
@@ -1782,6 +1831,32 @@ found(s.towns[id]);return ''}
 if(op==='tick'&&p){advance(s);return ''}
 if(!p||!p.ids.includes(id))return 'Нет доступа'
 let t=init(s.towns[id]),a=stats(t,s)
+if(op==='field'){
+ if(!Array.isArray(n)||!n.length||n.length>96||![0,1].includes(k))return 'Выбери землю'
+ let lots=[...new Set(n)]
+ if(lots.some(i=>!Number.isInteger(i)||t.lots[i]?.[0]!==0||t.zones[i]||t.sites?.[i]))return 'Нужна свободная земля без зон'
+ let map=graph(t),sum=0,patch={}
+ for(let i of lots){
+  if(!k||t.fields?.[i])continue
+  let area=Math.round(100*plotSize(map.lots[i].map(v=>map.nodes[v]))/map.step**2)
+  if(area<12)return 'Слишком малая полоса для посева'
+  patch[i]=area;sum+=12
+ }
+ if(t.cash<sum)return 'Нужно '+sum+' ◈'
+ t.fields??={}
+ if(k)Object.assign(t.fields,patch)
+ else for(let i of lots)delete t.fields[i]
+ if(sum){t.cash-=sum;logTx(t,'build',-sum,'Посевная')}
+ return ''
+}
+if(op==='streetChapter'){
+ let q=streetChapter(t,a)
+ if(!q?.ready||q.step!==n)return 'Проверь условия главы'
+ t.streetStep=q.step+1
+ t.streetBase={beds:a.beds,pop:population(t)}
+ points(t,12)
+ return ''
+}
 if(op==='askResident'){
  if(t.request)return 'Уже есть обращение'
  let i=peopleOf(t).findIndex(p=>socialKey(p)===n)
@@ -1913,6 +1988,7 @@ t.science-=500;t.cash-=2500;logTx(t,'space',-2500,'Запуск спутника
 if(['ward','signal','road','paint','fund','scale','freight'].includes(op))return command(s,t,op,n,k)
 if(op==='build'){
 if(!Number.isInteger(n)||!t.lots[n]||!Number.isInteger(k)||!types[k]||!k)return 'Выбери участок'
+if(t.fields?.[n])return 'Сначала убери посевы'
 let [old,l]=t.lots[n],cost=price(t,k,l);if(k===29&&!old&&t.lots.some(b=>b[0]===29))return 'Центр уже построен'
 if(!old&&k!==29&&padConflict(t,[n],k))return 'Слишком близко к космоцентру'
 if(!old&&k===29&&!spaceportAllowed(t,n))return 'Космоцентр строят за городом — вдали от жилых домов'
@@ -1947,6 +2023,6 @@ if(t.cash>24||a.income>0||t.relief===t.day)return 'Резерв доступен
 t.relief=t.day;t.cash+=60;logTx(t,'tax',60,'Резерв бюджета')
 }else return advanced(s,p,t,op,n,k)
 return ''}
-return {serviceFit:(t,i)=>graph(t).fit[i]>=.52,streetRequest,canWork,canOpenShop,jobSeeker,workStatus,shopStyles,trait,socialKey,socialTraits,aspirations,tenders,councilTown,councilRound,suppliers,priority,shareReserve,busUpgrade,busOptions,charters,neighbourhoods,blockPlans,districtPreview,homePrice,closed,parcel,strata,densityPlan,mayorAdvice,suggestLot,programmes,mayorPath,cityOrder,expansion,survey,groundMap,navigatorFor,commute,streetGraph,starter,proposal,impact,layout,design,previewFlight,runFlights,flightLive,lunarBody,earthBody,rocketParts:S.PARTS,sfsParts:S.SFS_PARTS,partById:S.PART_BY_ID,compileBlueprint:S.compileBlueprint,rocketPresets:S.PRESETS,orbitInfo:S.orbitInfo,predictEncounter:S.predictEncounter,conicPoints:S.conicPoints,normalizeConfig:S.normalizeConfig,G0:S.G0,AU_M:S.AU_M,SUN:S.SUN,PLANETS:S.PLANETS,BODY_BY_ID:S.BODY_BY_ID,MOON:S.MOON,MARS:S.MARS,EARTH:S.EARTH,CELL_M:S.CELL_M,marsBody:S.marsBody,planetPos:S.planetPos,targetBody:S.targetBody,bodyOf:S.bodyOf,qRot:S.qRot,qConj:S.qConj,computeInertia:S.computeInertia,CofferChain:C,cofferSnapshot,COLONY_MODULES,colonyStats,spaceportAllowed,initMarket,extent,zoneReason,configure,advance,network,link,plan,population,locks,locked,demand,resources,recipe,peopleOf,scales,hiring,tier,capacity,kindOf,districts,medals,price,laneCost,goods,quote,rate,bonus,town,resident,rawPower,act,fresh,cities,stats,tasks,ready,types,owner,governor,count}
+return {streetChapter,fieldLoss,fieldSupply,serviceFit:(t,i)=>graph(t).fit[i]>=.52,streetRequest,canWork,canOpenShop,jobSeeker,workStatus,shopStyles,trait,socialKey,socialTraits,aspirations,tenders,councilTown,councilRound,suppliers,priority,shareReserve,busUpgrade,busOptions,charters,neighbourhoods,blockPlans,districtPreview,homePrice,closed,parcel,strata,densityPlan,mayorAdvice,suggestLot,programmes,mayorPath,cityOrder,expansion,survey,groundMap,navigatorFor,commute,streetGraph,starter,proposal,impact,layout,design,previewFlight,runFlights,flightLive,lunarBody,earthBody,rocketParts:S.PARTS,sfsParts:S.SFS_PARTS,partById:S.PART_BY_ID,compileBlueprint:S.compileBlueprint,rocketPresets:S.PRESETS,orbitInfo:S.orbitInfo,predictEncounter:S.predictEncounter,conicPoints:S.conicPoints,normalizeConfig:S.normalizeConfig,G0:S.G0,AU_M:S.AU_M,SUN:S.SUN,PLANETS:S.PLANETS,BODY_BY_ID:S.BODY_BY_ID,MOON:S.MOON,MARS:S.MARS,EARTH:S.EARTH,CELL_M:S.CELL_M,marsBody:S.marsBody,planetPos:S.planetPos,targetBody:S.targetBody,bodyOf:S.bodyOf,qRot:S.qRot,qConj:S.qConj,computeInertia:S.computeInertia,CofferChain:C,cofferSnapshot,COLONY_MODULES,colonyStats,spaceportAllowed,initMarket,extent,zoneReason,configure,advance,network,link,plan,population,locks,locked,demand,resources,recipe,peopleOf,scales,hiring,tier,capacity,kindOf,districts,medals,price,laneCost,goods,quote,rate,bonus,town,resident,rawPower,act,fresh,cities,stats,tasks,ready,types,owner,governor,count}
 })()
 if(typeof module!=='undefined')module.exports=Engine
