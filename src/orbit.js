@@ -3825,7 +3825,7 @@ d.fringe[0].material.opacity=.39*opacity;d.fringe[1].material.opacity=.94*opacit
 d.details[0].material.opacity=.14*opacity;d.details[1].material.opacity=.82*opacity
 d.signs.visible=zoom>280&&!!ownId(d.c.id)
 let bFade=smooth(66,105,zoom)
-if(d.buildings)d.buildings.scale.y=Math.max(.01,bFade*(lens||tool?.op==='road'||tool?.op==='avenue'?.24:1))
+if(d.buildings)d.buildings.scale.y=Math.max(.01,bFade)
 if(d.woodsGroup)d.woodsGroup.scale.y=Math.max(.01,bFade)
 if(d.popGroup){d.popGroup.visible=!!d.buildings?.visible;if(!d.popBorn&&d.buildings)d.popGroup.scale.y=d.buildings.scale.y}
 if(d.popGroup&&d.popBorn){
