@@ -6716,16 +6716,23 @@ let lookA=side===0?faceA:faceA+pi
 tx=Math.cos(lookA+Math.sin(simTime*1.2+i)*.15);tz=Math.sin(lookA+Math.sin(simTime*1.2+i)*.15)}}
 // Advance gait by distance travelled. Preserve the phase across pauses.
 const walking=moving||p.status==='Гуляет по аллее'
-const stride=walking?p.v.distanceTo(v):0
+const stride=walking?Math.hypot(v.x-p.v.x,v.z-p.v.z):0
+const stepLength=.078
+if(walking){
+ const target=stride>1e-6&&stride<.14?Math.atan2(v.x-p.v.x,v.z-p.v.z):Math.atan2(tx,tz)
+ const prev=p.heading??target,turn=target-prev
+ p.heading=stride>.14?target:prev+Math.max(-6*pedDt,Math.min(6*pedDt,Math.atan2(Math.sin(turn),Math.cos(turn))))
+ tx=Math.sin(p.heading);tz=Math.cos(p.heading)
+}else p.heading=null
 if(stride>.14||!walking){p.leftFoot=p.rightFoot=null;p.gait=0}
-else p.gait=((p.gait??0)+stride/.092)%2
+else p.gait=((p.gait??0)+stride/stepLength)%2
 p.v.copy(v)
 const close=zoom>520&&d===current(),swing=walking?Math.cos(pi*p.gait):0
 if(close&&contact.count<contact.instanceMatrix.count){
  detailMatrix.makeScale(.07,1,.049).setPosition(v.x,v.y+sitDrop+.002,v.z).premultiply(d.root.matrix)
  contact.setMatrixAt(contact.count++,detailMatrix)
 }
-const bob=walking?-.011*swing*swing:.002*Math.sin(simTime*2+i)
+const bob=walking?.006*(1-swing*swing):.001*Math.sin(simTime*2+i)
 qtn.setFromAxisAngle(up,Math.atan2(tx,tz))
 function part(lx,ly,lz,w,h,l,c,pitch=0){
  const scale=.79,ox=lx*tz+lz*tx,oz=-lx*tx+lz*tz
@@ -6749,7 +6756,7 @@ for(let m of [-1,1]){
  // including through a change of heading. The other leg clears the pavement.
  const side=m>0?'rightFoot':'leftFoot'
  let foot=p[side]
- const step=.092,unit=.79
+ const step=stepLength,unit=.79
  let ankleZ=0,ankleX=x,lift=0
  if(walking){
   const stance=phase<1
@@ -6764,17 +6771,36 @@ for(let m of [-1,1]){
   const fz=(foot.z-v.z)*(1-blend)+(-unit*x*tx+tz*fwd)*blend
   ankleX=(fx*tz-fz*tx)/unit
   ankleZ=(fx*tx+fz*tz)/unit
-  lift=.026*Math.sin(pi*u)**2
+  lift=.010*Math.sin(pi*u)**2
  }else p[side]=null
- const hip=.108+bob,ankle=.0115+lift
- const vertical=hip-ankle,reach=Math.hypot(vertical,ankleZ)
- const half=Math.max(.055,reach*.5),fold=Math.acos(Math.min(1,reach/(2*half)))
- const line=-Math.atan2(ankleZ,vertical),a=line-fold,knee=line+fold
- if(!close){limb(x,hip,0,reach,.035,line,pants);continue}
- const ky=hip-half*Math.cos(a),kz=-half*Math.sin(a)
- limb(x,hip,0,half,.035,a,pants)
- limb(x,ky,kz,half,.032,knee,pants)
- part(ankleX,ankle,ankleZ,.04,.023,.059,'#292736')
+ const hip=.104+bob,half=.0535
+ // Bound the target inside the leg's reach, even on tight turns.
+ let dx=ankleX-x, dz=ankleZ, drop=hip-.0115-lift
+ const limit=Math.sqrt((2*half-.0006)**2-drop*drop)
+ const gain=Math.min(1,limit/(Math.hypot(dx,dz)||1e-8))
+ dx*=gain;dz*=gain
+ const reach=Math.hypot(dx,drop,dz)
+ const bend=Math.sqrt(half*half-reach*reach*.25)
+ // Forward knee pole projected perpendicular to hip -> ankle.
+ const radial=Math.hypot(dx,drop)
+ const kx=dx*.5-bend*dx*dz/(reach*radial)
+ const ky=-drop*.5+bend*drop*dz/(reach*radial)
+ const kz=dz*.5+bend*radial/reach
+ function bone(ax,ay,az,bx,by,bz,width){
+  const cx=x+(ax+bx)*.5,cz=(az+bz)*.5
+  vPos.set(v.x+unit*(cx*tz+cz*tx),v.y+unit*(hip+(ay+by)*.5)+sitDrop,v.z+unit*(cz*tz-cx*tx))
+  vScl.set(ax-bx,ay-by,az-bz)
+  const len=vScl.length()
+  jointRotation.setFromUnitVectors(up,vScl.normalize()).premultiply(qtn)
+  vScl.set(width*unit,(len+.003)*unit,width*unit)
+  mt.compose(vPos,jointRotation,vScl)
+  avatar.setMatrixAt(count,mt);avatar.setColorAt(count++,color.set(pants))
+ }
+ if(!close){bone(0,0,0,dx,-drop,dz,.034);continue}
+ bone(0,0,0,kx,ky,kz,.033)
+ bone(kx,ky,kz,dx,-drop,dz,.029)
+ const roll=lift*(phase<1.5?13:-7)
+ part(x+dx,hip-drop,dz+.006,.038,.023,.054,'#292736',roll)
  const arm=-swing*m*.39,elbow=arm-.34,ey=.189+bob-.048*Math.cos(arm),ez=-.048*Math.sin(arm)
  limb(.055*m,.189+bob,0,.048,.029,arm,coat)
  limb(.055*m,ey,ez,.04,.024,elbow,coat)
