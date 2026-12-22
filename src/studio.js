@@ -29,14 +29,48 @@ function openTreasury(){
  }
 }
 
+function showChronicle(){
+ const t=cur(),a=E.stats(t,s)
+ const rows=[...(t.chronicle||[]),[t.day,E.population(t),a.health,t.cash]]
+ const first=rows[0],last=rows.at(-1),diff=last[1]-first[1]
+ box('Хроника · '+nameOf(t.id),'<p>День '+first[0]+' → '+last[0]+'　·　'+(diff>0?'+':'')+diff+' жителей</p>')
+ const peak=Math.max(1,...rows.map(d=>d[1]))
+ const graph=document.createElement('div')
+ graph.style.cssText='display:flex;align-items:end;gap:3px;height:84px;padding:14px 0'
+ for(const [,pop] of rows){
+  const bar=document.createElement('div')
+  bar.style.cssText='flex:1;max-width:26px;background:#9fe5ca;border-radius:4px 4px 0 0;height:'+Math.max(3,100*pop/peak)+'%'
+  graph.append(bar)
+ }
+ dlg.append(graph)
+ dlg.insertAdjacentHTML('beforeend','<p>Население · снимок раз в 7 дней. Первая запись сохраняется навсегда.</p>')
+ for(const [day,pop,mood,money] of rows.reverse()){
+  const row=document.createElement('div')
+  row.className='ecoLine'
+  row.textContent='День '+day+'　'+pop+' чел. · счастье '+mood+'% · '+money+' ◈'
+  dlg.append(row)
+ }
+ btn(dlg,'В студию',openStudio)
+}
+
 function openStudio(){
  box('Студия','<p>Выбери ракурс и включи запись экрана на устройстве. Карта останется живой, меню и подписи исчезнут.</p><p><b>Esc или двойное касание</b> вернут интерфейс.</p>')
- function film(guide){
+ function film(guide,pull=false){
+  let shot
+  if(pull){
+   streetCam=false
+   fly(center,.75)
+   shot=flight
+   shot.duration=12000
+   shot.direct=true
+   lastActivity=performance.now()
+  }
   dlg.close()
   document.body.classList.add('filming')
   document.body.classList.toggle('portraitGuide',guide)
   let prev=null
   function stop(){
+   if(shot&&flight===shot){flight=null;goal=zoom}
    document.body.classList.remove('filming','portraitGuide')
    window.removeEventListener('keydown',key,true)
    window.removeEventListener('pointerup',tap,true)
@@ -54,6 +88,9 @@ function openStudio(){
   window.addEventListener('keydown',key,true)
   window.addEventListener('pointerup',tap,true)
  }
+ if(zoom>3)btn(dlg,'От улицы к планете · 12 с',()=>film(false,true))
+ else dlg.insertAdjacentHTML('beforeend','<p>Приблизь город для автоматического отъезда к планете.</p>')
+ if(own())btn(dlg,'Хроника города',showChronicle)
  btn(dlg,'Чистый кадр',()=>film(false),'action')
  btn(dlg,'С рамкой 9∶16',()=>film(true))
  dlg.insertAdjacentHTML('beforeend','<p>Рамка показывает, что останется после вертикальной обрезки видео.</p>')

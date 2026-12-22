@@ -6,6 +6,7 @@ E.configure(id => geo.streetMap(T,E,byId.get(id)),byId)
 const state = E.fresh()
 assert.equal(E.act(state,'qa',{op:'claim',id:0}),'')
 for(let d=0;d<16;d++) E.advance(state)
+assert.deepEqual(state.towns[0].chronicle.map(row=>row[0]),[1,8,15])
 const snapshot = JSON.stringify(state)
 const copy = JSON.parse(snapshot)
 const ids = t => t.families.map(E.socialKey)
@@ -25,6 +26,7 @@ for(let d=0;d<8;d++){
 }
 const legacy = JSON.parse(snapshot)
 const t = legacy.towns[0]
+delete t.chronicle
 delete t.paper
 delete t.social
 for(const p of t.families){
@@ -36,4 +38,5 @@ for(const p of t.families){
 E.advance(legacy)
 view(legacy)
 assert(t.social && t.paper.length)
+assert.equal(t.chronicle.length,1)
 console.log('Save round trip OK')

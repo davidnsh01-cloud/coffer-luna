@@ -2687,7 +2687,7 @@ function districtInView(d){
 function animateCamera(ms,dt){
 let zoomingFast=!!flight||Math.abs(Math.log(zoom/goal))>.06
 if(flight){
-let {from,to,z0,z1,t,duration}=flight,l=Math.min(1,(ms-t)/duration),f=smooth(0,1,l)
+let {from,to,z0,z1,t,duration}=flight,l=Math.max(0,Math.min(1,(ms-t)/duration)),f=smooth(0,1,l)
 let a=from.angleTo(to),axis=V().crossVectors(from,to).normalize();center.copy(from).applyAxisAngle(axis,a*f)
 let mid=Math.min(z0,z1,Math.max(.9,.85/(a+.000001)))
 zoom=Math.exp(l<.5?Math.log(z0)+(Math.log(mid)-Math.log(z0))*smooth(0,.5,l):Math.log(mid)+(Math.log(z1)-Math.log(mid))*smooth(.5,1,l))

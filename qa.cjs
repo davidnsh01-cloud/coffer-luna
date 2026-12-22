@@ -20,7 +20,7 @@ const dir = fs.mkdtempSync(path.resolve('.qa',mode+'-'))
 const cwd = path.join(dir,'game')
 console.log(dir)
 fs.mkdirSync(cwd)
-for (const file of ['src','build.cjs','economy.js','neighbors.json','server.cjs',...groups[mode]]) {
+for (const file of ['src','index.html','planet.jpg','selene.svg','build.cjs','economy.js','neighbors.json','server.cjs',...groups[mode]]) {
   fs.cpSync(file,path.join(cwd,file),{recursive:true})
 }
 const build = spawnSync(process.execPath,['build.cjs'],{cwd,encoding:'utf8'})

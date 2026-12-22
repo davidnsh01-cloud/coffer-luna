@@ -794,6 +794,12 @@ return [
 function hasCharter(t,i){return t.charter===i&&t.charterDays?.[i]===6}
 function aidCost(t,aid){return hasCharter(t,0)?Math.ceil(aid/2):aid}
 function recordDay(t,a){
+// Keep the baseline and the latest 51 weekly readings.
+const archive=t.chronicle??=[]
+if(!archive.length||t.day-archive.at(-1)[0]>=7){
+ archive.push([t.day,population(t),a.health,t.cash])
+ if(archive.length>52)archive.splice(1,1)
+}
 let step=t.mayorStep||0
 if(step<5&&t.earnedStage!==step&&mayorPath(t,a)[step].ready)t.earnedStage=step
 let entry={day:t.day,scale:scales[t.stage]||1,change:Math.max(12-t.pop,a.growth),income:a.income,health:a.health}
