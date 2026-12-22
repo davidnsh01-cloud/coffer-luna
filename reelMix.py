@@ -29,7 +29,7 @@ sound(.004*noise(620)*city,.55)
 for at,f in [(.31,2360),(.49,2620),(3.78,2210),(4.03,2500),(5.1,1970)]:
     sound(.011*env(at,.023,.073)*np.sin(tau*(f*(t-at)+1500*(t-at)**2)),.54)
 # A soft sole rolls from heel to toe. Independently filtered contact and scuff.
-for i,at in enumerate([.23,.87,1.56,2.21,2.91,3.64,4.35]):
+for i,at in enumerate([.21,.68,1.15,1.62,2.09,2.56,3.03,3.50,3.97]):
     low=noise(210+i*7)
     grit=noise(1850)
     sole=.033*env(at,.012,.043)*low+.012*env(at+.07,.036,.059)*grit
@@ -70,22 +70,17 @@ Dialogue: 0,0:00:19.16,0:00:22.50,Main,,0,0,0,,{\fad(320,190)\pos(350,302)\fs42}
 # Anchor names to the average end positions, outside the orbit markers.
 for ident,x,y,r,label,color in samples[539]:
     if ident=='sun':continue
-    left=ident in ['p8','earth','mars','p5']
-    anchors=([(a,b) for i in range(492,540) for k,a,b,*_ in samples[i] if k==ident])
-    x,y=np.mean(anchors,axis=0).round().astype(int)
-    if ident=='p8':
-        x,y=x,y-r-22
-        align=5
-    else:
-        align=6 if left else 4
-        x+=(-1 if left else 1)*(r+14)
-    titles+=f'Dialogue: 0,0:00:20.48,0:00:22.50,Main,,0,0,0,,{{\\fad(230,150)\\an{align}\\pos({x},{y})\\fs26\\bord1.6}}{label}\n'
+    dx,dy,align={'p8':(-33,0,6),'p6':(0,-40,5),'p7':(0,-40,5),
+                 'p5':(-30,0,6),'p1':(22,0,4),'p2':(-22,0,6),
+                 'earth':(-8,44,6),'mars':(8,44,4)}[ident]
+    x0,y0=next((a,b) for k,a,b,*_ in samples[492] if k==ident)
+    titles+=f'Dialogue: 0,0:00:20.48,0:00:22.50,Main,,0,0,0,,{{\\fad(230,150)\\an{align}\\move({x0+dx},{y0+dy},{x+dx},{y+dy})\\fs26\\bord1.6}}{label}\n'
 (folder/'titles.ass').write_text(titles,encoding='utf-8')
 def ff(*args):
     subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(),'-loglevel','error','-y',*args],cwd=folder,check=True)
 enc=['-pix_fmt','yuv420p','-c:v','libx264','-threads','4','-preset','fast','-crf','16','-movflags','+faststart']
 frames=['-framerate','24','-i','%03d.jpg']
-ff(*frames,'-i','street.wav','-vf','ass=titles.ass',*enc,'-c:a','aac','-b:a','192k','../Selene-Reel-02.mp4')
+ff(*frames,'-i','street.wav','-vf','ass=titles.ass',*enc,'-c:a','aac','-b:a','192k','../Selene-Reel-03.mp4')
 if '--mix-only' not in sys.argv:
-    ff(*frames,*enc,'../Selene-Clean-02.mp4')
-ff('-i','../Selene-Reel-02.mp4','-vf',"select='eq(n,21)+eq(n,98)+eq(n,174)+eq(n,256)+eq(n,297)+eq(n,386)+eq(n,475)+eq(n,519)',scale=216:384,tile=4x2",'-frames:v','1','../reel2-proof.png')
+    ff(*frames,*enc,'../Selene-Clean-03.mp4')
+ff('-i','../Selene-Reel-03.mp4','-vf',"select='eq(n,21)+eq(n,98)+eq(n,174)+eq(n,256)+eq(n,297)+eq(n,386)+eq(n,475)+eq(n,519)',scale=216:384,tile=4x2",'-frames:v','1','../reel3-proof.png')

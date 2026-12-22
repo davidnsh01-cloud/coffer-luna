@@ -6225,7 +6225,7 @@ let visit=shopping?'В магазине':isPark(pk)?(park===meeting?'Встре�
 let activity=main===home?'Дома':!rest&&job!=null?'На работе':[8,13].includes(t.lots[main][0])?'На занятиях':'На прогулке'
 
 let paths=[pedTrip(home,j),pedTrip(j,park),pedTrip(park,home)]
-let p={personKey:(person?.origin??d.c.id)+'/'+serial,serial,home,job,park,agenda,activity,visit,name:residentName(person||{identity:serial,origin:d.c.id})+(i>=288?' '+(1+Math.floor(i/288)):''),shopping,role:E.workStatus(person)||(person?.remote?'Работа · '+nameOf(person.remote.id):job==null?'Ищет работу':jobs[t.lots[job][0]]),paths,v:V(),walkSpeed:.088+(i%7)*.011,sideSign:i%2?1:-1,meetSlot:park===meeting?person?.meetSlot:undefined,shiftOff:park===meeting?0:((serial*2.71)%8.4)-3.6,showStreet:i<24||(i%streetMod===0),simS:-1,phaseId:-9,carIdx:-1,status:'Дома'}
+let p={personKey:(person?.origin??d.c.id)+'/'+serial,serial,home,job,park,agenda,activity,visit,name:residentName(person||{identity:serial,origin:d.c.id})+(i>=288?' '+(1+Math.floor(i/288)):''),shopping,role:E.workStatus(person)||(person?.remote?'Работа · '+nameOf(person.remote.id):job==null?'Ищет работу':jobs[t.lots[job][0]]),paths,v:V(),walkSpeed:.174+(i%7)*.009,sideSign:i%2?1:-1,meetSlot:park===meeting?person?.meetSlot:undefined,shiftOff:park===meeting?0:((serial*2.71)%8.4)-3.6,showStreet:i<24||(i%streetMod===0),simS:-1,phaseId:-9,carIdx:-1,status:'Дома'}
 let prev=oldPeds.get(p.personKey)
 let line=E.canWork(person)&&t.lines?.[person?.bus]
 if(line&&!line.suspended&&main===job&&net.access[line.i]&&net.access[line.j]){
@@ -6716,15 +6716,16 @@ let lookA=side===0?faceA:faceA+pi
 tx=Math.cos(lookA+Math.sin(simTime*1.2+i)*.15);tz=Math.sin(lookA+Math.sin(simTime*1.2+i)*.15)}}
 // Advance gait by distance travelled. Preserve the phase across pauses.
 const walking=moving||p.status==='Гуляет по аллее'
-const stride=walking?Math.min(p.v.distanceTo(v),pedDt*.6):0
-p.gait=(p.gait??i)+stride*44
+const stride=walking?p.v.distanceTo(v):0
+if(stride>.14||!walking){p.leftFoot=p.rightFoot=null;p.gait=0}
+else p.gait=((p.gait??0)+stride/.092)%2
 p.v.copy(v)
-const close=zoom>520&&d===current(),swing=walking?Math.sin(p.gait):0
+const close=zoom>520&&d===current(),swing=walking?Math.cos(pi*p.gait):0
 if(close&&contact.count<contact.instanceMatrix.count){
  detailMatrix.makeScale(.07,1,.049).setPosition(v.x,v.y+sitDrop+.002,v.z).premultiply(d.root.matrix)
  contact.setMatrixAt(contact.count++,detailMatrix)
 }
-const bob=walking?.007*swing*swing:.002*Math.sin(simTime*2+i)
+const bob=walking?-.011*swing*swing:.002*Math.sin(simTime*2+i)
 qtn.setFromAxisAngle(up,Math.atan2(tx,tz))
 function part(lx,ly,lz,w,h,l,c,pitch=0){
  const scale=.79,ox=lx*tz+lz*tx,oz=-lx*tx+lz*tz
@@ -6743,13 +6744,38 @@ part(0,.153+bob,0,.087,.105,.067,coat)
 part(0,.248+bob,0,.089,.085,.084,skin)
 part(0,.286+bob,-.006,.098,.038,.098,hair)
 for(let m of [-1,1]){
- const x=m*.022,a=.47*swing*m,knee=a+(walking?.63*Math.max(0,Math.cos(p.gait)*m):0)
- if(!close){limb(x,.108,0,.098,.035,a,pants);continue}
- const ky=.111-.05*Math.cos(a),kz=-.05*Math.sin(a)
- limb(x,.111,0,.05,.035,a,pants)
- limb(x,ky,kz,.05,.032,knee,pants)
- part(x,ky-.049*Math.cos(knee),kz-.049*Math.sin(knee)+.01,.04,.023,.059,'#292736')
- const arm=-a*.84,elbow=arm-.34,ey=.189+bob-.048*Math.cos(arm),ez=-.048*Math.sin(arm)
+ const x=m*.022,phase=(p.gait+(m>0?1:0))%2
+ // One half-cycle supports the body. Hold the sole in tile coordinates,
+ // including through a change of heading. The other leg clears the pavement.
+ const side=m>0?'rightFoot':'leftFoot'
+ let foot=p[side]
+ const step=.092,unit=.79
+ let ankleZ=0,ankleX=x,lift=0
+ if(walking){
+  const stance=phase<1
+  if(!foot||foot.support!==stance){
+   const reach=stance?.5-phase:-.5-(phase-1)
+   foot=p[side]={support:stance,x:v.x+unit*x*tz+step*reach*tx,z:v.z-unit*x*tx+step*reach*tz}
+  }
+  const u=stance?0:phase-1
+  const blend=u*u*(3-2*u)
+  const fwd=step*(1.5-u)
+  const fx=(foot.x-v.x)*(1-blend)+(unit*x*tz+tx*fwd)*blend
+  const fz=(foot.z-v.z)*(1-blend)+(-unit*x*tx+tz*fwd)*blend
+  ankleX=(fx*tz-fz*tx)/unit
+  ankleZ=(fx*tx+fz*tz)/unit
+  lift=.026*Math.sin(pi*u)**2
+ }else p[side]=null
+ const hip=.108+bob,ankle=.0115+lift
+ const vertical=hip-ankle,reach=Math.hypot(vertical,ankleZ)
+ const half=Math.max(.055,reach*.5),fold=Math.acos(Math.min(1,reach/(2*half)))
+ const line=-Math.atan2(ankleZ,vertical),a=line-fold,knee=line+fold
+ if(!close){limb(x,hip,0,reach,.035,line,pants);continue}
+ const ky=hip-half*Math.cos(a),kz=-half*Math.sin(a)
+ limb(x,hip,0,half,.035,a,pants)
+ limb(x,ky,kz,half,.032,knee,pants)
+ part(ankleX,ankle,ankleZ,.04,.023,.059,'#292736')
+ const arm=-swing*m*.39,elbow=arm-.34,ey=.189+bob-.048*Math.cos(arm),ez=-.048*Math.sin(arm)
  limb(.055*m,.189+bob,0,.048,.029,arm,coat)
  limb(.055*m,ey,ez,.04,.024,elbow,coat)
  part(.055*m,ey-.047*Math.cos(elbow),ez-.047*Math.sin(elbow),.024,.024,.025,skin)
@@ -6785,6 +6811,11 @@ dx=w/2+(dx-w/2)*inset;dy=h/2+(dy-h/2)*inset+h*.28*directorTilt*smooth(900,5000,z
 scale=Math.min((mobile?w:w-260)*.414,h*(mobile?.295:.365))*zoom/R
 tilt=Math.min(1.37,.43*smooth(70,220,zoom)+.36*smooth(200,470,zoom)+(following>=0&&streetCam?.33:0)+directorTilt*smooth(300,1050,zoom))
 basis()
+if(directorAnchor){
+ // Offset the orthographic bounds by the projected height of the street.
+ dx=w*.5
+ dy=h*.5+(directorAnchor.length()-R)*Math.sin(tilt)*scale
+}
 cam.position.copy(center).multiplyScalar(R+9000*Math.cos(tilt)).addScaledVector(north,-9000*Math.sin(tilt))
 cam.up.copy(north);cam.lookAt(target.copy(center).multiplyScalar(R))
 Object.assign(cam,{left:-dx/scale,right:(w-dx)/scale,top:dy/scale,bottom:(dy-h)/scale,near:zoom<4?10:6000,far:zoom<4?24000:11200})
@@ -7624,7 +7655,8 @@ let orbitalAngle=Math.atan2(e.y,e.x)-Space.EARTH.phase0
 globeToMap.premultiply(new T.Quaternion().setFromAxisAngle(up,orbitalAngle))
 solarRay.set(-e.x,0,e.y).normalize().applyQuaternion(globeToMap.clone().invert())
 localSunHour=solarHour(currentCell.v)
-mapFrame.copy(globeToMap).multiply(cam.quaternion)
+if(directorSky)mapFrame.copy(directorSky)
+else mapFrame.copy(globeToMap).multiply(cam.quaternion)
 let eul=new T.Euler().setFromQuaternion(mapFrame,'YXZ')
 // Zoom only changes distance. Retain the complete local orientation, including roll.
 chartAngle=eul.y
@@ -11892,7 +11924,7 @@ function showChronicle(){
  btn(dlg,'В студию',openStudio)
 }
 
-let directorTilt=0
+let directorTilt=0,directorAnchor=null,directorSky=null
 function openStudio(){
  box('Студия','<p>Выбери ракурс и включи запись экрана на устройстве. Карта останется живой, меню и подписи исчезнут.</p><p><b>Esc или двойное касание</b> вернут интерфейс.</p>')
  function film(guide,pull=false,low=false,portrait=false){
@@ -11902,6 +11934,7 @@ function openStudio(){
   let shot
   if(pull){
    streetCam=false
+   directorAnchor=center.clone().multiplyScalar(R)
    fly(center,.75)
    shot=flight
    shot.duration=12000
@@ -11914,7 +11947,7 @@ function openStudio(){
   let prev=null
   function stop(){
    if(portrait)goal=savedZoom
-   directorTilt=0;dirty=true
+   directorTilt=0;directorAnchor=null;dirty=true
    if(shot&&flight===shot){flight=null;goal=zoom}
    document.body.classList.remove('filming','portraitGuide')
    window.removeEventListener('keydown',key,true)

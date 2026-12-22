@@ -46,20 +46,31 @@ console.log(result)
 const close=await page.evaluate(()=>{
  const d=current()
  zoom=goal=1500
- let peopleParts=0,carParts=0
+ let peopleParts=0,carParts=0,planted=0;const lastFoot=new Map()
  for(let i=0;i<50;i++){
   animatePeople(.05)
   const {avatar,body}=d.fleet
+  for(const p of d.fleet.people){
+   if(!p.visible||!p.enRoute)continue
+   const f=p.leftFoot?.support?p.leftFoot:p.rightFoot
+   if(!f?.support)continue
+   const prev=lastFoot.get(p)
+   if(prev?.f===f&&p.v.distanceTo(prev.pos)>.001){
+    if(prev.x!==f.x||prev.z!==f.z)throw Error('Foot drift')
+    planted++
+   }
+   lastFoot.set(p,{f,x:f.x,z:f.z,pos:p.v.clone()})
+  }
   for(let m of [avatar,body,worldCarBody,wheels,contact]){
    if(m.count>m.instanceMatrix.count||!m.instanceMatrix.array.subarray(0,m.count*16).every(Number.isFinite))throw Error('Invalid street batch')
   }
   peopleParts=Math.max(peopleParts,avatar.count)
   carParts=Math.max(carParts,body.count)
  }
- return {peopleParts,carParts}
+ return {peopleParts,carParts,planted}
 })
 console.log(close)
-assert(close.peopleParts>=15&&close.carParts>=13)
+assert(close.planted>0&&close.peopleParts>=15&&close.carParts>=13)
 await page.evaluate(()=>{
  rate=0
  const i=people.findIndex(p=>p.visible)

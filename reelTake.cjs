@@ -44,37 +44,34 @@ for(let n=0;n<total;n++){
  const {data,legend}=await page.evaluate(({n,test})=>{
   const t=n/24
   if(!n){
-   if(!cast.length)throw Error("No pedestrians for take");window.lead=cast[0];window.shotOrigin=globalPoint(currentCell,lead.v)
-   moonClock=77
-   window.pivot=new THREE.Quaternion()
-   window.skyLock=null;lastActivity=Infinity
+   if(!cast.length)throw Error("No pedestrians for take");window.lead=cast[0]
+   // Freeze the pavement under the first step, not the moving resident.
+   directorAnchor=lead.v.clone().applyMatrix4(current().root.matrix)
+   window.shotOrigin=directorAnchor.clone().normalize()
+   moonClock=77;lastActivity=Infinity
+   directorSky=new THREE.Quaternion()
   }
-  if(t<3.9&&lead.visible)shotOrigin.lerp(globalPoint(currentCell,lead.v),1-smooth(2,3.9,t)).normalize()
-  const street=smooth(.45,6.2,t),out=smooth(5.15,11.7,t),atlas=smooth(12,20.5,t)
-  zoom=goal=11800*Math.pow(630/11800,street)*Math.pow(.49/630,out)*Math.pow(.000456/.49,atlas)
+  const street=smooth(.18,5.8,t),out=smooth(4.85,10.1,t),atlas=smooth(13,20,t)
+  zoom=goal=11500*Math.pow(630/11500,street)*Math.pow(.49/630,out)*Math.pow(.000327/.49,atlas)
   directorTilt=.38*(1-smooth(2,5.5,t))
-  if(t<7.65){
-    center.copy(shotOrigin)
-    bearing=.17*street
-  }else{
-    if(!skyLock)window.skyLock=cam.quaternion.clone()
-    const orbit=Space.planetPos('earth',systemTime)
-    const yaw=pi/2+Math.atan2(orbit.y,orbit.x)+.115
-    const widen=smooth(14,19.8,t)
-    const skyPose=new THREE.Quaternion().setFromEuler(new THREE.Euler(-.196-.384*widen,yaw+.32*widen,1.49*widen,'YXZ'))
-    pivot.copy(globeToMap).invert().multiply(skyPose)
-    const q=skyLock.clone().slerp(pivot,smooth(7.65,11.64,t))
-    center.set(0,0,1).applyQuaternion(q)
-    right.set(1,0,0).applyQuaternion(q)
-    previousNormal=center.clone();lastBearing=bearing
-  }
+  center.copy(shotOrigin);bearing=0
+  // Compose the distant backdrop independently. Never steer the globe towards the star.
+  const orbit=Space.planetPos('earth',systemTime)
+  const yaw=pi/2+Math.atan2(orbit.y,orbit.x)+.115
+  directorSky.setFromEuler(new THREE.Euler(-.196-.57*smooth(14,19.8,t),yaw,0,'YXZ'))
   dirty=true
   frame(previous+(test?155:1000/24))
+  const marker=directorAnchor.clone().project(skyVisible()?atlasCam:cam)
+  const error=Math.hypot(marker.x*360,marker.y*640)
+  if(zoom>.15&&error>.1)throw Error('Street drift '+n+' '+error)
+  if(zoom>.15)window.maxError=Math.max(window.maxError||0,error)
+  if(t>20&&Math.abs(new THREE.Euler().setFromQuaternion(mapFrame,'YXZ').z)>.002)throw Error('Camera roll')
   let legend=chartHits.filter(o=>o.b.id!=='moon').map(({x,y,r,b})=>[b.id,Math.round(x),Math.round(y),Math.round(r),b.name,b.color])
   return {data:drawShot(),legend}
  },{n,test})
  save(n,data)
  fs.appendFileSync(output+'/bodies.jsonl',JSON.stringify([n,legend])+'\n')
 }
+console.log('Maximum anchor error (px)',await page.evaluate(()=>window.maxError))
 }finally{await browser.close()}
 })()

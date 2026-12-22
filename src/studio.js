@@ -53,7 +53,7 @@ function showChronicle(){
  btn(dlg,'В студию',openStudio)
 }
 
-let directorTilt=0
+let directorTilt=0,directorAnchor=null,directorSky=null
 function openStudio(){
  box('Студия','<p>Выбери ракурс и включи запись экрана на устройстве. Карта останется живой, меню и подписи исчезнут.</p><p><b>Esc или двойное касание</b> вернут интерфейс.</p>')
  function film(guide,pull=false,low=false,portrait=false){
@@ -63,6 +63,7 @@ function openStudio(){
   let shot
   if(pull){
    streetCam=false
+   directorAnchor=center.clone().multiplyScalar(R)
    fly(center,.75)
    shot=flight
    shot.duration=12000
@@ -75,7 +76,7 @@ function openStudio(){
   let prev=null
   function stop(){
    if(portrait)goal=savedZoom
-   directorTilt=0;dirty=true
+   directorTilt=0;directorAnchor=null;dirty=true
    if(shot&&flight===shot){flight=null;goal=zoom}
    document.body.classList.remove('filming','portraitGuide')
    window.removeEventListener('keydown',key,true)
