@@ -2193,7 +2193,7 @@ if(!cFwd||!cRev||cFwd._meta.totalLen<1)continue
 let sCol=kind===7?'#f5f7fa':kind===14?'#e04a38':'#45c4b0',tCol=kind===7?'#eb4d55':kind===14?'#ffda70':glass
 vehicles.push({kind:'service',identity:'service'+lotIdx,loops:[cFwd._meta,cRev._meta],leg:0,meta:cFwd._meta,s:0,wait:si*1.6,dir:1,speed:1.95,col:sCol,topCol:tCol,w:.19,h:.125,l:.38,braking:false,ownerIdx:-1})}
 crowd=group(d.root)
-avatar=new T.InstancedMesh(cube,new T.MeshLambertMaterial(),Math.max(1,people.length*22));avatar.frustumCulled=false;avatar.castShadow=false;crowd.add(avatar)
+avatar=new T.InstancedMesh(cube,new T.MeshLambertMaterial(),Math.max(1,people.length*29));avatar.frustumCulled=false;avatar.castShadow=false;crowd.add(avatar)
 for(let v of vehicles){
 let prev=prior.get(v.identity)
 if(!prev||!v.loops[prev.leg])continue
@@ -2661,10 +2661,16 @@ for(let m of [-1,1]){
  limb(.055*m,ey,ez,.04,.024,elbow,coat)
  part(.055*m,ey-.047*Math.cos(elbow),ez-.047*Math.sin(elbow),.024,.024,.025,skin)
  part(.021*m,.248+bob,.043,.011,.013,.006,'#392835')
+ if(zoom>1400){
+  part(.044*m,.244+bob,0,.012,.022,.018,skin)
+  part(.044*m,.267+bob,-.018,.012,.033,.054,hair)
+  part(.021*m,.262+bob,.043,.014,.004,.006,hair)
+ }
 }
 if(close){
  part(0,.25+bob,-.043,.093,.054,.022,hair)
  part(0,.201+bob,0,.092,.017,.079,i%2?'#f3d092':'#f4edda')
+ if(zoom>1400)part(0,.15+bob,.034,.006,.084,.005,'#ecdfc7')
  part(0,.226+bob,.043,.021,.005,.006,'#974f46')
  if(i%3===1)part(0,.149+bob,-.045,.073,.084,.033,'#895136')
  if(i%4===0)part(0,.28+bob,.028,.105,.015,.098,coat)
@@ -3316,14 +3322,14 @@ else right.applyQuaternion(new T.Quaternion().setFromUnitVectors(previousNormal,
 right.addScaledVector(center,-center.dot(right)).normalize().applyAxisAngle(center,bearing-lastBearing)
 previousNormal.copy(center);lastBearing=bearing;north.crossVectors(center,right).normalize()}
 function idleOrbit(ms,dt){
-if(zoom<.14||zoom>1.55||dlg.open||flight||tool||touches.size||following>=0||document.hidden||Math.abs(goal-zoom)>.001||ms-lastActivity<12000)return
+if(document.body.classList.contains("filming")||zoom<.14||zoom>1.55||dlg.open||flight||tool||touches.size||following>=0||document.hidden||Math.abs(goal-zoom)>.001||ms-lastActivity<12000)return
 let angle=dt*.044*smooth(12000,14500,ms-lastActivity)
 let upright=V().crossVectors(up,center)
 if(upright.lengthSq()>.0001){
 upright.normalize()
 let roll=Math.atan2(center.dot(V().crossVectors(right,upright)),right.dot(upright))
-right.applyAxisAngle(center,roll*(1-Math.exp(-dt*1.7)))}
-center.y*=Math.exp(-dt*.42)
+right.applyAxisAngle(center,roll*(1-Math.exp(-dt*.22*smooth(12000,18000,ms-lastActivity))))}
+center.y*=Math.exp(-dt*.10*smooth(12000,18000,ms-lastActivity))
 center.applyAxisAngle(up,angle).normalize()
 if(previousNormal){previousNormal.applyAxisAngle(up,angle);right.applyAxisAngle(up,angle)}
 dirty=true}
@@ -3399,7 +3405,7 @@ g.globalAlpha=1
 let fade=1-smooth(.15,.21,zoom)
 let dist=Space.EARTH.r*1e-5*h/(2*Math.tan(22*pi/180)*scale*R)
 // Keep the distant sky in the same direction during the local zoom.
-let skyDistance=dist*Math.max(1,zoom/.30)
+let skyDistance=dist*(1+(zoom/.30-1)*smooth(.26,.36,zoom))
 let bodies=Flight3D.overview(renderer,t,skyDistance,chartAngle,chartPitch,w/h,fade,zoom<.15?null:id=>{
 if(id==='earth')return {x:2*dx/w-1,y:1-2*dy/h,r:2*scale*R/h}
 let p=luna.position.clone().project(cam)
@@ -3503,7 +3509,7 @@ btn(dlg,'Вернуться к Селене',()=>{dlg.close();fly(center,1)},'ac
 // Local orrery clock. Never mutate a mission, city tick or server time.
 let systemTime=0,orbitRate=1
 function speedLabel(){return 'Орбиты · '+(orbitRate?orbitRate+'×':'пауза')}
-function lunarTime(){return moonClock*260}
+function lunarTime(){return moonClock*52}
 // Fixed transform from the rotating planet to the orbital map.
 const solarAxis=V(),solarRay=V(),globeToMap=new T.Quaternion(),mapFrame=new T.Quaternion()
 let solarBase=null,localSunHour=12
@@ -3527,17 +3533,9 @@ solarRay.set(-e.x,0,e.y).normalize().applyQuaternion(globeToMap.clone().invert()
 localSunHour=solarHour(currentCell.v)
 mapFrame.copy(globeToMap).multiply(cam.quaternion)
 let eul=new T.Euler().setFromQuaternion(mapFrame,'YXZ')
-if(zoom>=.14){
+// Zoom only changes distance. Retain the complete local orientation, including roll.
 chartAngle=eul.y
-chartPitch=Math.min(1.22,Math.max(.12,-eul.x))}
-else{
-let weight=1-smooth(.045,.14,zoom)
-let dyaw=Math.atan2(Math.sin(chartAngle-eul.y),Math.cos(chartAngle-eul.y))
-let targetPitch=Math.min(1.22,Math.max(.12,chartPitch))
-let blendedYaw=eul.y+dyaw*weight
-let blendedPitch=(-eul.x)*(1-weight)+targetPitch*weight
-let blendedRoll=eul.z*(1-weight)
-mapFrame.setFromEuler(new T.Euler(-blendedPitch,blendedYaw,blendedRoll,'YXZ'))}
+chartPitch=-eul.x
 let lightDir=solarRay.clone().addScaledVector(center,Math.max(0,.25-center.dot(solarRay))).normalize()
 sun.position.copy(target).addScaledVector(lightDir,82)
 lightSpot.value.copy(center).add(solarRay).normalize()}
@@ -3553,16 +3551,15 @@ let lp=Space.lunarBody(lunarTime())
 let moonView=V(lp.x,0,-lp.y).applyQuaternion(mapFrame.clone().invert()),a=moonView.x,b=-moonView.z
 // Limit apparent orbital extent as the camera approaches the surface.
 let rad=R*scale,focal=innerHeight/(2*Math.tan(22*pi/180))
-let angular=Math.min(rad/Space.EARTH.r,Math.max(rad/zoom*1.15,Math.min(innerWidth*.44,innerHeight*.53))/Space.MOON.orbitR)
-let projected=angular/(1+b*angular/focal)
-let x=a*projected,y=moonView.y*projected
-let approach=smooth(.16,1.8,zoom)
-let span=Math.min(1,innerWidth*.373/Math.max(1,Math.abs(x)*(1+approach*.78)))
-let framing=1+(span-1)*smooth(.15,.23,zoom)*(1-smooth(.7,1.9,zoom))
-x*=(1+approach*.78)*framing;y*=(1+approach*.78)*framing
-let r=projected*Space.MOON.r*Math.max(framing,.84)*(1+.18*smooth(.15,.32,zoom)+approach*2.2)*(1-smooth(1.9,2.55,zoom))
+// Below the blend the perspective projection agrees with the orbital atlas.
+const raw=rad*Space.MOON.orbitR/Space.EARTH.r
+const start=raw*.151/zoom, range=Math.max(start*.22,Math.min(innerHeight*.65,innerWidth*.40)-start)
+const extent=raw<=start?raw:start+range*Math.tanh((raw-start)/range)
+const angular=extent/Space.MOON.orbitR,projected=angular/(1+b*angular/focal)
+const x=a*projected,y=moonView.y*projected
+const r=projected*Space.MOON.r*(1+.53*smooth(.16,.72,zoom))*(1-smooth(1.8,2.55,zoom))
 luna.position.copy(center).multiplyScalar(b<0?R*1.5:-R*1.5).addScaledVector(right,x/scale).addScaledVector(north,y/scale)
-luna.quaternion.copy(cam.quaternion);luna.rotateZ(-.19);luna.rotateY(moonClock*.17)
+luna.quaternion.copy(cam.quaternion);luna.rotateZ(-.19);luna.rotateY(-lp.angle)
 luna.scale.setScalar(r/scale)}
 
 const satellites=[]
@@ -4393,12 +4390,12 @@ let after=ground(cx,cy);if(after)center.applyQuaternion(new T.Quaternion().setFr
 drag=99;dirty=true;return}
 if(drag<(e.pointerType==="touch"?8:4)||satPress&&e.pointerType!=='mouse'&&drag<=12)return
 if(zoom<.14){
-chartAngle-=(a-x)*.005
-chartPitch=Math.min(1.22,Math.max(.12,chartPitch+(b-y)*.005))
-let pose=globeToMap.clone().invert().multiply(new T.Quaternion().setFromEuler(new T.Euler(-chartPitch,chartAngle,0,'YXZ')))
+// Rotate in the current screen plane so a first drag cannot reset roll.
+const pose=cam.quaternion.clone().multiply(new T.Quaternion().setFromEuler(new T.Euler((y-b)*.005,(x-a)*.005,0,'YXZ')))
 center.set(0,0,1).applyQuaternion(pose)
 right.set(1,0,0).applyQuaternion(pose)
 previousNormal=center.clone();lastBearing=bearing
+chartAngle-=(a-x)*.005
 dirty=true;return}
 center.addScaledVector(right,(x-a)/Math.max(scale*R,160)).addScaledVector(north,(b-y)/Math.max(scale*R,160)/Math.cos(tilt)).normalize()
 if(Math.abs(center.y)>.985){center.y=Math.sign(center.y)*.985;center.normalize()}

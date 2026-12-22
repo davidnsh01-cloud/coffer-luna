@@ -149,7 +149,7 @@ let camYaw=.32,camPitch=.16,camDist=34,camDistCur=34,lastW=0,lastH=0,lastDpr=0
 let planetTextures={},terrainTextures={},glowTex=null,smokeTex=null,cloudTex=null,earthCloudTex=null,metalTex=null,metalDarkTex=null,concreteTex=null
 const MAP_SCALE=1e-5,MAX_TRAJ_PTS=220
 let mapScene=null,mapCam=null,mapStars=null,mapEarth=null,mapMoon=null,mapMoonSoi=null,mapMoonOrbit=null
-let mapBodies=new Map(),mapSunGlow=null
+let mapBodies=new Map(),mapSunGlow=null,atlasStar=null
 let mapTrajLine=null,mapTrajGeo=null,mapTrajPos=null
 let mapEncSoi=null,mapEncDot=null,mapApDot=null,mapPeDot=null,mapTliRing=null
 let mapYaw=Math.PI-.32,mapPitch=.28,mapDist=12.5,mapDistCur=12.5,mapTarget=new T.Vector3(),mapTargetCur=new T.Vector3(),mapFocusLast='',mapSnap=true
@@ -1292,7 +1292,7 @@ mapScene.add(mapStars)
 
 // Central Star (Солярис)
 let sunR=(E.SUN?.r||2600000)*MAP_SCALE
-mapScene.add(solarModel(sunR))
+atlasStar=solarModel(sunR);mapScene.add(atlasStar)
 updateOptics=solarOptics()
 
 // All 8 Solar System planets around Солярис in real orbital order & relative distances
@@ -1638,7 +1638,7 @@ out.render(stage,eye)},move(x,y){if(unlocked){angle+=x*.012;pitch=cl(pitch+y*.01
 function overview(output,time,distance,yaw,pitch,ratio,fade=1,local,lunarTime=time,frameQ){
 initMapScene()
 let earth=E.planetPos('earth',time),moon=E.lunarBody(lunarTime)
-let focus=toMapVec(earth.x,earth.y,0,new T.Vector3()).multiplyScalar(1-cl((distance-420)/1800,0,1))
+let focus=toMapVec(earth.x,earth.y,0,new T.Vector3()).multiplyScalar(1-T.MathUtils.smoothstep(distance,420,2220))
 for(let [id,ent] of mapBodies){
 // At whole-system scale, expand the inner rings so their disks remain legible.
 let blend=cl(Math.log(distance/2200)/Math.log(10),0,1)
@@ -1666,11 +1666,29 @@ temporarily(mapMoon,'visible',false)
 for(let obj of mapScene.children)if(obj===mapMoonOrbit||obj.isLineLoop){
 let mat=obj.material
 temporarily(mat,'opacity',mat.opacity*fade*(obj===mapMoonOrbit?cl((500-distance)/200,0,1):1))}
-updateOptics(local)
-try{output.render(mapScene,mapCam)}finally{for(let [obj,key,v] of restore)obj[key]=v}
+// The overview keeps disks readable without changing mission sizes or orbits.
+const scaled=[],sizes=new Map(),focalPx=innerHeight*mapCam.projectionMatrix.elements[5]*.5
+const detail=T.MathUtils.smoothstep(distance,2300,22000)*Math.min(1,innerWidth/650,innerHeight/800)
+function readable(body,mesh,pixels){
+ const base=body.r*MAP_SCALE
+ const z=-mesh.position.clone().applyMatrix4(mapCam.matrixWorldInverse).z
+ const size=Math.max(base,pixels*detail*z/focalPx)
+ sizes.set(body.id,size)
+ if(size<=base||mesh===mapEarth)return
+ const original=mesh.scale.clone()
+ mesh.scale.multiplyScalar(size/base)
+ scaled.push([mesh,original])
+}
+for(const {def,mesh} of mapBodies.values())readable(def,mesh,def.gas?18:11)
+readable(E.SUN,atlasStar,26)
+try{
+ updateOptics(local)
+ mapSunGlow.scale.multiplyScalar(sizes.get('sun')/(E.SUN.r*MAP_SCALE))
+ output.render(mapScene,mapCam)
+}finally{for(const [mesh,scale] of scaled)mesh.scale.copy(scale);for(let [obj,key,v] of restore)obj[key]=v}
 return [...mapBodies.values()].map(e=>[e.def,e.mesh]).concat([[E.MOON,mapMoon],[E.SUN,new T.Object3D()]]).map(([b,m])=>{
 let p=m.position.clone().project(mapCam)
-return {b,x:(p.x+1)*innerWidth/2,y:(1-p.y)*innerHeight/2,r:b.r*MAP_SCALE*innerHeight*mapCam.projectionMatrix.elements[5]/(-2*m.position.clone().applyMatrix4(mapCam.matrixWorldInverse).z),depth:p.z}})}
+return {b,x:(p.x+1)*innerWidth/2,y:(1-p.y)*innerHeight/2,r:(sizes.get(b.id)||b.r*MAP_SCALE)*innerHeight*mapCam.projectionMatrix.elements[5]/(-2*m.position.clone().applyMatrix4(mapCam.matrixWorldInverse).z),depth:p.z}})}
 return {observe,drawGlass,resetOrbit,overview,init,render,renderMap,orbit,zoomBy,mapOrbit,mapZoomBy,setMapFocus,buildRocketGroup,dispose}
 })()
 

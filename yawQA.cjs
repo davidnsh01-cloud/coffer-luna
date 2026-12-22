@@ -35,6 +35,22 @@ await p.evaluate(()=>{zoom=goal=.02;camera()})
 let start=await state()
 await drag()
 assert(Math.abs((await state()).ang-start.ang)>1)
+// A wheel-only round trip must not rectify the tilted camera or teleport Luna.
+const drift=await p.evaluate(()=>{
+ const q=cam.quaternion.clone(),oldTime=systemTime
+ let maxRoll=0
+ function sample(z){
+  zoom=goal=z;camera();turnMoon(0);drawAtlas()
+  maxRoll=Math.max(maxRoll,cam.quaternion.angleTo(q),globeToMap.clone().multiply(q).angleTo(mapFrame))
+  return luna.position.clone().project(atlasCam)
+ }
+ camera();q.copy(cam.quaternion)
+ const a=sample(.150001),b=sample(.149999)
+ for(const z of [.14,.08,.045,.008,.045,.08,.14,.21,.65])sample(z)
+ return {maxRoll,jump:Math.hypot(a.x-b.x,a.y-b.y),time:systemTime-oldTime}
+})
+console.log(drift)
+assert(drift.maxRoll<.00001&&drift.jump<.001&&drift.time===0)
 assert.deepEqual(errors,[])
 }finally{await browser.close()}
 })()
