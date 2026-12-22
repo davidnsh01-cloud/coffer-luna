@@ -70,7 +70,14 @@ let wRoll=(j*3+Math.round(x*3)+i+l+sign)%6,wc=wRoll===0?lamp:wRoll===2?lamp2:wRo
 b(wc,x,.28+j*.30,(bodyD*.505)*sign,.22,.19,.036)}
 for(let sign of [-1,1]){
 let wc=(j+i+sign)%3===0?lamp2:(j+i)%4===0?lamp:glass
-b(wc,(bodyW*.505)*sign,.28+j*.30,0,.036,.19,.52)}
+const sideX=(bodyW*.5+.025)*sign,wy=.28+j*.30
+b(wc,sideX,wy,0,.036,.19,.52)
+b(linen,sideX,wy-.106,0,.098,.033,.61)
+for(let z of [-.09,.09])b(ink,sideX+.021*sign,wy,z,.018,.196,.024)
+if(j===0&&i%2===0){
+ b(wood,sideX+.05*sign,wy-.095,0,.11,.071,.5)
+ for(let q=-1;q<=1;q++)b(q===0?'#f7b05d':'#ce6264',sideX+.056*sign,wy-.026,q*.145,.06,.06,.072,sphere)
+}}
 if(l>=2&&j>0)b(linen,0,.18+j*.30,bodyD*.53,1.06,.04,.14)}
 b(ink,0,.24,bodyD*.515,.24,.46,.06);b(lamp,0,.50,bodyD*.53,.14,.06,.05)
 if(l>=2){for(let j of [-1,1])b(wood,j*.25,.28,bodyD*.55,.05,.52,.06);b(l>=3?tile:linen,0,.55,bodyD*.59,.68,.07,.32)}
@@ -84,7 +91,16 @@ h+=.52
 }else if(k===6||k===0||k===4){
 let slope=alpine?.74:k===4?.26:.46,roofCol=alpine?['#463b35','#314757','#805d50'][i%3]:tile
 for(let a of [-1,1]){b(roofCol,a*.36,h+.36*Math.tan(slope),0,.80/Math.cos(slope),.09,1.38).rotation.z=-a*slope
+if(!c.snow){
+ for(let n=1;n<=4;n++){
+  const x=.15*n
+  b(roofCol,a*x,h+(.36*2-x)*Math.tan(slope)+.043/Math.cos(slope),0,.038,.029,1.384).rotation.z=-a*slope
+ }
+ b(wood,a*.743,h-.042,0,.058,.112,1.4)
+}
 if(c.snow)b('#f5fbff',a*.36,h+.36*Math.tan(slope)+.09,0,.76/Math.cos(slope),.06,1.36).rotation.z=-a*slope}
+b(roofCol,0,h+.72*Math.tan(slope)+.052,0,.104,.085,1.42)
+b(linen,.40,h+.76,-.28,.21,.07,.21)
 b(alpine?wood:wall,0,h+.03,0,1.02,.14,1.12)
 if(l>=3){b(wood,0,h+.28,0,.56,.38,1.08);b(linen,0,.56,.68,1.16,.06,.24);for(let j=-2;j<=2;j++)b(wood,j*.22,.66,.78,.04,.20,.04);b(wood,0,.76,.78,1.02,.04,.04)}
 b(ink,.40,h+.38,-.28,.16,.76,.16);h+=.72
@@ -676,7 +692,11 @@ let y=h+(s>0?.48:0);b(s>0?t2:t1,s*.42,y/2,0,.74,y,1.16)
 for(let j=.32;j<y-.12;j+=.32){for(let m of [-1,1]){let wRoll=(Math.round(j*10)+i+l+m)%5,wc=wRoll===0?lamp:wRoll===2?lamp2:wRoll===4&&l>=3?lampCool:steel
 b(wc,s*.42,j,m*.59,.54,.18,.048);if(l>=2)b(white,s*.42,j-.09,m*.64,.68,.045,.16)}
 b(aqua,s*.80,j,0,.048,.16,.94)}
-b(steel,s*.42,y+.04,0,.78,.09,1.22)}
+b(steel,s*.42,y+.04,0,.78,.09,1.22)
+b(white,s*.42,y+.09,0,.68,.035,1.10)
+b(dark,s*.42,y+.15,-.24,.42,.10,.36)
+for(let j=-1;j<=1;j++)b(steel,s*.42,y+.21,-.24+j*.09,.36,.022,.037)
+for(let side of [-1,1])b(white,s*.42,y*.5,side*.62,.035,y,.036)}
 if(l>=3){
 for(let side of [-1,1]){b(white,side*.75,h*.53,.62,.07,h*.92,.09);b(lampCool,side*.75,h*.9,.67,.038,h*.18,.02)}
 for(let j=0;j<3;j++){b('#3e885e',-.64+j*.2,h+.18,-.34,.105,.16,.105,sphere)}
@@ -1065,7 +1085,7 @@ function mountainRange(){
  const r=lines(scene,L,0x50bbd7,.86)
  return z=>{r.visible=z>2.55&&z<56;r.material.opacity=smooth(2.55,4.3,z)*(1-smooth(25,56,z))}}
 function groundDetail(mat){
-mat.customProgramCacheKey=()=>'selene_ground_v1'
+mat.customProgramCacheKey=()=>'selene_ground_v2'
 mat.onBeforeCompile=sh=>{
 sh.uniforms.crags={value:cragMap}
 sh.vertexShader='varying vec3 wPos;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nwPos=(modelMatrix*vec4(position,1.)).xyz;')
@@ -1076,7 +1096,12 @@ vec3 bw=pow(abs(upD),vec3(4.));
 bw/=max(bw.x+bw.y+bw.z,1e-4);
 float gA=texture2D(crags,wPos.xz*.048).b*bw.y+texture2D(crags,wPos.xy*.048).b*bw.z+texture2D(crags,wPos.zy*.048).b*bw.x;
 float gB=texture2D(crags,wPos.xz*.16).b*bw.y+texture2D(crags,wPos.xy*.16).b*bw.z+texture2D(crags,wPos.zy*.16).b*bw.x;
-diffuseColor.rgb*=.955+.09*(gA*.6+gB*.4);
+float meadow=smoothstep(.012,.10,diffuseColor.g-max(diffuseColor.r,diffuseColor.b));
+vec2 detailUV=vec2(wPos.x+.64*wPos.y,wPos.z-.72*wPos.y);
+float grain=texture2D(crags,detailUV*.71).b;
+float patchTone=smoothstep(.32,.67,gB*.64+grain*.36);
+diffuseColor.rgb*=.92+.16*(gA*.6+gB*.4);
+diffuseColor.rgb*=mix(vec3(1.),mix(vec3(.77,.89,.92),vec3(1.28,1.13,.93),patchTone),meadow);
 `)}}
 function rockDetail(mat){
 mat.customProgramCacheKey=()=>'selene_rock_v7'
@@ -1944,7 +1969,7 @@ let trafficRevision=0,lastTrafficRevision=-1
 function syncWorldTraffic(){
 if(!worldCrowd){
 worldCrowd=new T.Group();scene.add(worldCrowd)
-worldCarBody=new T.InstancedMesh(cube,new T.MeshLambertMaterial(),MAX_WORLD_V*2);worldCarBody.frustumCulled=false;worldCarBody.castShadow=false;worldCrowd.add(worldCarBody)
+worldCarBody=new T.InstancedMesh(cube,new T.MeshLambertMaterial(),MAX_WORLD_V*CAR_PARTS);worldCarBody.frustumCulled=false;worldCarBody.castShadow=false;worldCrowd.add(worldCarBody)
 worldCarLight=new T.InstancedMesh(cube,new T.MeshBasicMaterial(),MAX_WORLD_V*2);worldCarLight.frustumCulled=false;worldCrowd.add(worldCarLight)}
 worldCrowd.visible=true
 if(lastTrafficRevision===trafficRevision)return
@@ -1969,9 +1994,9 @@ let key=lk+':'+k,prev=savedLinks.get(key),resume=prev&&samePath(meta,prev.meta)
 savedLinks.delete(key)
 worldVehicles.push({key,lk,meta,s:resume?prev.s:dir>0?0:meta.totalLen,dir:resume?prev.dir:dir,wait:resume?prev.wait:Math.floor(k/2)*2.4,speed:resume?prev.speed:0,baseSpeed:speed,col:['#f6ede0','#d65a4a','#5a9fd4','#f2d16b'][seed%4],topCol:glass,w:semi?.164:.14,h:semi?.14:.095,l:semi?.36:.29,step:Math.min(d.step,nb.step)})}}
 worldVehicles=worldVehicles.filter(v=>live.has(v.lk))
-if(worldVehicles.length*2>worldCarBody.instanceMatrix.count){
+if(worldVehicles.length*CAR_PARTS>worldCarBody.instanceMatrix.count){
 function grow(mesh){
-let next=new T.InstancedMesh(cube,mesh.material,worldVehicles.length*3)
+let next=new T.InstancedMesh(cube,mesh.material,worldVehicles.length*(mesh===worldCarBody?CAR_PARTS:2))
 next.frustumCulled=false;mesh.removeFromParent();mesh.dispose();worldCrowd.add(next);return next}
 worldCarBody=grow(worldCarBody);worldCarLight=grow(worldCarLight)}}
 
@@ -2123,7 +2148,7 @@ if(!cFwd||!cRev||cFwd._meta.totalLen<1)continue
 let sCol=kind===7?'#f5f7fa':kind===14?'#e04a38':'#45c4b0',tCol=kind===7?'#eb4d55':kind===14?'#ffda70':glass
 vehicles.push({kind:'service',identity:'service'+lotIdx,loops:[cFwd._meta,cRev._meta],leg:0,meta:cFwd._meta,s:0,wait:si*1.6,dir:1,speed:1.95,col:sCol,topCol:tCol,w:.19,h:.125,l:.38,braking:false,ownerIdx:-1})}
 crowd=group(d.root)
-avatar=new T.InstancedMesh(cube,new T.MeshLambertMaterial(),Math.max(1,people.length*5));avatar.frustumCulled=false;avatar.castShadow=false;crowd.add(avatar)
+avatar=new T.InstancedMesh(cube,new T.MeshLambertMaterial(),Math.max(1,people.length*17));avatar.frustumCulled=false;avatar.castShadow=false;crowd.add(avatar)
 for(let v of vehicles){
 let prev=prior.get(v.identity)
 if(!prev||!v.loops[prev.leg])continue
@@ -2136,7 +2161,7 @@ prior.delete(v.identity)}
 for(let prev of prior.values())if(!prev.parked&&prev.wait<=0&&(prev.s>0||prev.pose||(old&&old.day!==t.day&&!prev.retiring))){
 prev.retiring=true;prev.ownerIdx=-1;if(!prev.retiringId)prev.identity=prev.retiringId='retired:'+prev.identity;vehicles.push(prev)}
 let maxV=Math.max(1,vehicles.length)
-carBodyMesh=new T.InstancedMesh(cube,new T.MeshLambertMaterial(),maxV*2);carBodyMesh.frustumCulled=false;carBodyMesh.castShadow=false;crowd.add(carBodyMesh)
+carBodyMesh=new T.InstancedMesh(cube,new T.MeshLambertMaterial(),maxV*CAR_PARTS);carBodyMesh.frustumCulled=false;carBodyMesh.castShadow=false;crowd.add(carBodyMesh)
 carLightMesh=new T.InstancedMesh(cube,new T.MeshBasicMaterial(),maxV*2);carLightMesh.frustumCulled=false;crowd.add(carLightMesh)
 carBodyMesh.count=carLightMesh.count=avatar.count=0
 d.fleet={crowd,vehicles,avatar,body:carBodyMesh,lights:carLightMesh,people,day:t.day}
@@ -2242,6 +2267,29 @@ if(blocked(v,p)){v.speed=0;v.braking=true;break}
 v.s=p.s=next;v.pose=p;occupy(v,p)}
 
 return true}
+// Additional close-up instances share the body batch and the road tangent.
+// 2 base parts + roof + pillar + 4 tyres + 4 lamps + grille + optional beacon.
+const CAR_PARTS=14
+const detailMatrix=new T.Matrix4(),detailPosition=new T.Vector3()
+function carTrim(mesh,index,v,pos,rightAxis,normal,forward){
+ const {w,h,l}=v
+ function panel(x,y,z,width,height,length,tint){
+  detailPosition.copy(pos).addScaledVector(rightAxis,x).addScaledVector(normal,y).addScaledVector(forward,z)
+  detailMatrix.makeBasis(rightAxis,normal,forward).scale(vScl.set(width,height,length)).setPosition(detailPosition)
+  mesh.setMatrixAt(index,detailMatrix);mesh.setColorAt(index++,color.set(tint))
+ }
+ const bus=v.kind==='bus',truck=v.kind==='truck',roof=h+(truck?.094:.063)
+ panel(0,roof,-l*.08,w*.87,.018,l*(bus?.8:truck?.7:.42),bus?'#fff0cf':v.col)
+ panel(0,h+.026,-l*.10,w*.86,.061,.014,'#253548')
+ for(let side of [-1,1]){
+  for(let end of [-1,1])panel(side*w*.46,.029,end*l*.306,.029,.058,.056,'#202637')
+  panel(side*w*.31,h*.68,l*.496,w*.25,.029,.013,'#fff2c5')
+  panel(side*w*.33,h*.69,-l*.496,w*.21,.031,.014,'#dc4234')
+ }
+ panel(0,h*.37,l*.496,w*.52,.023,.013,'#253145')
+ if(v.kind==='service')panel(0,roof+.018,0,w*.56,.022,.028,'#ff9638')
+ return index
+}
 function animateWorldTraffic(simDt,nightLights){
 syncWorldTraffic();resetTraffic()
 let buckets=new Map(),bCount=0,lCount=0
@@ -2280,7 +2328,8 @@ worldCarBody.setMatrixAt(bCount,mt);worldCarBody.setColorAt(bCount++,color.set(v
 mt.makeBasis(vLeft,vUp,vFwd);vScl.set(v.w*.82,.06,v.l*(v.kind==='bus'?.82:.56));mt.scale(vScl)
 let topY=v.h+.028
 mt.setPosition(vPos.x+vUp.x*topY-vFwd.x*v.l*.08,vPos.y+vUp.y*topY-vFwd.y*v.l*.08,vPos.z+vUp.z*topY-vFwd.z*v.l*.08)
-worldCarBody.setMatrixAt(bCount,mt);worldCarBody.setColorAt(bCount++,color.set(v.topCol))}
+worldCarBody.setMatrixAt(bCount,mt);worldCarBody.setColorAt(bCount++,color.set(v.topCol))
+if(zoom>520&&vPos.distanceToSquared(target)<2500)bCount=carTrim(worldCarBody,bCount,v,vPos,vLeft,vUp,vFwd)}
 if(nightLights&&lCount+2<=worldCarLight.instanceMatrix.count){
 mt.makeBasis(vLeft,vUp,vFwd);vScl.set(v.w*.76,.032,.04);mt.scale(vScl)
 mt.setPosition(vPos.x+vUp.x*.055+vFwd.x*v.l*.51,vPos.y+vUp.y*.055+vFwd.y*v.l*.51,vPos.z+vUp.z*.055+vFwd.z*v.l*.51)
@@ -2357,6 +2406,7 @@ vPos.set(gp.x,gp.y+v.h*.5,gp.z);vScl.set(v.w,v.h,v.l);mt.compose(vPos,qtn,vScl)
 carBodyMesh.setMatrixAt(bodyCount,mt);carBodyMesh.setColorAt(bodyCount++,color.set(isFollow?'#ffee48':v.col))
 vPos.set(gp.x-sp.tx*v.l*.08,gp.y+v.h+.028,gp.z-sp.tz*v.l*.08);vScl.set(v.w*(v.kind==='truck'?.96:.82),v.kind==='truck'?.12:.06,v.l*(v.kind==='bus'?.82:v.kind==='truck'?.69:.56));mt.compose(vPos,qtn,vScl)
 carBodyMesh.setMatrixAt(bodyCount,mt);carBodyMesh.setColorAt(bodyCount++,color.set(v.topCol))
+if(zoom>520&&d===current())bodyCount=carTrim(carBodyMesh,bodyCount,v,gp,vLeft.set(sp.tz,0,-sp.tx),up,vFwd.set(sp.tx,0,sp.tz))
 v._pos=gp
 if(nightLights){
 vPos.set(gp.x+sp.tx*v.l*.51,gp.y+.055,gp.z+sp.tz*v.l*.51);vScl.set(v.w*.76,.032,.04);mt.compose(vPos,qtn,vScl)
@@ -2491,9 +2541,28 @@ function part(lx,ly,lz,w,h,l,c){
 let ox=lx*tz+lz*tx,oz=-lx*tx+lz*tz
 vPos.set(v.x+ox,v.y+ly+sitDrop,v.z+oz);vScl.set(w,h,l);mt.compose(vPos,qtn,vScl)
 avatar.setMatrixAt(count,mt);avatar.setColorAt(count++,color.set(c))}
-part(0,.136,0,.09,.122,.082,i===following?'#ffff28':['#ea5d42','#7c4cee','#16836e','#ffca45','#287abb'][i%5])
-part(0,.238,0,.098,.102,.098,['#fbd69a','#ba825f','#f2b383'][i%3]);part(0,.283,0,.105,.042,.103,i%2?glass:'#59331d')
-for(let m of [-1,1])part(.024*m,.046,leg*m,.035,.091,.04,glass)}
+const coat=i===following?'#ffd554':['#df5945','#836cb4','#17816b','#efaa38','#3874a9','#d67a87','#467371'][i%7]
+const skin=['#fbd2a6','#985839','#d99866','#f1b88d'][i%4],hair=['#392735','#86492f','#e0a352','#43353b','#c5b9a6'][i%5]
+const pants=i%3?'#293950':'#604653'
+part(0,.136,0,.09,.115,.072,coat)
+part(0,.235,0,.093,.095,.089,skin)
+part(0,.281,-.006,.104,.045,.105,hair)
+const close=zoom>520&&d===current()
+for(let m of [-1,1]){
+ part(.024*m,.051,leg*m,.035,.089,.04,pants)
+ if(close){
+  part(.024*m,.014,leg*m+.008,.04,.027,.062,'#342e39')
+  part(.058*m,.15,-leg*m,.028,.076,.042,coat)
+  part(.058*m,.105,-leg*m*1.4,.026,.027,.032,skin)
+  part(.022*m,.238,.045,.011,.014,.007,'#392835')
+ }
+}
+if(close){
+ part(0,.245,-.044,.099,.052,.021,hair)
+ part(0,.191,0,.094,.018,.081,i%2?'#f3d092':'#f4edda')
+ if(i%3===1)part(0,.144,-.045,.073,.084,.033,'#895136')
+ if(i%4===0)part(0,.274,.03,.108,.015,.098,coat)
+}}
 avatar.visible=count>0;avatar.count=count;avatar.instanceMatrix.needsUpdate=true;if(avatar.instanceColor)avatar.instanceColor.needsUpdate=true}
 const drawBlocks=blockWorld()
 function resize(){
@@ -2509,7 +2578,7 @@ dx=mobile?w*.49:(w+(side.hidden?0:264))/2;dy=mobile&&!side.hidden?h*.39:h*.49
 let inset=smooth(.14,.42,zoom)
 dx=w/2+(dx-w/2)*inset;dy=h/2+(dy-h/2)*inset
 scale=Math.min((mobile?w:w-260)*.414,h*(mobile?.295:.365))*zoom/R
-tilt=.43*smooth(70,220,zoom)+.36*smooth(200,470,zoom)+(following>=0&&streetCam?.33:0)
+tilt=.43*smooth(70,220,zoom)+.36*smooth(200,470,zoom)+(following>=0&&streetCam?.33:0)+directorTilt*smooth(300,1050,zoom)
 basis()
 cam.position.copy(center).multiplyScalar(R+9000*Math.cos(tilt)).addScaledVector(north,-9000*Math.sin(tilt))
 cam.up.copy(north);cam.lookAt(target.copy(center).multiplyScalar(R))

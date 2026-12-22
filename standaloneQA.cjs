@@ -39,6 +39,7 @@ assert.equal(legacy.towns[0].treasury.debt,10)
   rate=0
   const err=E.act(s,uid,{op:'claim',id:0,k:0})
   if(err)throw Error(err)
+  flight=null;center.copy(byId.get(0).v);zoom=goal=160;dirty=true
   activate(byId.get(0))
   panel()
   return cur().cash
@@ -64,6 +65,12 @@ assert.equal(legacy.towns[0].treasury.debt,10)
  await click('dialog button:has-text("12 с")')
  await p.waitForFunction(()=>!flight&&Math.abs(zoom-.75)<.01,null,{timeout:25000})
  await p.keyboard.press('Escape')
+ await p.evaluate(()=>{zoom=goal=1500;dirty=true})
+ await click('.studioNav')
+ await click('dialog button:has-text("Уличный ракурс")')
+ assert(await p.evaluate(()=>directorTilt>0&&document.body.classList.contains('portraitGuide')))
+ await p.keyboard.press('Escape')
+ assert(await p.evaluate(()=>directorTilt===0))
  assert.deepEqual(errors,[])
  console.log('PASS standalone')
  }finally{await b.close()}

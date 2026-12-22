@@ -43,6 +43,23 @@ let day=vehicles.some(v=>v.identity===preserved?.identity&&v.s===pos)
 let oldS=focus.s;rebuild();syncWorldTraffic();let rebuilt=worldVehicles.some(v=>v.key===focus.key&&v.s===oldS)
 return {eq,rebuilt,off,legs,tracks:tracks.size,seams,turns,worst,stable,day,workerFailed,count:before.length}})
 console.log(result)
+const close=await page.evaluate(()=>{
+ const d=current()
+ zoom=goal=1500
+ let peopleParts=0,carParts=0
+ for(let i=0;i<50;i++){
+  animatePeople(.05)
+  const {avatar,body}=d.fleet
+  for(let m of [avatar,body,worldCarBody]){
+   if(m.count>m.instanceMatrix.count||!m.instanceMatrix.array.subarray(0,m.count*16).every(Number.isFinite))throw Error('Invalid street batch')
+  }
+  peopleParts=Math.max(peopleParts,avatar.count)
+  carParts=Math.max(carParts,body.count)
+ }
+ return {peopleParts,carParts}
+})
+console.log(close)
+assert(close.peopleParts>=15&&close.carParts>=13)
 assert(!result.workerFailed&&result.eq&&result.rebuilt&&result.day&&result.stable)
 assert(result.legs>0&&result.off===0&&result.tracks>0&&result.seams===result.count&&!result.turns&&result.worst<9.2)
 assert.deepEqual(errors,[])

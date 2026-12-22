@@ -53,9 +53,11 @@ function showChronicle(){
  btn(dlg,'В студию',openStudio)
 }
 
+let directorTilt=0
 function openStudio(){
  box('Студия','<p>Выбери ракурс и включи запись экрана на устройстве. Карта останется живой, меню и подписи исчезнут.</p><p><b>Esc или двойное касание</b> вернут интерфейс.</p>')
- function film(guide,pull=false){
+ function film(guide,pull=false,low=false){
+  directorTilt=low?.31:0;dirty=true
   let shot
   if(pull){
    streetCam=false
@@ -70,6 +72,7 @@ function openStudio(){
   document.body.classList.toggle('portraitGuide',guide)
   let prev=null
   function stop(){
+   directorTilt=0;dirty=true
    if(shot&&flight===shot){flight=null;goal=zoom}
    document.body.classList.remove('filming','portraitGuide')
    window.removeEventListener('keydown',key,true)
@@ -88,6 +91,7 @@ function openStudio(){
   window.addEventListener('keydown',key,true)
   window.addEventListener('pointerup',tap,true)
  }
+ if(zoom>300)btn(dlg,'Уличный ракурс · 9∶16',()=>film(true,false,true))
  if(zoom>3)btn(dlg,'От улицы к планете · 12 с',()=>film(false,true))
  else dlg.insertAdjacentHTML('beforeend','<p>Приблизь город для автоматического отъезда к планете.</p>')
  if(own())btn(dlg,'Хроника города',showChronicle)
