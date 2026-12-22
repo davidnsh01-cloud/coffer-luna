@@ -25,3 +25,26 @@ s=E.fresh()
 assert(!act(inland.id,'claim','village',0))
 assert(act(inland.id,'seaside',0))
 console.log('Beach validation, two ports and 5 units delivered OK')
+for(const warm of [false,true]){
+ const {id}=land.find(c=>coast(c)&&(Math.abs(c.v.y)<.42)===warm)
+ s=E.fresh()
+ assert(!act(id,'claim','village',0))
+ const t=s.towns[id],read=()=>E.stats(t,s).tourism
+ assert(!act(id,'seaside',0))
+ assert(!act(id,'seaside',1))
+ t.day=19
+ assert.equal(read().visitors>0,warm)
+ t.day=7
+ assert(read().visitors>0)
+ assert(act(id,'beachAward'))
+ t.beachVisits=50
+ assert(!act(id,'beachAward'))
+ assert(act(id,'beachAward'))
+ const n=E.suggestLot(t,23)
+ t.lots[n]=[23,2]
+ assert(read().quality<55)
+ assert.equal(read().visitors,0)
+ t.lots.find(x=>x[0]===17)[1]=4
+ assert(read().quality>=80)
+ console.log(warm?'warm':'cool','winter, pollution, cleanup and reward OK')
+}

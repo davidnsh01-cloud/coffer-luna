@@ -521,6 +521,7 @@ dialog .charterOption:disabled{opacity:1;border-color:#a0e7ce;background:#193338
 @keyframes talkNPC{50%{transform:scaleY(2.5)}}
 @media(max-width:760px){#cityPulse{top:109px;gap:10px;padding:7px 11px}#cityPulse b{font-size:12px}#streetGuide{top:168px;padding:9px 12px;max-width:80vw}}
 @media(max-height:510px){#streetGuide{top:96px}#cityPulse{display:none}}
+.playRoute{display:grid;gap:6px;text-align:left;width:100%;padding:14px 17px}.playRoute b{color:#acf0d5}.playRoute span{font-size:13px;line-height:1.45;color:#c7d6e6;font-weight:400}
 </style><div id=bg></div><canvas id=sky></canvas><canvas id=view></canvas><canvas id=weatherFx></canvas><div id=labels></div><header><span style="color:#c8b5ff;font-size:28px">◉</span><div>Coffer <span style="color:#c8b5ff">Worlds</span></div><div id=mode></div><button id=home>Страны</button><button id=help>?</button></header><div id=clock hidden></div><aside></aside><button id=mobile>Скрыть</button><nav></nav><footer></footer><div id=badge></div><div id=note hidden></div><div id=onboardCard hidden></div><dialog></dialog>
 <script data-sim>/*The MIT License
 
@@ -2578,19 +2579,30 @@ for(let [tk,tv] of tKeys){let cap=capacityRoad(t,tk);if(cap>0)exSum+=Math.max(0,
 let trafficFlow=tKeys.length?Math.round(Math.max(15,Math.min(100,100-(exSum/tKeys.length)*65-jam*2.5))):96
 let greenAct=s?.chain?.activePolicy==='green'&&(t.coffer?.checks?.length||0)>0
 let busMood=Math.min(6,Math.floor((t.lines?.length?peopleOf(t).filter(p=>p.bus!=null).length:0)/5))
-let health=Math.round(Math.min(100,Math.max(0,(t.beach>=2?4:0)+busMood+(greenAct?8:0)+39+(t.civicDays?.[2]===3?3:0)+(t.village?Math.min(4,t.mayorStep||0)*3:0)+quality/Math.max(1,homes)*.54+Math.min(8,levels[14]*4)+Math.min(6,((levels[30]||0)+(levels[31]||0))*2)+(t.skills.includes(2)?8:0)+(s.pool>=150?6:0)-t.policy*8-(water<0?16:0)-(sewer<0?15:0)-(power<0?30:0)-(fed<0?15:0)-Math.min(15,jam)-Math.max(0,t.pop-staff-(t.commuters||0))*.35)))
+let tourism=null
+if(t.beach>=2){
+ const warm=Math.abs(geography?.get(t.id)?.v.y??1)<.42
+ const load=levels[10]*12+levels[22]*16+levels[23]*25+levels[24]*18+levels[28]*6
+ const quality=Math.max(0,100-Math.max(0,load-12*Math.max(0,levels[17]-1))-(sewer<0?35:0))
+ const climate=(warm?[.9,1,.95,.72]:[.6,1,.45,0])[season]
+ const capacity=12+levels[16]*8+(t.beach===3&&levels[5]?12:0)
+ const visitors=quality<55||power<0?0:Math.floor(capacity*climate*quality/100)
+ const revenue=Math.floor(visitors*.4)
+ tourism={warm,quality,visitors,capacity,revenue,net:revenue-2,season}
+}
+let health=Math.round(Math.min(100,Math.max(0,(tourism?(tourism.quality<55?-4:tourism.visitors?4:0):0)+busMood+(greenAct?8:0)+39+(t.civicDays?.[2]===3?3:0)+(t.village?Math.min(4,t.mayorStep||0)*3:0)+quality/Math.max(1,homes)*.54+Math.min(8,levels[14]*4)+Math.min(6,((levels[30]||0)+(levels[31]||0))*2)+(t.skills.includes(2)?8:0)+(s.pool>=150?6:0)-t.policy*8-(water<0?16:0)-(sewer<0?15:0)-(power<0?30:0)-(fed<0?15:0)-Math.min(15,jam)-Math.max(0,t.pop-staff-(t.commuters||0))*.35)))
 cost=Math.ceil((cost+Object.values(t.wards||{}).filter(v=>v===1).length*.25+Object.values(t.signals||{}).filter(v=>v===1).length*.5+Object.keys(t.roads||{}).length*.018*(t.fund?.[2]??100)/100)*(t.buffs[1]?.7:1)*(greenAct?.85:1))
 let subsidy=aidCost(t,t.rentAid?(t.housing?.aid||0):0)+(t.housing?.mealAid||0)
 let transit=(t.lines||[]).reduce((sum,b)=>sum+12*b.size,0)
 // Regional services grow with density, based on employed representatives.
 let metroCost=Math.floor(staff*Math.max(0,(t.stage||0)-1)*.075)
 cost+=subsidy+transit+metroCost
-let income=(t.beach>=2?(t.beach===3&&levels[5]?9:4)*(season===3?0:1)-2:0)+(t.regionalIncome||0)+Math.floor(staff*(1.69+t.policy*.22)*(power<0?.55:1)*(t.buffs[2]?1.2:1)*(levels[8]?1.18:1)*(levels[13]?1.08:1)+(s.pool>=150?5:0)+(t.sold||0)+levels[16]*8+(t.routes?.length||0)*((t.skills.includes(3)?20:9)+levels[12]*4)-trade*.5)-cost
+let income=(tourism?.net||0)+(t.regionalIncome||0)+Math.floor(staff*(1.69+t.policy*.22)*(power<0?.55:1)*(t.buffs[2]?1.2:1)*(levels[8]?1.18:1)*(levels[13]?1.08:1)+(s.pool>=150?5:0)+(t.sold||0)+levels[16]*8+(t.routes?.length||0)*((t.skills.includes(3)?20:9)+levels[12]*4)-trade*.5)-cost
 let discCap=(levels[7]?5:3)+(t.civicDays?.[0]===3?1:0)+((t.coffer?.influence||0)>0?Math.min(3,Math.floor((t.coffer?.streak||0)/2)+(s?.chain?.activePolicy==='growth'?2:1)):0)
 let strained=(t.housing?.burden||0)>t.pop*.5
 if(strained)discCap=Math.max(1,discCap-1)
 let growth=health<38?-2:health>=60&&water>=0&&sewer>=0&&fed>=0?Math.max(0,Math.min(beds-t.pop,margin,food-t.pop,water,sewer,discCap)):0
-return {metroCost,transit,busMood,strained,subsidy,water,sewer,jam,trafficFlow,offline,trade,power,imported,beds,jobs,food,cost,levels,staff,fed,margin,health,income,growth}}
+return {tourism,metroCost,transit,busMood,strained,subsidy,water,sewer,jam,trafficFlow,offline,trade,power,imported,beds,jobs,food,cost,levels,staff,fed,margin,health,income,growth}}
 function capacityRoad(t,key){return (t.roads[key]===3?90:48)*t.fund[2]/100}
 function commercialDemand(t,a){
 let growing=t.permits!==false&&t.housing?.shops?.some(b=>b.clients>=18*b.level&&t.business?.[b.i]?.owner)
@@ -2866,7 +2878,12 @@ if(!t.foodPrize&&t.foodStreak===3){
 t.foodPrize=true;t.cash+=90;logTx(t,'tax',90,'Обед для каждого')
 add('Обед для каждого · +90 ◈','Три дня без дефицита и экстренных дотаций.')}
 t.paper=[{day,served,total:ps.length,stories},...(t.paper||[]).slice(0,5)]}
-function simulate(t,a,venues,{net,work}){recordDay(t,a);t.science=(t.science||0)+a.levels[13]*5;
+function simulate(t,a,venues,{net,work}){recordDay(t,a)
+if(a.tourism){
+ t.beachVisits=(t.beachVisits||0)+a.tourism.visitors
+ t.lastBeach={...a.tourism,day:t.day}
+}
+t.science=(t.science||0)+a.levels[13]*5;
 let ps=peopleOf(t),active=[],flow={},runs=[],stock=t.inv
 t.lots.forEach(([k,l],i)=>{if(!k||!net.access[i])return
 
@@ -3491,6 +3508,10 @@ if(op==='field'){
  else for(let i of lots)delete t.fields[i]
  if(sum){t.cash-=sum;logTx(t,'build',-sum,'Посевная')}
  return ''
+}
+if(op==='beachAward'){
+ if(t.beachAward||!a.tourism||a.tourism.quality<80||!(t.beachVisits>=50))return 'Нужны 50 посещений и чистота 80%'
+ t.beachAward=true;points(t,20);return ''
 }
 if(op==='seaside'){
  if(!generator(id).c.near.some(v=>v.r<0))return 'Нужен выход к морю'
@@ -4658,7 +4679,7 @@ let bD=new T.Color(jD.r*k1+kD.r*k2,jD.g*k1+kD.g*k2,jD.b*k1+kD.b*k2)
 cL.lerp(bL,eW);cD.lerp(bD,eW)}
 return cL.lerp(cD,f)}
 function shoreIndex(c){return c.near.findIndex(n=>n.r<0)}
-function lakeIndex(c){return shoreIndex(c)<0&&(c.id===0||c.i%3===1)&&!c.high&&(c._arid||0)<.62?Math.floor(c.i/4)%c.near.length:-1}
+function lakeIndex(c){return !c.river&&shoreIndex(c)<0&&(c.id===0||c.i%3===1)&&!c.high&&(c._arid||0)<.62?Math.floor(c.i/4)%c.near.length:-1}
 function* countryRing(tile,band,P,C,meadow,streets,syncNeighbors=true,allowPass=true){
 tile._meadow=meadow
 streets=streets||tile._streets||{}
@@ -4728,6 +4749,7 @@ if(d<=sp[3])return 0
 let v=smooth(sp[3],sp[4],d);if(v<g)g=v}
 return g}
 
+if(tile.channel)for(let v of tile.channel)addClear(v,7,11)
 let crossing=editor||!allowPass?null:ridgeCrossing(tile)
 let obstacle=crossing&&ridgeObstacles(tile,town,crossing),original=crossing?[]:null
 let extent=E.extent(c.id),strength=c.pts.map(summit),alpine=Math.max(...strength,c.massif)>.44
@@ -4739,8 +4761,7 @@ let rows=Math.min(18,Math.max(6,Math.ceil(poly[0].length()*(1-extent)*(alpine?.7
 for(let j=0;j<nP;j++){
 let k=(j+1)%nP,a=poly[j],b=poly[k],u=city[j],v=city[k]
 let coast=c.near[j].r<0,[jL,jD]=cornerBiome(c.pts[j]),[kL,kD]=cornerBiome(c.pts[k])
-let waterKind=coast&&j===shoreIndex(c)?1+((c.i*13)%9)*.1:
- j===lakeIndex(c)?2:0
+let waterKind=j===lakeIndex(c)?2:0
 for(let l=0;l<=rows;l++){
 if(l%4===0)yield
 let r=l/rows,eW=1-smooth(0,.62,1-r)
@@ -4759,9 +4780,7 @@ let initialGate=gate
 basinData.push(t,r,waterKind|| (coast?-1:0))
 let bank=0
 if(waterKind){
- let bend=.48+.11*Math.sin(8*r+waterKind)+.035*Math.sin(17*r)
- let dist=waterKind===2?Math.hypot((t-.5)*4.8,(r-.53)*3.95):
- Math.min(Math.max(Math.abs(t-bend)/(.047+.059*r*r),(.14-r)*13),Math.max(Math.abs(t-bend-.64*(.63-r))/.032,(r-.64)*30,(.29-r)*24))
+ let dist=Math.hypot((t-.5)*4.8,(r-.53)*3.95)
  bank=1-smooth(1.25,2.45,dist)
 }
 if(crossing&&l>0&&l<rows){
@@ -5530,10 +5549,39 @@ vec3 twilight=mix(vec3(.19,.24,.39),vec3(1.),smoothstep(-.2,.24,incidence));
 diffuseColor.rgb*=mix(twilight,vec3(1.),fadeMap);
 `)}
 function mountainRange(){
-let L=[]
-for(let c of land)if(c.flow>9&&c.down)seg(L,c.v.clone().multiplyScalar(R+1),c.down.v.clone().multiplyScalar(R+1))
-let r=lines(scene,L,0x50bbd7,.86)
-return z=>{r.visible=z>2.55&&z<56;r.material.opacity=smooth(2.55,4.3,z)*(1-smooth(25,56,z))}}
+ const L=[]
+ // Follow the largest contributing stream back from each mouth.
+ for(let end of land){
+  if(!(end.down?.r<0)||end.flow<6)continue
+  let chain=[end]
+  while(true){
+   const head=chain.at(-1)
+   let next=head.near.filter(n=>n.down===head).sort((a,b)=>b.flow-a.flow||b.relief-a.relief)[0]
+   if(!next)break
+   chain.push(next)
+  }
+  if(chain.length<3)continue
+  chain.reverse()
+  let entry
+  for(let [index,c] of chain.entries()){
+   const j=c.near.indexOf(c.down),exit=mix(c.pts[j],c.pts[(j+1)%c.pts.length],.5).normalize()
+   const b=localPoint(c,exit),a=entry?localPoint(c,entry):b.clone().multiplyScalar(-.62)
+   const dx=b.x-a.x,dz=b.z-a.z,len=Math.hypot(dx,dz),perp=V(-dz/len,0,dx/len)
+   const middle=mix(a,b,.5),sign=middle.dot(perp)<0?-1:1
+   const bend=sign*Math.max(0,b.length()*.44-Math.abs(middle.dot(perp)))
+   const path=[]
+   for(let i=0;i<=48;i++){
+    const t=i/48,curve=Math.sin(Math.PI*t)
+    let v=mix(a,b,t).addScaledVector(perp,curve*(bend+len*.047*Math.sin(t*11+c.i)))
+    path.push(v)
+    if(i&&i%4===0)seg(L,globalPoint(c,path[i-4]).multiplyScalar(R+1),globalPoint(c,v).multiplyScalar(R+1))
+   }
+   c.river={path,previous:chain[index-1]?.i,source:index===0,mouth:c===end,start:entry,end:exit,width:1.25+Math.min(1.35,Math.sqrt(c.flow)*.22)}
+   entry=exit
+  }
+ }
+ const r=lines(scene,L,0x50bbd7,.86)
+ return z=>{r.visible=z>2.55&&z<56;r.material.opacity=smooth(2.55,4.3,z)*(1-smooth(25,56,z))}}
 function groundDetail(mat){
 mat.customProgramCacheKey=()=>'selene_ground_v1'
 mat.onBeforeCompile=sh=>{
@@ -5595,12 +5643,8 @@ if(basin.z<-.5||(basin.z>.5&&basin.z<2.)){
 }
 if(basin.z>.5){
  float x=basin.x,y=basin.y;
- float bend=.48+.11*sin(8.*y+basin.z)+.035*sin(y*17.);
- float branch=bend+.64*(.63-y);
- float channel=max(abs(x-bend)/(.047+.059*y*y),(.14-y)*13.);
- float fork=max(abs(x-branch)/.032,max((y-.64)*30.,(.29-y)*24.));
  float pool=length(vec2((x-.5)*4.6,(y-.53)*3.75))+.16*sin(x*15.+basin.z*6.)+.09*cos(y*16.);
- float distWater=(basin.z<2.?min(channel,fork):pool)+.18*(a.g-.5)+.10*(d.g-.5);
+ float distWater=pool+.18*(a.g-.5)+.10*(d.g-.5);
  float bank=1.-smoothstep(1.07,1.38,distWater);
  float wet=1.-smoothstep(.94,1.,distWater);
  float ripple=sin(hill.x*3.7+hill.z*12.+d.r*12.);
@@ -5674,6 +5718,7 @@ let root=group(scene,...c.origin.toArray());root.quaternion.setFromRotationMatri
 tile.root=root
 root.visible=false
 let initial=signature(town)
+fitRiver(tile,town)
 yield* paint(tile,town)
 estuary(tile)
 if(cache.has(c.id)||initial!==signature(townOf(c.id))){dispose(root);dirty=true;return cache.get(c.id)}
@@ -5926,30 +5971,83 @@ function shorePoint(d,j,u,r){
  const k=(j+1)%d.poly.length
  return mix(mix(d.city[j],d.city[k],u),mix(d.poly[j],d.poly[k],u),r)
 }
+function fitRiver(d,t){
+ const river=d.c.river
+ if(!river)return
+ const lots=d.lots.filter((p,i)=>t.lots[i]?.[0]||t.fields?.[i]||t.sites?.[i])
+ const a=river.path[0],b=river.path.at(-1),len=a.distanceTo(b)
+ const normal=V(b.z-a.z,0,a.x-b.x).normalize()
+ const radius=d.step*.94+river.width
+ let score=Infinity
+ for(let n=0;n<25;n++){
+  let offset=n===0?0:(n%2?1:-1)*Math.ceil(n/2)*len*.056
+  let path=river.path.map((v,i)=>v.clone().addScaledVector(normal,offset*Math.sin(Math.PI*i/48)))
+ // Enter the shared edge perpendicular to the boundary on both sides.
+ for(let start of [true,false]){
+  if(start&&river.source)continue
+  const neighbour=start?cells[river.previous]:d.c.down
+  const index=start?0:48,dir=start?1:-1
+  const inward=localPoint(d.c,neighbour.v).normalize().negate()
+  const edge=path[index],distance=edge.distanceTo(path[index+dir*9])
+  for(let k=1;k<9;k++){
+   const p=path[index+dir*k]
+   const v=edge.clone().addScaledVector(inward,k*Math.min(distance/9,len/48))
+   p.lerp(v,1-smooth(.02,.72,k/9))
+  }
+ }
+  let cost=n*.0001
+  for(let i=1;i<48&&cost<score;i++){
+   const v=path[i]
+   if(!insideLot({cell:d.poly},v)){cost=Infinity;break}
+   for(let p of lots){
+    if(Math.abs(v.x-p.v.x)>radius||Math.abs(v.z-p.v.z)>radius)continue
+    cost+=Math.max(0,radius*radius-v.distanceToSquared(p.v))
+   }
+  }
+  if(cost<score){score=cost;d.channel=path}
+  if(score===0)break
+ }
+ d.channel??=river.path.map(v=>v.clone())
+
+}
 function estuary(d){
- const j=shoreIndex(d.c)
- if(j<0)return
- const u=.48+.11*Math.sin(9+(d.c.i*13)%9*.1)+.035*Math.sin(17)
- const P=[],C=[],deep=new T.Color('#268ca4'),foam=new T.Color('#63d9da')
- const at=(i,sign)=>{
-  let ratio=i/10
-  return surface(shorePoint(d,j,u+sign*(.097+ratio*ratio*.031)+ratio*.028,.964+ratio*.26),.17)
+ const river=d.c.river
+ if(!river)return
+ const path=d.channel,{width,source,mouth}=river,P=[],C=[],alpha=[]
+ const points=path.slice()
+ if(mouth){
+  let dir=path.at(-1).clone().sub(path.at(-2)).normalize()
+  for(let k=1;k<=10;k++)points.push(path.at(-1).clone().addScaledVector(dir,k*.94))
  }
- for(let i=0;i<10;i++){
-  const a=at(i,-1),b=at(i,1),c=at(i+1,1),e=at(i+1,-1)
-  const col=deep.clone().lerp(foam,i/10)
-  tri(a,b,c,col,P,C);tri(a,c,e,col,P,C)
+ const bank=new T.Color('#76cace'),deep=new T.Color('#217fa0')
+ let prev
+ for(let [i,v] of points.entries()){
+  const t=i/48
+  const tangent=points[Math.min(i+1,points.length-1)].clone().sub(points[Math.max(i-1,0)]).normalize()
+  const normal=V(-tangent.z,0,tangent.x)
+  let w=width*(.82+.18*t+.055*Math.sin(i*.62))
+  if(!source)w=blend(1.53,w,smooth(0,7,i))
+  if(!mouth)w=blend(w,1.53,smooth(41,48,i))
+  if(source)w*=.56+1.45*Math.exp(-((i-4)**2)/11)
+  if(mouth)w*=1+1.1*smooth(.84,1.26,t)
+  const row=[-1,-.76,0,.76,1].map(k=>surface(v.clone().addScaledVector(normal,k*w),.012+smooth(.95,1.08,t)*.13))
+  if(prev)for(let j=0;j<4;j++){
+   const add=(vertex,k,idx)=>{
+    P.push(...vertex.toArray())
+    const tint=deep.clone().lerp(bank,Math.abs(k-2)===2?.87:.13+.05*Math.sin(idx*2))
+    C.push(tint.r,tint.g,tint.b)
+    alpha.push((source?smooth(0,3,idx):1)*(1-smooth(51,58,idx)))
+   }
+   add(prev[j],j,i-1);add(prev[j+1],j+1,i-1);add(row[j],j,i)
+   add(row[j],j,i);add(prev[j+1],j+1,i-1);add(row[j+1],j+1,i)
+  }
+  prev=row
  }
- const mouth=mesh(d.root,P,C)
- const colors=[]
- for(let n=0;n<10;n++)for(let f of [0,0,1,0,1,1]){
-  let ratio=(n+f)/10
-  const tint=deep.clone().lerp(foam,ratio)
-  colors.push(tint.r,tint.g,tint.b,1-smooth(.55,1,ratio))
- }
- mouth.geometry.setAttribute('color',new T.Float32BufferAttribute(colors,4))
- mouth.material.transparent=true;mouth.material.depthWrite=false;mouth.renderOrder=-4
- d.mouth=mouth
+ const m=d.mouth=mesh(d.root,P,C)
+ const rgba=[]
+ alpha.forEach((a,i)=>rgba.push(C[3*i],C[3*i+1],C[3*i+2],a))
+ m.geometry.setAttribute('color',new T.Float32BufferAttribute(rgba,4))
+ m.material.transparent=true;m.material.depthWrite=false;m.renderOrder=-3
 }
 function waterfront(d,t,m){
  const j=shoreIndex(d.c)
@@ -6008,21 +6106,30 @@ function waterfront(d,t,m){
 function waterView(c,place){
  dlg.close();setAsideHidden(true)
  const d=district(c),j=shoreIndex(c),lake=j<0
- const v=shorePoint(d,lake?lakeIndex(c):j,place==='port'?.84:place==='beach'?.18:.5,lake?.53:place==='river'?.61:.92)
- fly(globalPoint(c,v),place==='river'?184:lake?260:550)
+ const v=place==='river'&&c.river?d.channel[26]:shorePoint(d,lake?lakeIndex(c):j,place==='port'?.84:place==='beach'?.18:.5,lake?.53:place==='river'?.61:.92)
+ fly(globalPoint(c,v),place==='river'?96:lake?260:550)
 }
 function seasideMenu(){
  const c=currentCell,t=cur(),level=t.beach||0,a=E.stats(t,s),mine=own()
  const coast=shoreIndex(c)>=0
- box(coast?'Морская набережная':'Лесное озеро','<p>'+nameOf(id)+' · '+(coast?'Устье реки и два берега. На одном пляж, на другом грузовая пристань.':'Пресная вода на окраине города.')+'</p>')
+ box(coast?'Морская набережная':'Лесное озеро','<p>'+nameOf(id)+' · '+(coast?'Здесь можно открыть пляж и обустроить грузовую пристань.':'Пресная вода на окраине города.')+'</p>')
  if(!coast){btn(dlg,'Показать озеро',()=>waterView(c,'lake'),'action');return}
- btn(dlg,'Показать устье реки',()=>waterView(c,'river'))
+ if(c.river)btn(dlg,'Показать устье реки',()=>waterView(c,'river'))
  btn(dlg,'Показать пляж',()=>waterView(c,'beach'))
  if(!mine&&!E.owner(s,id))return btn(dlg,'Взять управление',claim,'action')
  if(!mine)return
  const names=['Спуск к воде','Спасательный пост','Оживлённая набережная','Купальный сезон']
- const tasks=['Начнём с деревянного настила и ограждения у воды.','Перед открытием нужны вышка, буйки и места отдыха. Пляж даст +4 к счастью.','Доберёмся до кафе по променаду. Сначала городу нужно работающее кафе.','Променад открыт. Проверь, хватает ли городу энергии и рабочих мест.']
- dlg.insertAdjacentHTML('beforeend','<section class="voice">'+portrait(2)+'<small>Берег · '+level+' / 3</small><h3>'+names[level]+'</h3><p>'+tasks[level]+'</p><div>Казна '+t.cash+' ◈'+(level>=2?' · доход до зимы '+(level===3&&a.levels[5]?9:4)+' ◈/день · содержание 2 ◈/день':'')+'</div></section>')
+ const tasks=['Начнём с деревянного настила и ограждения у воды.','Перед открытием нужны вышка, буйки и места отдыха. При гостях счастье вырастет на 4.','Доберёмся до кафе по променаду. Сначала городу нужно работающее кафе.','Променад открыт. Проверь, хватает ли городу энергии и рабочих мест.']
+ dlg.insertAdjacentHTML('beforeend','<section class="voice">'+portrait(2)+'<small>Берег · '+level+' / 3</small><h3>'+names[level]+'</h3><p>'+tasks[level]+'</p><div>Казна '+t.cash+' ◈'+'</div></section>')
+  if(a.tourism){
+  let v=a.tourism
+  let issue=v.quality<55?'Жители жалуются на грязную воду. Купание закрыто до 55%.':a.power<0?'Пляж без электричества.':!v.visitors?'Сейчас холодный сезон.':'Пляж открыт'
+  dlg.insertAdjacentHTML('beforeend','<section class="voice"><small>'+['Весна','Лето','Осень','Зима'][v.season]+' · '+(v.warm?'тёплый берег':'прохладный берег')+'</small><h3>'+issue+'</h3><p>Чистота '+v.quality+'% · Прогноз '+v.visitors+' посещений за день<br>Выручка '+v.revenue+' ◈ · Расход 2 ◈ · Итог '+v.net+' ◈</p><div>'+(t.beachAward?'✓ Чистый берег':'Цель · '+(t.beachVisits||0)+' / 50 посещений · чистота от 80%')+'</div><progress value="'+(t.beachVisits||0)+'" max="50"></progress></section>')
+  if(!t.beachAward&&t.beachVisits>=50&&v.quality>=80)btn(dlg,'Чистый берег · +20 науки',async()=>{if(await act('beachAward'))seasideMenu()},'action')
+  if(v.quality<100)btn(dlg,'Очистка стоков · повысить чистоту',()=>guideBuilding(17))
+  btn(dlg,'Отель · +8 мест за уровень',()=>guideBuilding(16))
+  btn(dlg,'Обновить показатели',seasideMenu,'slim')
+ }
  if(level<3){
   if(level===2&&!a.levels[5])btn(dlg,'Найти место для кафе',()=>guideBuilding(5),'action')
   else btn(dlg,['Построить настил · 35 ◈','Открыть пляж · 75 ◈','Построить променад · 90 ◈'][level],async()=>{
@@ -7242,12 +7349,12 @@ box('Поиск города','<input type=search autocomplete=off id=find aria-
 let quick=document.createElement('div');quick.className='row';$('#find').after(quick)
 for(let [label,place] of [['Пляж','beach'],['Река','river'],['Озеро','lake']]){
  btn(quick,label,()=>{
- let near=land.reduce((a,c)=>((place==='lake'?lakeIndex(c):shoreIndex(c))>=0&&(!a||a.v.dot(center)<c.v.dot(center)))?c:a,null)
+ let near=land.reduce((a,c)=>((place==='lake'?lakeIndex(c):place==='river'?(c.river?.mouth?0:-1):shoreIndex(c))>=0&&(!a||a.v.dot(center)<c.v.dot(center)))?c:a,null)
  if(near)waterView(near,place)
  },'slim').id='view_'+place
 }
 let input=$('#find'),list=$('#list'),status=$('#placesCount'),rows=[],cursor=0,limit=0
-placeIndex??=[...byId.values()].map(c=>{let name=nameOf(c.id),country=nation(c.r),kind=terrainName(c)+(shoreIndex(c)>=0?" · пляж · река":lakeIndex(c)>=0?" · озеро":"")
+placeIndex??=[...byId.values()].map(c=>{let name=nameOf(c.id),country=nation(c.r),kind=terrainName(c)+(shoreIndex(c)>=0?" · пляж"+(c.river?" · река":""):lakeIndex(c)>=0?" · озеро":"")
 return {c,name,country,kind,key:cleanPlace(name),region:cleanPlace(country),tags:cleanPlace(kind+(E.extent(c.id)<.45?' посёлок':E.extent(c.id)>.78?' крупный':''))}})
 function jump(row){if(row)travel(row.c.id,row.group?6:225)}
 function more(){
@@ -7283,7 +7390,27 @@ if(cursor>=limit)more()
 let el=list.children[cursor];el.classList.add('selectedPlace');el.scrollIntoView({block:'nearest'})}
 filter();input.focus()}
 
-function info(){box('Одна планета','<p>Поворот камеры · зажми правую кнопку мыши и веди влево или вправо. Клавиши Q и E поворачивают на 30°. На телефоне поверни два пальца на карте.</p><p>Начни с «Плана города». Жёлтые точки — перекрёстки. Выбери «С сетями» и соедини действующую улицу со свободным участком. Затем выбери «Жильё» и закрась землю у дороги. Бирюзовые участки подключены к трубам. Для перемещения удерживай Shift, для выхода нажми Esc.</p><p>Службы и логистика открывают финансирование, склады и повышение плотности. При новом масштабе один житель представляет группу.</p><p>Колесо, жест двумя пальцами или ползунок приближают карту. Потяни за землю, чтобы перейти границу. Нажми на название через поиск, чтобы пролететь к месту.</p><p>На близком масштабе нажми на здание или свободную землю. Для изменений возьми управление городом. В городе от 145 до 820 участков. Нажми «Рост», чтобы выбрать постоянное улучшение. В «Торговле» ежедневная помощь в три разных дня за неделю открывает прямой авиарейс. Нажми на жителя или выбери его из списка, чтобы узнать маршрут или включить вид с улицы (клавиша V).</p><p>Губернатор может развивать множество городов одной страны, мэр выбирает до двух в любых странах. Через «Союз» открой общую энергосеть и торговые линии.</p><p>Клавиши: +, − масштаб · Пробел пауза (в соло) · M звук · V вид с улицы при следовании.</p>');if(typeof MayorOnboarding!=='undefined')btn(dlg,'🧭 Показать обучение («Первый день мэра»)',()=>MayorOnboarding.reset(),'action')}
+function fieldGuide(){
+ const t=own()?cur():null
+ box('Что попробовать','<p>Выбери маршрут. Под каждой кнопкой написано, как понять, что всё получилось.</p>')
+ function card(title,detail,action){
+  const b=btn(dlg,'<b>'+title+' ↗</b><span>'+detail+'</span>',action,'playRoute')
+  return b
+ }
+ card('Река, озеро и пляж','Выбери воду в поиске. От устья веди карту вглубь суши через границы городов.',find)
+ if(!t){
+  card('Стать мэром','Выбери свободный город. Для пляжа нужен берег. В гостевом режиме строительство закрыто.',()=>{dlg.close();openMayor()})
+  return
+ }
+ card('Первая улица · '+Math.min(5,t.streetStep||0)+'/5','Открой просьбу. Нажми на участок и проверь, получит ли дом доступ. Затем нажми «Строить».',chapterWindow)
+ card('Поля и дороги','В «Зонах» засевай землю у дороги. В «Улицах» протяни линию через поле и сравни потерю площади с обходом.',()=>{planMenu();$('#choices').children[1].click()})
+ card('Жители','Выбери человека и проследи его маршрут. В дневнике останется запись о выполненной просьбе.',()=>{dlg.close();district(currentCell);if(!people.length)spawnPeople();residents()})
+ card('Поставки','Проверь задержки грузов. Для морской линии нужны два действующих порта и 100 ◈. Товар заказывают в торговле.',logistics)
+ if(shoreIndex(currentCell)>=0)card('Сезон у моря','Открой настил и пляж. Проверь посещения после смены дня и выполни цель по чистоте воды.',seasideMenu)
+ else card('Найти берег','В этом городе нет моря. В поиске нажми «Пляж», затем открой информацию о городе.',find)
+ card('Что мешает росту','В мэрии проверь жильё, еду и сети. Вкладка «Цели» показывает условия следующего этапа.',()=>{dlg.close();openMayor();mayorTab=2;panel()})
+}
+function info(){box('Одна планета','<p>Поворот камеры · зажми правую кнопку мыши и веди влево или вправо. Клавиши Q и E поворачивают на 30°. На телефоне поверни два пальца на карте.</p><p>Начни с «Плана города». Жёлтые точки — перекрёстки. Выбери «С сетями» и соедини действующую улицу со свободным участком. Затем выбери «Жильё» и закрась землю у дороги. Бирюзовые участки подключены к трубам. Для перемещения удерживай Shift, для выхода нажми Esc.</p><p>Службы и логистика открывают финансирование, склады и повышение плотности. При новом масштабе один житель представляет группу.</p><p>Колесо, жест двумя пальцами или ползунок приближают карту. Потяни за землю, чтобы перейти границу. Нажми на название через поиск, чтобы пролететь к месту.</p><p>На близком масштабе нажми на здание или свободную землю. Для изменений возьми управление городом. В городе от 145 до 820 участков. Нажми «Рост», чтобы выбрать постоянное улучшение. В «Торговле» ежедневная помощь в три разных дня за неделю открывает прямой авиарейс. Нажми на жителя или выбери его из списка, чтобы узнать маршрут или включить вид с улицы (клавиша V).</p><p>Губернатор может развивать множество городов одной страны, мэр выбирает до двух в любых странах. Через «Союз» открой общую энергосеть и торговые линии.</p><p>Клавиши: +, − масштаб · Пробел пауза (в соло) · M звук · V вид с улицы при следовании.</p>');let tour=btn(dlg,'Что попробовать · путеводитель ↗',fieldGuide,'action');tour.id='playGuide';dlg.querySelector('.row').after(tour);if(typeof MayorOnboarding!=='undefined')btn(dlg,'🧭 Показать обучение («Первый день мэра»)',()=>MayorOnboarding.reset(),'action')}
 function timeButtons(){
 let bar=$('#clock');bar.innerHTML='<span id=time></span>'
 if(online){bar.insertAdjacentHTML('beforeend','<span class=shared>Общее время</span>');return}for(let x of [0,1,4])btn(bar,x?x+'×':'Ⅱ',()=>{rate=x;timeButtons()},x===rate?'active':'')}

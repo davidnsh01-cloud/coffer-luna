@@ -30,6 +30,17 @@ const {chromium}=require('playwright-core'),{pathToFileURL}=require('url'),asser
  await click('#waterMenu');await click('#beachBuild');await shot('promenade')
  await p.evaluate(async()=>{cur().peak=1000;let n=E.suggestLot(cur(),28);if(!await act('build',n,28))throw Error('port');waterView(currentCell,'port')})
  await shot('dock')
+ const channels=await p.evaluate(()=>{
+ const rivers=land.filter(c=>c.river)
+ return [rivers.length,rivers.filter(c=>c.river.mouth).length,rivers.every(c=>c.river.mouth||c.down.river?.start===c.river.end)]
+ })
+ console.log('segments, mouths, connected',channels)
+ assert(channels[1]>0&&channels[2])
+ await p.setViewportSize({width:390,height:844})
+ await click('#help');await click('#playGuide')
+ await p.waitForSelector('.playRoute');assert(await p.locator('.playRoute').count()>=6)
+ await p.locator('.playRoute').filter({hasText:'Поля и дороги'}).click()
+ await p.waitForSelector('#plantFields',{timeout:8000})
  assert.deepEqual(errors,[])
  }finally{await b.close()}
 })().catch(e=>{console.error(e);process.exitCode=1})

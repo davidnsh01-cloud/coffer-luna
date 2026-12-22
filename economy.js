@@ -935,19 +935,30 @@ for(let [tk,tv] of tKeys){let cap=capacityRoad(t,tk);if(cap>0)exSum+=Math.max(0,
 let trafficFlow=tKeys.length?Math.round(Math.max(15,Math.min(100,100-(exSum/tKeys.length)*65-jam*2.5))):96
 let greenAct=s?.chain?.activePolicy==='green'&&(t.coffer?.checks?.length||0)>0
 let busMood=Math.min(6,Math.floor((t.lines?.length?peopleOf(t).filter(p=>p.bus!=null).length:0)/5))
-let health=Math.round(Math.min(100,Math.max(0,(t.beach>=2?4:0)+busMood+(greenAct?8:0)+39+(t.civicDays?.[2]===3?3:0)+(t.village?Math.min(4,t.mayorStep||0)*3:0)+quality/Math.max(1,homes)*.54+Math.min(8,levels[14]*4)+Math.min(6,((levels[30]||0)+(levels[31]||0))*2)+(t.skills.includes(2)?8:0)+(s.pool>=150?6:0)-t.policy*8-(water<0?16:0)-(sewer<0?15:0)-(power<0?30:0)-(fed<0?15:0)-Math.min(15,jam)-Math.max(0,t.pop-staff-(t.commuters||0))*.35)))
+let tourism=null
+if(t.beach>=2){
+ const warm=Math.abs(geography?.get(t.id)?.v.y??1)<.42
+ const load=levels[10]*12+levels[22]*16+levels[23]*25+levels[24]*18+levels[28]*6
+ const quality=Math.max(0,100-Math.max(0,load-12*Math.max(0,levels[17]-1))-(sewer<0?35:0))
+ const climate=(warm?[.9,1,.95,.72]:[.6,1,.45,0])[season]
+ const capacity=12+levels[16]*8+(t.beach===3&&levels[5]?12:0)
+ const visitors=quality<55||power<0?0:Math.floor(capacity*climate*quality/100)
+ const revenue=Math.floor(visitors*.4)
+ tourism={warm,quality,visitors,capacity,revenue,net:revenue-2,season}
+}
+let health=Math.round(Math.min(100,Math.max(0,(tourism?(tourism.quality<55?-4:tourism.visitors?4:0):0)+busMood+(greenAct?8:0)+39+(t.civicDays?.[2]===3?3:0)+(t.village?Math.min(4,t.mayorStep||0)*3:0)+quality/Math.max(1,homes)*.54+Math.min(8,levels[14]*4)+Math.min(6,((levels[30]||0)+(levels[31]||0))*2)+(t.skills.includes(2)?8:0)+(s.pool>=150?6:0)-t.policy*8-(water<0?16:0)-(sewer<0?15:0)-(power<0?30:0)-(fed<0?15:0)-Math.min(15,jam)-Math.max(0,t.pop-staff-(t.commuters||0))*.35)))
 cost=Math.ceil((cost+Object.values(t.wards||{}).filter(v=>v===1).length*.25+Object.values(t.signals||{}).filter(v=>v===1).length*.5+Object.keys(t.roads||{}).length*.018*(t.fund?.[2]??100)/100)*(t.buffs[1]?.7:1)*(greenAct?.85:1))
 let subsidy=aidCost(t,t.rentAid?(t.housing?.aid||0):0)+(t.housing?.mealAid||0)
 let transit=(t.lines||[]).reduce((sum,b)=>sum+12*b.size,0)
 // Regional services grow with density, based on employed representatives.
 let metroCost=Math.floor(staff*Math.max(0,(t.stage||0)-1)*.075)
 cost+=subsidy+transit+metroCost
-let income=(t.beach>=2?(t.beach===3&&levels[5]?9:4)*(season===3?0:1)-2:0)+(t.regionalIncome||0)+Math.floor(staff*(1.69+t.policy*.22)*(power<0?.55:1)*(t.buffs[2]?1.2:1)*(levels[8]?1.18:1)*(levels[13]?1.08:1)+(s.pool>=150?5:0)+(t.sold||0)+levels[16]*8+(t.routes?.length||0)*((t.skills.includes(3)?20:9)+levels[12]*4)-trade*.5)-cost
+let income=(tourism?.net||0)+(t.regionalIncome||0)+Math.floor(staff*(1.69+t.policy*.22)*(power<0?.55:1)*(t.buffs[2]?1.2:1)*(levels[8]?1.18:1)*(levels[13]?1.08:1)+(s.pool>=150?5:0)+(t.sold||0)+levels[16]*8+(t.routes?.length||0)*((t.skills.includes(3)?20:9)+levels[12]*4)-trade*.5)-cost
 let discCap=(levels[7]?5:3)+(t.civicDays?.[0]===3?1:0)+((t.coffer?.influence||0)>0?Math.min(3,Math.floor((t.coffer?.streak||0)/2)+(s?.chain?.activePolicy==='growth'?2:1)):0)
 let strained=(t.housing?.burden||0)>t.pop*.5
 if(strained)discCap=Math.max(1,discCap-1)
 let growth=health<38?-2:health>=60&&water>=0&&sewer>=0&&fed>=0?Math.max(0,Math.min(beds-t.pop,margin,food-t.pop,water,sewer,discCap)):0
-return {metroCost,transit,busMood,strained,subsidy,water,sewer,jam,trafficFlow,offline,trade,power,imported,beds,jobs,food,cost,levels,staff,fed,margin,health,income,growth}}
+return {tourism,metroCost,transit,busMood,strained,subsidy,water,sewer,jam,trafficFlow,offline,trade,power,imported,beds,jobs,food,cost,levels,staff,fed,margin,health,income,growth}}
 function capacityRoad(t,key){return (t.roads[key]===3?90:48)*t.fund[2]/100}
 function commercialDemand(t,a){
 let growing=t.permits!==false&&t.housing?.shops?.some(b=>b.clients>=18*b.level&&t.business?.[b.i]?.owner)
@@ -1223,7 +1234,12 @@ if(!t.foodPrize&&t.foodStreak===3){
 t.foodPrize=true;t.cash+=90;logTx(t,'tax',90,'Обед для каждого')
 add('Обед для каждого · +90 ◈','Три дня без дефицита и экстренных дотаций.')}
 t.paper=[{day,served,total:ps.length,stories},...(t.paper||[]).slice(0,5)]}
-function simulate(t,a,venues,{net,work}){recordDay(t,a);t.science=(t.science||0)+a.levels[13]*5;
+function simulate(t,a,venues,{net,work}){recordDay(t,a)
+if(a.tourism){
+ t.beachVisits=(t.beachVisits||0)+a.tourism.visitors
+ t.lastBeach={...a.tourism,day:t.day}
+}
+t.science=(t.science||0)+a.levels[13]*5;
 let ps=peopleOf(t),active=[],flow={},runs=[],stock=t.inv
 t.lots.forEach(([k,l],i)=>{if(!k||!net.access[i])return
 
@@ -1848,6 +1864,10 @@ if(op==='field'){
  else for(let i of lots)delete t.fields[i]
  if(sum){t.cash-=sum;logTx(t,'build',-sum,'Посевная')}
  return ''
+}
+if(op==='beachAward'){
+ if(t.beachAward||!a.tourism||a.tourism.quality<80||!(t.beachVisits>=50))return 'Нужны 50 посещений и чистота 80%'
+ t.beachAward=true;points(t,20);return ''
 }
 if(op==='seaside'){
  if(!generator(id).c.near.some(v=>v.r<0))return 'Нужен выход к морю'
