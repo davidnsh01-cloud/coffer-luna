@@ -3458,7 +3458,14 @@ const grass='#7ac58a',cream='#ffe7bb',roof='#eb664d',blue='#427ba0',glass='#3154
 function tree(g,x,z,r=1){if(g.safeTree&&!g.safeTree(g,x,z,r))return;let p=group(g,x,0,z);p.scale.setScalar(r);shape(p,'#8c5838',0,.27,0,.095,.54,.095)
 if(rand()<.48){shape(p,'#245c4b',0,.52,0,.40,.58,.40,cone);shape(p,treegreen,0,.80,0,.31,.52,.31,cone);shape(p,'#65b368',0,1.06,0,.21,.42,.21,cone)}
 else{let topC=['#76a64f','#539957','#8fbf61','#42865c'][Math.floor(rand()*4)],hlC=rand()<.25?'#d89f4e':'#9ad171'
-shape(p,topC,0,.64,0,.37,.44,.37,sphere);shape(p,hlC,.11,.74,-.07,.23,.27,.23,sphere)}}
+shape(p,topC,0,.64,0,.37,.44,.37,sphere);shape(p,hlC,.11,.74,-.07,.23,.27,.23,sphere)
+shape(p,'#38724d',-.19,.56,.08,.215,.234,.21,sphere)
+shape(p,topC,.13,.54,.19,.17,.198,.17,sphere)}
+if(r>.65){
+ shape(p,'#50824d',.112,.061,-.079,.119,.085,.121,sphere)
+ shape(p,'#908e78',-.095,.035,.069,.081,.047,.079,sphere)
+ shape(p,'#ffcc73',.16,.148,-.096,.028,.029,.03,sphere)
+}}
 
 const parkDisc=new T.CylinderGeometry(1,1,1,32)
 function building(p,k,l,i,rotors){if(k>=17&&k!==30&&k!==31)return civicModel(p,k,l,i);if(k>=9&&k!==30&&k!==31)return urban(p,k,l,i);let h=.1,b=(...a)=>shape(p,...a)
@@ -4077,7 +4084,42 @@ let r=c.r,style=(7*r+Math.floor(r/9))%6,hue=(r*.6180339+.022)%1
 let paint=(h,s,l)=>'#'+new T.Color().setHSL(h%1,s,l,T.SRGBColorSpace).getHexString()
 return {style,wall:paint(.03+(r%22)*.005,.38+(r%3)*.09,.75+r%5*.033),trim:paint(hue,.50,.39),tile:paint((hue+.14)%1,.45,.44),field:paint(.17+(r%17)*.012,.34,.50+r%4*.05)}
 }
+// Keep the centre of the path clear. Yard details stay inside the setback.
+const bikeRim=new T.TorusGeometry(.087,.013,5,16)
+function frontGarden(p,i){
+ const b=(...a)=>shape(p,...a),cedar='#a46240',iron='#30434c',paper='#ffebca'
+ const side=i%2?-1:1
+ b(cedar,side*.25,.202,.894,.036,.32,.036)
+ b(i%3?'#9c453b':'#3d697a',side*.25,.346,.894,.126,.093,.135)
+ b(paper,side*.25,.353,.964,.089,.013,.009)
+ if(i%3===0){
+  for(let x of [.42,.65,.88])b(cedar,side*x,.135,.949,.04,.245,.043)
+  for(let y of [.094,.184])b('#e1ad76',side*.65,y,.949,.49,.033,.033)
+ }else if(i%3===1){
+  const bike=group(p,-.42,.046,.79)
+  const bar=(x,y,w,h,angle,tint=iron)=>shape(bike,tint,x,y,.014,w,h,.021).rotation.z=angle
+  for(let x of [-.158,.158])shape(bike,iron,x,.106,0,1,1,1,bikeRim)
+  bar(-.072,.105,.175,.022,0)
+  bar(-.102,.17,.18,.023,.82,'#c66438')
+  bar(-.02,.17,.15,.024,-1.31)
+  bar(.034,.228,.18,.022,0,'#c66438')
+  bar(.07,.17,.17,.024,.75)
+  bar(.127,.195,.036,.222,.32)
+  bar(-.05,.25,.079,.033,0)
+  bar(.092,.30,.071,.022,0)
+ }else{
+  for(let x of [.39,.77])b(iron,side*x,.109,.806,.04,.165,.12)
+  b(cedar,side*.58,.19,.806,.49,.045,.16)
+  b(cedar,side*.58,.29,.737,.49,.124,.033)
+ }
+ for(let n=0;n<3;n++){
+  const x=-side*(.32+n*.21)
+  b('#477e50',x,.085,.94,.097,.073,.066,sphere)
+  b(n%2?'#fff0c3':'#e3918c',x,.16,.94,.035,.034,.032,sphere)
+ }
+}
 function customHouse(p,l,i,c){
+frontGarden(p,i)
 let {style,wall,trim,tile}=nationalStyle(c)
 let tiers=['#eedcb9','#deb990','#cf8d68','#f3f7fb']
 if(l>=3)wall=i%2?tiers[l-1]:wall
@@ -4985,7 +5027,7 @@ let c=$('header div');if(c)c.innerHTML='<span style="color:#95e7cf">Selene</span
 const {cells,land,groups,byId,sea}=planet(T),R=4000,up=V(0,1,0),seaColor=0x0e4067
 const handheld=navigator.maxTouchPoints>0||window.matchMedia?.("(pointer:coarse)")?.matches
 const renderer=new T.WebGLRenderer({canvas:cv,alpha:true,antialias:true}),scene=new T.Scene(),cam=new T.OrthographicCamera(-1,1,1,-1,1,18000),ray=new T.Raycaster()
-renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFShadowMap
+renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap
 const sun=new T.DirectionalLight(0xfff3ce,2),amb=new T.HemisphereLight(0xfbfdff,0xb7bffa,1.8)
 sun.castShadow=true;Object.assign(sun.shadow.camera,{left:-37,right:37,top:37,bottom:-37,near:1,far:170});sun.shadow.normalBias=.026;sun.shadow.mapSize.setScalar(handheld?512:1024)
 scene.add(sun,amb,sun.target)
@@ -5392,7 +5434,7 @@ if(dot>.992)continue
 let trim=Math.min(step*.28,d1*.22,d2*.22)
 let S=v.clone().lerp(u,trim/d1),E=v.clone().lerp(w,trim/d2)
 edgeTrim.set(k1+':'+v.num,S);edgeTrim.set(k2+':'+v.num,E)
-let arc=filletPolyline([S,v,E],trim,3);tile.turns.set(v,arc);cornerArcs.push({pts:arc,lv:lv1,key:k1})}
+let arc=filletPolyline([S,v,E],trim,3);for(const pt of arc)pt.roadLevel=lv1;tile.turns.set(v,arc);cornerArcs.push({pts:arc,lv:lv1,key:k1})}
 function round(v,r,y,col){
 let c=surface(v,y),a=surface(V(v.x+r,0,v.z),y)
 for(let i=1;i<=10;i++){let b=surface(V(v.x+r*Math.cos(i*tau/10),0,v.z+r*Math.sin(i*tau/10)),y);tri(c,b,a,col,P,C);a=b}}
@@ -5416,9 +5458,19 @@ band(aa,bb,width,.047,color)
 for(let p of [aa,bb])round(p,width*.5,.047,color)
 if(lv===1||len<step*.22||lens)return
 let n=Math.max(1,Math.round(len/step*5)),dir=bb.clone().sub(aa).normalize(),perp=V(dir.z,0,-dir.x)
-for(let j=1;j<n;j++)band(mix(aa,bb,(j-.21)/n),mix(aa,bb,(j+.21)/n),step*.009,.054,ivory)
+// Stone joints stop short of junctions. Leave space before each crossing.
+const joint=new T.Color('#a99985')
+for(let j=1;j<n;j++){
+ const f=j/n
+ if((crossings.get(a)>=3&&len*f<step*.24)||(crossings.get(b)>=3&&len*(1-f)<step*.24))continue
+ band(mix(aa,bb,(j-.21)/n),mix(aa,bb,(j+.21)/n),step*.009,.054,ivory)
+ for(const side of [-1,1]){
+  const mid=mix(aa,bb,f)
+  band(mid.clone().addScaledVector(perp,side*(width*.5+step*.002)),mid.clone().addScaledVector(perp,side*(width*.5+step*.028)),step*.003,.032,joint)
+ }
+}
 for(let v of [a,b])if(crossings.get(v)>=3&&len>step*.54){
-let center=v.clone().addScaledVector(dir,(v===a?1:-1)*step*.165)
+let center=v.clone().addScaledVector(dir,(v===a?1:-1)*step*.175)
 for(let i=-2;i<=2;i++){let mid=center.clone().addScaledVector(perp,i*width*.158)
 band(mid.clone().addScaledVector(dir,-step*.027),mid.clone().addScaledVector(dir,step*.027),width*.085,.057,ivory)}}
 if(lv===3)band(mix(aa,bb,.21),mix(aa,bb,.79),step*.027,.058,verge)}
@@ -5763,7 +5815,7 @@ let side=i%2?-1:1
 shape(p,'#618656',0,.065,-1.04,1.94,.18,.086)
 shape(p,'#49785a',side*.99,.082,-.17,.085,.19,1.76)
 shape(p,'#e6dbba',0,.053,.86,.25,.045,.61)
-for(let n=0;n<3;n++)shape(p,n%2?'#e99d77':'#f6d486',-side*(.48+n*.165),.12,.87,.13,.14,.17,sphere)
+if(i%3!==1)for(let n=0;n<3;n++)shape(p,n%2?'#e99d77':'#f6d486',-side*(.48+n*.165),.12,.87,.13,.14,.17,sphere)
 if(i%4===1){shape(p,'#faf2d4',.72,.35,.2,.52,.66,.64);shape(p,'#466278',.73,.71,.2,.61,.11,.76)}
 if(i%3===1)tree(p,side*.83,-.81,.94)
 }
@@ -5937,7 +5989,7 @@ dist.push(dist.at(-1)+(len||1e-4))
 segLen.push(len||1e-4);dirX.push(len>1e-5?dx/len:0);dirZ.push(len>1e-5?dz/len:1)
 let drv=!!(a.drive&&b.drive)
 let k=(a.num!=null&&b.num!=null)?E.link(a.num,b.num):''
-drives.push(drv);keys.push(k);lvs.push(drv?1:(streets?.[k]||2))}
+drives.push(drv);keys.push(k);lvs.push(drv?1:(streets?.[k]||a.roadLevel||b.roadLevel||2))}
 return {pts,totalLen:dist.at(-1),dist,dirX,dirZ,segLen,keys,lvs,nodeNums,drives}}
 function samplePath(meta,s,dir=1){
 let tot=meta.totalLen
@@ -6198,7 +6250,7 @@ if(!cFwd||!cRev||cFwd._meta.totalLen<1)continue
 let sCol=kind===7?'#f5f7fa':kind===14?'#e04a38':'#45c4b0',tCol=kind===7?'#eb4d55':kind===14?'#ffda70':glass
 vehicles.push({kind:'service',identity:'service'+lotIdx,loops:[cFwd._meta,cRev._meta],leg:0,meta:cFwd._meta,s:0,wait:si*1.6,dir:1,speed:1.95,col:sCol,topCol:tCol,w:.19,h:.125,l:.38,braking:false,ownerIdx:-1})}
 crowd=group(d.root)
-avatar=new T.InstancedMesh(cube,new T.MeshLambertMaterial(),Math.max(1,people.length*17));avatar.frustumCulled=false;avatar.castShadow=false;crowd.add(avatar)
+avatar=new T.InstancedMesh(cube,new T.MeshLambertMaterial(),Math.max(1,people.length*22));avatar.frustumCulled=false;avatar.castShadow=false;crowd.add(avatar)
 for(let v of vehicles){
 let prev=prior.get(v.identity)
 if(!prev||!v.loops[prev.leg])continue
@@ -6318,11 +6370,33 @@ v.s=p.s=next;v.pose=p;occupy(v,p)}
 
 return true}
 // Additional close-up instances share the body batch and the road tangent.
-// 2 base parts + roof + pillar + 4 tyres + 4 lamps + grille + optional beacon.
-const CAR_PARTS=14
+// Reserve space for trim and fallback wheels if the cylinder batch fills.
+const CAR_PARTS=18
 const detailMatrix=new T.Matrix4(),detailPosition=new T.Vector3()
-function carTrim(mesh,index,v,pos,rightAxis,normal,forward){
+// The same wheel batch receives local fleet poses and intercity world poses.
+const wheels=new T.InstancedMesh(new T.CylinderGeometry(1,1,1,12),new T.MeshLambertMaterial(),4096)
+wheels.count=0;wheels.frustumCulled=false;scene.add(wheels)
+const contact=new T.InstancedMesh(new T.CircleGeometry(1,12).rotateX(-Math.PI/2),new T.MeshBasicMaterial({color:0x162238,transparent:true,opacity:.31,depthWrite:false}),1024)
+contact.renderOrder=1;contact.frustumCulled=false;contact.count=0;scene.add(contact)
+const jointRotation=new T.Quaternion(),jointAxis=V(1,0,0)
+function axle(pos,x,y,z,w,l,side,end,root){
+ const radius=Math.min(.036,w*.22)
+ for(let hub of [false,true]){
+  detailPosition.copy(pos).addScaledVector(x,side*w*(hub?.56:.465)).addScaledVector(y,radius).addScaledVector(z,end*l*.302)
+  const r=hub?radius*.57:radius
+  detailMatrix.makeBasis(z,x,y).scale(vScl.set(r,w*(hub?.028:.18),r)).setPosition(detailPosition)
+  if(root)detailMatrix.premultiply(root.matrix)
+  wheels.setMatrixAt(wheels.count,detailMatrix);wheels.setColorAt(wheels.count++,color.set(hub?'#b9c6c8':'#202534'))
+ }
+}
+function carTrim(mesh,index,v,pos,rightAxis,normal,forward,root=null){
  const {w,h,l}=v
+ if(contact.count<contact.instanceMatrix.count){
+  detailPosition.copy(pos).addScaledVector(normal,.001)
+  detailMatrix.makeBasis(rightAxis,normal,forward).scale(vScl.set(w*.7,1,l*.61)).setPosition(detailPosition)
+  if(root)detailMatrix.premultiply(root.matrix)
+  contact.setMatrixAt(contact.count++,detailMatrix)
+ }
  function panel(x,y,z,width,height,length,tint){
   detailPosition.copy(pos).addScaledVector(rightAxis,x).addScaledVector(normal,y).addScaledVector(forward,z)
   detailMatrix.makeBasis(rightAxis,normal,forward).scale(vScl.set(width,height,length)).setPosition(detailPosition)
@@ -6332,11 +6406,18 @@ function carTrim(mesh,index,v,pos,rightAxis,normal,forward){
  panel(0,roof,-l*.08,w*.87,.018,l*(bus?.8:truck?.7:.42),bus?'#fff0cf':v.col)
  panel(0,h+.026,-l*.10,w*.86,.061,.014,'#253548')
  for(let side of [-1,1]){
-  for(let end of [-1,1])panel(side*w*.46,.029,end*l*.306,.029,.058,.056,'#202637')
+  for(let end of [-1,1]){
+   if(wheels.count+2<=wheels.instanceMatrix.count)axle(pos,rightAxis,normal,forward,w,l,side,end,root)
+   else panel(side*w*.46,.029,end*l*.306,.029,.058,.056,'#202637')
+  }
   panel(side*w*.31,h*.68,l*.496,w*.25,.029,.013,'#fff2c5')
   panel(side*w*.33,h*.69,-l*.496,w*.21,.031,.014,'#dc4234')
  }
- panel(0,h*.37,l*.496,w*.52,.023,.013,'#253145')
+ panel(0,h*.39,l*.496,w*.52,.023,.013,'#253145')
+ panel(0,.033,-l*.496,w*.96,.018,.019,'#334255')
+ panel(0,.054,-l*.503,w*.35,.015,.013,'#fff1c5')
+ panel(0,.034,l*.498,w*.92,.014,.012,'#758294')
+ if(!bus&&!truck)panel(0,h+.012,l*.203,w*.81,.022,.026,'#364c60')
  if(v.kind==='service')panel(0,roof+.018,0,w*.56,.022,.028,'#ff9638')
  return index
 }
@@ -6371,8 +6452,8 @@ ahead=v
 if(!meta.ids.some(id=>cache.get(id)?.root.visible))continue
 vPos.copy(v.pose);vUp.copy(vPos).normalize();vFwd.copy(v.pose.f);vLeft.copy(v.pose.r)
 mt.makeBasis(vLeft,vUp,vFwd)
-vScl.set(v.w,v.h,v.l);mt.scale(vScl)
-mt.setPosition(vPos.x+vUp.x*v.h*.5,vPos.y+vUp.y*v.h*.5,vPos.z+vUp.z*v.h*.5)
+vScl.set(v.w,v.h-.022,v.l);mt.scale(vScl)
+mt.setPosition(detailPosition.copy(vPos).addScaledVector(vUp,v.h*.5+.011))
 if(bCount+2<=worldCarBody.instanceMatrix.count){
 worldCarBody.setMatrixAt(bCount,mt);worldCarBody.setColorAt(bCount++,color.set(v.col))
 mt.makeBasis(vLeft,vUp,vFwd);vScl.set(v.w*.82,.06,v.l*(v.kind==='bus'?.82:.56));mt.scale(vScl)
@@ -6393,6 +6474,7 @@ worldCarBody.visible=bCount>0;worldCarBody.count=bCount;worldCarBody.instanceMat
 worldCarLight.visible=lCount>0;worldCarLight.count=lCount;worldCarLight.instanceMatrix.needsUpdate=true;if(worldCarLight.instanceColor)worldCarLight.instanceColor.needsUpdate=true}
 function driveFleet(d,simDt,nightLights){
 let {vehicles,body:carBodyMesh,lights:carLightMesh}=d.fleet
+carBodyMesh.castShadow=zoom>900&&d===current()
 let t=townOf(d.c.id),signals=t.signals||{},crossings=d._crossings
 for(let sl of d.signalLamps||[]){
 let ewSt=signalState(sl.nodeNum,1,0,simTime,sl.mode),nsSt=signalState(sl.nodeNum,0,1,simTime,sl.mode)
@@ -6452,11 +6534,11 @@ let yaw=v.yaw
 sp.tx=Math.sin(yaw);sp.tz=Math.cos(yaw)
 qtn.setFromAxisAngle(up,yaw)
 let isFollow=d===current()&&v.ownerIdx>=0&&v.ownerIdx===following
-vPos.set(gp.x,gp.y+v.h*.5,gp.z);vScl.set(v.w,v.h,v.l);mt.compose(vPos,qtn,vScl)
+vPos.set(gp.x,gp.y+v.h*.5+.011,gp.z);vScl.set(v.w,v.h-.022,v.l);mt.compose(vPos,qtn,vScl)
 carBodyMesh.setMatrixAt(bodyCount,mt);carBodyMesh.setColorAt(bodyCount++,color.set(isFollow?'#ffee48':v.col))
 vPos.set(gp.x-sp.tx*v.l*.08,gp.y+v.h+.028,gp.z-sp.tz*v.l*.08);vScl.set(v.w*(v.kind==='truck'?.96:.82),v.kind==='truck'?.12:.06,v.l*(v.kind==='bus'?.82:v.kind==='truck'?.69:.56));mt.compose(vPos,qtn,vScl)
 carBodyMesh.setMatrixAt(bodyCount,mt);carBodyMesh.setColorAt(bodyCount++,color.set(v.topCol))
-if(zoom>520&&d===current())bodyCount=carTrim(carBodyMesh,bodyCount,v,gp,vLeft.set(sp.tz,0,-sp.tx),up,vFwd.set(sp.tx,0,sp.tz))
+if(zoom>520&&d===current())bodyCount=carTrim(carBodyMesh,bodyCount,v,gp,vLeft.set(sp.tz,0,-sp.tx),up,vFwd.set(sp.tx,0,sp.tz),d.root)
 v._pos=gp
 if(nightLights){
 vPos.set(gp.x+sp.tx*v.l*.51,gp.y+.055,gp.z+sp.tz*v.l*.51);vScl.set(v.w*.76,.032,.04);mt.compose(vPos,qtn,vScl)
@@ -6468,6 +6550,13 @@ carBodyMesh.visible=bodyCount>0;carBodyMesh.count=bodyCount;carBodyMesh.instance
 carLightMesh.visible=lightCount>0;carLightMesh.count=lightCount;carLightMesh.instanceMatrix.needsUpdate=true;if(carLightMesh.instanceColor)carLightMesh.instanceColor.needsUpdate=true
 }
 function animatePeople(dt=.033){
+wheels.count=contact.count=0
+try{updateStreetLife(dt)}finally{
+ contact.visible=contact.count>0;if(contact.visible)contact.instanceMatrix.needsUpdate=true
+ wheels.visible=wheels.count>0
+ if(wheels.visible){wheels.instanceMatrix.needsUpdate=true;wheels.instanceColor.needsUpdate=true}
+}}
+function updateStreetLife(dt){
 let simDt=dt*(rate===0?0:rate===1?1.0:2.0)
 simTime+=simDt
 let lightLvl=sunlight(center),nightLights=lightLvl<.48
@@ -6489,6 +6578,7 @@ let c=lot._spot||lot.v,yaw=lot.front?Math.atan2(lot.front.x-c.x,lot.front.z-c.z)
 let size=d.step*.378*(lot._spotSetback??lot.setback??lot.fit??1)
 return surface(V(c.x+.715*size*Math.sin(yaw+angle),0,c.z+.715*size*Math.cos(yaw+angle)),.041+.10*size)}
 function walkCity(d,people,avatar,vehicles,following){
+avatar.castShadow=zoom>900&&d===current()
 let count=0,idleSlot=new Map(),districtHour=solarHour(d.c.v)
 for(let [i,p] of people.entries()){
 let ht=(districtHour+24+p.shiftOff)%24,phaseId=ht<6?-1:ht<14.5?0:ht<19?1:2
@@ -6561,8 +6651,12 @@ p.enRoute=p.simS<meta.totalLen
 if(!p.enRoute)p.finished=phaseId
 let sp=samplePath(meta,p.simS),a=samplePath(meta,p.simS-.32),b=samplePath(meta,p.simS+.32)
 let angle=Math.atan2(b.x-a.x,b.z-a.z);tx=Math.sin(angle);tz=Math.cos(angle)
-let sw=d.step*.113*p.sideSign*smooth(0,d.step*.36,Math.min(p.simS,meta.totalLen-p.simS))
-v=surface(V(sp.x-tz*sw,0,sp.z+tx*sw),.065)}
+// Fillets have no cadastral node ID. Blend offsets at changes of street class.
+const offset=lv=>lv===3?.132:lv===1?.096:.11
+const ramp=smooth(0,d.step*.36,Math.min(p.simS,meta.totalLen-p.simS))
+let sw=d.step*(offset(a.lv)+2*offset(sp.lv)+offset(b.lv))*.25*p.sideSign*ramp
+const onKerb=sp.lv>=2?ramp*smooth(.09,.21,Math.min(sp.edgeProg,sp.distToNext)/d.step):0
+v=surface(V(sp.x-tz*sw,0,sp.z+tx*sw),.051-.022*onKerb)}
 }else{
 let lot=d.lots[k],slot=idleSlot.get(k)||0;idleSlot.set(k,slot+1)
 let sv=lot._spot||lot.v
@@ -6584,34 +6678,53 @@ let sep=side===0?-.11:.11,faceA=pairA+pi*.5
 v=surface(V(cx+Math.cos(faceA)*sep,0,cz+Math.sin(faceA)*sep),.065)
 let lookA=side===0?faceA:faceA+pi
 tx=Math.cos(lookA+Math.sin(simTime*1.2+i)*.15);tz=Math.sin(lookA+Math.sin(simTime*1.2+i)*.15)}}
+// Advance gait by distance travelled. Preserve the phase across pauses.
+const walking=moving||p.status==='Гуляет по аллее'
+const stride=walking?Math.min(p.v.distanceTo(v),pedDt*.6):0
+p.gait=(p.gait??i)+stride*44
 p.v.copy(v)
-let leg=moving?.019*Math.sin(simTime*3.1+i):parkLeg,yaw=Math.atan2(tx,tz)
-qtn.setFromAxisAngle(up,yaw)
-function part(lx,ly,lz,w,h,l,c){
-let ox=lx*tz+lz*tx,oz=-lx*tx+lz*tz
-vPos.set(v.x+ox,v.y+ly+sitDrop,v.z+oz);vScl.set(w,h,l);mt.compose(vPos,qtn,vScl)
-avatar.setMatrixAt(count,mt);avatar.setColorAt(count++,color.set(c))}
+const close=zoom>520&&d===current(),swing=walking?Math.sin(p.gait):0
+if(close&&contact.count<contact.instanceMatrix.count){
+ detailMatrix.makeScale(.07,1,.049).setPosition(v.x,v.y+sitDrop+.002,v.z).premultiply(d.root.matrix)
+ contact.setMatrixAt(contact.count++,detailMatrix)
+}
+const bob=walking?.007*swing*swing:.002*Math.sin(simTime*2+i)
+qtn.setFromAxisAngle(up,Math.atan2(tx,tz))
+function part(lx,ly,lz,w,h,l,c,pitch=0){
+ const scale=.79,ox=lx*tz+lz*tx,oz=-lx*tx+lz*tz
+ vPos.set(v.x+ox*scale,v.y+ly*scale+sitDrop,v.z+oz*scale)
+ vScl.set(w*scale,h*scale,l*scale)
+ mt.compose(vPos,pitch?jointRotation.setFromAxisAngle(jointAxis,pitch).premultiply(qtn):qtn,vScl)
+ avatar.setMatrixAt(count,mt);avatar.setColorAt(count++,color.set(c))
+}
+function limb(x,y,z,length,width,pitch,tint){
+ part(x,y-Math.cos(pitch)*length*.5,z-Math.sin(pitch)*length*.5,width,length+.004,width,tint,pitch)
+}
 const coat=i===following?'#ffd554':['#df5945','#836cb4','#17816b','#efaa38','#3874a9','#d67a87','#467371'][i%7]
 const skin=['#fbd2a6','#985839','#d99866','#f1b88d'][i%4],hair=['#392735','#86492f','#e0a352','#43353b','#c5b9a6'][i%5]
 const pants=i%3?'#293950':'#604653'
-part(0,.136,0,.09,.115,.072,coat)
-part(0,.235,0,.093,.095,.089,skin)
-part(0,.281,-.006,.104,.045,.105,hair)
-const close=zoom>520&&d===current()
+part(0,.153+bob,0,.087,.105,.067,coat)
+part(0,.248+bob,0,.089,.085,.084,skin)
+part(0,.286+bob,-.006,.098,.038,.098,hair)
 for(let m of [-1,1]){
- part(.024*m,.051,leg*m,.035,.089,.04,pants)
- if(close){
-  part(.024*m,.014,leg*m+.008,.04,.027,.062,'#342e39')
-  part(.058*m,.15,-leg*m,.028,.076,.042,coat)
-  part(.058*m,.105,-leg*m*1.4,.026,.027,.032,skin)
-  part(.022*m,.238,.045,.011,.014,.007,'#392835')
- }
+ const x=m*.022,a=.47*swing*m,knee=a+(walking?.63*Math.max(0,Math.cos(p.gait)*m):0)
+ if(!close){limb(x,.108,0,.098,.035,a,pants);continue}
+ const ky=.111-.05*Math.cos(a),kz=-.05*Math.sin(a)
+ limb(x,.111,0,.05,.035,a,pants)
+ limb(x,ky,kz,.05,.032,knee,pants)
+ part(x,ky-.049*Math.cos(knee),kz-.049*Math.sin(knee)+.01,.04,.023,.059,'#292736')
+ const arm=-a*.84,elbow=arm-.34,ey=.189+bob-.048*Math.cos(arm),ez=-.048*Math.sin(arm)
+ limb(.055*m,.189+bob,0,.048,.029,arm,coat)
+ limb(.055*m,ey,ez,.04,.024,elbow,coat)
+ part(.055*m,ey-.047*Math.cos(elbow),ez-.047*Math.sin(elbow),.024,.024,.025,skin)
+ part(.021*m,.248+bob,.043,.011,.013,.006,'#392835')
 }
 if(close){
- part(0,.245,-.044,.099,.052,.021,hair)
- part(0,.191,0,.094,.018,.081,i%2?'#f3d092':'#f4edda')
- if(i%3===1)part(0,.144,-.045,.073,.084,.033,'#895136')
- if(i%4===0)part(0,.274,.03,.108,.015,.098,coat)
+ part(0,.25+bob,-.043,.093,.054,.022,hair)
+ part(0,.201+bob,0,.092,.017,.079,i%2?'#f3d092':'#f4edda')
+ part(0,.226+bob,.043,.021,.005,.006,'#974f46')
+ if(i%3===1)part(0,.149+bob,-.045,.073,.084,.033,'#895136')
+ if(i%4===0)part(0,.28+bob,.028,.105,.015,.098,coat)
 }}
 avatar.visible=count>0;avatar.count=count;avatar.instanceMatrix.needsUpdate=true;if(avatar.instanceColor)avatar.instanceColor.needsUpdate=true}
 const drawBlocks=blockWorld()
@@ -6626,9 +6739,9 @@ function camera(){
 let w=innerWidth,h=innerHeight
 dx=mobile?w*.49:(w+(side.hidden?0:264))/2;dy=mobile&&!side.hidden?h*.39:h*.49
 let inset=smooth(.14,.42,zoom)
-dx=w/2+(dx-w/2)*inset;dy=h/2+(dy-h/2)*inset
+dx=w/2+(dx-w/2)*inset;dy=h/2+(dy-h/2)*inset+h*.28*directorTilt*smooth(900,5000,zoom)
 scale=Math.min((mobile?w:w-260)*.414,h*(mobile?.295:.365))*zoom/R
-tilt=.43*smooth(70,220,zoom)+.36*smooth(200,470,zoom)+(following>=0&&streetCam?.33:0)+directorTilt*smooth(300,1050,zoom)
+tilt=Math.min(1.37,.43*smooth(70,220,zoom)+.36*smooth(200,470,zoom)+(following>=0&&streetCam?.33:0)+directorTilt*smooth(300,1050,zoom))
 basis()
 cam.position.copy(center).multiplyScalar(R+9000*Math.cos(tilt)).addScaledVector(north,-9000*Math.sin(tilt))
 cam.up.copy(north);cam.lookAt(target.copy(center).multiplyScalar(R))
@@ -8408,7 +8521,12 @@ if((zoom>20)!==prevStage){prevStage=zoom>20;panel()}
 let light=sunlight(center)
 let night=1-light
 let golden=4*light*(1-light)
-sun.color.setRGB(.46+.54*light,.54+.38*light-.26*golden,.78-.03*light-.40*golden)
+sun.color.setRGB(.46+.54*light+.32*golden,.54+.38*light-.17*golden,.78-.03*light-.47*golden)
+const shadowExtent=zoom>5000?6:zoom>1150?13:zoom>460?24:37
+if(sun.shadow.camera.right!==shadowExtent){
+ Object.assign(sun.shadow.camera,{left:-shadowExtent,right:shadowExtent,top:shadowExtent,bottom:-shadowExtent})
+ sun.shadow.camera.updateProjectionMatrix();sun.shadow.normalBias=shadowExtent*.0007;renderer.shadowMap.needsUpdate=true
+}
 sun.intensity=.26+1.94*light;amb.intensity=.78+.84*light
 amb.color.setRGB(.26+.66*light,.36+.61*light,.59+.41*light)
 amb.groundColor.setRGB(.10+.46*light,.14+.44*light,.28+.42*light)
@@ -11726,8 +11844,10 @@ function showChronicle(){
 let directorTilt=0
 function openStudio(){
  box('Студия','<p>Выбери ракурс и включи запись экрана на устройстве. Карта останется живой, меню и подписи исчезнут.</p><p><b>Esc или двойное касание</b> вернут интерфейс.</p>')
- function film(guide,pull=false,low=false){
-  directorTilt=low?.31:0;dirty=true
+ function film(guide,pull=false,low=false,portrait=false){
+  const savedZoom=goal
+  if(portrait){flight=zoomAt=null;goal=12500}
+  directorTilt=portrait?.39:low?.52:0;dirty=true
   let shot
   if(pull){
    streetCam=false
@@ -11742,6 +11862,7 @@ function openStudio(){
   document.body.classList.toggle('portraitGuide',guide)
   let prev=null
   function stop(){
+   if(portrait)goal=savedZoom
    directorTilt=0;dirty=true
    if(shot&&flight===shot){flight=null;goal=zoom}
    document.body.classList.remove('filming','portraitGuide')
@@ -11761,6 +11882,7 @@ function openStudio(){
   window.addEventListener('keydown',key,true)
   window.addEventListener('pointerup',tap,true)
  }
+ if(following>=0&&people[following]?.visible)btn(dlg,'Крупный план жителя',()=>film(true,false,true,true))
  if(zoom>300)btn(dlg,'Уличный ракурс · 9∶16',()=>film(true,false,true))
  if(zoom>3)btn(dlg,'От улицы к планете · 12 с',()=>film(false,true))
  else dlg.insertAdjacentHTML('beforeend','<p>Приблизь город для автоматического отъезда к планете.</p>')

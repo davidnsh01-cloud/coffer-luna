@@ -50,7 +50,7 @@ const close=await page.evaluate(()=>{
  for(let i=0;i<50;i++){
   animatePeople(.05)
   const {avatar,body}=d.fleet
-  for(let m of [avatar,body,worldCarBody]){
+  for(let m of [avatar,body,worldCarBody,wheels,contact]){
    if(m.count>m.instanceMatrix.count||!m.instanceMatrix.array.subarray(0,m.count*16).every(Number.isFinite))throw Error('Invalid street batch')
   }
   peopleParts=Math.max(peopleParts,avatar.count)
@@ -60,6 +60,17 @@ const close=await page.evaluate(()=>{
 })
 console.log(close)
 assert(close.peopleParts>=15&&close.carParts>=13)
+await page.evaluate(()=>{
+ rate=0
+ const i=people.findIndex(p=>p.visible)
+ if(i<0)throw Error('No walking resident')
+ follow(i,false)
+ openStudio()
+})
+await page.getByRole('button',{name:'Крупный план жителя'}).click({timeout:10000})
+await page.waitForFunction(()=>zoom>6000)
+await page.keyboard.press('Escape')
+assert(await page.evaluate(()=>directorTilt===0&&goal===1600))
 assert(!result.workerFailed&&result.eq&&result.rebuilt&&result.day&&result.stable)
 assert(result.legs>0&&result.off===0&&result.tracks>0&&result.seams===result.count&&!result.turns&&result.worst<9.2)
 assert.deepEqual(errors,[])

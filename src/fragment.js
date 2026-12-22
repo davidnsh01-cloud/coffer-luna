@@ -22,7 +22,14 @@ const grass='#7ac58a',cream='#ffe7bb',roof='#eb664d',blue='#427ba0',glass='#3154
 function tree(g,x,z,r=1){if(g.safeTree&&!g.safeTree(g,x,z,r))return;let p=group(g,x,0,z);p.scale.setScalar(r);shape(p,'#8c5838',0,.27,0,.095,.54,.095)
 if(rand()<.48){shape(p,'#245c4b',0,.52,0,.40,.58,.40,cone);shape(p,treegreen,0,.80,0,.31,.52,.31,cone);shape(p,'#65b368',0,1.06,0,.21,.42,.21,cone)}
 else{let topC=['#76a64f','#539957','#8fbf61','#42865c'][Math.floor(rand()*4)],hlC=rand()<.25?'#d89f4e':'#9ad171'
-shape(p,topC,0,.64,0,.37,.44,.37,sphere);shape(p,hlC,.11,.74,-.07,.23,.27,.23,sphere)}}
+shape(p,topC,0,.64,0,.37,.44,.37,sphere);shape(p,hlC,.11,.74,-.07,.23,.27,.23,sphere)
+shape(p,'#38724d',-.19,.56,.08,.215,.234,.21,sphere)
+shape(p,topC,.13,.54,.19,.17,.198,.17,sphere)}
+if(r>.65){
+ shape(p,'#50824d',.112,.061,-.079,.119,.085,.121,sphere)
+ shape(p,'#908e78',-.095,.035,.069,.081,.047,.079,sphere)
+ shape(p,'#ffcc73',.16,.148,-.096,.028,.029,.03,sphere)
+}}
 
 const parkDisc=new T.CylinderGeometry(1,1,1,32)
 function building(p,k,l,i,rotors){if(k>=17&&k!==30&&k!==31)return civicModel(p,k,l,i);if(k>=9&&k!==30&&k!==31)return urban(p,k,l,i);let h=.1,b=(...a)=>shape(p,...a)
