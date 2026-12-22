@@ -5,7 +5,7 @@ try{
 const page=await b.newPage({viewport:{width:1050,height:780}}),errors=[]
 page.on('pageerror',e=>errors.push(e.message))
 page.on('console',m=>{if(m.type()==='error')errors.push(m.text())})
-await page.goto(pathToFileURL('Coffer-Selene.html').href)
+await page.goto(pathToFileURL('Selene.html').href)
 await page.waitForSelector('nav svg')
 const result=await page.evaluate(async()=>{
 activate(byId.get(0));center.copy(currentCell.v);bearing=0;await act('claim',null,0)

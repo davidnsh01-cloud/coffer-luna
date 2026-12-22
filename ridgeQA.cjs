@@ -4,7 +4,7 @@ const browser=await chromium.launch({channel:'chrome',args:['--enable-unsafe-swi
 try{
 const page=await browser.newPage(),errors=[]
 page.on('pageerror',e=>errors.push(e.message))
-await page.goto(pathToFileURL('Coffer-Selene.html').href)
+await page.goto(pathToFileURL('Selene.html').href)
 await page.waitForSelector('nav svg')
 const report=await page.evaluate(()=>{
 let tunnels=0,rejected=0,blocked=[],checked=0

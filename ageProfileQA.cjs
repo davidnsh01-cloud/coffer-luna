@@ -6,7 +6,7 @@ for(let width of [1280,390]){
 let p=await browser.newPage({viewport:{width,height:844},hasTouch:width===390})
 let errors=[]
 p.on('pageerror',e=>errors.push(e.message))
-await p.goto(pathToFileURL('Coffer-Selene.html').href,{timeout:120000,waitUntil:'domcontentloaded'})
+await p.goto(pathToFileURL('Selene.html').href,{timeout:120000,waitUntil:'domcontentloaded'})
 await p.waitForSelector('nav svg',{timeout:35000})
 await p.evaluate(async()=>{
 activate(byId.get(0));center.copy(currentCell.v);bearing=0;rate=0

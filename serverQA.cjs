@@ -1,10 +1,10 @@
 const fs=require('fs'),assert=require('assert/strict'),{spawn}=require('child_process'),path=require('path')
 const dir=fs.mkdtempSync('../qa-server-')
-for(let f of ['server.cjs','tickets.cjs','economy.js','neighbors.json','src','Coffer-Selene.html'])fs.cpSync(f,path.join(dir,f),{recursive:true})
+for(let f of ['server.cjs','economy.js','neighbors.json','src','Selene.html'])fs.cpSync(f,path.join(dir,f),{recursive:true})
 let srv,url
 async function start(){srv=spawn(process.execPath,['server.cjs'],{cwd:dir,env:{...process.env,PORT:48719,HOST:'127.0.0.1'},windowsHide:true})
 srv.stderr.on('data',v=>console.log(String(v).slice(0,140)))
-url=await new Promise((resolve,reject)=>{srv.stdout.once('data',s=>resolve(String(s).split(' ')[2].trim()));srv.once('exit',()=>reject(Error('exit')))})}
+url=await new Promise((resolve,reject)=>{srv.stdout.once('data',s=>resolve(String(s).trim().split(' ').at(-1)));srv.once('exit',()=>reject(Error('exit')))})}
 async function call(who,op,id,n,k){let a=await fetch(url+'sync',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:who.repeat(48),x:{op,id,n,k}})})
 assert.equal(a.status,200);return a.json()}
 ;(async()=>{await start();assert.equal((await fetch(url)).status,200)

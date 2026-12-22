@@ -1,8 +1,8 @@
-# Архитектура Coffer Selene
+# Архитектура Selene
 
 ## От запуска до действия
 
-1. `index.html` переводит на `Coffer-Selene.html`. Скрипт `build.cjs` подставляет исходники в маркеры `src/template.html`. Это единый HTML, внешнего сборщика нет. Порядок блоков важен из-за общей области имён. Three.js уже находится в `src/three.js`, условия распространения в THREE-LICENSE.txt.
+1. `index.html` переводит на `Selene.html`. Скрипт `build.cjs` подставляет исходники в маркеры `src/template.html`. Это единый HTML, внешнего сборщика нет. Порядок блоков важен из-за общей области имён. Three.js уже находится в `src/three.js`, условия распространения в THREE-LICENSE.txt.
 2. В шаблоне находятся загрузка, `send` и клиентская `act(op,n,k)`. В соло команда попадает в `E.act(s,uid,x)`. В LAN клиент запрашивает состояние у `server.cjs`. Команда возвращает пустую строку при успехе или текст ошибки. Проверять предусловия на стороне движка до списания.
 3. Соло хранит JSON по ключу `cw-selene-1` в localStorage. Состояние привязано к origin и профилю браузера. В LAN `world-selene.json` содержит мир, сессионный код и служебные данные. Сервер пишет временный файл и переименовывает его. Статическая публикация не обновляет запущенный сервер.
 4. Браузерный кадр и игровой день разделены. В соло `frame` обновляет часы с учётом скорости и вызывает tick. В LAN сервер с активным миром продвигает день примерно раз в 48 секунд и отклоняет команды tick/day от игроков. Локальный обзор орбит и полёт имеют свои часы.
@@ -23,7 +23,7 @@
 | Интерфейс | src/template.html, src/fragment.js, src/orbit.js, src/onboard.js | mayorQA, flowQA |
 | Звук и погода | src/audio.js, src/atmosphere.js | featuresQA и ручная проверка |
 | Полёты и колонии | src/space.js, src/flight.js, src/flight3d.js, src/colony.js | handlingQA, hangarQA, surfaceQA, serverFlight |
-| Игровой учёт и интеграция | src/coffer.js, src/chain.js, tickets.cjs, COFFER.md | serverQA, gateQA |
+| Казна и съёмка | src/studio.js | standaloneQA |
 
 ## Что происходит за день
 

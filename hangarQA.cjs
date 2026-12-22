@@ -1,7 +1,7 @@
 const {chromium}=require('playwright-core'),{pathToFileURL}=require('url')
 ;(async()=>{let b=await chromium.launch({channel:'chrome',args:['--enable-unsafe-swiftshader']});try{
 let p=await b.newPage({viewport:{width:390,height:844},hasTouch:true,deviceScaleFactor:3,extraHTTPHeaders:{}});p.on('pageerror',e=>console.log(e.message,e.stack?.slice(0,110)))
-p.on('console',m=>{if(m.type()==='error')console.log(m.text().slice(-400))});await p.goto(pathToFileURL('Coffer-Selene.html').href)
+p.on('console',m=>{if(m.type()==='error')console.log(m.text().slice(-400))});await p.goto(pathToFileURL('Selene.html').href)
 await p.waitForSelector('nav svg',{timeout:35000})
 p.setDefaultTimeout(8000)
 await p.evaluate(()=>spaceProgram(true))

@@ -6,7 +6,7 @@ const {chromium}=require('playwright-core'),{pathToFileURL}=require('url'),asser
  let errors=[]
  p.on('pageerror',e=>errors.push(e.message))
  p.on('console',m=>{if(m.type()==='error')console.log(m.text().slice(-320))})
- await p.goto(pathToFileURL('Coffer-Selene.html').href)
+ await p.goto(pathToFileURL('Selene.html').href)
  await p.waitForSelector('nav svg',{timeout:45000})
  await p.evaluate(()=>{rate=0;flight=null;center.copy(byId.get(0).v);activate(byId.get(0));zoom=goal=160;dirty=true})
  const click=sel=>p.locator(sel).click({timeout:12000})

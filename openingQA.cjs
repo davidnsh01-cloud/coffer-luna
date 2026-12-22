@@ -3,7 +3,7 @@ const {chromium}=require('playwright-core'),{pathToFileURL}=require('url'),asser
 let b=await chromium.launch({channel:'chrome',args:['--enable-unsafe-swiftshader']})
 try{
 let p=await b.newPage({viewport:{width:1610,height:1000}})
-await p.goto(pathToFileURL('Coffer-Selene.html').href)
+await p.goto(pathToFileURL('Selene.html').href)
 await p.waitForSelector('nav svg',{timeout:35000})
 await p.evaluate(async()=>{await act('claim',null,0);s.epoch=511;s.solarSeconds=470;localStorage.setItem(key,JSON.stringify(s))})
 for(let viewport of [{width:1610,height:1000},{width:390,height:844}]){

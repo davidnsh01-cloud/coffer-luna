@@ -4,7 +4,7 @@ let browser=await chromium.launch({channel:'chrome',args:['--enable-unsafe-swift
 try{
 let p=await browser.newPage({viewport:{width:960,height:740},hasTouch:true}),errors=[]
 p.on('pageerror',e=>{errors.push(e.message);console.log(e.message)})
-await p.goto(pathToFileURL('Coffer-Selene.html').href)
+await p.goto(pathToFileURL('Selene.html').href)
 await p.waitForSelector('nav svg',{timeout:35000})
 await p.evaluate(()=>{lastActivity=performance.now();setAsideHidden(true);zoom=goal=1;dirty=true})
 let drag=async()=>{await p.mouse.move(480,320);await p.mouse.down({button:'right'});await p.mouse.move(660,320,{steps:3});await p.mouse.up({button:'right'})}

@@ -6,7 +6,7 @@ const {chromium}=require('playwright-core'),{pathToFileURL}=require('url'),asser
  const p=await b.newPage({viewport:{width,height:844},hasTouch:width<500})
  const errors=[];p.on('console',m=>{if(m.type()==='error'&&/shader/i.test(m.text()))errors.push(m.text().slice(-500))})
  p.on('pageerror',e=>errors.push(e.message))
- await p.goto(pathToFileURL('Coffer-Selene.html').href)
+ await p.goto(pathToFileURL('Selene.html').href)
  await p.waitForSelector('nav svg',{timeout:45000})
  await p.evaluate(async()=>{activate(byId.get(0));center.copy(currentCell.v);bearing=0;await act('claim','village',0);flight=null;zoom=goal=320;hour=12;rate=0;dirty=true;setAsideHidden(false);panel()})
  const click=sel=>p.locator(sel).click({timeout:10000})

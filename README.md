@@ -1,13 +1,15 @@
-# Coffer Selene
+# Selene
 
 Разработка · [вход в проект](AGENTS.md) · [следующая задача](TASKS.md) · [план](ROADMAP.md) · [проверки](TESTING.md) · [изменения](CHANGELOG.md)
 
 3D-градостроительный симулятор на вымышленной планете (одиночный режим и совместная игра по локальной сети).
 
+[Съёмка и сценарии дневника](REELS.md)
+
 ## Играть в браузере
 
 - **GitHub Pages:** https://davidnsh01-cloud.github.io/coffer-luna/
-- **Автономный HTML-файл:** откройте `Coffer-Selene.html` в Chrome или Edge с поддержкой WebGL 2 (интернет и установка не требуются, прогресс сохраняется в хранилище браузера).
+- **Автономный HTML-файл:** откройте `Selene.html` в Chrome или Edge с поддержкой WebGL 2 (интернет и установка не требуются, прогресс сохраняется в хранилище браузера).
 
 ## Что нового в Selene
 
@@ -29,7 +31,7 @@
 
 ## Сборка и тесты
 
-- Сборка автономного файла `Coffer-Selene.html` из исходников:
+- Сборка автономного файла `Selene.html` из исходников:
   ```bash
   node build.cjs
   ```
@@ -46,7 +48,6 @@
 
 - `src/template.html`, `src/orbit.js`, `src/geo.js`, `src/fragment.js`, `src/three.js` — клиентская часть и Three.js.
 - `economy.js` — общий игровой движок.
-- `server.cjs`, `tickets.cjs`, `neighbors.json` — мультиплеерный сервер и валидация талонов.
+- `server.cjs`, `neighbors.json` — мультиплеерный сервер.
 - Подробное описание игровых механик: [README.txt](./README.txt).
-- Интеграция достижений Coffer: [COFFER.md](./COFFER.md).
 - Лицензия Three.js: [THREE-LICENSE.txt](./THREE-LICENSE.txt).

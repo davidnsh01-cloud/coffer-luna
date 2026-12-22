@@ -849,8 +849,8 @@ btn(dlg,'Сохранить имя',async()=>{if(await send({op:'nickname',id:me
 for(let u in s.players){
 let p=s.players[u]
 dlg.insertAdjacentHTML('beforeend','<h3 style="color:'+playerColor(u)+'">'+playerName(u)+' · '+(p.bot?'ИИ':connected(u)?'в сети':'офлайн')+'</h3>')
-for(let i of p.ids){let sn=E.cofferSnapshot?E.cofferSnapshot(s,u,i):null
-btn(dlg,title(i)+'<b>'+E.population(s.towns[i])+' чел.'+(sn?' · Порядок '+sn.orderScore+'% · Влияние '+sn.influence:'')+' ↗</b>',()=>travel(i,180))}}
+for(let i of p.ids){
+btn(dlg,title(i)+'<b>'+E.population(s.towns[i])+' чел.'+' ↗</b>',()=>travel(i,180))}}
 if(!Object.keys(s.players).length)dlg.insertAdjacentHTML('beforeend','<p>Возьми управление первым городом, чтобы появиться на карте.</p>')}
 function requireTown(){if(currentCell.r<0||!own()){if(me())mine();else if(currentCell.r<0)note('Выбери город на суше');else claim();return false}return true}
 function skills(){
@@ -892,25 +892,24 @@ dlg.insertAdjacentHTML('beforeend','<p>Купить 5 единиц. Партнё
 E.goods.forEach((g,k)=>{let cost=E.quote(b,k)*5;action(g+' · запас '+b.goods[k]+'<b>'+cost+' ◈</b>','trade',k).disabled=t.cash<cost||b.goods[k]<5||t.goods[k]>95})}
 if(air)btn(dlg,'Показать рейс ✈',()=>{dlg.close();let a=byId.get(id).v,b=byId.get(i).v;fly(mix(a,b,.5).normalize(),Math.min(130,1.5/a.angleTo(b)))})
 btn(dlg,'← Все партнёры',market)}
-function club(){if(typeof openCoffer==='function')openCoffer('achievements')}
 function addUI(){
 demoWorld()
 let bar=$('nav')
 btn(bar,'Торговля',market)
 btn(bar,'Рост',skills)
 btn(bar,'🚀 Луна',()=>typeof spaceProgram==='function'&&spaceProgram(true),'spaceNav')
-btn(bar,'💎 Кошелёк',()=>typeof openWallet==='function'?openWallet():openCoffer('chain'),'walletNav')
-btn(bar,'✦ Coffer',()=>typeof openCoffer==='function'?openCoffer('overview'):club(),'club')
+btn(bar,'Казна',openTreasury,'reserveNav')
+btn(bar,'Студия',openStudio,'studioNav')
 
 bar.setAttribute('aria-label','Управление городом')
-const glyphs=["M3 21V8l6-3v16M9 21V3l8 3v15M17 11h4v10M2 21h20M12 8h1m-1 4h1m-1 4h1","M4 21V4h3v17M2 21h7M2 7h20l-4-3H4M15 7v6m-2 0h4v4h-4zM4 9l3 3-3 3 3 3","M15 20v-1a6 6 0 0 0-12 0v1M9 4a3.5 3.5 0 1 0 .01 7A3.5 3.5 0 0 0 9 4M16 5a3 3 0 0 1 0 6m1 3q5 1 5 6","M3 7h17l-4-4M21 17H4l4 4","M3 18l6-7 4 4 8-10m-6 0h6v6","M20.5 14A9 9 0 0 1 10 3.5 9 9 0 1 0 20.5 14ZM17 3v5m-2.5-2.5h5","M20 8V6H5a2 2 0 0 1 0-4h12v4M3 4v14q0 2 2 2h15V8M21 10h-5a3 3 0 0 0 0 6h5zM16 13h.2","M12 2C13 9 15 11 22 12 15 13 13 15 12 22 11 15 9 13 2 12 9 11 11 9 12 2Z"]
+const glyphs=["M3 21V8l6-3v16M9 21V3l8 3v15M17 11h4v10M2 21h20M12 8h1m-1 4h1m-1 4h1","M4 21V4h3v17M2 21h7M2 7h20l-4-3H4M15 7v6m-2 0h4v4h-4zM4 9l3 3-3 3 3 3","M15 20v-1a6 6 0 0 0-12 0v1M9 4a3.5 3.5 0 1 0 .01 7A3.5 3.5 0 0 0 9 4M16 5a3 3 0 0 1 0 6m1 3q5 1 5 6","M3 7h17l-4-4M21 17H4l4 4","M3 18l6-7 4 4 8-10m-6 0h6v6","M20.5 14A9 9 0 0 1 10 3.5 9 9 0 1 0 20.5 14ZM17 3v5m-2.5-2.5h5","M20 8V6H5a2 2 0 0 1 0-4h12v4M3 4v14q0 2 2 2h15V8M21 10h-5a3 3 0 0 0 0 6h5zM16 13h.2","M3 6h13v12H3zM16 10l5-3v10l-5-3z"]
 Array.from(bar.children).forEach((button,i)=>{
 let label=button.textContent.replace(/^[^А-ЯA-Z]+/u,'')
 button.innerHTML='<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65"><path d="'+glyphs[i]+'"/></svg><span>'+label+'</span>'
 button.addEventListener('click',()=>{bar.querySelector('.chosen')?.classList.remove('chosen');button.classList.add('chosen')})})
 dlg.addEventListener('close',()=>{if(!dlg.open)bar.querySelector('.chosen')?.classList.remove('chosen')})
 $('#mode').onclick=players
-let c=$('header div');if(c)c.innerHTML='Coffer <span style="color:#95e7cf">Selene</span>'}
+let c=$('header div');if(c)c.innerHTML='<span style="color:#95e7cf">Selene</span>'}
 
 
 const {cells,land,groups,byId,sea}=planet(T),R=4000,up=V(0,1,0),seaColor=0x0e4067
@@ -1449,7 +1448,6 @@ tile.hint=mesh(tile.dot,blocks,tints);tile.hint.material.transparent=true;tile.h
 indexPavement(tile,town);tile.root.updateMatrix()
 trafficRevision++
 tile.signature=signature(town)}
-function isTownValidator(town){let ow=E.owner(s,town.id);return !!(ow&&E.CofferChain&&s.chain?.validators?.[E.CofferChain.addressOf(ow)]?.active)}
 function shorePoint(d,j,u,r){
  const k=(j+1)%d.poly.length
  return mix(mix(d.city[j],d.city[k],u),mix(d.poly[j],d.poly[k],u),r)
@@ -1651,7 +1649,7 @@ function cropRows(tile,town,m){
  }
  if(P.length)mesh(m,P,C).name='cropRows'
 }
-function signature(t){return JSON.stringify([t.lots,t.beach,t.fields,t.zones,t.roads,t.walk,t.cuts,t.sites,t.wards,t.signals,t.routes,lens?t.day:0,isTownValidator(t)])}
+function signature(t){return JSON.stringify([t.lots,t.beach,t.fields,t.zones,t.roads,t.walk,t.cuts,t.sites,t.wards,t.signals,t.routes,lens?t.day:0])}
 function dispose(o){o.removeFromParent();o.traverse(m=>{if(m.isInstancedMesh)m.dispose();else if(m.geometry&&![cube,cone,cyl,sphere].includes(m.geometry)){m.geometry.dispose();m.material.dispose()}})}
 function buildModels(tile){drain(modelSteps(tile))}
 function* modelSteps(tile){
@@ -1719,10 +1717,6 @@ let ewMat=new T.MeshBasicMaterial({color:0x4fdf9b}),nsMat=new T.MeshBasicMateria
 let m1=new T.Mesh(sphere,ewMat);m1.position.set(.27,1.01,.065);m1.scale.setScalar(.075);lp.add(m1)
 let m2=new T.Mesh(sphere,nsMat);m2.position.set(.27,.84,.065);m2.scale.setScalar(.065);lp.add(m2)
 tile.signalLamps.push({nodeNum:+key,mode,ewMat,nsMat})}
-if(isTownValidator(town)&&tile.ps[0]){
-let hp=group(m,...surface(tile.ps[0].v,3.2*step*.335).toArray());hp.scale.setScalar(step*.34)
-let spin=group(hp,0,0,0);rotors.push(spin)
-shape(spin,'#a78bfa',0,0,0,.5,.85,.5,sphere);shape(spin,'#62e5b4',0,0,0,.98,.14,.14);shape(spin,'#62e5b4',0,0,0,.14,.98,.14)}
 tile.dot.visible=false}
 // Retain progress, not meshes, across editor rebuilds and day boundaries.
 const savedWalkers=new Map(),savedFleet=new Map(),savedLinks=new Map()
@@ -2756,10 +2750,10 @@ $('#cityHall')?.classList.remove('rewardReady')
 $('#mode').textContent=online?'Сеть · '+Object.keys(s.players).length:'Соло'
 if(currentCell.r<0){side.innerHTML='<div class=asideHead><div><small>Мировой океан</small><h1>Открытое море</h1></div><button type=button class=asideClose aria-label="Закрыть панель" title="Скрыть панель">✕</button></div><p>Отдаляй карту или перемещай её к суше.</p>';bindAsideClose();btn(side,'Ближайший берег',()=>{let c=land.reduce((a,b)=>a.v.dot(center)>b.v.dot(center)?a:b);travel(c.id,36)});return}
 let t=cur(),a=E.stats(t,s),p=me(),delta=n=>n>0?'+'+n:n
-let isOwn=own(),priv=typeof cofferPrivate!=='undefined'&&cofferPrivate,snap=E.cofferSnapshot?E.cofferSnapshot(s,isOwn?uid:null,id):null
+let isOwn=own(),priv=false
 let info=isOwn
 ?[['Казна',priv?'•••• ◈':t.cash+' ◈','gold'],['За день',priv?'••••':delta(a.income),a.income<0?'bad':'good'],['Вакансии',a.jobs-a.staff,''],['Счастье',a.health+'%',a.health<60?'bad':'good'],['Энергия',delta(a.power),a.power<0?'bad':'good'],['Еда'+(a.trade?' · '+delta(a.trade):''),delta(a.fed),a.fed<0?'bad':'good']]
-:[['Порядок',snap?snap.orderScore+'%':'🔒','good'],['Влияние',snap?String(snap.influence):'0','gold'],['Вакансии',a.jobs-a.staff,''],['Счастье',a.health+'%',a.health<60?'bad':'good'],['Энергия',delta(a.power),a.power<0?'bad':'good'],['Еда'+(a.trade?' · '+delta(a.trade):''),delta(a.fed),a.fed<0?'bad':'good']]
+:[['Жители',E.population(t),'good'],['Вакансии',a.jobs-a.staff,''],['Счастье',a.health+'%',a.health<60?'bad':'good'],['Энергия',delta(a.power),a.power<0?'bad':'good'],['Еда'+(a.trade?' · '+delta(a.trade):''),delta(a.fed),a.fed<0?'bad':'good']]
 let rci=E.demand(t,a),rPct=Math.round(Math.min(100,Math.max(8,rci[1]/35*100))),cPct=Math.round(Math.min(100,Math.max(8,(rci[4]+rci[11]*.5)/45*100))),iPct=Math.round(Math.min(100,Math.max(8,(rci[10]+rci[2]*.4)/55*100)))
 let tf=a.trafficFlow??96,tfCls=tf>=75?'good':tf<50?'bad':''
 let rciHtml=`<div class=rciRow><div class=rciBars title="Спрос RCI: Жильё / Коммерция / Индустрия"><div class=rciCol><div class=rciTrack><div class=rciFill style="height:${rPct}%;background:#62e5b4"></div></div><span>Ж</span></div><div class=rciCol><div class=rciTrack><div class=rciFill style="height:${cPct}%;background:#5bacff"></div></div><span>К</span></div><div class=rciCol><div class=rciTrack><div class=rciFill style="height:${iPct}%;background:#ffb85c"></div></div><span>И</span></div></div><button type=button id=tfBtn class=trafficPill title="Поток дорожного движения"><span>Поток трафика</span><b class="${tfCls}">${tf}%</b></button></div>`
@@ -2772,7 +2766,7 @@ if(shoreIndex(currentCell)>=0||lakeIndex(currentCell)>=0){
  b.id='waterMenu';side.querySelector('.asideHead').after(b)
 }
 if(mayorTab!==1)return
-btn(side,'План города',planMenu,'slim action');btn(side,'Космоцентр',spaceProgram,'slim');let colN=Object.keys(s.colonies||{}).length;if(colN>0||t.lots.some(b=>b[0]===29))btn(side,'🏗 Колонии'+(colN?' ('+colN+')':''),()=>openColony('moon'),'slim');if(snap)btn(side,'✦ Coffer · Порядок '+snap.orderScore+'%'+(!snap.todayAttested?' ●':''),()=>openCoffer('overview'),'slim');btn(side,'Службы и логистика',dashboard,'slim');btn(side,'Бюджет и налоги',budget,'slim');btn(side,'Задания · '+t.done.length+' / '+E.tasks.length,quests,'slim action')}
+btn(side,'План города',planMenu,'slim action');btn(side,'Космоцентр',spaceProgram,'slim');let colN=Object.keys(s.colonies||{}).length;if(colN>0||t.lots.some(b=>b[0]===29))btn(side,'🏗 Колонии'+(colN?' ('+colN+')':''),()=>openColony('moon'),'slim');btn(side,'Службы и логистика',dashboard,'slim');btn(side,'Бюджет и налоги',budget,'slim');btn(side,'Задания · '+t.done.length+' / '+E.tasks.length,quests,'slim action')}
 else if(!E.owner(s,id)){
 btn(side,'Взять управление',claim,'slim action')
 if(t.council)btn(side,'ИИ-мэр · '+t.council.title+' ↗',()=>councilReport(id),'slim').id='councilReport'}
@@ -3440,7 +3434,7 @@ if(a){
 dlg.insertAdjacentHTML('beforeend','<div id="satData"></div>');refresh()
 let timer=setInterval(()=>{if(!dlg.open||!$('#satData'))clearInterval(timer);else refresh()},1000)
 btn(dlg,'Перейти в '+nameOf(a.id)+' ↗',()=>travel(a.id,195),'action')
-}else dlg.insertAdjacentHTML('beforeend','<p>Постоянный спутник планеты. Летает по собственной орбите и не занимает ни одного из трёх мест для игроков.</p><p>Принадлежит научной программе Coffer Selene. Доход городам не начисляет.</p>')
+}else dlg.insertAdjacentHTML('beforeend','<p>Постоянный спутник планеты. Летает по собственной орбите и не занимает ни одного из трёх мест для игроков.</p><p>Принадлежит научной программе Selene. Доход городам не начисляет.</p>')
 btn(dlg,'Все спутники →',spaceMenu)}
 
 function orbitals(){
@@ -3832,7 +3826,7 @@ function guideTick(ms){
  guideStamp=stamp
  const a=E.stats(t,s),q=E.streetChapter(t,a),letter=E.streetRequest(t)
  const item=(label,value,bad)=>'<span'+(bad?' class="warning"':'')+'>'+label+'<b>'+value+'</b></span>'
- cityPulse.innerHTML=item('Жители',E.population(t).toLocaleString('ru'))+item('Казна',typeof cofferPrivate!=='undefined'&&cofferPrivate?'•••':t.cash+' ◈',t.cash<50)+item('Счастье',a.health+'%',a.health<50)+item('Свет ±',a.power,a.power<0)+item('Еда ±',a.fed,a.fed<0)
+ cityPulse.innerHTML=item('Жители',E.population(t).toLocaleString('ru'))+item('Казна',t.cash+' ◈',t.cash<50)+item('Счастье',a.health+'%',a.health<50)+item('Свет ±',a.power,a.power<0)+item('Еда ±',a.fed,a.fed<0)
  streetGuide.innerHTML='<small>'+(letter?.ready?'✓ Ответ жителя':q?'Первая улица · '+(q.step+1)+'/5':'Жизнь города')+'</small><b>'+(letter?.ready?'Забрать благодарность':q?(q.ready?'✓ ':'' )+q.title:letter?'Просьба соседей':E.mayorAdvice(t,a).first?.[0]||'Мэрия')+' ↗</b>'+(q&&!letter?.ready?'<span>'+q.label+' · '+q.value+' / '+q.goal+'</span>':'')
 }
 function chapterWindow(){
@@ -3968,7 +3962,7 @@ $('#cityHall')?.classList.toggle('rewardReady',!!next?.ready)
 let content=document.createElement('section');content.id='mayor'
 side.querySelector('.asideHead').after(content);$('#mobile').textContent=(next?.ready?'✓ Награда':'Мэрия')+' · '+nameOf(id)
 let html=(parent,str)=>parent.insertAdjacentHTML('beforeend',str)
-let priv=typeof cofferPrivate!=='undefined'&&cofferPrivate
+let priv=false
 let scale=E.scales[t.stage]||1
 let programs=E.programmes(t,a),active=programs.find(p=>p.active)
 let go=i=>{mayorTab=i;side.scrollTop=0;panel()}
@@ -4121,7 +4115,7 @@ return 3.15}
 function initMobileGuards(){
 let tg=window.Telegram?.WebApp
 if(tg){try{tg.ready?.();tg.expand?.();tg.disableVerticalSwipes?.();tg.enableClosingConfirmation?.()}catch{}}
-const SCROLL_SEL='aside,dialog,.cfBody,.cfLedger,#list,#sfsPartList'
+const SCROLL_SEL='aside,dialog,#list,#sfsPartList'
 const INTERACTIVE_SEL='button,a,input,select,textarea,label,.partCard'
 let gs=null
 function findScroller(el){
@@ -4239,6 +4233,7 @@ if(yawPointer===e.pointerId)yawPointer=null
 if(touches.delete(e.pointerId)){drag=99;satPress=zoomAt=null}}
 cv.onpointerup=e=>{
 if(!touches.has(e.pointerId))return;touches.delete(e.pointerId)
+if(document.body.classList.contains("filming")){yawPointer=null;satPress=null;return}
 if(yawPointer===e.pointerId){yawPointer=null;return}
 if(zoom<.14||chartHits.some(p=>Math.hypot(e.clientX-p.x,e.clientY-p.y)<Math.max(17,p.r))){if(drag<6)chartTap(e.clientX,e.clientY);return}
 let hit=satPress;satPress=null
@@ -4394,4 +4389,4 @@ id=me()?.ids?.[0]??47084
 currentCell=byId.get(id);region=currentCell.r;center.copy(currentCell.v)
 resize()
 openingView()
-primeStreets(currentCell);primeCityShaders();setup();setAsideHidden(true);lastActivity=performance.now();if(typeof cfCheckDeepLink==='function')cfCheckDeepLink();requestAnimationFrame(frame)}
+primeStreets(currentCell);primeCityShaders();setup();setAsideHidden(true);lastActivity=performance.now();requestAnimationFrame(frame)}

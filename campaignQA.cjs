@@ -4,7 +4,7 @@ const b=await chromium.launch({channel:'chrome',args:['--enable-unsafe-swiftshad
 let p=await b.newPage({viewport:{width:390,height:844},hasTouch:true,reducedMotion:'reduce'})
 let errors=[];p.on('pageerror',e=>errors.push(e.message))
 try{
-await p.goto(pathToFileURL('Coffer-Selene.html').href)
+await p.goto(pathToFileURL('Selene.html').href)
 let q=x=>p.locator(x).first(),tap=x=>q(x).tap({timeout:8000})
 await p.waitForSelector('#cityHall')
 await tap('#clock button')

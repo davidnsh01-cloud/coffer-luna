@@ -57,7 +57,7 @@ try{
   const page=await browser.newPage({viewport:{width:1280,height:800}}),errors=[]
   page.on('pageerror',e=>errors.push(e.message))
   page.on('console',m=>{if(m.type()==='error')errors.push(m.text())})
-  await page.goto(pathToFileURL('Coffer-Selene.html').href)
+  await page.goto(pathToFileURL('Selene.html').href)
   await page.waitForSelector('nav svg',{timeout:25000})
 
   // Check onboarding step 1 + sound button + orbital clouds

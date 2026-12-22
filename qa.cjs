@@ -20,14 +20,14 @@ const dir = fs.mkdtempSync(path.resolve('.qa',mode+'-'))
 const cwd = path.join(dir,'game')
 console.log(dir)
 fs.mkdirSync(cwd)
-for (const file of ['src','build.cjs','economy.js','neighbors.json','server.cjs','tickets.cjs',...groups[mode]]) {
+for (const file of ['src','build.cjs','economy.js','neighbors.json','server.cjs',...groups[mode]]) {
   fs.cpSync(file,path.join(cwd,file),{recursive:true})
 }
 const build = spawnSync(process.execPath,['build.cjs'],{cwd,encoding:'utf8'})
 assert.equal(build.status,0,build.stderr)
 const read = f=>fs.readFileSync(f,'utf8').replace(/\r\n/g,'\n')
-const html = read(path.join(cwd,'Coffer-Selene.html'))
-assert(html===read('Coffer-Selene.html'),'Stale HTML. Run node build.cjs and review the diff.')
+const html = read(path.join(cwd,'Selene.html'))
+assert(html===read('Selene.html'),'Stale HTML. Run node build.cjs and review the diff.')
 const scripts = [...html.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/gi)]
 assert(scripts.length)
 for (const [,code] of scripts) new Function(code)

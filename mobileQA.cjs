@@ -1,7 +1,7 @@
 const {chromium}=require('playwright-core'),{pathToFileURL}=require('url')
 ;(async()=>{let b=await chromium.launch({channel:'chrome',args:['--enable-unsafe-swiftshader']});try{
 let p=await b.newPage({viewport:{width:390,height:844},hasTouch:true,deviceScaleFactor:3,extraHTTPHeaders:{}});let errors=[];p.on('pageerror',e=>errors.push(e.message))
-p.on('console',m=>{if(m.type()==='error')console.log(m.text().slice(-400))});await p.goto(pathToFileURL('Coffer-Selene.html').href)
+p.on('console',m=>{if(m.type()==='error')console.log(m.text().slice(-400))});await p.goto(pathToFileURL('Selene.html').href)
 await p.waitForSelector('nav svg',{timeout:35000})
 await p.evaluate(async()=>{activate(byId.get(0));center.copy(currentCell.v);bearing=0;await act('claim',null,0);flight=null;zoom=goal=270;hour=22;rate=0;dirty=true;setAsideHidden(true)})
 await p.waitForFunction(()=>current()?._fx?.lampPool&&current()?.buildings&&!current().inProgress,null,{timeout:60000})

@@ -4,7 +4,7 @@ let b=await chromium.launch({channel:'chrome',args:['--enable-unsafe-swiftshader
 try{
 let p=await b.newPage({viewport:{width:390,height:844},hasTouch:true,reducedMotion:'reduce'})
 let errors=[];p.on('pageerror',e=>errors.push(e.message))
-await p.goto(pathToFileURL('Coffer-Selene.html').href)
+await p.goto(pathToFileURL('Selene.html').href)
 await p.waitForSelector('#cityHall')
 await p.evaluate(async()=>{activate(byId.get(0));center.copy(currentCell.v);zoom=goal=270;flight=null;rate=0;await act('claim',null,0);for(let i=0;i<6;i++)await act('tick');panel();dirty=true;setAsideHidden(false)})
 let tap=x=>p.locator(x).first().tap({timeout:8000})

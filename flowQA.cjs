@@ -4,7 +4,7 @@ const browser=await chromium.launch({channel:'chrome',args:['--enable-unsafe-swi
 try{
 const page=await browser.newPage({viewport:{width:1080,height:720}}),errors=[]
 page.on('pageerror',e=>errors.push(e.message))
-await page.goto(pathToFileURL('Coffer-Selene.html').href)
+await page.goto(pathToFileURL('Selene.html').href)
 await page.waitForSelector('nav svg',{timeout:25000})
 await page.evaluate(async()=>{
 activate(byId.get(0));center.copy(currentCell.v);bearing=0;await act('claim',null,0);flight=null;center.copy(currentCell.v);zoom=goal=205;dirty=true;setAsideHidden(true)})

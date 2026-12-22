@@ -1,4 +1,4 @@
-# Проверки Coffer Selene
+# Проверки Selene
 
 Работать из корня репозитория. Использован Node.js 24.19.0. Сборка и основные тесты используют встроенные модули и локальный Three.js. Для браузерных сценариев нужен установленный Google Chrome и playwright-core 1.66.0 из package-lock.json. В свежей копии запустить `npm ci --ignore-scripts`. Команда npm ci заменяет node_modules.
 
@@ -74,8 +74,8 @@ bench.cjs создаёт миры с одним и двумя готовыми �
 
 ```powershell
 $rev = git rev-parse --short HEAD
-$expected = git rev-parse HEAD:Coffer-Selene.html
-$url = "https://davidnsh01-cloud.github.io/coffer-luna/Coffer-Selene.html?v=$rev"
+$expected = git rev-parse HEAD:Selene.html
+$url = "https://davidnsh01-cloud.github.io/coffer-luna/Selene.html?v=$rev"
 New-Item -ItemType Directory -Path .qa -Force | Out-Null
 curl.exe -fsSL $url -o .qa/published.html
 if ($LASTEXITCODE -ne 0) { throw 'Не удалось загрузить страницу' }
@@ -83,3 +83,7 @@ if ((git hash-object .qa/published.html) -ne $expected) { throw 'Pages пока 
 ```
 
 Совпадение файла проверяет публикацию. Браузерное поведение и совместимость сохранений проверяются отдельно.
+
+## Самостоятельная сборка
+
+После сборки запустить `node standaloneQA.cjs`. Проверяет повторную миграцию, открытие студии в Chrome, выход по Esc и двойному касанию в эмуляции, пополнение резерва и возврат денег.
