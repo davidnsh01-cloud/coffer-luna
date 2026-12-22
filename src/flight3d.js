@@ -1672,7 +1672,7 @@ const detail=T.MathUtils.smoothstep(distance,2300,22000)*Math.min(1,innerWidth/6
 function readable(body,mesh,pixels){
  const base=body.r*MAP_SCALE
  const z=-mesh.position.clone().applyMatrix4(mapCam.matrixWorldInverse).z
- const size=Math.max(base,pixels*detail*z/focalPx)
+ const size=Math.max(base,pixels*(globalThis.seleneAtlasScale && !body.star ? globalThis.seleneAtlasScale : 1)*detail*z/focalPx)
  sizes.set(body.id,size)
  if(size<=base||mesh===mapEarth)return
  const original=mesh.scale.clone()

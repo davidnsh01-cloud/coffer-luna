@@ -3,7 +3,7 @@ const {chromium}=require('playwright-core'),{pathToFileURL}=require('node:url')
 const browser=await chromium.launch({channel:'chrome',args:['--enable-unsafe-swiftshader']})
 try{
 const page=await browser.newPage({viewport:{width:720,height:1280}})
-page.on('pageerror',e=>console.error(e.message))
+page.on('console',m=>{if(m.type()==='error'||m.text().startsWith('flock'))console.log(m.text().slice(-350))});page.on('pageerror',e=>console.error(e.message))
 await page.goto(pathToFileURL('Selene.html').href)
 await page.waitForSelector('nav svg',{timeout:35000})
 await page.evaluate(async()=>{
@@ -38,7 +38,7 @@ console.log(await page.evaluate(()=>{
  return [solarHour(center),sunlight(center),cast.length,people.filter(p=>p.visible).length,people.filter(p=>p.visible).slice(0,4).map(p=>p.status)]
 }))
 const test=process.argv.includes('--preview')
-const total=540
+const total=492
 for(let n=0;n<total;n++){
  if(test&&n%12&&n!==total-1)continue
  const {data,legend}=await page.evaluate(({n,test})=>{
@@ -50,22 +50,45 @@ for(let n=0;n<total;n++){
    window.shotOrigin=directorAnchor.clone().normalize()
    moonClock=77;lastActivity=Infinity
    directorSky=new THREE.Quaternion()
+   window.seleneAtlasScale=.82;window.snowCover={value:0}
+   window.wetCover={value:0}
+   scene.traverse(obj=>{
+    const mat=obj.material
+    if(!mat?.isMeshLambertMaterial||mat.userData.winter)return
+    mat.userData.winter=true
+    const old=mat.onBeforeCompile,cacheKey=mat.customProgramCacheKey()
+    mat.customProgramCacheKey=()=>cacheKey+'-seasons'
+    mat.onBeforeCompile=function(shader,renderer){
+     old.call(this,shader,renderer)
+     shader.uniforms.snowCover=snowCover;shader.uniforms.wetCover=wetCover
+     shader.fragmentShader='uniform float snowCover,wetCover;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',[
+      'float upward=smoothstep(.26,.92,normal.z);',
+      'float snowMask=upward*smoothstep(.028,.16,diffuseColor.g);',
+      'outgoingLight*=mix(vec3(1.),vec3(.48,.63,.82),wetCover);',
+      'outgoingLight=mix(outgoingLight,vec3(.65,.79,.96)*(.56+.44*min(1.,outgoingLight.g*4.)),snowMask*snowCover);',
+      '#include <opaque_fragment>'].join('\n'))
+    }
+    mat.needsUpdate=true
+   })
   }
-  const street=smooth(.18,5.8,t),out=smooth(4.85,10.1,t),atlas=smooth(13,20,t)
+  const rain=smooth(1.7,2.35,t)*(1-smooth(3.15,3.85,t)),snow=smooth(3.35,4.3,t)*(1-smooth(5.65,6.7,t))
+  wetCover.value=rain;snowCover.value=snow
+  window.seleneWeatherCue={mode:t<3.6?'rain':'snow',weight:t<3.6?rain*3.4:snow*1.65}
+  const street=smooth(.18,5.8,t),out=smooth(4.85,10.1,t),atlas=smooth(10.45,18,t)
   zoom=goal=11500*Math.pow(630/11500,street)*Math.pow(.49/630,out)*Math.pow(.000327/.49,atlas)
   directorTilt=.38*(1-smooth(2,5.5,t))
   center.copy(shotOrigin);bearing=0
   // Compose the distant backdrop independently. Never steer the globe towards the star.
   const orbit=Space.planetPos('earth',systemTime)
   const yaw=pi/2+Math.atan2(orbit.y,orbit.x)+.115
-  directorSky.setFromEuler(new THREE.Euler(-.196-.57*smooth(14,19.8,t),yaw,0,'YXZ'))
+  directorSky.setFromEuler(new THREE.Euler(-.196-.57*smooth(11.6,17.8,t),yaw,0,'YXZ'))
   dirty=true
   frame(previous+(test?155:1000/24))
-  const marker=directorAnchor.clone().project(skyVisible()?atlasCam:cam)
+  if(n%12===0&&t<5&&flock)console.log('flock',t,flock.children[2].getWorldPosition(new THREE.Vector3()).project(cam).toArray());const marker=directorAnchor.clone().project(skyVisible()?atlasCam:cam)
   const error=Math.hypot(marker.x*360,marker.y*640)
   if(zoom>.15&&error>.1)throw Error('Street drift '+n+' '+error)
   if(zoom>.15)window.maxError=Math.max(window.maxError||0,error)
-  if(t>20&&Math.abs(new THREE.Euler().setFromQuaternion(mapFrame,'YXZ').z)>.002)throw Error('Camera roll')
+  if(t>18&&Math.abs(new THREE.Euler().setFromQuaternion(mapFrame,'YXZ').z)>.002)throw Error('Camera roll')
   let legend=chartHits.filter(o=>o.b.id!=='moon').map(({x,y,r,b})=>[b.id,Math.round(x),Math.round(y),Math.round(r),b.name,b.color])
   return {data:drawShot(),legend}
  },{n,test})

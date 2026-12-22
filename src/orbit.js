@@ -499,7 +499,9 @@ for(let p of d.lots)if(p.k&&p.front)add(p.v,p.front,d.step*.07)
 d.addPavement=add;d.clearSpace=(x,z,r)=>!(grid.get(key(cell(x),cell(z)))||[]).some(([a,b,w])=>segPointDist(a.x,a.z,b.x,b.z,x,z)<=w+r)
 d.safeTree=(g,x,z,r)=>{
 let a=g.rotation.y,s=g.scale.x,X=(g.plotOrigin||g.position).x+s*(x*Math.cos(a)+z*Math.sin(a)),Z=(g.plotOrigin||g.position).z+s*(z*Math.cos(a)-x*Math.sin(a))
-return d.clearSpace(X,Z,s*r*.47+.055)}}
+if(!d.clearSpace(X,Z,s*r*.47+.055))return false
+if(g.plotOrigin&&d.perches)d.perches.push(V(X,g.plotOrigin.y+s*r*.83,Z))
+return true}}
 function continuousRidge(pass,step,pos,idx,heights,original){
 let {axis,mid,half}=pass,reach=Math.max(14,half*2.1,step*4.5)
 let count=heights.length,root=new Int32Array(count).fill(-1),flags=new Uint8Array(count)
@@ -1723,6 +1725,7 @@ function signature(t){return JSON.stringify([t.lots,t.beach,t.fields,t.zones,t.r
 function dispose(o){o.removeFromParent();o.traverse(m=>{if(m.isInstancedMesh)m.dispose();else if(m.geometry&&![cube,cone,cyl,sphere].includes(m.geometry)){m.geometry.dispose();m.material.dispose()}})}
 function buildModels(tile){drain(modelSteps(tile))}
 function* modelSteps(tile){
+tile.perches=[]
 let town=townOf(tile.c.id),m=group(tile.root),{step,rotors}=tile;tile.buildings=m;tile.bldBorn=performance.now();seed=tile.c.i+113
 if(!tile.woodsGroup)buildWoods(tile)
 if(tile.popGroup){dispose(tile.popGroup);tile.popGroup=null}
@@ -2499,7 +2502,62 @@ try{updateStreetLife(dt)}finally{
  wheels.visible=wheels.count>0
  if(wheels.visible){wheels.instanceMatrix.needsUpdate=true;wheels.instanceColor.needsUpdate=true}
 }}
+// A single local flock takes off from the nearest accepted canopy.
+let flock,flightAge=10,flockZoom=0
+function updateFlock(dt){
+ const d=current(),leaving=dt>0&&zoom<flockZoom&&flockZoom>850
+ flockZoom=zoom
+ if(zoom<160||!d){if(flock)flock.visible=false;flightAge=10;return}
+ if(leaving&&flightAge>=9&&d.perches?.length){
+  const eye=center.clone().multiplyScalar(R).applyMatrix4(d.root.matrix.clone().invert())
+  let perch,dist=25
+  for(const v of d.perches){
+   const l=Math.hypot(v.x-eye.x,v.z-eye.z)
+   if(l>=dist)continue
+   const ndc=v.clone().applyMatrix4(d.root.matrix).project(cam)
+   if(Math.abs(ndc.x)<.86&&Math.abs(ndc.y)<.84){dist=l;perch=v}
+  }
+  if(perch&&dist<4.6){
+   if(!flock){
+    flock=new T.Group();scene.add(flock)
+    const geo=new T.SphereGeometry(1,7,5)
+    for(let i=0;i<6;i++){
+     const bird=new T.Group(),mat=new T.MeshLambertMaterial({color:i%3?0x283042:0x586478})
+     flock.add(bird)
+     const body=new T.Mesh(geo,mat);body.scale.set(.032,.027,.084);bird.add(body)
+     for(const side of [-1,1]){
+      const pivot=new T.Group(),wing=new T.Mesh(geo,mat)
+      wing.scale.set(.088,.009,.036);wing.position.x=side*.081;wing.rotation.y=side*.25
+      pivot.add(wing);bird.add(pivot)
+     }
+    }
+   }
+   flock.matrixAutoUpdate=false
+   flock.matrix.copy(d.root.matrix).multiply(new T.Matrix4().makeTranslation(perch.x,perch.y,perch.z))
+   flock.matrixWorldNeedsUpdate=true
+   const away=V(0,1,0).applyQuaternion(cam.quaternion).transformDirection(d.root.matrix.clone().invert())
+   flock.userData.angle=Math.atan2(away.x,away.z)
+   flightAge=0
+  }
+ }
+ flightAge+=dt
+ if(!flock)return
+ flock.visible=flightAge<4
+ if(!flock.visible)return
+ flock.children.forEach((b,i)=>{
+  const t=flightAge-i*.118
+  b.visible=t>0
+  if(t<=0)return
+  const a=flock.userData.angle-.85+i*.33+t*.09,dist=t*(1.32+i*.075)
+  b.position.set(Math.sin(a)*dist,(1.05+.34*(i%2))*Math.log(1+t*2),Math.cos(a)*dist)
+  b.rotation.set(-.53/(1+t),a,0,'YXZ')
+  b.scale.setScalar(smooth(0,.14,t)*(1-smooth(3,3.5,t)))
+  const flap=.12+.71*Math.sin(t*(31+i))*(1-.77*smooth(1,2,t))
+  b.children[1].rotation.z=-flap;b.children[2].rotation.z=flap
+ })
+}
 function updateStreetLife(dt){
+updateFlock(rate?dt:0)
 let simDt=dt*(rate===0?0:rate===1?1.0:2.0)
 simTime+=simDt
 let lightLvl=sunlight(center),nightLights=lightLvl<.48
@@ -2639,7 +2697,7 @@ if(close&&contact.count<contact.instanceMatrix.count){
  detailMatrix.makeScale(.07,1,.049).setPosition(v.x,v.y+sitDrop+.002,v.z).premultiply(d.root.matrix)
  contact.setMatrixAt(contact.count++,detailMatrix)
 }
-const bob=walking?.006*(1-swing*swing):.001*Math.sin(simTime*2+i)
+const bob=walking?.005*(1-swing*swing):.001*Math.sin(simTime*2+i)
 qtn.setFromAxisAngle(up,Math.atan2(tx,tz))
 function part(lx,ly,lz,w,h,l,c,pitch=0){
  const scale=.79,ox=lx*tz+lz*tx,oz=-lx*tx+lz*tz
@@ -2678,9 +2736,9 @@ for(let m of [-1,1]){
   const fz=(foot.z-v.z)*(1-blend)+(-unit*x*tx+tz*fwd)*blend
   ankleX=(fx*tz-fz*tx)/unit
   ankleZ=(fx*tx+fz*tz)/unit
-  lift=.010*Math.sin(pi*u)**2
+  lift=.007*Math.sin(pi*u)**2
  }else p[side]=null
- const hip=.104+bob,half=.0535
+ const hip=.105+bob,half=.0535
  // Bound the target inside the leg's reach, even on tight turns.
  let dx=ankleX-x, dz=ankleZ, drop=hip-.0115-lift
  const limit=Math.sqrt((2*half-.0006)**2-drop*drop)
@@ -2706,9 +2764,9 @@ for(let m of [-1,1]){
  if(!close){bone(0,0,0,dx,-drop,dz,.034);continue}
  bone(0,0,0,kx,ky,kz,.033)
  bone(kx,ky,kz,dx,-drop,dz,.029)
- const roll=lift*(phase<1.5?13:-7)
+ const roll=lift*(5+14*Math.sin(2*pi*phase))
  part(x+dx,hip-drop,dz+.006,.038,.023,.054,'#292736',roll)
- const arm=-swing*m*.39,elbow=arm-.34,ey=.189+bob-.048*Math.cos(arm),ez=-.048*Math.sin(arm)
+ const arm=-swing*m*.32,elbow=arm-.22,ey=.189+bob-.048*Math.cos(arm),ez=-.048*Math.sin(arm)
  limb(.055*m,.189+bob,0,.048,.029,arm,coat)
  limb(.055*m,ey,ez,.04,.024,elbow,coat)
  part(.055*m,ey-.047*Math.cos(elbow),ez-.047*Math.sin(elbow),.024,.024,.025,skin)

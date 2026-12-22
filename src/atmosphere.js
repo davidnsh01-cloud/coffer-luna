@@ -133,13 +133,16 @@ weatherMode='';windClock+=dt;if(!fxCtx||!fxCanvas)return
 if(zoom<62||skyVis||dlgOpen||!cell||cell.r<0){if(!fxCanvas.hidden){fxCtx.clearRect(0,0,fxCanvas.width,fxCanvas.height);fxCanvas.hidden=true}return}
 let season=Math.floor((Math.max(1,day)-1)/6)%4
 let mode=season===3||cell.snow?'snow':(season===2||(season===0&&(day+cell.id)%3===0))?'rain':(hour>=19.5||hour<5)?'firefly':''
+const cue=globalThis.seleneWeatherCue
+if(cue)mode=cue.mode
 weatherMode=mode
 let wind=Math.sin(windClock*.36+cell.id)*.034+Math.sin(windClock*.85)*.012
 if(!mode){if(!fxCanvas.hidden){fxCtx.clearRect(0,0,fxCanvas.width,fxCanvas.height);fxCanvas.hidden=true}return}
 fxCanvas.hidden=false
 fxCtx.clearRect(0,0,fxCanvas.width,fxCanvas.height)
 if(!drops.length)initDrops()
-let alpha=smooth(62,145,zoom)*(mode==='firefly'?.72:.62)
+if(cue&&drops.length===72){const first=drops;initDrops();drops.push(...first)}
+let alpha=(cue?.weight??1)*smooth(62,145,zoom)*(mode==='firefly'?.72:.62)
 if(mode==='snow'){
 fxCtx.fillStyle=`rgba(242,249,255,${alpha*.78})`
 for(let d of drops){
