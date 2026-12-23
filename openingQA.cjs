@@ -19,7 +19,8 @@ let pose=await p.evaluate(()=>{
 let v=solarRay.clone().applyQuaternion(cam.quaternion.clone().invert())
 return {x:v.x,y:v.y,z:v.z,home:id===me().ids[0],radius:scale*R}})
 console.log(viewport.width,reset,pose)
-assert(pose.home&&pose.x>0&&pose.y>0&&pose.z<0&&pose.radius>viewport.width*.1)
+// The star sits up and to the right, and about level with the planet in depth, so the terminator crosses the disk.
+assert(pose.home&&pose.x>0&&pose.y>0&&pose.z>-.2&&pose.z<.5&&pose.radius>viewport.width*.1)
 }}
 }finally{await b.close()}
 })()

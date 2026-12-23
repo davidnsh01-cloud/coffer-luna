@@ -3572,20 +3572,24 @@ let t=systemTime
 // Match the perspective radius to the live orthographic globe.
 let fade=1-smooth(.15,.21,zoom)
 let dist=Space.EARTH.r*1e-5*h/(2*Math.tan(22*pi/180)*scale*R)
-// Keep the distant sky in the same direction during the local zoom.
-let skyDistance=dist*(1+(zoom/.30-1)*smooth(.26,.36,zoom))
+// Up close the sky is seen from localSky().reach, further back than the magnified globe, and the true distance
+// takes over smoothly once it is larger. A directed shot keeps the older rule: the sky holds its zoom-0.30 distance.
+let hold=directorSky?0:localSky().reach
+let skyDistance=hold?hold*Math.pow(1+Math.pow(dist/hold,6),1/6):dist*(1+(zoom/.30-1)*smooth(.26,.36,zoom))
+let inset=hold?skyDistance/dist:1
 let bodies=Flight3D.overview(renderer,t,skyDistance,chartAngle,chartPitch,w/h,fade,zoom<.15?null:id=>{
 if(id==='earth')return {x:2*dx/w-1,y:1-2*dy/h,r:2*scale*R/h}
 let p=luna.position.clone().project(cam)
-return {x:p.x,y:p.y,r:luna.visible?2*luna.scale.x*scale/h:0}},lunarTime(),mapFrame)
+return {x:p.x,y:p.y,r:luna.visible?2*luna.scale.x*scale/h:0}},lunarTime(),mapFrame,inset)
 let earth=bodies.find(p=>p.b.id==='earth'),moon=bodies.find(p=>p.b.id==='moon')
 let cx=dx+(earth.x-dx)*fade,cy=dy+(earth.y-dy)*fade
-let unit=scale+(earth.r/R-scale)*fade
+let unit=scale+(Math.max(scale,earth.r/R)-scale)*fade
 atlasCam.copy(cam)
 Object.assign(atlasCam,{left:-cx/unit,right:(w-cx)/unit,top:cy/unit,bottom:(cy-h)/unit})
 atlasCam.updateProjectionMatrix()
 // The lunar projection is shared with turnMoon, including during UI easing.
-if(zoom<.15){
+// While the globe is still magnified over the sky, the moon keeps turnMoon's own place beside it.
+if(zoom<.15&&inset<1.02){
 luna.position.copy(center).multiplyScalar(moon.depth<earth.depth?R*1.5:-R*1.5).addScaledVector(right,(moon.x-cx)/unit).addScaledVector(north,(cy-moon.y)/unit)
 luna.scale.setScalar(moon.r/unit)}
 earth.x=cx;earth.y=cy;earth.r=unit*R
@@ -4710,6 +4714,14 @@ renderer.shadowMap.needsUpdate=true
 try{renderer.render(scene,cam)}
 finally{renderer.setScissorTest(false);g.removeFromParent();clear(g);geo.dispose()}}
 let openingSelection=false
+// Composition of the local sky. `off` and `turn` say where the star sits in the frame: its angle from the view
+// axis and its direction on screen, from 0.62 x 0.42 half-screens in landscape and 0.46 x 0.44 in portrait.
+// `phase` is the angle star-planet-camera of the opening, `lift` the camera's height over the orbital plane,
+// and `reach` the distance from which the star appears at `off` for that phase.
+function localSky(){
+let aspect=innerWidth/innerHeight,tall=aspect<.78,lens=Math.tan(22*pi/180)
+let x=(tall?.46:.62)*aspect*lens,y=(tall?.44:.42)*lens,off=Math.atan(Math.hypot(x,y)),phase=1.42
+return {off,turn:Math.atan2(y,x),phase,lift:.5,reach:Space.EARTH.orbitR*1e-5*Math.sin(phase+off)/Math.sin(off)}}
 function openingView(){
 openingSelection=true
 flight=zoomAt=null;following=-1;streetCam=false;lastActivity=performance.now()
@@ -4717,17 +4729,30 @@ if(online)ticker=(s.epoch||0)*48+serverHour*2
 updateSun()
 let aspect=innerWidth/innerHeight
 let base=Math.min((mobile?innerWidth:innerWidth-260)*.414,innerHeight*(mobile?.295:.365))
-bearing=-.96;zoom=goal=Math.max(.32,Math.min(.68,Math.min(innerWidth*(aspect<.78?.226:.148),innerHeight*.191)/base))
-let skyD=Space.EARTH.r*1e-5*innerHeight/(2*Math.tan(22*pi/180)*base*.30)
-let depth=1+skyD/(Space.EARTH.orbitR*1e-5)
-let orbit=Space.planetPos("earth",systemTime)
-chartAngle=pi/2+Math.atan2(orbit.y,orbit.x)+Math.atan(Math.min(.53,aspect*(aspect<.78?.164:.26))*depth)
-chartPitch=Math.atan((aspect<.78?.188:.144)*depth)
+zoom=goal=Math.max(.32,Math.min(.68,Math.min(innerWidth*(aspect<.78?.226:.148),innerHeight*.191)/base))
+// Stand `phase` round the planet from the star and a little above the orbital plane, so the terminator crosses
+// the disk. Then roll the frame until the star sits at its place in the picture.
+let sky=localSky(),orbit=Space.planetPos("earth",systemTime),au=Space.EARTH.orbitR*1e-5
+let star=V(-orbit.x,0,orbit.y).normalize(),frame=null
+for(let turn of [1,-1]){
+let side=V().crossVectors(up,star).multiplyScalar(turn*Math.cos(sky.lift)).addScaledVector(up,Math.sin(sky.lift))
+let back=star.clone().multiplyScalar(Math.cos(sky.phase)).addScaledVector(side,Math.sin(sky.phase)).normalize()
+let ray=star.clone().multiplyScalar(au).addScaledVector(back,-sky.reach).normalize()
+let across=ray.addScaledVector(back,-ray.dot(back)).normalize(),along=V().crossVectors(back,across)
+let east=across.clone().multiplyScalar(Math.cos(sky.turn)).addScaledVector(along,-Math.sin(sky.turn))
+let top=across.clone().multiplyScalar(Math.sin(sky.turn)).addScaledVector(along,Math.cos(sky.turn))
+// Of the two sides of the planet, take the one that keeps the system's north towards the top of the frame.
+if(!frame||top.y>frame[1].y)frame=[east,top,back]}
+let look=new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(...frame)),angles=new T.Euler().setFromQuaternion(look,'YXZ')
+chartAngle=angles.y;chartPitch=-angles.x
 dirty=true
 // Transform the desired sky pose into the rotating globe's coordinate frame.
-let pose=globeToMap.clone().invert().multiply(new T.Quaternion().setFromEuler(new T.Euler(-chartPitch,chartAngle,0,'YXZ')))
+let pose=globeToMap.clone().invert().multiply(look)
 center.set(0,0,1).applyQuaternion(pose)
 right.set(1,0,0).applyQuaternion(pose)
+// The frame is rolled to place the star, so the compass bearing is read back from it.
+let east=V().crossVectors(up,center).normalize()
+bearing=Math.atan2(V().crossVectors(east,right).dot(center),east.dot(right))
 previousNormal=center.clone();lastBearing=bearing
 camera()}
 async function start(){

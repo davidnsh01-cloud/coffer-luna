@@ -475,7 +475,8 @@ let power=cl((1.28-Math.max(Math.abs(p.x),Math.abs(p.y)))*2.4,0,1)*cl((d-60)/110
 if(p.z>1||p.z< -1||depth<=0)power=0
 if(power>0)for(let [id,{mesh,def}] of [...mapBodies,['moon',{mesh:mapMoon,def:E.MOON}]]){
 let v=mesh.position.clone().project(mapCam)
-if(v.z>=p.z||v.z< -1)continue
+// The live globe is drawn over the sky at its own size, so it hides the star whenever they overlap on screen.
+if(!(local&&id==='earth')&&(v.z>=p.z||v.z< -1))continue
 let x=v.x,y=v.y,r=def.r*MAP_SCALE*focal/(-mesh.position.clone().applyMatrix4(mapCam.matrixWorldInverse).z)
 if(local&&(id==='earth'||id==='moon'))({x,y,r}=local(id))
 let dx=(p.x-x)*aspect,dy=p.y-y,h=Math.hypot(dx,dy)
@@ -1628,6 +1629,7 @@ toMapVec(earthP.x+bodyOrb.r*Math.cos(winAng),earthP.y+bodyOrb.r*Math.sin(winAng)
 mapTliRing.scale.setScalar(dotScale(mapTliRing.position)*2.2)}}
 
 toMapVec(shipHx,shipHy,shipHz,_mP1)
+if(mapCam.view?.enabled)mapCam.clearViewOffset()
 mapCam.updateMatrixWorld();updateOptics();mapSky.userData.use(renderer,.5,E.SUN.r*MAP_SCALE);orbitReach.value=1e9;orbitGraze.value=.015
 renderer.render(mapScene,mapCam);drawGlass(renderer)
 
@@ -1723,10 +1725,12 @@ model.rotation.set(pitch,angle+ms*(body.id==="moon"?.00017:.00009),0,'YXZ')
 eye.position.z=(body.ring?9.2:5.4)/magnification
 out.render(stage,eye)},move(x,y){if(unlocked){angle+=x*.012;pitch=cl(pitch+y*.01,-1.46,1.46)}},zoom(v){magnification=v}}}
 
-function overview(output,time,distance,yaw,pitch,ratio,fade=1,local,lunarTime=time,frameQ){
+// `inset` is how many times the live globe is magnified over the sky drawn around it. Up close the sky camera
+// stands further back than the globe suggests, so the star and the day side share the frame.
+function overview(output,time,distance,yaw,pitch,ratio,fade=1,local,lunarTime=time,frameQ,inset=1){
 initMapScene()
-let earth=E.planetPos('earth',time),moon=E.lunarBody(lunarTime)
-let focus=toMapVec(earth.x,earth.y,0,new T.Vector3()).multiplyScalar(1-T.MathUtils.smoothstep(distance,420,2220))
+let earth=E.planetPos('earth',time),moon=E.lunarBody(lunarTime),close=distance/inset
+let focus=toMapVec(earth.x,earth.y,0,new T.Vector3()).multiplyScalar(1-T.MathUtils.smoothstep(close,420,2220))
 for(let [id,ent] of mapBodies){
 // At whole-system scale, expand the inner rings so their disks remain legible.
 let blend=cl(Math.log(distance/2200)/Math.log(10),0,1)
@@ -1738,13 +1742,16 @@ toMapVec(p.x,p.y,0,ent.mesh.position).multiplyScalar(spread);ent.soi.visible=fal
 ent.mesh.rotation.set(0,id==='earth'?time*tau/86400:time*tau/50000,0)
 ent.orbit.visible=true}
 toMapVec(moon.x,moon.y,0,mapMoon.position).add(mapEarth.position)
-mapMoon.rotation.y=moon.angle;mapMoonOrbit.position.copy(mapEarth.position);mapMoonOrbit.visible=distance<500;mapMoonSoi.visible=false
+mapMoon.rotation.y=moon.angle;mapMoonOrbit.position.copy(mapEarth.position);mapMoonOrbit.visible=close<500;mapMoonSoi.visible=false
 for(let m of [mapTrajLine,mapEncSoi,mapEncDot,mapApDot,mapPeDot,mapTliRing])if(m)m.visible=false
 pitch=cl(pitch,.08,1.32)
 mapCam.aspect=ratio;mapCam.near=Math.max(.1,distance*.001);mapCam.far=140000;mapCam.updateProjectionMatrix()
 mapCam.position.set(Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch)).multiplyScalar(distance).add(focus)
 mapCam.up.set(0,1,0);mapCam.lookAt(focus)
 if(frameQ){mapCam.quaternion.copy(frameQ);mapCam.position.set(0,0,distance).applyQuaternion(frameQ).add(focus)}
+// The sky is centred on the live globe, wherever the interface has put it.
+if(local&&inset>1.001){let e=local('earth');mapCam.setViewOffset(innerWidth,innerHeight,-e.x*innerWidth/2,e.y*innerHeight/2,innerWidth,innerHeight)}
+else if(mapCam.view?.enabled)mapCam.clearViewOffset()
 mapCam.updateMatrixWorld()
 // The main view supplies its own live planet and moon in a second pass.
 let restore=[]
@@ -1753,7 +1760,7 @@ temporarily(mapEarth,'visible',false)
 temporarily(mapMoon,'visible',false)
 for(let obj of mapScene.children)if(obj===mapMoonOrbit||obj.isLineLoop){
 let mat=obj.material
-temporarily(mat,'opacity',mat.opacity*fade*(obj===mapMoonOrbit?cl((500-distance)/200,0,1):1))}
+temporarily(mat,'opacity',mat.opacity*fade*(obj===mapMoonOrbit?cl((500-close)/200,0,1):1))}
 // The overview keeps disks readable without changing mission sizes or orbits.
 const scaled=[],sizes=new Map(),focalPx=innerHeight*mapCam.projectionMatrix.elements[5]*.5
 const detail=T.MathUtils.smoothstep(distance,2300,22000)*Math.min(1,innerWidth/650,innerHeight/800)
@@ -1769,14 +1776,25 @@ function readable(body,mesh,pixels){
 }
 for(const {def,mesh} of mapBodies.values())readable(def,mesh,def.gas?18:11)
 // The star is drawn at SUN_DRAW of its mission radius, and never smaller than a readable disk.
+// Beside the magnified globe it keeps about a fifth of the globe's radius, so it still reads as the light source.
 {const base=E.SUN.r*MAP_SCALE,z=-atlasStar.position.clone().applyMatrix4(mapCam.matrixWorldInverse).z
- const size=Math.max(base*SUN_DRAW,(8+9*detail)*z/focalPx)
+ const beside=local&&inset>1.001?Math.min(40,.21*local('earth').r*innerHeight*.5):0
+ const size=Math.max(base*SUN_DRAW,Math.max(8+9*detail,beside)*z/focalPx)
  sizes.set('sun',size);scaled.push([atlasStar,atlasStar.scale.clone()]);atlasStar.scale.multiplyScalar(size/base)}
+// The far sky camera would put a star that is really behind the viewer next to a fully lit globe.
+// It fades out as the view turns onto the day side.
+let shown=1
+if(local&&inset>1.001){
+ const toStar=atlasStar.position.clone().sub(mapEarth.position).normalize(),toEye=new T.Vector3(0,0,1).applyQuaternion(mapCam.quaternion)
+ shown=1-T.MathUtils.smoothstep(toStar.dot(toEye),.5,.8)*cl((inset-1)*4,0,1)}
+temporarily(atlasStar.material,'transparent',shown<1);temporarily(atlasStar,'visible',shown>.004);temporarily(atlasStar.material.uniforms.show,'value',shown)
+// The lunar ring is drawn at the globe's own magnification, so it stays under the live moon.
+scaled.push([mapMoonOrbit,mapMoonOrbit.scale.clone()]);mapMoonOrbit.scale.setScalar(inset)
 try{
  // At whole-system scale the enlarged disk needs less glow, or it swallows the inner planets.
- updateOptics(local,sizes.get('sun'),12,1-.45*detail);orbitReach.value=distance;orbitGraze.value=.1
+ updateOptics(local,sizes.get('sun'),12,(1-.45*detail)*shown);orbitReach.value=distance;orbitGraze.value=.1
  // The nebula steps back as the whole system comes into view, so the bodies and labels carry the frame.
- mapSky.userData.use(output,1-.35*T.MathUtils.smoothstep(Math.log(distance),Math.log(2500),Math.log(30000)),sizes.get('sun'))
+ mapSky.userData.use(output,1-.35*T.MathUtils.smoothstep(Math.log(distance),Math.log(2500),Math.log(30000)),sizes.get('sun')*shown)
  output.render(mapScene,mapCam)
 }finally{for(const [mesh,scale] of scaled)mesh.scale.copy(scale);for(let [obj,key,v] of restore)obj[key]=v}
 return [...mapBodies.values()].map(e=>[e.def,e.mesh]).concat([[E.MOON,mapMoon],[E.SUN,new T.Object3D()]]).map(([b,m])=>{
