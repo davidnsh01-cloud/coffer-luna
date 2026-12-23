@@ -367,8 +367,8 @@ let h=.004*Math.sin(x*17+y*11)*Math.cos(z*23-y*18)+.002*Math.sin(z*53+x*39)
 pos.setXYZ(i,x*(1+h),y*(1+h),z*(1+h))}
 geo.computeVertexNormals()}
 // On the system map the star alone lights a world, so it has a day side and a night side.
-// The close flight view keeps its self-lit look.
-return new T.Mesh(geo,new T.MeshStandardMaterial({map:tex,roughness:.93,...(selfLit?{emissiveMap:tex,emissive:0x777b8e}:{}),...(rocky?{bumpMap:tex,bumpScale:.003,flatShading:true}:{})}))}
+// A cold floor of its own colours keeps the night side readable against the sky. The close flight view keeps its self-lit look.
+return new T.Mesh(geo,new T.MeshStandardMaterial({map:tex,roughness:.93,emissiveMap:tex,emissive:selfLit?0x777b8e:0x45547a,...(rocky?{bumpMap:tex,bumpScale:.003,flatShading:true}:{})}))}
 function solarModel(radius){
 let mat=new T.ShaderMaterial({uniforms:{phase:{value:0},show:{value:1}},vertexShader:`
 varying vec3 v,n,eye;
@@ -1372,7 +1372,7 @@ function initMapScene(){
 if(mapScene)return
 mapScene=new T.Scene()
 mapCam=new T.PerspectiveCamera(44,1,.12,95000)
-// Only the star lights the system. A weak cold fill keeps night sides from vanishing into the sky.
+// Only the star lights the system. Night sides get a weak cold fill here and a floor of their own colours in worldModel.
 mapScene.add(new T.AmbientLight(0x7f9be0,.34))
 let sunPt=new T.PointLight(0xfff4e2,3.3,0,0);sunPt.position.set(0,0,0);mapScene.add(sunPt)
 mapSky=makeSky();mapScene.add(mapSky)
