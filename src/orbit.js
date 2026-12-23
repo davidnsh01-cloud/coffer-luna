@@ -3538,8 +3538,6 @@ let {x,y,r,b,depth}=point
 if(depth>1||depth< -1||x<0||y<0||x>w||y>h||b.id==='moon'&&dist>500)continue
 if(zoom>=.15&&(b.id==="earth"||Math.hypot(x-cx,y-cy)<unit*R))continue
 chartHits.push(point)
-
-if(b.star&&r<6){g.save();g.fillStyle="#fff3c4";g.shadowColor="#ffab47";g.shadowBlur=16;g.beginPath();g.arc(x,y,6,0,tau);g.fill();g.fill();g.restore()}
 if(r<6&&!b.star){
 let size=Math.max(r,b.gas?7:5),shine=g.createRadialGradient(x-size*.38,y-size*.4,0,x,y,size)
 shine.addColorStop(0,'#fffbee');shine.addColorStop(.38,b.color);shine.addColorStop(1,'#172138')

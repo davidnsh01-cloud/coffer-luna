@@ -152,6 +152,8 @@ let mapScene=null,mapCam=null,mapEarth=null,mapMoon=null,mapMoonSoi=null,mapMoon
 let mapBodies=new Map(),mapSunGlow=null,atlasStar=null
 // Phones get the cheaper sky and star paths.
 const lowPower=typeof navigator!=='undefined'&&(navigator.maxTouchPoints>0||!!globalThis.matchMedia?.('(pointer:coarse)')?.matches)
+// The atlas draws the star smaller than its mission radius. Space.SUN.r and every orbit stay as they are.
+const SUN_DRAW=.34
 // Unit pole of the galactic band. The band passes within 7 degrees of the opening view centre in landscape and in portrait.
 const SKY_POLE=[.202,.803,.56]
 let mapSky=null,skyCubes=new Map()
@@ -376,16 +378,18 @@ vec3 a=floor(p),f=fract(p);f=f*f*(3.-2.*f);vec3 d=vec3(1,0,0);
 return mix(mix(mix(hash(a),hash(a+d),f.x),mix(hash(a+d.yxz),hash(a+vec3(1,1,0)),f.x),f.y),
 mix(mix(hash(a+d.yzx),hash(a+vec3(1,0,1)),f.x),mix(hash(a+vec3(0,1,1)),hash(a+1.),f.x),f.y),f.z);}
 void main(){
+// White-hot disk: pale centre, warm limb, faint slow granulation instead of drawn swirls.
 vec3 p=normalize(v);float mu=max(0.,dot(normalize(n),normalize(eye)));
-float warp=noise(p*5.+phase*.06);
-vec3 q=p*13.+warp*2.8;
-float k=noise(q)*.42+noise(q*3.2-phase*.16)*.27+noise(q*10.)*.21+noise(q*29.)*.1;
-float heat=smoothstep(.18,.72,k+.21*mu);
-vec3 col=mix(vec3(1.,.22,.015),vec3(1.,.79,.2),heat);
-col=mix(col,vec3(1.,.995,.85),smoothstep(.49,.89,k+.31*mu));
-col+=vec3(.1,.38,.24)*pow(1.-mu,5.);
-gl_FragColor=vec4(col,1.);}`})
-let m=new T.Mesh(new T.SphereGeometry(radius,128,80),mat)
+float warp=noise(p*4.+phase*.05);
+vec3 q=p*9.+warp*2.2;
+float k=noise(q)*.56+noise(q*2.7-phase*.11)*.44;
+${lowPower?'':'k=k*.72+noise(q*7.+phase*.07)*.19+noise(q*19.)*.09;'}
+float limb=pow(mu,.6);
+vec3 col=mix(vec3(1.,.6,.2),vec3(1.,.85,.52),smoothstep(0.,.5,limb));
+col=mix(col,vec3(1.,.975,.88),smoothstep(.42,1.,limb+.4*(k-.5)));
+col*=.9+.2*k;
+gl_FragColor=vec4(min(col,vec3(1.)),1.);}`})
+let m=new T.Mesh(new T.SphereGeometry(radius,96,64),mat)
 m.onBeforeRender=()=>{mat.uniforms.phase.value=performance.now()*.001}
 return m}
 // Fraction of a unit solar disk not occulted by a disk of radius r.
@@ -1763,7 +1767,10 @@ function readable(body,mesh,pixels){
  scaled.push([mesh,original])
 }
 for(const {def,mesh} of mapBodies.values())readable(def,mesh,def.gas?18:11)
-readable(E.SUN,atlasStar,26)
+// The star is drawn at SUN_DRAW of its mission radius, and never smaller than a readable disk.
+{const base=E.SUN.r*MAP_SCALE,z=-atlasStar.position.clone().applyMatrix4(mapCam.matrixWorldInverse).z
+ const size=Math.max(base*SUN_DRAW,(8+9*detail)*z/focalPx)
+ sizes.set('sun',size);scaled.push([atlasStar,atlasStar.scale.clone()]);atlasStar.scale.multiplyScalar(size/base)}
 try{
  updateOptics(local)
  mapSunGlow.scale.multiplyScalar(sizes.get('sun')/(E.SUN.r*MAP_SCALE))
