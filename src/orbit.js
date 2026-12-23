@@ -3561,8 +3561,8 @@ let tex=new T.CanvasTexture(canvas);tex.colorSpace=T.SRGBColorSpace
 // sunView is the direction to the star in view space, set every frame by turnMoon.
 let m=new T.Mesh(new T.SphereGeometry(1,64,40),new T.ShaderMaterial({uniforms:{atlas:{value:tex},sunView:{value:V(.78,.38,.59).normalize()}},vertexShader:'varying vec2 st;varying vec3 norm;void main(){st=uv;norm=normalMatrix*normal;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',fragmentShader:`uniform sampler2D atlas;uniform vec3 sunView;varying vec2 st;varying vec3 norm;
 void main(){vec3 n=normalize(norm);float light=dot(n,sunView);vec3 col=texture2D(atlas,st).rgb;
-// Airless rock: an even day side, a crisp terminator, a trace of planetshine on the night side.
-gl_FragColor=vec4(col*(vec3(.05,.062,.1)+smoothstep(-.03,.2,light)*(.9+.32*max(0.,light))),1.);
+// Airless rock: an even day side, a crisp terminator, cold planetshine on the night side.
+gl_FragColor=vec4(col*(vec3(.105,.13,.2)+smoothstep(-.03,.2,light)*(.9+.32*max(0.,light))),1.);
 #include <colorspace_fragment>
 }`}))
 scene.add(m);return m}
