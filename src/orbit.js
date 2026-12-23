@@ -700,25 +700,37 @@ if(n.h===h)continue
 let m=u.clone().setLength(R+n.h),k=v.clone().setLength(R+n.h),wall=new T.Color(Math.min(h,n.h)<10?0xcb995e:0x526568)
 tri(u,v,k,wall,P,C);tri(u,k,m,wall,P,C)}}
 let tiles=mesh(blocks,P,C)
-// City lights: a clustered share of the land cells, weighted to coasts and lowlands, on top of their block.
-let lampAt=[],lampGlow=[]
+// City lights. Every land cell is a town, so the lights follow the settled land: dense along coasts, big rivers and
+// lowland basins, none on snow or high rock. A dense cell gets several lamps, which merge into one glowing patch.
+let lampAt=[],lampGlow=[],lampSide=V(),lampUp=V(),lampSpot=V()
 for(let c of land){
 if(c.snow||c.high)continue
-let coast=c.near.some(n=>n.r<0),crowd=granite(c.v.x*7+31,c.v.y*7+5,c.v.z*7+17)
-if(stoneHash(c.i,17,41)>(handheld?.16:.3)*smooth(.38,.66,crowd+(coast?.12:0)))continue
-lampAt.push(...c.v.clone().multiplyScalar(R+26+Math.floor(c.relief*9)*22).toArray());lampGlow.push(.35+.65*stoneHash(c.i,3,77)**2)}
+let coast=c.near.some(n=>n.r<0),basin=granite(c.v.x*2.6+31,c.v.y*2.6+5,c.v.z*2.6+17)*.62+granite(c.v.x*8+3,c.v.y*8+19,c.v.z*8+7)*.38
+let settled=smooth(.47,.68,basin+(coast?.09:0)+(c.flow>22?.1:0))
+if(stoneHash(c.i,17,41)>settled*(handheld?.5:.82))continue
+lampSide.crossVectors(c.v,Math.abs(c.v.y)>.9?V(1,0,0):up).normalize();lampUp.crossVectors(c.v,lampSide)
+let many=1+Math.floor(settled*(handheld?1.2:2.4)*stoneHash(c.i,29,5))
+for(let k=0;k<many;k++){
+lampSpot.copy(c.v).addScaledVector(lampSide,(stoneHash(c.i,k,61)-.5)*.011).addScaledVector(lampUp,(stoneHash(c.i,k,83)-.5)*.011).normalize()
+lampAt.push(...lampSpot.multiplyScalar(R+26+Math.floor(c.relief*9)*22).toArray());lampGlow.push(.4+.6*settled*stoneHash(c.i,k,77),stoneHash(c.i,k,11))}}
 let lampGeo=new T.BufferGeometry()
-lampGeo.setAttribute('position',new T.Float32BufferAttribute(lampAt,3));lampGeo.setAttribute('glow',new T.Float32BufferAttribute(lampGlow,1))
-let lampU={spaceLit,solarRay:{value:null},px:{value:1}}
+lampGeo.setAttribute('position',new T.Float32BufferAttribute(lampAt,3));lampGeo.setAttribute('glow',new T.Float32BufferAttribute(lampGlow,2))
+let lampU={spaceLit,solarRay:{value:null},px:{value:1},show:{value:1}}
 let lamps=new T.Points(lampGeo,new T.ShaderMaterial({uniforms:lampU,transparent:true,depthWrite:false,blending:T.AdditiveBlending,
-vertexShader:`attribute float glow;uniform vec3 solarRay;uniform float spaceLit,px;varying float lit;
+vertexShader:`attribute vec2 glow;uniform vec3 solarRay;uniform float spaceLit,px,show;varying vec4 ink;
 void main(){
- lit=glow*spaceLit*(1.-smoothstep(-.3,-.08,dot(normalize(position),solarRay)));
+ // Lamps come on once the sun is below the horizon.
+ float lit=glow.x*spaceLit*(1.-smoothstep(-.24,-.07,dot(normalize(position),solarRay)));
+ // Towards the limb the lamps are seen through more air and stack up edge-on, so they dim there.
+ lit*=smoothstep(.06,.55,normalize(normalMatrix*position).z);
+ ink=vec4(mix(vec3(1.,.55,.2),vec3(1.,.76,.4),glow.y),lit*show);
  gl_PointSize=px;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
-}`,fragmentShader:`varying float lit;
-void main(){float r=length(gl_PointCoord-.5)*2.;gl_FragColor=vec4(1.,.74,.42,lit*exp(-r*r*3.2));}`}))
-lamps.onBeforeRender=()=>{lampU.solarRay.value=solarRay;lampU.px.value=renderer.getPixelRatio()*Math.max(2.2,Math.min(6,scale*R*.02))}
-blocks.add(lamps)
+}`,fragmentShader:`varying vec4 ink;
+void main(){float r=length(gl_PointCoord-.5)*2.;gl_FragColor=vec4(ink.rgb,ink.a*(.5*exp(-r*r*9.)+.13*exp(-r*r*2.2))*(1.-smoothstep(.8,1.,r)));}`}))
+// A small far ball has no room for separate lamps: they shrink and fade out with it.
+lamps.onBeforeRender=()=>{lampU.solarRay.value=solarRay;lampU.px.value=renderer.getPixelRatio()*Math.max(2,Math.min(9,scale*R*.034));lampU.show.value=smooth(14,70,scale*R)}
+// Drawn after the tiles, which are rebuilt and blended whenever the map changes.
+lamps.renderOrder=2;blocks.add(lamps)
 tiles.material.onBeforeCompile=sh=>{
 sh.uniforms.tide=tide;sh.uniforms.lightSpot=lightSpot;sh.uniforms.crags={value:cragMap}
 sh.uniforms.solarRay={value:solarRay};sh.uniforms.spaceLit=spaceLit
@@ -737,12 +749,13 @@ if(spaceLit>0.){
 // Seen from space the star lights the ball: undo the painted land shade, then day, dusk and night.
 vec3 base=diffuseColor.rgb;
 if(!ocean)base/=.73+.35*max(0.,dot(globePoint,vec3(-.6,.65,.44)));
-float inc=dot(globePoint,solarRay),day=smoothstep(-.3,.4,inc);
-// Night keeps the map readable, in the same cold tone the close political map uses after dark.
-vec3 night=base*vec3(.17,.22,.4);
-vec3 sunlit=base*(.9+.24*max(0.,inc));
-vec3 dusk=base*vec3(.9,.4,.18)*exp(-(inc+.02)*(inc+.02)*40.)*.42;
-diffuseColor.rgb=mix(diffuseColor.rgb,mix(night,sunlit,day)+dusk,spaceLit);
+float inc=dot(globePoint,solarRay),day=smoothstep(-.1,.2,inc);
+// Night is dark blue and the lamps carry it. The day side is a little richer, with a warm band at dusk.
+vec3 night=base*vec3(.04,.062,.15);
+vec3 vivid=base*(.94+.26*max(0.,inc));
+vivid=mix(vec3(dot(vivid,vec3(.3,.59,.11))),vivid,1.18);
+vec3 dusk=base*vec3(1.,.42,.15)*exp(-(inc-.03)*(inc-.03)*70.)*.5;
+diffuseColor.rgb=mix(diffuseColor.rgb,mix(night,vivid,day)+dusk,spaceLit);
 }`)}
 let edges=lines(blocks,L,0xffefd5,.92)
 // The border net follows the same day and night, or it would glow on the dark side.
@@ -751,7 +764,7 @@ sh.uniforms.solarRay={value:solarRay};sh.uniforms.spaceLit=spaceLit
 sh.vertexShader='varying vec3 spherePoint;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nspherePoint=position;')
 sh.fragmentShader='varying vec3 spherePoint;uniform float spaceLit;uniform vec3 solarRay;\n'+sh.fragmentShader.replace('#include <color_fragment>',`
 #include <color_fragment>
-diffuseColor.a*=mix(1.,.2+.8*smoothstep(-.3,.4,dot(normalize(spherePoint),solarRay)),spaceLit);`)}
+diffuseColor.a*=mix(1.,.25+.75*smoothstep(-.1,.2,dot(normalize(spherePoint),solarRay)),spaceLit);`)}
 return z=>{blocks.visible=z<4.3;lamps.visible=spaceLit.value>0;tiles.material.transparent=true;let alpha=1-smooth(2.55,4.25,z);tiles.material.opacity=alpha;edges.material.opacity=.85*alpha
 if(z<3){national.visible=false;shore.visible=false}}}
 
