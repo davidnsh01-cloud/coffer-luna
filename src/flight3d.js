@@ -1272,32 +1272,52 @@ for(let i=0;i<segs;i++){let a=(i/segs)*tau;pts.push(new T.Vector3(Math.cos(a)*ra
 let geo=new T.BufferGeometry().setFromPoints(pts)
 return new T.LineLoop(geo,new T.LineBasicMaterial({color,transparent:true,opacity,depthWrite:false}))}
 
-// Orbit ring that fades with distance from the look point and at grazing angles, so the far sides of
-// big rings never pile into straight lines. The ring is brightest right behind its body and fades all the way round.
-// `opacity` stays a plain property for the callers.
+// Orbit ring drawn as a screen-space ribbon, so it keeps its width in CSS pixels on any display.
+// It fades with distance from the look point, keeps a faint ellipse when seen edge-on, and is brightest right
+// behind its body. `opacity` stays a plain property for the callers.
 const orbitReach={value:1e9},orbitGraze={value:.1}
 function makeOrbitLine(radius,segs,color,opacity,body,centre){
-let pts=[],ang=[]
-for(let i=0;i<segs;i++){let a=(i/segs)*tau;pts.push(new T.Vector3(Math.cos(a)*radius,0,Math.sin(a)*radius));ang.push(a)}
-let geo=new T.BufferGeometry().setFromPoints(pts)
-geo.setAttribute('ang',new T.Float32BufferAttribute(ang,1))
+let pos=[],other=[],mark=[],index=[]
+for(let i=0;i<segs;i++){
+ let a=(i/segs)*tau,b=((i+1)/segs)*tau,p=[Math.cos(a)*radius,0,Math.sin(a)*radius],q=[Math.cos(b)*radius,0,Math.sin(b)*radius],n=i*4
+ // Four corners per segment. mark = side of the line, +1 at the start and -1 at the end, ring angle.
+ pos.push(...p,...p,...q,...q);other.push(...q,...q,...p,...p);mark.push(1,1,a,-1,1,a,1,-1,b,-1,-1,b)
+ index.push(n,n+1,n+2,n+1,n+3,n+2)}
+let geo=new T.BufferGeometry()
+geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));geo.setAttribute('other',new T.Float32BufferAttribute(other,3));geo.setAttribute('mark',new T.Float32BufferAttribute(mark,3));geo.setIndex(index)
 // The shader writes display values, so the tint is stored as sRGB.
-let u={tint:{value:new T.Color(color).lerp(new T.Color(0x9fb6e6),.5).convertLinearToSRGB()},opacity:{value:opacity},head:{value:0},reach:orbitReach,graze:orbitGraze}
-let mat=new T.ShaderMaterial({uniforms:u,transparent:true,depthWrite:false,
-vertexShader:`attribute float ang;varying float turn;varying vec3 world;
-void main(){turn=ang;vec4 w=modelMatrix*vec4(position,1.);world=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}`,
-fragmentShader:`uniform vec3 tint;uniform float opacity,head,reach,graze;varying float turn;varying vec3 world;
+let u={tint:{value:new T.Color(color).lerp(new T.Color(0x9fb6e6),.5).convertLinearToSRGB()},opacity:{value:opacity},head:{value:0},reach:orbitReach,graze:orbitGraze,view:{value:new T.Vector2(1,1)},wide:{value:3}}
+let mat=new T.ShaderMaterial({uniforms:u,transparent:true,depthWrite:false,side:T.DoubleSide,
+vertexShader:`attribute vec3 other,mark;uniform vec2 view;uniform float wide;varying float turn,side;varying vec3 world;
+void main(){
+ turn=mark.z;side=mark.x;
+ vec4 w=modelMatrix*vec4(position,1.);world=w.xyz;
+ vec4 a=viewMatrix*w,b=viewMatrix*modelMatrix*vec4(other,1.);
+ // Cut the segment at the near plane, or its direction flips on screen when one end is behind the camera.
+ float near=projectionMatrix[3][2]/(projectionMatrix[2][2]-1.);
+ if(a.z>-near&&b.z<-near)a=mix(b,a,(b.z+near)/(b.z-a.z));
+ else if(b.z>-near&&a.z<-near)b=mix(a,b,(a.z+near)/(a.z-b.z));
+ vec4 ca=projectionMatrix*a,cb=projectionMatrix*b;
+ vec2 dir=(cb.xy/cb.w-ca.xy/ca.w)*view*mark.y;
+ float len=length(dir);dir=len>1e-5?dir/len:vec2(1.,0.);
+ gl_Position=ca;gl_Position.xy+=vec2(-dir.y,dir.x)*mark.x*wide/view*ca.w;
+}`,
+fragmentShader:`uniform vec3 tint;uniform float opacity,head,reach,graze;varying float turn,side;varying vec3 world;
 void main(){
  vec3 eye=cameraPosition-world;
- // Far arcs of big rings are the ones that flatten into lines: let them go with distance and at grazing angles.
- float fade=(1.-smoothstep(5.,20.,length(eye)/reach))*smoothstep(.0,graze,abs(normalize(eye).y));
+ // Far arcs of big rings are the ones that flatten into lines: let them go with distance, and thin them at grazing angles.
+ float fade=(1.-smoothstep(5.,20.,length(eye)/reach))*mix(.34,1.,smoothstep(.0,graze,abs(normalize(eye).y)));
+ // A ring far larger than the view only crosses the frame as a straight line: leave it out.
+ fade*=1.-smoothstep(1.3,3.2,length(world)/reach);
  float trail=pow(1.-mod(head-turn,6.2831853)/6.2831853,2.2);
- gl_FragColor=vec4(mix(tint,vec3(1.),.3*trail*trail*trail),min(1.,opacity*fade*(.45+.75*trail)));
+ float line=1.-smoothstep(.42,1.,abs(side));
+ gl_FragColor=vec4(mix(tint,vec3(1.),.3*trail*trail*trail),min(1.,opacity*fade*(.36+.74*trail))*line);
 }`})
 Object.defineProperty(mat,'opacity',{get:()=>u.opacity.value,set:v=>{u.opacity.value=v}})
-let line=new T.LineLoop(geo,mat)
+let line=new T.Mesh(geo,mat);line.userData.orbit=true
 // Bodies move towards a growing map angle (their mean motion is negative in mission axes).
-line.onBeforeRender=()=>{let b=body(),c=centre?centre():null;u.head.value=Math.atan2(b.z-(c?c.z:0),b.x-(c?c.x:0))}
+// The ribbon is 1.7 CSS px wide with a soft edge on each side.
+line.onBeforeRender=output=>{let b=body(),c=centre?centre():null;u.head.value=Math.atan2(b.z-(c?c.z:0),b.x-(c?c.x:0));output.getDrawingBufferSize(u.view.value);u.wide.value=2.9*output.getPixelRatio()}
 return line}
 
 // The nebula is one equirectangular panorama, 2048x1024 JPEG without stars, embedded so the game stays one file.
@@ -1758,7 +1778,7 @@ let restore=[]
 function temporarily(obj,key,value){restore.push([obj,key,obj[key]]);obj[key]=value}
 temporarily(mapEarth,'visible',false)
 temporarily(mapMoon,'visible',false)
-for(let obj of mapScene.children)if(obj===mapMoonOrbit||obj.isLineLoop){
+for(let obj of mapScene.children)if(obj.userData.orbit||obj.isLineLoop){
 let mat=obj.material
 temporarily(mat,'opacity',mat.opacity*fade*(obj===mapMoonOrbit?cl((500-close)/200,0,1):1))}
 // The overview keeps disks readable without changing mission sizes or orbits.
