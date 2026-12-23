@@ -3489,8 +3489,8 @@ gl_FragColor=vec4(col*(vec3(.105,.125,.18)+max(0.,light)*1.3)+vec3(.07,.11,.21)*
 scene.add(m);return m}
 const luna=makeLuna()
 const skyChart=document.createElement('canvas'),chart=skyChart.getContext('2d')
-skyChart.style.pointerEvents='none';cv.before(skyChart)
-let chartPitch=.72,chartAngle=0,chartHits=[],starsFar=Array.from({length:225},(_,i)=>[(i*.75487766)%1,(i*.56984029)%1,1+i%4])
+skyChart.style.pointerEvents='none';cv.after(skyChart)
+let chartPitch=.72,chartAngle=0,chartHits=[]
 const atlasCam=cam.clone()
 function skyVisible(){return scale*R<Math.hypot(Math.max(dx,innerWidth-dx),Math.max(dy,innerHeight-dy))*1.06}
 function drawAtlas(){
@@ -3507,15 +3507,7 @@ skyChart.style.zIndex=""
 document.body.style.setProperty('--local-ui',smooth(.24,.38,zoom))
 document.body.classList.toggle('atlas',far)
 if(!skyVisible())return
-let backdrop=$('#sky')
-backdrop.style.transform='translate3d('+Math.sin(chartAngle)*w*.012+'px,'+Math.sin(chartPitch)*h*.014+'px,0) scale(1.035)'
-let z=Math.max(0,Math.log(.65/zoom)),pan=smooth(2.8,6.8,z),t=systemTime
-g.fillStyle='#050919';g.globalAlpha=.56*pan;g.fillRect(0,0,w,h)
-for(let [u,v,l] of starsFar){
-let x=((u*w+l*(center.x*8+Math.sin(chartAngle)*18+z*3))%w+w)%w,y=((v*h+l*(center.y*8+chartPitch*12))%h+h)%h
-g.fillStyle=l===4?'#ffe3b9':'#bee1ff';g.globalAlpha=(.25+.14*Math.sin(ticker*.7+u*333))*l*.54
-g.fillRect(x,y,l*.4,l*.4)}
-g.globalAlpha=1
+let t=systemTime
 // Match the perspective radius to the live orthographic globe.
 let fade=1-smooth(.15,.21,zoom)
 let dist=Space.EARTH.r*1e-5*h/(2*Math.tan(22*pi/180)*scale*R)

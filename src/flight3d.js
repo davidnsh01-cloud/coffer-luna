@@ -148,8 +148,13 @@ let debrisMap=new Map(),puffs=[],lastDebrisCount=0,lastDebrisTime=-1,exhaustAcc=
 let camYaw=.32,camPitch=.16,camDist=34,camDistCur=34,lastW=0,lastH=0,lastDpr=0
 let planetTextures={},terrainTextures={},glowTex=null,smokeTex=null,cloudTex=null,earthCloudTex=null,metalTex=null,metalDarkTex=null,concreteTex=null
 const MAP_SCALE=1e-5,MAX_TRAJ_PTS=220
-let mapScene=null,mapCam=null,mapStars=null,mapEarth=null,mapMoon=null,mapMoonSoi=null,mapMoonOrbit=null
+let mapScene=null,mapCam=null,mapEarth=null,mapMoon=null,mapMoonSoi=null,mapMoonOrbit=null
 let mapBodies=new Map(),mapSunGlow=null,atlasStar=null
+// Phones get the cheaper sky and star paths.
+const lowPower=typeof navigator!=='undefined'&&(navigator.maxTouchPoints>0||!!globalThis.matchMedia?.('(pointer:coarse)')?.matches)
+// Unit pole of the galactic band. The band passes within 7 degrees of the opening view centre in landscape and in portrait.
+const SKY_POLE=[.202,.803,.56]
+let mapSky=null,skyCubes=new Map()
 let mapTrajLine=null,mapTrajGeo=null,mapTrajPos=null
 let mapEncSoi=null,mapEncDot=null,mapApDot=null,mapPeDot=null,mapTliRing=null
 let mapYaw=Math.PI-.32,mapPitch=.28,mapDist=12.5,mapDistCur=12.5,mapTarget=new T.Vector3(),mapTargetCur=new T.Vector3(),mapFocusLast='',mapSnap=true
@@ -1265,30 +1270,107 @@ for(let i=0;i<segs;i++){let a=(i/segs)*tau;pts.push(new T.Vector3(Math.cos(a)*ra
 let geo=new T.BufferGeometry().setFromPoints(pts)
 return new T.LineLoop(geo,new T.LineBasicMaterial({color,transparent:true,opacity,depthWrite:false}))}
 
+const skyNoise=`
+float hash(vec3 p){p=fract(p*.1031);p+=dot(p,p.yzx+33.33);return fract((p.x+p.y)*p.z);}
+float noise(vec3 p){
+vec3 a=floor(p),f=fract(p);f=f*f*(3.-2.*f);vec3 d=vec3(1,0,0);
+return mix(mix(mix(hash(a),hash(a+d),f.x),mix(hash(a+d.yxz),hash(a+vec3(1,1,0)),f.x),f.y),
+mix(mix(hash(a+d.yzx),hash(a+vec3(1,0,1)),f.x),mix(hash(a+vec3(0,1,1)),hash(a+1.),f.x),f.y),f.z);}
+float fbm(vec3 p){float a=.5,s=0.;for(int i=0;i<5;i++){s+=a*noise(p);p=p*2.03+17.1;a*=.5;}return s;}`
+// The nebula is painted once per renderer into a cube map, then costs one lookup per pixel.
+function skyCube(output){
+let rt=skyCubes.get(output)
+if(rt)return rt.texture
+rt=new T.WebGLCubeRenderTarget(lowPower?512:1024,{generateMipmaps:false,minFilter:T.LinearFilter,magFilter:T.LinearFilter})
+let paint=new T.ShaderMaterial({side:T.BackSide,depthTest:false,depthWrite:false,
+vertexShader:'varying vec3 ray;void main(){ray=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+fragmentShader:`varying vec3 ray;${skyNoise}
+const vec3 SKY_POLE=vec3(${SKY_POLE.join(',')});
+void main(){
+ vec3 p=normalize(ray);
+ // One galactic band on a tilted great circle, cut by dust lanes, plus a fainter spur across it.
+ float lat=dot(p,SKY_POLE);
+ vec3 w=p*2.1+1.45*vec3(fbm(p*1.6+3.),fbm(p*1.6+11.),fbm(p*1.6+29.));
+ float cloud=fbm(w*1.7),fine=fbm(w*5.6+7.);
+ float bend=lat+.2*(cloud-.5);
+ float band=exp(-bend*bend*6.5);
+ float cross=dot(p,normalize(vec3(-.74,.28,.61)))+.16*(fine-.5);
+ float spur=.38*exp(-cross*cross*15.);
+ float lanes=smoothstep(.36,.72,fbm(w*3.3+41.))*exp(-bend*bend*24.);
+ float glow=(band+spur)*(.2+1.3*smoothstep(.3,.78,cloud))*(1.-.72*lanes);
+ glow=pow(max(glow,0.),1.2)*(.6+.8*fine);
+ // Soft ceiling: the band never burns out to white behind the planet.
+ glow=glow/(1.+1.25*glow);
+ float hue=fbm(p*1.15+53.),rose=fbm(p*1.3+71.);
+ // Thin gas is deep blue or teal, dense knots turn pale blue or pink, with magenta fringes.
+ vec3 thin=mix(vec3(.10,.22,.66),vec3(.05,.44,.60),smoothstep(.4,.62,hue));
+ vec3 dense=mix(vec3(.44,.64,1.),vec3(.88,.56,.92),smoothstep(.46,.66,rose));
+ vec3 tint=mix(thin,dense,smoothstep(.14,.5,glow));
+ tint=mix(tint,vec3(.58,.17,.62),smoothstep(.5,.7,rose)*(1.-smoothstep(.08,.36,glow))*.75);
+ vec3 col=vec3(.008,.013,.028)+tint*glow;
+ col+=vec3(.016,.036,.09)*smoothstep(.3,.75,fbm(p*.9+5.));
+ gl_FragColor=vec4(col,1.);
+}`})
+let ball=new T.Mesh(new T.BoxGeometry(2,2,2),paint),stage=new T.Scene()
+stage.add(ball)
+new T.CubeCamera(.1,10,rt).update(output,stage)
+ball.geometry.dispose();paint.dispose()
+skyCubes.set(output,rt)
+return rt.texture}
+// Sky dome and stars at infinity in one frame of reference: they turn with the planets and never slide.
+function makeSky(){
+let u={sky:{value:null},gain:{value:1}}
+let dome=new T.Mesh(new T.BoxGeometry(2,2,2),new T.ShaderMaterial({uniforms:u,side:T.BackSide,depthTest:false,depthWrite:false,
+vertexShader:'varying vec3 ray;void main(){ray=position;gl_Position=(projectionMatrix*vec4(mat3(viewMatrix)*position,1.)).xyww;}',
+fragmentShader:`uniform samplerCube sky;uniform float gain;varying vec3 ray;
+void main(){
+ vec3 c=textureCube(sky,ray).rgb;
+ c=mix(vec3(.008,.013,.028),c,gain);
+ // Break up 8-bit banding in the dark gradients.
+ c+=(fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453)-.5)/200.;
+ gl_FragColor=vec4(c,1.);
+}`}))
+dome.frustumCulled=false;dome.renderOrder=-20
+let count=lowPower?14000:26000,pos=[],col=[],size=[],seed=20261223
+const rnd=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
+let pole=new T.Vector3(...SKY_POLE),v=new T.Vector3()
+for(let i=0;i<count;i++){
+ // Rejection sampling crowds two thirds of the stars towards the galactic band.
+ for(let k=0;k<12;k++){let y=rnd()*2-1,a=rnd()*tau,r=Math.sqrt(1-y*y);v.set(r*Math.cos(a),y,r*Math.sin(a));let lat=v.dot(pole);if(i%3===0||rnd()<Math.exp(-lat*lat*7))break}
+ // Most stars are faint dust. Fewer than one in a hundred gets a halo.
+ let big=rnd()>.992?.45+.55*rnd():Math.pow(rnd(),6)*.3,warm=rnd()
+ pos.push(v.x,v.y,v.z);size.push(1+big*3.4,.16+.5*Math.pow(rnd(),2)+big,rnd()*tau)
+ col.push(...(warm<.62?[.78,.87,1]:warm<.86?[1,.97,.92]:warm<.96?[1,.86,.66]:[1,.7,.52]))}
+let geo=new T.BufferGeometry()
+geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));geo.setAttribute('tone',new T.Float32BufferAttribute(col,3));geo.setAttribute('star',new T.Float32BufferAttribute(size,3))
+let su={px:{value:1},clock:{value:0},gain:{value:1}}
+let stars=new T.Points(geo,new T.ShaderMaterial({uniforms:su,transparent:true,depthWrite:false,blending:T.AdditiveBlending,
+vertexShader:`attribute vec3 tone,star;uniform float px,clock,gain;varying vec4 ink;varying float wide;
+void main(){
+ gl_Position=(projectionMatrix*vec4(mat3(viewMatrix)*position,1.)).xyww;
+ wide=smoothstep(2.2,4.4,star.x);
+ // The sprite is larger than the visible core, so small stars stay round at any pixel ratio.
+ gl_PointSize=(2.6+star.x*(1.5+3.*wide))*px;
+ ink=vec4(tone,min(1.,star.y)*gain*(.88+.12*sin(clock*(.6+star.z*.2)+star.z*40.)));
+}`,fragmentShader:`varying vec4 ink;varying float wide;
+void main(){
+ float r=length(gl_PointCoord-.5)*2.;
+ float core=exp(-r*r*mix(5.,26.,wide)),halo=wide*.2*exp(-r*r*3.2);
+ gl_FragColor=vec4(ink.rgb,ink.a*(core+halo)*(1.-smoothstep(.8,1.,r)));
+}`}))
+stars.frustumCulled=false;stars.renderOrder=-19
+let grp=new T.Group();grp.add(dome,stars)
+// Each renderer owns its cube map: the atlas and the flight map draw this scene with different contexts.
+grp.userData.use=(output,gain)=>{u.sky.value=skyCube(output);u.gain.value=gain;su.gain.value=.6+.4*gain;su.px.value=output.getPixelRatio();su.clock.value=performance.now()*.001}
+return grp}
+
 function initMapScene(){
 if(mapScene)return
 mapScene=new T.Scene()
 mapCam=new T.PerspectiveCamera(44,1,.12,95000)
 mapScene.add(new T.HemisphereLight(0xd8e8ff,0x2a3b58,.82))
 let sunPt=new T.PointLight(0xfff6e0,2.35,0,0);sunPt.position.set(0,0,0);mapScene.add(sunPt)
-
-let sg=new T.BufferGeometry(),pts=new Float32Array(1800*3)
-for(let i=0;i<1800;i++){
-let u=Math.random()*2-1,th=Math.random()*tau,sr=Math.sqrt(1-u*u),R=65000
-pts[i*3]=R*sr*Math.cos(th);pts[i*3+1]=R*u;pts[i*3+2]=R*sr*Math.sin(th)}
-sg.setAttribute('position',new T.BufferAttribute(pts,3))
-for(let layer=0;layer<3;layer++){
-let positions=[],colors=[]
-for(let i=0;i<2400;i++){
-let theta=i*2.399963+layer,u=Math.sin(i*24.17+layer)*.09+Math.sin(i*7.3)*.045
-let radius=33000+layer*11000
-positions.push(radius*Math.cos(theta),radius*(u+.32*Math.sin(theta)),radius*Math.sin(theta))
-colors.push(i%7?.55:1,.72,i%7?1:.62)}
-let field=new T.BufferGeometry()
-field.setAttribute('position',new T.Float32BufferAttribute(positions,3));field.setAttribute('color',new T.Float32BufferAttribute(colors,3))
-mapScene.add(new T.Points(field,new T.PointsMaterial({vertexColors:true,size:1.45-layer*.21,sizeAttenuation:false,transparent:true,opacity:.26,depthWrite:false,blending:T.AdditiveBlending})))}
-mapStars=new T.Points(sg,new T.PointsMaterial({color:0xf2f7ff,size:2.1,sizeAttenuation:false,transparent:true,opacity:.92,depthWrite:false}))
-mapScene.add(mapStars)
+mapSky=makeSky();mapScene.add(mapSky)
 
 // Central Star (Солярис)
 let sunR=(E.SUN?.r||2600000)*MAP_SCALE
@@ -1542,7 +1624,7 @@ toMapVec(earthP.x+bodyOrb.r*Math.cos(winAng),earthP.y+bodyOrb.r*Math.sin(winAng)
 mapTliRing.scale.setScalar(dotScale(mapTliRing.position)*2.2)}}
 
 toMapVec(shipHx,shipHy,shipHz,_mP1)
-mapCam.updateMatrixWorld();updateOptics()
+mapCam.updateMatrixWorld();updateOptics();mapSky.userData.use(renderer,.5)
 renderer.render(mapScene,mapCam);drawGlass(renderer)
 
 // Project 3D positions into clean 2D screen coordinates for crisp HUD labels
@@ -1610,8 +1692,9 @@ for(let v of debrisMap.values())disposeGroupGeos(v.grp)
 debrisMap.clear()
 if(glassScene){disposeObjTree(glassScene);glassScene=null}
 if(mapScene){disposeObjTree(mapScene);mapScene=null}
-mapCam=null;mapStars=null;mapEarth=null;mapMoon=null;mapMoonSoi=null;mapMoonOrbit=null
-mapBodies.clear();mapSunGlow=null
+mapCam=null;mapEarth=null;mapMoon=null;mapMoonSoi=null;mapMoonOrbit=null
+mapBodies.clear();mapSunGlow=null;mapSky=null
+if(renderer&&skyCubes.has(renderer)){skyCubes.get(renderer).dispose();skyCubes.delete(renderer)}
 mapTrajLine=null;mapTrajGeo=null;mapTrajPos=null
 mapEncSoi=null;mapEncDot=null;mapApDot=null;mapPeDot=null;mapTliRing=null;mapFocusLast='';mapSnap=true;homeCellId=null
 if(renderer){try{renderer.dispose()}catch{};renderer=null}
@@ -1684,6 +1767,8 @@ readable(E.SUN,atlasStar,26)
 try{
  updateOptics(local)
  mapSunGlow.scale.multiplyScalar(sizes.get('sun')/(E.SUN.r*MAP_SCALE))
+ // The nebula steps back as the whole system comes into view, so the bodies and labels carry the frame.
+ mapSky.userData.use(output,1-.3*T.MathUtils.smoothstep(Math.log(distance),Math.log(300),Math.log(15000)))
  output.render(mapScene,mapCam)
 }finally{for(const [mesh,scale] of scaled)mesh.scale.copy(scale);for(let [obj,key,v] of restore)obj[key]=v}
 return [...mapBodies.values()].map(e=>[e.def,e.mesh]).concat([[E.MOON,mapMoon],[E.SUN,new T.Object3D()]]).map(([b,m])=>{
