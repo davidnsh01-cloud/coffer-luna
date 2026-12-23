@@ -3557,7 +3557,7 @@ function skyVisible(){return scale*R<Math.hypot(Math.max(dx,innerWidth-dx),Math.
 function drawAtlas(){
 if(!skyVisible()&&skyChart.hidden)return
 skyChart.hidden=!skyVisible()
-let g=chart,w=innerWidth,h=innerHeight,dpr=Math.min(handheld?1:2,devicePixelRatio)
+let g=chart,w=innerWidth,h=innerHeight,dpr=Math.min(2,devicePixelRatio)
 if(skyChart.width!==Math.round(w*dpr)||skyChart.height!==Math.round(h*dpr)){
 skyChart.width=Math.round(w*dpr);skyChart.height=Math.round(h*dpr);g.setTransform(dpr,0,0,dpr,0,0)}
 g.clearRect(0,0,w,h);chartHits=[]
@@ -3592,23 +3592,38 @@ earth.x=cx;earth.y=cy;earth.r=unit*R
 let lunarScreen=luna.position.clone().project(atlasCam)
 moon.x=(1+lunarScreen.x)*w/2;moon.y=(1-lunarScreen.y)*h/2;moon.r=luna.scale.x*unit
 g.globalAlpha=1-smooth(.15,.24,zoom)
-g.font='600 12px system-ui';g.textAlign='center'
-let labels=[]
+// Chart lettering: small tracked capitals beside each body, a soft shadow instead of an outline.
+g.font='600 11px "Segoe UI",system-ui,-apple-system,sans-serif';g.textAlign='left';g.textBaseline='middle';g.letterSpacing='1.5px'
+let star=bodies.find(p=>p.b.star),shown=[]
 for(let point of bodies.sort((a,b)=>a.depth-b.depth)){
 let {x,y,r,b,depth}=point
 if(depth>1||depth< -1||x<0||y<0||x>w||y>h||b.id==='moon'&&dist>500)continue
 if(zoom>=.15&&(b.id==="earth"||Math.hypot(x-cx,y-cy)<unit*R))continue
-chartHits.push(point)
+chartHits.push(point);shown.push(point)
 if(r<6&&!b.star){
-let size=Math.max(r,b.gas?7:5),shine=g.createRadialGradient(x-size*.38,y-size*.4,0,x,y,size)
-shine.addColorStop(0,'#fffbee');shine.addColorStop(.38,b.color);shine.addColorStop(1,'#172138')
-g.save();g.shadowColor=b.color;g.shadowBlur=8;g.fillStyle=shine;g.beginPath();g.arc(x,y,size,0,tau);g.fill()
-if(b.ring){g.strokeStyle=b.color;g.beginPath();g.ellipse(x,y,size*1.65,size*.42,-.45,0,tau);g.stroke()}g.restore()}
-let ty=y+Math.max(r,4)+16
-for(let offset of [0,16,-34,32,-50,48,-66,64]){
-let yy=ty+offset
-if(labels.some(([a,c])=>Math.abs(x-a)<75&&Math.abs(yy-c)<16))continue
-labels.push([x,yy]);g.strokeStyle='#07101f';g.lineWidth=3;g.strokeText(b.name,x,yy);g.fillStyle='#eef6ff';g.fillText(b.name,x,yy);break}}
+// Too small for the 3D pass: a dot whose bright side faces the star on screen.
+let size=Math.max(r,b.gas?7:5),sx=star.x-x,sy=star.y-y,sl=Math.hypot(sx,sy)||1
+let shine=g.createRadialGradient(x+sx/sl*size*.5,y+sy/sl*size*.5,0,x,y,size*1.2)
+shine.addColorStop(0,'#fffbee');shine.addColorStop(.34,b.color);shine.addColorStop(1,'#080d1b')
+g.save();g.fillStyle=shine;g.beginPath();g.arc(x,y,size,0,tau);g.fill()
+if(b.ring){g.strokeStyle=b.color;g.beginPath();g.ellipse(x,y,size*1.65,size*.42,-.45,0,tau);g.stroke()}g.restore()}}
+let placed=[],disks=shown.map(p=>[p.x,p.y,Math.max(p.r,p.b.star?9:p.b.gas?7:5)])
+const clear=(left,top,wide,skip)=>left>6&&top>6&&left+wide<w-6&&top+14<h-6&&!placed.some(([a,c,d])=>left<a+d+6&&a<left+wide+6&&Math.abs(top-c)<17)&&!disks.some(([a,c,d],i)=>i!==skip&&Math.hypot(a-Math.max(left,Math.min(left+wide,a)),c-Math.max(top,Math.min(top+14,c)))<d+3)
+shown.forEach((point,index)=>{
+let {x,y,b}=point,text=b.name.toUpperCase(),wide=g.measureText(text).width,rim=disks[index][2]+(b.star?12:8),pick=null
+// Beside the body first, then below and above, then further out on a hairline.
+let sides=b.star?[[0,1],[0,-1],[1,0],[-1,0]]:[[1,0],[-1,0],[0,1],[0,-1],[.7,.7],[-.7,.7],[.7,-.7],[-.7,-.7]]
+for(let reach of [0,14,30,48]){
+for(let [ux,uy] of sides){
+let ax=x+ux*(rim+reach),ay=y+uy*(rim+reach+(ux?0:3)),left=ux>.3?ax:ux< -.3?ax-wide:ax-wide/2,top=ay-7
+if(clear(left,top,wide,index)){pick=[left,top,wide,ax,ay,reach,ux,uy];break}}
+if(pick)break}
+if(!pick)return
+let [left,top,,ax,ay,reach,ux,uy]=pick
+placed.push([left,top,wide])
+if(reach){g.save();g.globalAlpha*=.4;g.strokeStyle='#cfe0ff';g.lineWidth=1;g.beginPath();g.moveTo(x+ux*(disks[index][2]+3),y+uy*(disks[index][2]+3));g.lineTo(ax-ux*4,ay-uy*4);g.stroke();g.restore()}
+g.save();g.shadowColor='#02050e';g.shadowBlur=5;g.fillStyle=b.star?'#ffe9bf':b.id==='earth'?'#a1efd6':'#dbe6ff'
+g.fillText(text,left,top+7);g.fillText(text,left,top+7);g.restore()})
 g.globalAlpha=1}
 const targets=[Space.MOON,...Space.PLANETS.filter(b=>b.id!=='earth')]
 let logOwner='',surveyed=new Set(),lastScan=-1
