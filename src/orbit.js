@@ -700,19 +700,59 @@ if(n.h===h)continue
 let m=u.clone().setLength(R+n.h),k=v.clone().setLength(R+n.h),wall=new T.Color(Math.min(h,n.h)<10?0xcb995e:0x526568)
 tri(u,v,k,wall,P,C);tri(u,k,m,wall,P,C)}}
 let tiles=mesh(blocks,P,C)
+// City lights: a clustered share of the land cells, weighted to coasts and lowlands, on top of their block.
+let lampAt=[],lampGlow=[]
+for(let c of land){
+if(c.snow||c.high)continue
+let coast=c.near.some(n=>n.r<0),crowd=granite(c.v.x*7+31,c.v.y*7+5,c.v.z*7+17)
+if(stoneHash(c.i,17,41)>(handheld?.16:.3)*smooth(.38,.66,crowd+(coast?.12:0)))continue
+lampAt.push(...c.v.clone().multiplyScalar(R+26+Math.floor(c.relief*9)*22).toArray());lampGlow.push(.35+.65*stoneHash(c.i,3,77)**2)}
+let lampGeo=new T.BufferGeometry()
+lampGeo.setAttribute('position',new T.Float32BufferAttribute(lampAt,3));lampGeo.setAttribute('glow',new T.Float32BufferAttribute(lampGlow,1))
+let lampU={spaceLit,solarRay:{value:null},px:{value:1}}
+let lamps=new T.Points(lampGeo,new T.ShaderMaterial({uniforms:lampU,transparent:true,depthWrite:false,blending:T.AdditiveBlending,
+vertexShader:`attribute float glow;uniform vec3 solarRay;uniform float spaceLit,px;varying float lit;
+void main(){
+ lit=glow*spaceLit*(1.-smoothstep(-.3,-.08,dot(normalize(position),solarRay)));
+ gl_PointSize=px;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+}`,fragmentShader:`varying float lit;
+void main(){float r=length(gl_PointCoord-.5)*2.;gl_FragColor=vec4(1.,.74,.42,lit*exp(-r*r*3.2));}`}))
+lamps.onBeforeRender=()=>{lampU.solarRay.value=solarRay;lampU.px.value=renderer.getPixelRatio()*Math.max(2.2,Math.min(6,scale*R*.02))}
+blocks.add(lamps)
 tiles.material.onBeforeCompile=sh=>{
 sh.uniforms.tide=tide;sh.uniforms.lightSpot=lightSpot;sh.uniforms.crags={value:cragMap}
+sh.uniforms.solarRay={value:solarRay};sh.uniforms.spaceLit=spaceLit
 sh.vertexShader='varying vec3 spherePoint;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nspherePoint=position;')
-sh.fragmentShader='varying vec3 spherePoint;uniform sampler2D crags;uniform float tide;uniform vec3 lightSpot;\n'+sh.fragmentShader.replace('#include <color_fragment>',`
+sh.fragmentShader='varying vec3 spherePoint;uniform sampler2D crags;uniform float tide,spaceLit;uniform vec3 lightSpot,solarRay;\n'+sh.fragmentShader.replace('#include <color_fragment>',`
 #include <color_fragment>
-if(length(spherePoint)<4005.){
-vec3 pt=normalize(spherePoint);vec2 uv=vec2(atan(pt.z,pt.x),asin(pt.y))*2.5;
+vec3 globePoint=normalize(spherePoint);
+bool ocean=length(spherePoint)<4005.;
+if(ocean){
+vec3 pt=globePoint;vec2 uv=vec2(atan(pt.z,pt.x),asin(pt.y))*2.5;
 vec3 ripple=texture2D(crags,uv+vec2(tide*.004,tide*.009)).rgb;
 float gloss=pow(max(0.,dot(pt,lightSpot)),46.);
 diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.002,.062,.21),.16)*(.85+.28*ripple.r)+vec3(.42,.79,1.)*gloss*(.1+.55*ripple.g);
+}
+if(spaceLit>0.){
+// Seen from space the star lights the ball: undo the painted land shade, then day, dusk and night.
+vec3 base=diffuseColor.rgb;
+if(!ocean)base/=.73+.35*max(0.,dot(globePoint,vec3(-.6,.65,.44)));
+float inc=dot(globePoint,solarRay),day=smoothstep(-.3,.4,inc);
+// Night keeps the map readable, in the same cold tone the close political map uses after dark.
+vec3 night=base*vec3(.17,.22,.4);
+vec3 sunlit=base*(.9+.24*max(0.,inc));
+vec3 dusk=base*vec3(.9,.4,.18)*exp(-(inc+.02)*(inc+.02)*40.)*.42;
+diffuseColor.rgb=mix(diffuseColor.rgb,mix(night,sunlit,day)+dusk,spaceLit);
 }`)}
 let edges=lines(blocks,L,0xffefd5,.92)
-return z=>{blocks.visible=z<4.3;tiles.material.transparent=true;let alpha=1-smooth(2.55,4.25,z);tiles.material.opacity=alpha;edges.material.opacity=.85*alpha
+// The border net follows the same day and night, or it would glow on the dark side.
+edges.material.onBeforeCompile=sh=>{
+sh.uniforms.solarRay={value:solarRay};sh.uniforms.spaceLit=spaceLit
+sh.vertexShader='varying vec3 spherePoint;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nspherePoint=position;')
+sh.fragmentShader='varying vec3 spherePoint;uniform float spaceLit;uniform vec3 solarRay;\n'+sh.fragmentShader.replace('#include <color_fragment>',`
+#include <color_fragment>
+diffuseColor.a*=mix(1.,.2+.8*smoothstep(-.3,.4,dot(normalize(spherePoint),solarRay)),spaceLit);`)}
+return z=>{blocks.visible=z<4.3;lamps.visible=spaceLit.value>0;tiles.material.transparent=true;let alpha=1-smooth(2.55,4.25,z);tiles.material.opacity=alpha;edges.material.opacity=.85*alpha
 if(z<3){national.visible=false;shore.visible=false}}}
 
 function urban(p,k,l,i){
@@ -993,6 +1033,9 @@ let used=new Set(list.flatMap(c=>c.near.map(n=>n.colorIndex))),idx=(r*7+3)%12
 for(let j=0;used.has(idx)&&j<12;j++)idx=(idx+5)%12
 for(let c of list)c.colorIndex=idx}
 const tide={value:0},lightSpot={value:V(0,0,1)}
+// Space lighting of the far globe: fully on once the planet is a ball in space, fully off from
+// SPACE_LIT_END inwards, so the map views keep their own look.
+const SPACE_LIT_START=1.2,SPACE_LIT_END=1.9,spaceLit={value:0}
 function seaFloor(c){return c.r>=0?0:c.near.some(n=>n.r>=0)?.76:1.23+Math.min(2.7,(sea-c.h)*2)}
 function edgeDepth(p){return p.cells.some(c=>c.r>=0)?0:p.cells.reduce((a,b)=>a+seaFloor(b)/3,0)}
 const heights=[],feature=[],terrain=[],colors=[],borders=[],coasts=[],municipal=[],links=[],dots=[]
@@ -1202,7 +1245,22 @@ totalEmissiveRadiance=mix(totalEmissiveRadiance,vec3(.015,.115,.15),wet);
 
 let dg=new T.BufferGeometry();dg.setAttribute('position',new T.Float32BufferAttribute(dots,3))
 let pins=new T.Points(dg,new T.PointsMaterial({color:0xffedbd,sizeAttenuation:false,size:3,transparent:true,depthWrite:false}));scene.add(pins)
-let halo=new T.Mesh(new T.SphereGeometry(R*1.059,112,72),new T.ShaderMaterial({side:T.BackSide,transparent:true,depthWrite:false,vertexShader:'varying vec3 v;void main(){v=normalMatrix*normal;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',fragmentShader:'varying vec3 v;void main(){gl_FragColor=vec4(.32,.7,1.,smoothstep(.0,.33,-v.z)*.7);}'}));scene.add(halo)
+// Up close the rim keeps its flat look. In space it thins out, brightens towards the star and dies on the night side.
+const airUniforms={spaceLit,solarRay:{value:null}},airVertex='varying vec3 v,w;void main(){v=normalMatrix*normal;w=normal;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}'
+let halo=new T.Mesh(new T.SphereGeometry(R*1.059,112,72),new T.ShaderMaterial({uniforms:airUniforms,side:T.BackSide,transparent:true,depthWrite:false,vertexShader:airVertex,fragmentShader:`varying vec3 v,w;uniform float spaceLit;uniform vec3 solarRay;
+void main(){
+ float rim=smoothstep(.0,.33,-v.z),inc=dot(normalize(w),solarRay),day=smoothstep(-.32,.3,inc);
+ vec3 air=mix(vec3(.16,.34,.92),vec3(.42,.78,1.),day)+vec3(.55,.2,.02)*exp(-inc*inc*26.)*.5;
+ gl_FragColor=mix(vec4(.32,.7,1.,rim*.7),vec4(air,pow(rim,2.4)*(.05+.95*day)),spaceLit);
+}`}));scene.add(halo)
+halo.onBeforeRender=()=>{airUniforms.solarRay.value=solarRay}
+// Thin haze over the day limb. It also softens the hard stepped silhouette of the blocks.
+let haze=new T.Mesh(halo.geometry,new T.ShaderMaterial({uniforms:airUniforms,transparent:true,depthWrite:false,vertexShader:airVertex,fragmentShader:`varying vec3 v,w;uniform float spaceLit;uniform vec3 solarRay;
+void main(){
+ float inc=dot(normalize(w),solarRay),day=smoothstep(-.2,.35,inc),edge=pow(1.-clamp(v.z,0.,1.),3.2);
+ vec3 air=mix(vec3(.3,.56,1.),vec3(.62,.86,1.),day)+vec3(.6,.22,.03)*exp(-inc*inc*26.)*.45;
+ gl_FragColor=vec4(air,edge*(.04+.6*day)*spaceLit);
+}`}));haze.visible=false;scene.add(haze)
 function clip(poly,x,z,d){
 let out=[],a=poly.at(-1);if(!a)return out
 let f=a.x*x+a.z*z-d
@@ -2879,6 +2937,7 @@ let jobsQueue=[],lastTile=-1,landFocus=null
 function lod(){cull();
 fadeMap.value=smooth(6,32,zoom);let close=zoom>32
 halo.visible=zoom<2.6
+spaceLit.value=1-smooth(SPACE_LIT_START,SPACE_LIT_END,zoom);haze.visible=spaceLit.value>0
 national.material.opacity=1-smooth(55,100,zoom);shore.material.opacity=.65*(1-smooth(8,29,zoom))
 local.material.opacity=.27*smooth(3,16,zoom)*(1-smooth(64,108,zoom))
 roads.material.opacity=.16*smooth(9,21,zoom)*(1-smooth(30,66,zoom))
