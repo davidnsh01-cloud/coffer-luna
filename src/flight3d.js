@@ -153,7 +153,7 @@ let mapBodies=new Map(),mapSunGlow=null,atlasStar=null
 // Phones get the cheaper sky and star paths.
 const lowPower=typeof navigator!=='undefined'&&(navigator.maxTouchPoints>0||!!globalThis.matchMedia?.('(pointer:coarse)')?.matches)
 // The atlas draws the star smaller than its mission radius. Space.SUN.r and every orbit stay as they are.
-const SUN_DRAW=.34
+const SUN_DRAW=.5
 // The nebula ribbon lies along the circle SKY_DIP radians below the orbital plane, where the opening camera looks.
 // SKY_TURN is its longitude offset, in thirds of a turn.
 const SKY_DIP=.5,SKY_TURN=.245
@@ -370,28 +370,30 @@ geo.computeVertexNormals()}
 // The close flight view keeps its self-lit look.
 return new T.Mesh(geo,new T.MeshStandardMaterial({map:tex,roughness:.93,...(selfLit?{emissiveMap:tex,emissive:0x777b8e}:{}),...(rocky?{bumpMap:tex,bumpScale:.003,flatShading:true}:{})}))}
 function solarModel(radius){
-let mat=new T.ShaderMaterial({uniforms:{phase:{value:0}},vertexShader:`
+let mat=new T.ShaderMaterial({uniforms:{phase:{value:0},show:{value:1}},vertexShader:`
 varying vec3 v,n,eye;
 void main(){v=normal;n=normalMatrix*normal;vec4 p=modelViewMatrix*vec4(position,1.);eye=-p.xyz;gl_Position=projectionMatrix*p;}`,
 fragmentShader:`
-varying vec3 v,n,eye;uniform float phase;
+varying vec3 v,n,eye;uniform float phase,show;
 float hash(vec3 p){p=fract(p*.1031);p+=dot(p,p.yzx+33.33);return fract((p.x+p.y)*p.z);}
 float noise(vec3 p){
 vec3 a=floor(p),f=fract(p);f=f*f*(3.-2.*f);vec3 d=vec3(1,0,0);
 return mix(mix(mix(hash(a),hash(a+d),f.x),mix(hash(a+d.yxz),hash(a+vec3(1,1,0)),f.x),f.y),
 mix(mix(hash(a+d.yzx),hash(a+vec3(1,0,1)),f.x),mix(hash(a+vec3(0,1,1)),hash(a+1.),f.x),f.y),f.z);}
 void main(){
-// White-hot disk: pale centre, warm limb, faint slow granulation instead of drawn swirls.
+// Golden disk: bright centre, deep orange limb, and a net of bright granule edges coarse enough to read at 25 px.
 vec3 p=normalize(v);float mu=max(0.,dot(normalize(n),normalize(eye)));
-float warp=noise(p*4.+phase*.05);
-vec3 q=p*9.+warp*2.2;
-float k=noise(q)*.56+noise(q*2.7-phase*.11)*.44;
-${lowPower?'':'k=k*.72+noise(q*7.+phase*.07)*.19+noise(q*19.)*.09;'}
-float limb=pow(mu,.6);
-vec3 col=mix(vec3(1.,.6,.2),vec3(1.,.85,.52),smoothstep(0.,.5,limb));
-col=mix(col,vec3(1.,.975,.88),smoothstep(.42,1.,limb+.4*(k-.5)));
-col*=.9+.2*k;
-gl_FragColor=vec4(min(col,vec3(1.)),1.);}`})
+vec3 q=p*2.6+vec3(0.,phase*.016,0.);
+float warp=noise(q*1.4+5.);
+float a=noise(q*1.9+warp*1.3),b=noise(q*4.1-warp+phase*.03);
+float net=1.-abs(2.*a-1.);
+net=mix(net,1.-abs(2.*b-1.),.38);
+${lowPower?'':'net=net*.84+.16*noise(q*9.+phase*.05);'}
+float k=smoothstep(.34,.92,net),limb=pow(mu,.5);
+vec3 col=mix(vec3(.93,.33,.04),vec3(1.,.63,.13),smoothstep(0.,.6,limb));
+col=mix(col,vec3(1.,.95,.66),k*(.3+.7*limb));
+col*=.8+.2*limb;
+gl_FragColor=vec4(min(col,vec3(1.)),show);}`})
 let m=new T.Mesh(new T.SphereGeometry(radius,96,64),mat)
 m.onBeforeRender=()=>{mat.uniforms.phase.value=performance.now()*.001}
 return m}
@@ -435,9 +437,10 @@ void main(){
  gl_FragColor=vec4(rgb,max(rgb.r,max(rgb.g,rgb.b)));
 }`})
 let plane=new T.Mesh(new T.PlaneGeometry(2,2),glass);plane.frustumCulled=false;glassScene.add(plane)
-// Soft additive glow in units of the drawn disk radius: a tight white-gold halo and a wide faint one.
+// Additive glow in units of the drawn disk radius. It starts below the brightness of the limb, stays gold,
+// and is gone by the edge of the quad. A few thin rays of uneven length sit in it.
 let corona=new T.ShaderMaterial({transparent:true,depthWrite:false,blending:T.AdditiveBlending,
-uniforms:{intensity:{value:1},phase:{value:0},span:{value:26}},
+uniforms:{intensity:{value:1},phase:{value:0},span:{value:12}},
 vertexShader:`varying vec2 offset;uniform float span;
 void main(){
  offset=position.xy*span;
@@ -448,14 +451,15 @@ void main(){
 void main(){
  float r=length(offset),edge=span*.5;
  if(r>=edge)discard;
- float s=max(0.,r-.96),a=atan(offset.y,offset.x);
- // Slow, low-contrast streamers keep the halo from reading as a flat gradient.
- float flow=.5+.5*(.55*cos(a*5.+phase+s*.35)+.3*sin(a*9.-phase*1.7-s*.5)+.15*cos(a*17.+phase*.6));
- float near=exp(-s*3.2),mid=1./(1.+s*s*1.1),wide=1./(1.+s*s*.07);
- float glow=.7*near+(.36+.14*flow)*mid+.1*wide;
- glow*=1.-smoothstep(edge*.45,edge,r);
- vec3 tint=mix(vec3(1.,.9,.7),vec3(1.,.6,.28),smoothstep(0.,2.6,s));
- tint=mix(tint,vec3(.9,.5,.36),smoothstep(3.,edge*.8,s)*.6);
+ float s=max(0.,r-1.),a=atan(offset.y,offset.x);
+ float glow=.5*exp(-s*2.2)+.3/(1.+s*s*1.3);
+ // Six long and six short rays, each a narrow lobe that thins out with distance.
+ float tall=pow(abs(cos(a*3.+.35)),520.),brief=pow(abs(cos(a*3.+1.92)),380.);
+ float rays=tall*(.7+.3*sin(a*2.+1.+phase))*exp(-s*.8)+brief*.6*exp(-s*1.5);
+ glow+=.26*rays*smoothstep(0.,.25,s);
+ // Nothing is added over the disk itself, so its surface stays readable.
+ glow*=smoothstep(.9,1.02,r)*(1.-smoothstep(edge*.4,edge,r));
+ vec3 tint=mix(vec3(1.,.84,.5),vec3(1.,.58,.2),smoothstep(0.,3.,s));
  gl_FragColor=vec4(tint,glow*intensity);
 }`})
 mapSunGlow=new T.Mesh(new T.PlaneGeometry(1,1),corona)
@@ -1770,7 +1774,7 @@ for(const {def,mesh} of mapBodies.values())readable(def,mesh,def.gas?18:11)
  sizes.set('sun',size);scaled.push([atlasStar,atlasStar.scale.clone()]);atlasStar.scale.multiplyScalar(size/base)}
 try{
  // At whole-system scale the enlarged disk needs less glow, or it swallows the inner planets.
- updateOptics(local,sizes.get('sun'),30-12*detail,1-.55*detail);orbitReach.value=distance;orbitGraze.value=.1
+ updateOptics(local,sizes.get('sun'),12,1-.45*detail);orbitReach.value=distance;orbitGraze.value=.1
  // The nebula steps back as the whole system comes into view, so the bodies and labels carry the frame.
  mapSky.userData.use(output,1-.35*T.MathUtils.smoothstep(Math.log(distance),Math.log(2500),Math.log(30000)),sizes.get('sun'))
  output.render(mapScene,mapCam)
