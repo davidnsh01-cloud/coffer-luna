@@ -3540,9 +3540,11 @@ g.putImageData(img,0,0)
 for(let i=0;i<1400;i++){let x=stoneHash(i,8,9)*768,y=stoneHash(i,5,3)*384,r=1+stoneHash(i,2,7)**8*11
 for(let j of [1,0]){g.beginPath();g.arc(x+j*r*.2,y+j*r*.2,r,0,tau);g.fillStyle=j?'#ffffff4d':'#1c264448';g.fill()}}
 let tex=new T.CanvasTexture(canvas);tex.colorSpace=T.SRGBColorSpace
-let m=new T.Mesh(new T.SphereGeometry(1,64,40),new T.ShaderMaterial({uniforms:{atlas:{value:tex}},vertexShader:'varying vec2 st;varying vec3 norm;void main(){st=uv;norm=normalMatrix*normal;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',fragmentShader:`uniform sampler2D atlas;varying vec2 st;varying vec3 norm;
-void main(){vec3 n=normalize(norm);float light=dot(n,normalize(vec3(.78,.38,.59)));vec3 col=texture2D(atlas,st).rgb;
-gl_FragColor=vec4(col*(vec3(.105,.125,.18)+max(0.,light)*1.3)+vec3(.07,.11,.21)*pow(1.-max(0.,n.z),4.),1.);
+// sunView is the direction to the star in view space, set every frame by turnMoon.
+let m=new T.Mesh(new T.SphereGeometry(1,64,40),new T.ShaderMaterial({uniforms:{atlas:{value:tex},sunView:{value:V(.78,.38,.59).normalize()}},vertexShader:'varying vec2 st;varying vec3 norm;void main(){st=uv;norm=normalMatrix*normal;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',fragmentShader:`uniform sampler2D atlas;uniform vec3 sunView;varying vec2 st;varying vec3 norm;
+void main(){vec3 n=normalize(norm);float light=dot(n,sunView);vec3 col=texture2D(atlas,st).rgb;
+// Airless rock: an even day side, a crisp terminator, a trace of planetshine on the night side.
+gl_FragColor=vec4(col*(vec3(.05,.062,.1)+smoothstep(-.03,.2,light)*(.9+.32*max(0.,light))),1.);
 #include <colorspace_fragment>
 }`}))
 scene.add(m);return m}
@@ -3725,6 +3727,8 @@ const x=a*projected,y=moonView.y*projected
 const r=projected*Space.MOON.r*(1+.53*smooth(.16,.72,zoom))*(1-smooth(1.8,2.55,zoom))
 luna.position.copy(center).multiplyScalar(b<0?R*1.5:-R*1.5).addScaledVector(right,x/scale).addScaledVector(north,y/scale)
 luna.quaternion.copy(cam.quaternion);luna.rotateZ(-.19);luna.rotateY(-lp.angle)
+let home=Space.planetPos('earth',systemTime)
+luna.material.uniforms.sunView.value.set(-home.x-lp.x,0,home.y+lp.y).normalize().applyQuaternion(mapFrame.clone().invert())
 luna.scale.setScalar(r/scale)}
 
 const satellites=[]
