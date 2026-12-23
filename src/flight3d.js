@@ -412,65 +412,53 @@ fragmentShader:`
 varying vec2 screen;
 uniform vec2 source,edge;
 uniform float aspect,radius,openDisk,power;
-
 float glare(vec2 v){return 1./(1.+dot(v,v));}
 float blade(vec2 v,float w){return exp(-abs(v.y)/w-abs(v.x)*3.7);}
-vec3 ghost(vec2 v,float size){
- float r=length(v)/size;
- vec3 band=(vec3(r)-vec3(.97,1.,1.035))*18.;
- return .12*(1.-smoothstep(.8,1.,r))+exp(-band*band)*.55;
-}
 void main(){
  vec2 p=screen*vec2(aspect,1.),q=p-source;
- float r=length(q),s=max(.045,radius);
+ float s=max(.03,radius);
  float light=sqrt(openDisk),partial=4.*openDisk*(1.-openDisk);
  float glint=partial*partial*(1.-openDisk)*1.65;
  vec2 v=p-edge;
- vec3 warm=vec3(1.,.65,.29);
- vec3 c=warm*(.15*glare(q/(1.5*s))+.065*glare(q/(4.*s)))*light;
- c+=vec3(1.,.88,.63)*(.26*exp(-abs(r-radius)*18./s)*smoothstep(.83,1.,openDisk))*light;
- float line=blade(q,.0028)+.35*blade(q,.012);
- c+=vec3(.55,.72,1.)*line*.34*light;
- c+=vec3(1.,.88,.68)*glint*(1.28*glare(v/.027)+.42*glare(v/.09)+1.2*blade(v,.004));
+ vec3 warm=vec3(1.,.7,.38);
+ // One soft veil over the frame, bodies included. No ghost rings, no streak.
+ vec3 c=warm*(.11*glare(q/(2.2*s))+.05*glare(q/(7.*s)))*light;
+ // Diamond ring while a body is uncovering the star.
+ c+=vec3(1.,.9,.72)*glint*(1.28*glare(v/.027)+.42*glare(v/.09)+.7*blade(v,.004));
  mat2 turn=mat2(.5,.866,-.866,.5);
- c+=warm*.64*glint*(blade(turn*v,.003)+blade(v*turn,.003));
- float axis=smoothstep(.025,.35,length(source))*light;
- vec3 lens=vec3(.18,.68,1.)*ghost(p+.87*source,.16)*.32;
- lens+=vec3(.21,1.,.71)*ghost(p+.36*source,.067)*.39;
- lens+=vec3(1.,.45,.18)*ghost(p-.73*source,.093)*.24;
- lens+=vec3(.24,.6,1.)*glare((p+source*.68)/.038)*.42;
- lens+=vec3(1.,.74,.42)*glare((p-source*.42)/.016)*.51;
- lens+=ghost(p+source*1.28,.42)*vec3(.095,.05,.03)*smoothstep(.3,1.,length(p));
- // Keep the transparent WebGL canvas premultiplied, including faint bloom.
- vec3 rgb=clamp((c+.72*axis*lens)*power,0.,1.);
+ c+=warm*.4*glint*(blade(turn*v,.003)+blade(v*turn,.003));
+ // The pass is additive over an opaque sky, alpha only matters on the flight canvas.
+ vec3 rgb=clamp(c*power,0.,1.);
  gl_FragColor=vec4(rgb,max(rgb.r,max(rgb.g,rgb.b)));
 }`})
 let plane=new T.Mesh(new T.PlaneGeometry(2,2),glass);plane.frustumCulled=false;glassScene.add(plane)
-// Evaluate the halo continuously. Normal source-over keeps alpha linear
-// over the transparent star field, even at very low intensities.
-let corona=new T.ShaderMaterial({transparent:true,depthWrite:false,blending:T.NormalBlending,
-uniforms:{intensity:{value:1},phase:{value:0}},
-vertexShader:`varying vec2 offset;
+// Soft additive glow in units of the drawn disk radius: a tight white-gold halo and a wide faint one.
+let corona=new T.ShaderMaterial({transparent:true,depthWrite:false,blending:T.AdditiveBlending,
+uniforms:{intensity:{value:1},phase:{value:0},span:{value:26}},
+vertexShader:`varying vec2 offset;uniform float span;
 void main(){
- offset=position.xy*8.;
+ offset=position.xy*span;
  vec4 eye=modelViewMatrix*vec4(0.,0.,0.,1.);
  eye.xy+=position.xy*length(modelMatrix[0].xyz);
  gl_Position=projectionMatrix*eye;
-}`,fragmentShader:`varying vec2 offset;uniform float intensity,phase;
+}`,fragmentShader:`varying vec2 offset;uniform float intensity,phase,span;
 void main(){
- float r=length(offset);
- if(r>=4.)discard;
- float s=max(0.,r-1.),a=atan(offset.y,offset.x)+phase;
- float flow=.5+.20*cos(a*11.+s)+.15*sin(a*23.-s*1.4)+.09*cos(a*63.+sin(7.*a)*3.);
- float ray=pow(abs(cos(3.*a+.23)),64.);
- float haze=.53*exp(-s*6.)+(.15+.20*flow*flow+.19*ray)*exp(-s*1.8);
- float alpha=haze*(1.-smoothstep(1.5,3.95,r))*intensity;
- gl_FragColor=vec4(1.,.59+.13*flow,.27,alpha);
+ float r=length(offset),edge=span*.5;
+ if(r>=edge)discard;
+ float s=max(0.,r-.96),a=atan(offset.y,offset.x);
+ // Slow, low-contrast streamers keep the halo from reading as a flat gradient.
+ float flow=.5+.5*(.55*cos(a*5.+phase+s*.35)+.3*sin(a*9.-phase*1.7-s*.5)+.15*cos(a*17.+phase*.6));
+ float near=exp(-s*3.2),mid=1./(1.+s*s*1.1),wide=1./(1.+s*s*.07);
+ float glow=.7*near+(.36+.14*flow)*mid+.1*wide;
+ glow*=1.-smoothstep(edge*.45,edge,r);
+ vec3 tint=mix(vec3(1.,.9,.7),vec3(1.,.6,.28),smoothstep(0.,2.6,s));
+ tint=mix(tint,vec3(.9,.5,.36),smoothstep(3.,edge*.8,s)*.6);
+ gl_FragColor=vec4(tint,glow*intensity);
 }`})
 mapSunGlow=new T.Mesh(new T.PlaneGeometry(1,1),corona)
 mapScene.add(mapSunGlow)
-return local=>{
-let p=new T.Vector3().project(mapCam),d=mapCam.position.length(),sr=E.SUN.r*MAP_SCALE
+return (local,drawn,span=9,gain=1)=>{
+let p=new T.Vector3().project(mapCam),d=mapCam.position.length(),sr=drawn||E.SUN.r*MAP_SCALE
 let focal=mapCam.projectionMatrix.elements[5],aspect=mapCam.aspect
 let depth=mapCam.matrixWorldInverse.elements[14]*-1
 let radius=sr*focal/Math.max(sr,depth),fraction=1,largest=0
@@ -488,10 +476,11 @@ let visible=exposedDisk(h/radius,r/radius)
 fraction*=visible
 if(1-visible>largest&&h>1e-6){
 largest=1-visible;u.edge.value.set(x*aspect+dx*r/h,y+dy*r/h)}}
-u.openDisk.value=fraction;u.power.value=power
+u.openDisk.value=fraction;u.power.value=power*gain
 glassScene.visible=power*fraction>.00001
-mapSunGlow.scale.setScalar(sr*8);corona.uniforms.phase.value=.012*performance.now()*.001
-corona.uniforms.intensity.value=.26+.74*Math.sqrt(fraction)
+corona.uniforms.span.value=span
+mapSunGlow.scale.setScalar(sr*span);corona.uniforms.phase.value=.05*performance.now()*.001
+corona.uniforms.intensity.value=(.26+.74*Math.sqrt(fraction))*gain
 }}
 let updateOptics
 function makePlanetTex(kind){
@@ -1772,8 +1761,8 @@ for(const {def,mesh} of mapBodies.values())readable(def,mesh,def.gas?18:11)
  const size=Math.max(base*SUN_DRAW,(8+9*detail)*z/focalPx)
  sizes.set('sun',size);scaled.push([atlasStar,atlasStar.scale.clone()]);atlasStar.scale.multiplyScalar(size/base)}
 try{
- updateOptics(local)
- mapSunGlow.scale.multiplyScalar(sizes.get('sun')/(E.SUN.r*MAP_SCALE))
+ // At whole-system scale the enlarged disk needs less glow, or it swallows the inner planets.
+ updateOptics(local,sizes.get('sun'),30-12*detail,1-.55*detail)
  // The nebula steps back as the whole system comes into view, so the bodies and labels carry the frame.
  mapSky.userData.use(output,1-.3*T.MathUtils.smoothstep(Math.log(distance),Math.log(300),Math.log(15000)))
  output.render(mapScene,mapCam)
