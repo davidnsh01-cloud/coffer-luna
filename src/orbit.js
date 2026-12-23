@@ -3569,6 +3569,20 @@ scene.add(m);return m}
 const luna=makeLuna()
 const skyChart=document.createElement('canvas'),chart=skyChart.getContext('2d')
 skyChart.style.pointerEvents='none';cv.after(skyChart)
+// The WebGL sky or the globe covers the whole view, so the old 2D backdrop is taken out of the page.
+$('#sky').style.display='none'
+// Each chart label is lettered once into its own small canvas, shadow included, and only copied after that.
+const chartInk=new Map()
+function chartLabel(name,color,dpr){
+let key=name+color+dpr,ink=chartInk.get(key)
+if(ink)return ink
+let c=document.createElement('canvas'),g=c.getContext('2d'),text=name.toUpperCase()
+// Tracked capitals. Where the canvas has no letterSpacing, hair spaces between the letters stand in for it.
+const pen=()=>{g.font='600 11px "Segoe UI",system-ui,-apple-system,sans-serif';g.textBaseline='middle';if('letterSpacing' in g)g.letterSpacing='1.5px';else text=[...name.toUpperCase()].join('\u200a')}
+pen();let wide=Math.ceil(g.measureText(text).width)
+c.width=(wide+16)*dpr;c.height=30*dpr;g.setTransform(dpr,0,0,dpr,0,0);pen()
+g.shadowColor='#02050e';g.shadowBlur=5;g.fillStyle=color;g.fillText(text,8,15);g.fillText(text,8,15)
+ink={c,wide};chartInk.set(key,ink);return ink}
 let chartPitch=.72,chartAngle=0,chartHits=[]
 const atlasCam=cam.clone()
 function skyVisible(){return scale*R<Math.hypot(Math.max(dx,innerWidth-dx),Math.max(dy,innerHeight-dy))*1.06}
@@ -3615,7 +3629,6 @@ let lunarScreen=luna.position.clone().project(atlasCam)
 moon.x=(1+lunarScreen.x)*w/2;moon.y=(1-lunarScreen.y)*h/2;moon.r=luna.scale.x*unit
 g.globalAlpha=1-smooth(.15,.24,zoom)
 // Chart lettering: small tracked capitals beside each body, a soft shadow instead of an outline.
-g.font='600 11px "Segoe UI",system-ui,-apple-system,sans-serif';g.textAlign='left';g.textBaseline='middle';g.letterSpacing='1.5px'
 let star=bodies.find(p=>p.b.star),shown=[]
 for(let point of bodies.sort((a,b)=>a.depth-b.depth)){
 let {x,y,r,b,depth}=point
@@ -3632,7 +3645,7 @@ if(b.ring){g.strokeStyle=b.color;g.beginPath();g.ellipse(x,y,size*1.65,size*.42,
 let placed=[],disks=shown.map(p=>[p.x,p.y,Math.max(p.r,p.b.star?9:p.b.gas?7:5)])
 const clear=(left,top,wide,skip)=>left>6&&top>6&&left+wide<w-6&&top+14<h-6&&!placed.some(([a,c,d])=>left<a+d+6&&a<left+wide+6&&Math.abs(top-c)<17)&&!disks.some(([a,c,d],i)=>i!==skip&&Math.hypot(a-Math.max(left,Math.min(left+wide,a)),c-Math.max(top,Math.min(top+14,c)))<d+3)
 shown.forEach((point,index)=>{
-let {x,y,b}=point,text=b.name.toUpperCase(),wide=g.measureText(text).width,rim=disks[index][2]+(b.star?12:8),pick=null
+let {x,y,b}=point,ink=chartLabel(b.name,b.star?'#ffe9bf':b.id==='earth'?'#a1efd6':'#dbe6ff',dpr),wide=ink.wide,rim=disks[index][2]+(b.star?12:8),pick=null
 // Beside the body first, then below and above, then further out on a hairline.
 let sides=b.star?[[0,1],[0,-1],[1,0],[-1,0]]:[[1,0],[-1,0],[0,1],[0,-1],[.7,.7],[-.7,.7],[.7,-.7],[-.7,-.7]]
 for(let reach of [0,14,30,48]){
@@ -3644,8 +3657,7 @@ if(!pick)return
 let [left,top,,ax,ay,reach,ux,uy]=pick
 placed.push([left,top,wide])
 if(reach){g.save();g.globalAlpha*=.4;g.strokeStyle='#cfe0ff';g.lineWidth=1;g.beginPath();g.moveTo(x+ux*(disks[index][2]+3),y+uy*(disks[index][2]+3));g.lineTo(ax-ux*4,ay-uy*4);g.stroke();g.restore()}
-g.save();g.shadowColor='#02050e';g.shadowBlur=5;g.fillStyle=b.star?'#ffe9bf':b.id==='earth'?'#a1efd6':'#dbe6ff'
-g.fillText(text,left,top+7);g.fillText(text,left,top+7);g.restore()})
+g.drawImage(ink.c,left-8,top-8,ink.c.width/dpr,ink.c.height/dpr)})
 g.globalAlpha=1}
 const targets=[Space.MOON,...Space.PLANETS.filter(b=>b.id!=='earth')]
 let logOwner='',surveyed=new Set(),lastScan=-1
