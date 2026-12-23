@@ -1266,6 +1266,34 @@ for(let i=0;i<segs;i++){let a=(i/segs)*tau;pts.push(new T.Vector3(Math.cos(a)*ra
 let geo=new T.BufferGeometry().setFromPoints(pts)
 return new T.LineLoop(geo,new T.LineBasicMaterial({color,transparent:true,opacity,depthWrite:false}))}
 
+// Orbit ring that fades with distance from the look point and at grazing angles, so the far sides of
+// big rings never pile into straight lines. The ring is brightest right behind its body and fades all the way round.
+// `opacity` stays a plain property for the callers.
+const orbitReach={value:1e9},orbitGraze={value:.1}
+function makeOrbitLine(radius,segs,color,opacity,body,centre){
+let pts=[],ang=[]
+for(let i=0;i<segs;i++){let a=(i/segs)*tau;pts.push(new T.Vector3(Math.cos(a)*radius,0,Math.sin(a)*radius));ang.push(a)}
+let geo=new T.BufferGeometry().setFromPoints(pts)
+geo.setAttribute('ang',new T.Float32BufferAttribute(ang,1))
+// The shader writes display values, so the tint is stored as sRGB.
+let u={tint:{value:new T.Color(color).lerp(new T.Color(0x9fb6e6),.5).convertLinearToSRGB()},opacity:{value:opacity},head:{value:0},reach:orbitReach,graze:orbitGraze}
+let mat=new T.ShaderMaterial({uniforms:u,transparent:true,depthWrite:false,
+vertexShader:`attribute float ang;varying float turn;varying vec3 world;
+void main(){turn=ang;vec4 w=modelMatrix*vec4(position,1.);world=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}`,
+fragmentShader:`uniform vec3 tint;uniform float opacity,head,reach,graze;varying float turn;varying vec3 world;
+void main(){
+ vec3 eye=cameraPosition-world;
+ // Far arcs of big rings are the ones that flatten into lines: let them go with distance and at grazing angles.
+ float fade=(1.-smoothstep(5.,20.,length(eye)/reach))*smoothstep(.0,graze,abs(normalize(eye).y));
+ float trail=pow(1.-mod(head-turn,6.2831853)/6.2831853,2.2);
+ gl_FragColor=vec4(mix(tint,vec3(1.),.3*trail*trail*trail),min(1.,opacity*fade*(.45+.75*trail)));
+}`})
+Object.defineProperty(mat,'opacity',{get:()=>u.opacity.value,set:v=>{u.opacity.value=v}})
+let line=new T.LineLoop(geo,mat)
+// Bodies move towards a growing map angle (their mean motion is negative in mission axes).
+line.onBeforeRender=()=>{let b=body(),c=centre?centre():null;u.head.value=Math.atan2(b.z-(c?c.z:0),b.x-(c?c.x:0))}
+return line}
+
 const skyNoise=`
 float hash(vec3 p){p=fract(p*.1031);p+=dot(p,p.yzx+33.33);return fract((p.x+p.y)*p.z);}
 float noise(vec3 p){
@@ -1379,9 +1407,9 @@ mapBodies.clear()
 let planets=E.PLANETS||[E.EARTH,E.MARS]
 for(let p of planets){
 let orbR=p.orbitR*MAP_SCALE
-let orbLine=makeCircleLine(orbR,240,new T.Color(p.color||'#8aa8d4').getHex(),.28)
-mapScene.add(orbLine)
 let mesh
+let orbLine=makeOrbitLine(orbR,240,new T.Color(p.color||'#8aa8d4').getHex(),.5,()=>mesh.position)
+mapScene.add(orbLine)
 if(p.id==='earth'){
 mesh=buildSeleneGlobeGroup({pinSize:1.5,pinOp:.35,reliefScale:.008,nightFloor:.34,fadeMap:0})
 mapEarth=mesh
@@ -1400,7 +1428,7 @@ mapScene.add(soiGrp)
 mapBodies.set(p.id,{def:p,mesh,soi:soiGrp,orbit:orbLine})}
 
 // Лунара orbiting Селена (3rd planet)
-mapMoonOrbit=makeCircleLine(E.MOON.orbitR*MAP_SCALE,160,0x9cb8dc,.36)
+mapMoonOrbit=makeOrbitLine(E.MOON.orbitR*MAP_SCALE,160,0x9cb8dc,.6,()=>mapMoon.position,()=>mapEarth.position)
 mapScene.add(mapMoonOrbit)
 let moonTex=makePlanetTex('moon')
 mapMoon=worldModel(moonTex)
@@ -1621,7 +1649,7 @@ toMapVec(earthP.x+bodyOrb.r*Math.cos(winAng),earthP.y+bodyOrb.r*Math.sin(winAng)
 mapTliRing.scale.setScalar(dotScale(mapTliRing.position)*2.2)}}
 
 toMapVec(shipHx,shipHy,shipHz,_mP1)
-mapCam.updateMatrixWorld();updateOptics();mapSky.userData.use(renderer,.5)
+mapCam.updateMatrixWorld();updateOptics();mapSky.userData.use(renderer,.5);orbitReach.value=1e9;orbitGraze.value=.015
 renderer.render(mapScene,mapCam);drawGlass(renderer)
 
 // Project 3D positions into clean 2D screen coordinates for crisp HUD labels
@@ -1768,7 +1796,7 @@ for(const {def,mesh} of mapBodies.values())readable(def,mesh,def.gas?18:11)
  sizes.set('sun',size);scaled.push([atlasStar,atlasStar.scale.clone()]);atlasStar.scale.multiplyScalar(size/base)}
 try{
  // At whole-system scale the enlarged disk needs less glow, or it swallows the inner planets.
- updateOptics(local,sizes.get('sun'),30-12*detail,1-.55*detail)
+ updateOptics(local,sizes.get('sun'),30-12*detail,1-.55*detail);orbitReach.value=distance;orbitGraze.value=.1
  // The nebula steps back as the whole system comes into view, so the bodies and labels carry the frame.
  mapSky.userData.use(output,1-.3*T.MathUtils.smoothstep(Math.log(distance),Math.log(300),Math.log(15000)))
  output.render(mapScene,mapCam)
