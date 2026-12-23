@@ -355,7 +355,7 @@ g.fillStyle=grad;g.fillRect(u-r,y-r,r*2,r*2)}}
 let tex=new T.CanvasTexture(g.canvas);tex.colorSpace=T.SRGBColorSpace;tex.wrapS=T.RepeatWrapping
 tex.userData.rocky=!gas
 return tex}
-function worldModel(tex){
+function worldModel(tex,selfLit=false){
 let rocky=tex.userData.rocky
 let geo=new T.SphereGeometry(1,128,80)
 if(rocky){
@@ -365,7 +365,9 @@ let x=pos.getX(i),y=pos.getY(i),z=pos.getZ(i)
 let h=.004*Math.sin(x*17+y*11)*Math.cos(z*23-y*18)+.002*Math.sin(z*53+x*39)
 pos.setXYZ(i,x*(1+h),y*(1+h),z*(1+h))}
 geo.computeVertexNormals()}
-return new T.Mesh(geo,new T.MeshStandardMaterial({map:tex,roughness:.93,emissiveMap:tex,emissive:0x777b8e,...(rocky?{bumpMap:tex,bumpScale:.003,flatShading:true}:{})}))}
+// On the system map the star alone lights a world, so it has a day side and a night side.
+// The close flight view keeps its self-lit look.
+return new T.Mesh(geo,new T.MeshStandardMaterial({map:tex,roughness:.93,...(selfLit?{emissiveMap:tex,emissive:0x777b8e}:{}),...(rocky?{bumpMap:tex,bumpScale:.003,flatShading:true}:{})}))}
 function solarModel(radius){
 let mat=new T.ShaderMaterial({uniforms:{phase:{value:0}},vertexShader:`
 varying vec3 v,n,eye;
@@ -552,11 +554,12 @@ g.save();g.translate(cx,cy);g.scale(1,ry/rx);g.fillStyle=gr;g.beginPath();g.arc(
 earthCloudTex=new T.CanvasTexture(c);earthCloudTex.colorSpace=T.SRGBColorSpace;earthCloudTex.wrapS=T.RepeatWrapping
 return earthCloudTex}
 
-function makeFresnelHalo(r,g,b,mult,radius=1.078){
+function makeFresnelHalo(r,g,b,mult,radius=1.078,sunlit=false){
+// On the system map the star sits at the origin, so the air glows only on the day limb.
 return new T.Mesh(new T.SphereGeometry(radius,64,40),new T.ShaderMaterial({
 side:T.BackSide,transparent:true,depthWrite:false,
-vertexShader:'varying vec3 v;void main(){v=normalMatrix*normal;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-fragmentShader:`varying vec3 v;void main(){gl_FragColor=vec4(${r},${g},${b},smoothstep(.0,.35,-v.z)*${mult});}`}))}
+vertexShader:'varying vec3 v;varying float day;void main(){v=normalMatrix*normal;'+(sunlit?'vec3 c=modelMatrix[3].xyz;day=dot(c,c)>1e-6?dot(normalize(mat3(modelMatrix)*normal),-normalize(c)):1.;':'day=1.;')+'gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+fragmentShader:`varying vec3 v;varying float day;void main(){gl_FragColor=vec4(${r},${g},${b},smoothstep(.0,.35,-v.z)*${mult}*(.06+.94*smoothstep(-.3,.45,day)));}`}))}
 
 function makeSeleneCragTex(){
 if(typeof cragMap!=='undefined'&&cragMap?.image?.data){
@@ -1067,7 +1070,7 @@ if(kind==='sun'){
 grp.add(solarModel(1))
 }else{
 let tex=makePlanetTex(texKind)
-let sph=worldModel(tex)
+let sph=worldModel(tex,true)
 sph.rotation.z=Math.PI*.5;grp.add(sph)
 if(bDef.ring)grp.add(makePlanetRing(bDef.ring[0],bDef.ring[1],texKind,bDef.ringTilt??.42))}
 planetMesh=grp;scene.add(planetMesh)
@@ -1361,8 +1364,9 @@ function initMapScene(){
 if(mapScene)return
 mapScene=new T.Scene()
 mapCam=new T.PerspectiveCamera(44,1,.12,95000)
-mapScene.add(new T.HemisphereLight(0xd8e8ff,0x2a3b58,.82))
-let sunPt=new T.PointLight(0xfff6e0,2.35,0,0);sunPt.position.set(0,0,0);mapScene.add(sunPt)
+// Only the star lights the system. A weak cold fill keeps night sides from vanishing into the sky.
+mapScene.add(new T.AmbientLight(0x7f9be0,.34))
+let sunPt=new T.PointLight(0xfff4e2,3.3,0,0);sunPt.position.set(0,0,0);mapScene.add(sunPt)
 mapSky=makeSky();mapScene.add(mapSky)
 
 // Central Star (Солярис)
@@ -1385,7 +1389,7 @@ mapEarth=mesh
 let grp=new T.Group(),tex=makePlanetTex(p.kind||'rock')
 let sph=worldModel(tex)
 grp.add(sph)
-if(p.halo){let [hr,hg,hb]=p.halo.split(',');grp.add(makeFresnelHalo(hr,hg,hb,'.56',1.09))}
+if(p.halo){let [hr,hg,hb]=p.halo.split(',');grp.add(makeFresnelHalo(hr,hg,hb,'.56',1.09,true))}
 if(p.ring){grp.add(makePlanetRing(p.ring[0],p.ring[1],p.kind||'saturn',p.ringTilt??.42))}
 mesh=grp}
 mesh.scale.setScalar(p.r*MAP_SCALE);mapScene.add(mesh)
@@ -1693,7 +1697,7 @@ mapEncSoi=null;mapEncDot=null;mapApDot=null;mapPeDot=null;mapTliRing=null;mapFoc
 if(renderer){try{renderer.dispose()}catch{};renderer=null}
 terrainMesh=padGroup=null;scene=null;cam=null;fog=null;shipFrame=null;shipSig='';shipMeta=null;planetBodyKind='';terrainBodyKind='';cloudGroup=null;puffs=[];lastW=lastH=lastDpr=0}
 
-let scopeRenderer
+let scopeRenderer,scopeLit=new WeakMap()
 function observe(body,unlocked){
 initMapScene()
 let model=(body.id==='moon'?mapMoon:mapBodies.get(body.id).mesh).clone()
@@ -1702,6 +1706,8 @@ scopeRenderer??=new T.WebGLRenderer({alpha:true,antialias:true})
 let out=scopeRenderer
 out.setSize(unlocked?640:112,unlocked?640:112,false)
 model.position.set(0,0,0);model.scale.setScalar(1);model.visible=true
+// The archive portrait keeps its even self-lit look: the map copy is lit by the star alone.
+model.traverse(m=>{let own=m.material;if(!own?.isMeshStandardMaterial)return;let lit=scopeLit.get(own);if(!lit){lit=own.clone();lit.emissiveMap=lit.map;lit.emissive.set(0x777b8e);scopeLit.set(own,lit)}m.material=lit})
 let key=new T.DirectionalLight(0xfff6de,2.6)
 key.position.set(-3,1.4,1.7)
 stage.add(model,key,new T.HemisphereLight(0xbad9ff,0x483444,.59))
