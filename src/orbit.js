@@ -745,17 +745,21 @@ vec3 ripple=texture2D(crags,uv+vec2(tide*.004,tide*.009)).rgb;
 float gloss=pow(max(0.,dot(pt,lightSpot)),46.);
 diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.002,.062,.21),.16)*(.85+.28*ripple.r)+vec3(.42,.79,1.)*gloss*(.1+.55*ripple.g);
 }
-if(spaceLit>0.){
-// Seen from space the star lights the ball: undo the painted land shade, then day, dusk and night.
+{
+// The star lights the block globe at every zoom it is drawn at, so night runs unbroken from the map out to space.
+// spaceLit only decides how the day side looks: the painted map shade up close, the star's own light from space.
 vec3 base=diffuseColor.rgb;
 if(!ocean)base/=.73+.35*max(0.,dot(globePoint,vec3(-.6,.65,.44)));
-float inc=dot(globePoint,solarRay),day=smoothstep(-.1,.2,inc);
-// Night is dark blue and the lamps carry it. The day side is a little richer, with a warm band at dusk.
-vec3 night=base*vec3(.04,.062,.15);
+float inc=dot(globePoint,solarRay);
+// Up close the terminator follows the curve the map uses for its light level. From space it is tighter.
+float day=smoothstep(mix(-.19,-.1,spaceLit),mix(.32,.2,spaceLit),inc);
+// Night is dark blue: as dark as the lit map gets after sunset up close, deeper from space where the lamps carry it.
+vec3 night=base*mix(vec3(.085,.115,.23),vec3(.04,.062,.15),spaceLit);
 vec3 vivid=base*(.94+.26*max(0.,inc));
 vivid=mix(vec3(dot(vivid,vec3(.3,.59,.11))),vivid,1.18);
-vec3 dusk=base*vec3(1.,.42,.15)*exp(-(inc-.03)*(inc-.03)*70.)*.5;
-diffuseColor.rgb=mix(diffuseColor.rgb,mix(night,vivid,day)+dusk,spaceLit);
+vec3 sunlit=mix(diffuseColor.rgb,vivid,spaceLit);
+vec3 dusk=base*vec3(1.,.42,.15)*exp(-(inc-.03)*(inc-.03)*70.)*.5*spaceLit;
+diffuseColor.rgb=mix(night,sunlit,day)+dusk;
 }`)}
 let edges=lines(blocks,L,0xffefd5,.92)
 // The border net follows the same day and night, or it would glow on the dark side.
@@ -764,7 +768,7 @@ sh.uniforms.solarRay={value:solarRay};sh.uniforms.spaceLit=spaceLit
 sh.vertexShader='varying vec3 spherePoint;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nspherePoint=position;')
 sh.fragmentShader='varying vec3 spherePoint;uniform float spaceLit;uniform vec3 solarRay;\n'+sh.fragmentShader.replace('#include <color_fragment>',`
 #include <color_fragment>
-diffuseColor.a*=mix(1.,.25+.75*smoothstep(-.1,.2,dot(normalize(spherePoint),solarRay)),spaceLit);`)}
+diffuseColor.a*=.25+.75*smoothstep(mix(-.19,-.1,spaceLit),mix(.32,.2,spaceLit),dot(normalize(spherePoint),solarRay));`)}
 return z=>{blocks.visible=z<4.3;lamps.visible=spaceLit.value>0;tiles.material.transparent=true;let alpha=1-smooth(2.55,4.25,z);tiles.material.opacity=alpha;edges.material.opacity=.85*alpha
 if(z<3){national.visible=false;shore.visible=false}}}
 
@@ -1046,8 +1050,9 @@ let used=new Set(list.flatMap(c=>c.near.map(n=>n.colorIndex))),idx=(r*7+3)%12
 for(let j=0;used.has(idx)&&j<12;j++)idx=(idx+5)%12
 for(let c of list)c.colorIndex=idx}
 const tide={value:0},lightSpot={value:V(0,0,1)}
-// Space lighting of the far globe: fully on once the planet is a ball in space, fully off from
-// SPACE_LIT_END inwards, so the map views keep their own look.
+// Space look of the far globe (star-lit day side, air, city lights): fully on once the planet is a ball in space,
+// fully off from SPACE_LIT_END inwards, where the day side keeps its painted map look. Night itself does not
+// depend on this: the block globe has a night side at every zoom it is drawn at.
 const SPACE_LIT_START=1.2,SPACE_LIT_END=1.9,spaceLit={value:0}
 function seaFloor(c){return c.r>=0?0:c.near.some(n=>n.r>=0)?.76:1.23+Math.min(2.7,(sea-c.h)*2)}
 function edgeDepth(p){return p.cells.some(c=>c.r>=0)?0:p.cells.reduce((a,b)=>a+seaFloor(b)/3,0)}
