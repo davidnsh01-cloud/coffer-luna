@@ -1470,9 +1470,9 @@ void main(){
 stars.frustumCulled=false;stars.renderOrder=-19
 let grp=new T.Group();grp.add(dome,stars)
 grp.userData.tex=tex
-// sunSize is the drawn radius of the star in map units. The star itself sits at the origin of the map.
-grp.userData.use=(output,gain,sunSize)=>{u.gain.value=gain;su.gain.value=.6+.4*gain;su.px.value=output.getPixelRatio();su.clock.value=performance.now()*.001
-let far=mapCam.position.length();su.sunWay.value.copy(mapCam.position).multiplyScalar(-1/Math.max(far,1e-6));su.sunWide.value=Math.atan(sunSize/Math.max(far,1e-6))}
+// sunSize is the drawn radius of the star in map units, sunAt the place it is drawn at when that is not the origin of the map.
+grp.userData.use=(output,gain,sunSize,sunAt)=>{u.gain.value=gain;su.gain.value=.6+.4*gain;su.px.value=output.getPixelRatio();su.clock.value=performance.now()*.001
+let way=su.sunWay.value.copy(sunAt||atlasStar.position).sub(mapCam.position),far=Math.max(way.length(),1e-6);way.multiplyScalar(1/far);su.sunWide.value=Math.atan(sunSize/far)}
 return grp}
 
 function initMapScene(){
@@ -1903,16 +1903,30 @@ const shown=T.MathUtils.smoothstep(turned,.04,.8)
 const size=Math.max(base*SUN_DRAW,Math.max(13+15*detail,beside)*starZ/focalPx)*Math.max(shown,1e-3)
 sizes.set('sun',size);scaled.push([atlasStar,atlasStar.scale.clone()]);atlasStar.scale.multiplyScalar(size/base)
 temporarily(atlasStar,'visible',shown>.04)
+// The sky camera stands further back than the magnified globe suggests, so a growing globe would cover a star that
+// is really far off to one side. The star keeps clear of the globe's rim, unless its true place at the globe's own
+// scale is behind the globe. It moves along its own direction from the globe, so the lit side still faces it.
+const starAt=atlasStar.position.clone()
+if(globe&&starZ>0){
+ const lens=mapCam.projectionMatrix.elements[5],p=starAt.clone().project(mapCam)
+ const x=(p.x-globe.x)*mapCam.aspect,y=p.y-globe.y,off=Math.hypot(x,y),ahead=-toStar.dot(toEye)
+ const real=ahead>1e-3?lens*Math.sqrt(Math.max(0,1-ahead*ahead))/ahead:Infinity
+ const clear=Math.min(real,globe.r+1.9*size*lens/starZ)
+ if(off<clear&&off>1e-5){
+  const push=(clear/off-1)*starZ/lens
+  starAt.addScaledVector(new T.Vector3(1,0,0).applyQuaternion(mapCam.quaternion),x*push).addScaledVector(new T.Vector3(0,1,0).applyQuaternion(mapCam.quaternion),y*push)}}
 // The lunar ring is drawn at the globe's own magnification, so it stays under the live moon.
 scaled.push([mapMoonOrbit,mapMoonOrbit.scale.clone()]);mapMoonOrbit.scale.setScalar(inset)
 try{
  // At whole-system scale the enlarged disk needs less glow, or it swallows the inner planets.
+ atlasStar.position.copy(starAt)
  updateOptics(local,sizes.get('sun'),undefined,shown>.04?(1-.2*detail)*shown:0);orbitReach.value=distance;orbitGraze.value=.1
  // The nebula steps back as the whole system comes into view, so the bodies and labels carry the frame.
- mapSky.userData.use(output,1-.35*T.MathUtils.smoothstep(Math.log(distance),Math.log(2500),Math.log(30000)),sizes.get('sun')*shown)
+ mapSky.userData.use(output,1-.35*T.MathUtils.smoothstep(Math.log(distance),Math.log(2500),Math.log(30000)),sizes.get('sun')*shown,starAt)
  output.render(mapScene,mapCam)
-}finally{for(const [mesh,scale] of scaled)mesh.scale.copy(scale);for(let [obj,key,v] of restore)obj[key]=v}
-return [...mapBodies.values()].map(e=>[e.def,e.mesh]).concat([[E.MOON,mapMoon],[E.SUN,new T.Object3D()]]).map(([b,m])=>{
+}finally{atlasStar.position.set(0,0,0);mapSunGlow.position.set(0,0,0);for(const [mesh,scale] of scaled)mesh.scale.copy(scale);for(let [obj,key,v] of restore)obj[key]=v}
+const starMark=new T.Object3D();starMark.position.copy(starAt)
+return [...mapBodies.values()].map(e=>[e.def,e.mesh]).concat([[E.MOON,mapMoon],[E.SUN,starMark]]).map(([b,m])=>{
 let p=m.position.clone().project(mapCam)
 return {b,x:(p.x+1)*innerWidth/2,y:(1-p.y)*innerHeight/2,r:(sizes.get(b.id)||b.r*MAP_SCALE)*innerHeight*mapCam.projectionMatrix.elements[5]/(-2*m.position.clone().applyMatrix4(mapCam.matrixWorldInverse).z),depth:p.z}})}
 return {observe,drawGlass,resetOrbit,overview,init,render,renderMap,orbit,zoomBy,mapOrbit,mapZoomBy,setMapFocus,buildRocketGroup,dispose}
