@@ -1998,10 +1998,11 @@ function readable(body,mesh,pixels){
 for(const {def,mesh} of mapBodies.values())readable(def,mesh,def.gas?18:11)
 // The star is drawn at SUN_DRAW of its mission radius, and never smaller than a readable disk: 13 px of radius,
 // up to 28 px once the whole system is in view. Beside the magnified globe it keeps a share of the globe's radius,
-// a larger one on a tall screen, where the globe itself is small.
+// a larger one on a tall screen, where the globe itself is small. In a low frame, a phone on its side, the globe is
+// small as well: there the star keeps 26 px, enough for its surface to show, until the globe itself has shrunk to 40.
 const base=E.SUN.r*MAP_SCALE,starZ=-atlasStar.position.clone().applyMatrix4(mapCam.matrixWorldInverse).z
 const globe=local&&inset>1.001?local('earth'):null,tall=innerWidth<innerHeight*.78
-const beside=globe?Math.min(tall?42:46,tall?Math.max(14,.32*globe.r*innerHeight*.5):.25*globe.r*innerHeight*.5):0
+const ball=globe?globe.r*innerHeight*.5:0,beside=globe?Math.min(tall?42:46,tall?Math.max(14,.32*ball):Math.max(Math.min(26,.65*ball),.25*ball)):0
 // The far sky camera would put a star that is really behind the viewer next to a fully lit globe.
 // As the view turns onto the day side the star shrinks and dies away.
 const toEye=new T.Vector3(0,0,1).applyQuaternion(mapCam.quaternion),toStar=atlasStar.position.clone().sub(mapEarth.position).normalize()
