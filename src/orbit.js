@@ -2896,10 +2896,17 @@ if(openingSelection&&!homing&&zoom===opened.zoom&&center.equals(opened.center))o
 dirty=true}
 function camera(){
 let w=innerWidth,h=innerHeight
+scale=Math.min((mobile?w:w-260)*.414,h*(mobile?.295:.365))*zoom/R
 dx=mobile?w*.49:(w+(side.hidden?0:264))/2;dy=mobile&&!side.hidden?h*.39:h*.49
+// On a phone the open panel takes the lower half of the screen. The globe is lifted to stand clear of it, as far as
+// the star above the globe stays under the top bar and its pill (116 px). In that state the star is drawn nearer
+// to the globe, see panelSky().
+if(panelSky()&&zoom<1.1){
+ let star=Math.min(42,Math.max(14,.32*scale*R))
+ let lifted=Math.min(dy,Math.max(side.getBoundingClientRect().top-6-scale*R,120+star+PANEL_SKY*.44*h/2))
+ dy+=(lifted-dy)*(1-smooth(.75,1.1,zoom))}
 let inset=smooth(.14,.42,zoom)
 dx=w/2+(dx-w/2)*inset;dy=h/2+(dy-h/2)*inset+h*.28*directorTilt*smooth(900,5000,zoom)
-scale=Math.min((mobile?w:w-260)*.414,h*(mobile?.295:.365))*zoom/R
 tilt=Math.min(1.37,.43*smooth(70,220,zoom)+.36*smooth(200,470,zoom)+(following>=0&&streetCam?.33:0)+directorTilt*smooth(300,1050,zoom))
 basis()
 if(directorAnchor){
@@ -3144,6 +3151,7 @@ let m=$('#mobile');if(!m)return
 m.hidden=!side.hidden
 m.textContent=(currentCell?.r>=0&&own()?(side.querySelector('#mayor .mPage .action')?.textContent.includes('Получить')?'✓ Награда':'Мэрия'):'▲ Инфо')+(currentCell&&currentCell.r>=0?' · '+nameOf(id):'')
 m.classList.toggle('fold',side.hidden)}
+const panelSky=()=>mobile&&!side.hidden&&innerWidth<=580&&innerWidth<innerHeight*.78
 function setAsideHidden(hide){
 side.hidden=!!hide
 syncAsideBtn()
@@ -3646,7 +3654,7 @@ let dist=Space.EARTH.r*1e-5*h/(2*Math.tan(22*pi/180)*scale*R)
 // Up close the sky is seen from skyPlan.reach, further back than the magnified globe. The true distance joins in
 // gradually over the whole pull-back, so the sky drifts with the zoom and never stands still like a backdrop.
 // A directed shot keeps the older rule: the sky holds its zoom-0.30 distance.
-let hold=directorSky?0:skyPlan.reach
+let hold=directorSky?0:panelSky()?skyPlan.near:skyPlan.reach
 let skyDistance=hold?Math.hypot(hold,dist):dist*(1+(zoom/.30-1)*smooth(.26,.36,zoom))
 let inset=hold?skyDistance/dist:1
 Flight3D.overview.skyFocus(dx,dy,zoom<.15?0:scale*R)
@@ -4793,11 +4801,14 @@ const opened={zoom:0,center:V()}
 // A phone on its side has the clock where the star would stand, so there the star sits lower, at 0.62 x 0.12.
 // `phase` is the angle star-planet-camera the opening settled on, and `reach` the distance from which the star
 // appears at `off` for that phase. The plan is kept between frames and renewed when the window changes.
-const skyPlan={phase:1.42,off:0,turn:0,reach:0}
+// With the panel open on a tall phone there is less room above the globe: the star keeps its direction and stands
+// at PANEL_SKY of its distance from the globe, seen from `near` instead of `reach`.
+const skyPlan={phase:1.42,off:0,turn:0,reach:0,near:0},PANEL_SKY=.75
 function localSky(phase=skyPlan.phase){
 let aspect=innerWidth/innerHeight,tall=aspect<.78,lens=Math.tan(22*pi/180)
-let x=(tall?.46:.62)*aspect*lens,y=(tall?.44:innerHeight<520?.12:.42)*lens,off=Math.atan(Math.hypot(x,y))
-return Object.assign(skyPlan,{phase,off,turn:Math.atan2(y,x),reach:Space.EARTH.orbitR*1e-5*Math.sin(phase+off)/Math.sin(off)})}
+let x=(tall?.46:.62)*aspect*lens,y=(tall?.44:innerHeight<520?.12:.42)*lens,off=Math.atan(Math.hypot(x,y)),close=Math.atan(PANEL_SKY*Math.hypot(x,y))
+const from=angle=>Space.EARTH.orbitR*1e-5*Math.sin(phase+angle)/Math.sin(angle)
+return Object.assign(skyPlan,{phase,off,turn:Math.atan2(y,x),reach:from(off),near:from(close)})}
 function openingView(){
 openingSelection=true;homing=null
 flight=zoomAt=null;following=-1;streetCam=false;lastActivity=performance.now()
