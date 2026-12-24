@@ -1379,8 +1379,10 @@ void main(){
  // +1 at the point of the ring nearest to the camera, -1 at the farthest.
  float depth=size>0.?clamp(((viewMatrix*w).z-(viewMatrix*vec4(modelMatrix[3].xyz,1.)).z)/size,-1.,1.):1.;
  front=smoothstep(-1.,1.,depth);
- // size*projection/far is the radius of the arc on screen, in screen heights.
- keep=mix(1.,smoothstep(.02,.02+2.2*graze,abs(eye.y)/away)*(1.-smoothstep(4.,14.,away/reach))*(1.-smoothstep(.6,1.5,size*projectionMatrix[1][1]*.5/away)),kind.x);
+ // size*projection/far is the radius of the arc on screen, in screen heights. The distance is the nearer of the
+ // vertex and the ring centre: the far side of a ring too large for the frame is a flat, near-straight line
+ // and fades with the rest.
+ keep=mix(1.,smoothstep(.02,.02+2.2*graze,abs(eye.y)/away)*(1.-smoothstep(4.,14.,away/reach))*(1.-smoothstep(.6,1.5,size*projectionMatrix[1][1]*.5/min(away,length((viewMatrix*vec4(modelMatrix[3].xyz,1.)).xyz)))),kind.x);
  // The ribbon swells behind the body and on the near half.
  span=wide*(1.+.45*calm*look.y*exp(-fract((head-turn)/6.2831853)/look.z))*(1.-kind.z*.36*(1.-front));
  gl_Position=c;gl_Position.xy+=vec2(-dir.y,dir.x)*side*span*px*2./view*c.w;
