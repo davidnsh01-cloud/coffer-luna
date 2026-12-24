@@ -1393,7 +1393,7 @@ void main(){
  span=wide*(1.+.45*calm*look.y*exp(-fract((head-turn)/6.2831853)/look.z))*(1.-kind.z*.36*(1.-front));
  gl_Position=c;gl_Position.xy+=vec2(-dir.y,dir.x)*side*span*px*2./view*c.w;
 }`
-const ORBIT_FS=`uniform vec3 tint,cool,star,kind;uniform vec4 look,form;uniform float opacity,head,px,clock,drift,wide,calm;
+const ORBIT_FS=`uniform vec3 tint,cool,star,kind;uniform vec4 look,form;uniform float opacity,head,px,clock,drift,wide,calm,through;
 varying float turn,side,span,keep,front;
 float hash(float n){return fract(sin(n*91.17)*43758.5453);}
 void main(){
@@ -1429,7 +1429,8 @@ void main(){
  }
  // Where the layers add up past full brightness the colour keeps its hue: the head of a trail is not a white bar.
  c/=max(1.,max(c.r,max(c.g,c.b)));
- float glare=star.z>0.?smoothstep(star.z,star.z*2.4,length(gl_FragCoord.xy-star.xy)):1.;
+ // through is the share of the star's glare a line is spared.
+ float glare=star.z>0.?mix(smoothstep(star.z,star.z*2.4,length(gl_FragCoord.xy-star.xy)),1.,through):1.;
  gl_FragColor=vec4(c*(opacity*keep*glare*(1.-smoothstep(.86,1.,abs(side)))),1.);
 }`
 // Where the star is on screen and how large it is drawn, for the glare rule. The star sits at the origin of the map.
@@ -1440,10 +1441,11 @@ let z=-_orbP.set(0,0,0).applyMatrix4(camera.matrixWorldInverse).z
 _orbP.set(0,0,0).project(camera)
 orbitLens.star.value.set((_orbP.x+1)*v.x/2,(_orbP.y+1)*v.y/2,atlasStar?.visible&&z>0?E.SUN.r*MAP_SCALE*atlasStar.scale.x*camera.projectionMatrix.elements[5]*v.y/(2*z):-1)}
 // look: thread level, trail gain, trail length in turns, mote gain. form: core px, halo px, halo gain, beads per turn.
-// kind: ring rules on, dotted, near-far contrast.
+// kind: ring rules on, dotted, near-far contrast. through: the share of the star's glare the line is spared. With the
+// whole system on a phone the home ring lies inside that glare, and it is the one ring that has to be found.
 const ORBIT_LOOKS={
 planet:{look:[.12,.95,.1,.55],form:[.85,3.2,.3,48],kind:[1,0,.55],drift:.11,mix:.35},
-home:{look:[.3,1,.11,.8],form:[1,3.8,.4,48],kind:[1,0,.45],drift:.11,mix:1},
+home:{look:[.3,1,.11,.8],form:[1,3.8,.4,48],kind:[1,0,.45],drift:.11,mix:1,through:.75},
 moon:{look:[.16,.7,.1,0],form:[.8,2.8,.26,0],kind:[1,0,.5],mix:.5},
 soi:{look:[.42,0,1e3,0],form:[.8,2.4,.2,96],kind:[1,1,0],mix:1},
 mark:{look:[.85,0,1e3,0],form:[.95,2.8,.34,0],kind:[0,0,0],mix:1},
@@ -1456,7 +1458,7 @@ let slim=lowPower&&s.look[1]>0?.67:1,form=[s.form[0],s.form[1]*slim,s.form[2]*sl
 // The shader writes display values, so colours are stored as sRGB. The trail colour is the body's own, a little richer.
 let tint=new T.Color(color).convertLinearToSRGB(),hsl={};tint.getHSL(hsl);tint.setHSL(hsl.h,Math.min(1,hsl.s*1.2+.1),cl(hsl.l,.56,.7))
 let u={tint:{value:tint},cool:{value:new T.Color(0x9fb6e6).convertLinearToSRGB().lerp(tint,s.mix)},look:{value:new T.Vector4(...s.look)},form:{value:new T.Vector4(...form)},kind:{value:new T.Vector3(...s.kind)},
-drift:{value:s.drift||0},wide:{value:form[1]*2.4},size:{value:0},head:{value:0},opacity:{value:1},reach:orbitReach,graze:orbitGraze,...orbitLens}
+drift:{value:s.drift||0},wide:{value:form[1]*2.4},through:{value:s.through||0},size:{value:0},head:{value:0},opacity:{value:1},reach:orbitReach,graze:orbitGraze,...orbitLens}
 let mat=new T.ShaderMaterial({uniforms:u,vertexShader:ORBIT_VS,fragmentShader:ORBIT_FS,transparent:true,depthWrite:false,side:T.DoubleSide,extensions:{derivatives:true},
 // The line is screened over the frame and not added to it: on black the two are the same, and across the nebula a
 // trail keeps its own colour where the sum would be white.
