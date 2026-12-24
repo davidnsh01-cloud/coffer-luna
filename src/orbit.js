@@ -719,16 +719,17 @@ let lampU={spaceLit,solarRay:{value:null},px:{value:1},show:{value:1}}
 let lamps=new T.Points(lampGeo,new T.ShaderMaterial({uniforms:lampU,transparent:true,depthWrite:false,blending:T.AdditiveBlending,
 vertexShader:`attribute vec2 glow;uniform vec3 solarRay;uniform float spaceLit,px,show;varying vec4 ink;
 void main(){
- // Lamps come on once the sun is below the horizon.
- float lit=glow.x*spaceLit*(1.-smoothstep(-.24,-.07,dot(normalize(position),solarRay)));
+ // Lamps come on once the sun is below the horizon, at every zoom the block globe is drawn at.
+ float lit=glow.x*(1.-smoothstep(-.24,-.07,dot(normalize(position),solarRay)));
  // Towards the limb the lamps are seen through more air and stack up edge-on, so they dim there.
  lit*=smoothstep(.06,.55,normalize(normalMatrix*position).z);
  ink=vec4(mix(vec3(1.,.55,.2),vec3(1.,.76,.4),glow.y),lit*show);
  gl_PointSize=px;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
 }`,fragmentShader:`varying vec4 ink;
 void main(){float r=length(gl_PointCoord-.5)*2.;gl_FragColor=vec4(ink.rgb,ink.a*(.5*exp(-r*r*9.)+.13*exp(-r*r*2.2))*(1.-smoothstep(.8,1.,r)));}`}))
-// A small far ball has no room for separate lamps: they shrink and fade out with it.
-lamps.onBeforeRender=()=>{lampU.solarRay.value=solarRay;lampU.px.value=renderer.getPixelRatio()*Math.max(2,Math.min(9,scale*R*.034));lampU.show.value=smooth(14,70,scale*R)}
+// A small far ball has no room for separate lamps: they shrink and fade out with it. Up close they leave with the blocks.
+let lampFade=1
+lamps.onBeforeRender=()=>{lampU.solarRay.value=solarRay;lampU.px.value=renderer.getPixelRatio()*Math.max(2,Math.min(9,scale*R*.034));lampU.show.value=smooth(14,70,scale*R)*lampFade}
 // Drawn after the tiles, which are rebuilt and blended whenever the map changes.
 lamps.renderOrder=2;blocks.add(lamps)
 tiles.material.onBeforeCompile=sh=>{
@@ -772,7 +773,7 @@ sh.vertexShader='varying vec3 spherePoint;\n'+sh.vertexShader.replace('#include 
 sh.fragmentShader='varying vec3 spherePoint;uniform float spaceLit;uniform vec3 solarRay;\n'+sh.fragmentShader.replace('#include <color_fragment>',`
 #include <color_fragment>
 diffuseColor.a*=.25+.75*smoothstep(mix(-.19,-.1,spaceLit),mix(.32,.2,spaceLit),dot(normalize(spherePoint),solarRay));`)}
-return z=>{blocks.visible=z<4.3;lamps.visible=spaceLit.value>0;tiles.material.transparent=true;let alpha=1-smooth(2.55,4.25,z);tiles.material.opacity=alpha;edges.material.opacity=.85*alpha
+return z=>{blocks.visible=z<4.3;tiles.material.transparent=true;let alpha=1-smooth(2.55,4.25,z);tiles.material.opacity=alpha;edges.material.opacity=.85*alpha;lampFade=alpha
 if(z<3){national.visible=false;shore.visible=false}}}
 
 function urban(p,k,l,i){
