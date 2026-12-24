@@ -3618,7 +3618,7 @@ c.width=(wide+16)*dpr;c.height=30*dpr;g.setTransform(dpr,0,0,dpr,0,0);pen()
 g.shadowColor='#02050e';g.shadowBlur=5;g.fillStyle=color;g.fillText(text,8,15);g.fillText(text,8,15)
 ink={c,wide};chartInk.set(key,ink);return ink}
 let chartPitch=.72,chartAngle=0,chartHits=[]
-const atlasCam=cam.clone()
+const atlasCam=cam.clone(),chartSpot=V()
 function skyVisible(){return scale*R<Math.hypot(Math.max(dx,innerWidth-dx),Math.max(dy,innerHeight-dy))*1.06}
 function drawAtlas(){
 if(!skyVisible()&&skyChart.hidden)return
@@ -3647,7 +3647,7 @@ let inset=hold?skyDistance/dist:1
 Flight3D.skyFocus(dx,dy,zoom<.15?0:scale*R)
 let bodies=Flight3D.overview(renderer,t,skyDistance,chartAngle,chartPitch,w/h,fade,zoom<.15?null:id=>{
 if(id==='earth')return {x:2*dx/w-1,y:1-2*dy/h,r:2*scale*R/h}
-let p=luna.position.clone().project(cam)
+let p=chartSpot.copy(luna.position).project(cam)
 return {x:p.x,y:p.y,r:luna.visible?2*luna.scale.x*scale/h:0}},lunarTime(),mapFrame,inset)
 let earth=bodies.find(p=>p.b.id==='earth'),moon=bodies.find(p=>p.b.id==='moon')
 let cx=dx+(earth.x-dx)*fade,cy=dy+(earth.y-dy)*fade
@@ -3661,7 +3661,7 @@ if(zoom<.15&&inset<1.02){
 luna.position.copy(center).multiplyScalar(moon.depth<earth.depth?R*1.5:-R*1.5).addScaledVector(right,(moon.x-cx)/unit).addScaledVector(north,(cy-moon.y)/unit)
 luna.scale.setScalar(moon.r/unit)}
 earth.x=cx;earth.y=cy;earth.r=unit*R
-let lunarScreen=luna.position.clone().project(atlasCam)
+let lunarScreen=chartSpot.copy(luna.position).project(atlasCam)
 moon.x=(1+lunarScreen.x)*w/2;moon.y=(1-lunarScreen.y)*h/2;moon.r=luna.scale.x*unit
 g.globalAlpha=1-smooth(.15,.24,zoom)
 // Chart lettering: small tracked capitals beside each body, a soft shadow instead of an outline.
