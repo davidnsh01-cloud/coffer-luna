@@ -2890,7 +2890,9 @@ renderer.setPixelRatio(Math.min(devicePixelRatio,handheld?1.65:1.35));renderer.s
 if(typeof CityAtmosphere!=='undefined')CityAtmosphere.resize(w,h)
 let sky=$('#sky'),g=sky.getContext('2d');sky.width=w;sky.height=h;seed=76
 cosmos(g,w,h);for(let i=0;i<0;i++){g.fillStyle='rgba(220,230,255,'+rand()*.8+')';g.beginPath();g.arc(rand()*w,rand()*h,rand()*1.2,0,7);g.fill()}
-localSky()
+// An opening nobody has touched yet is composed again for the new shape of the window, or the star could end
+// up under the interface after a phone is turned. Otherwise only the sky's distance follows the new shape.
+if(openingSelection&&!homing&&zoom===opened.zoom&&center.equals(opened.center))openingView();else localSky()
 dirty=true}
 function camera(){
 let w=innerWidth,h=innerHeight
@@ -4781,6 +4783,7 @@ renderer.shadowMap.needsUpdate=true
 try{renderer.render(scene,cam)}
 finally{renderer.setScissorTest(false);g.removeFromParent();clear(g);geo.dispose()}}
 let openingSelection=false
+const opened={zoom:0,center:V()}
 // Composition of the local sky. `off` and `turn` say where the star sits in the frame: its angle from the view
 // axis and its direction on screen, from 0.62 x 0.42 half-screens in landscape and 0.46 x 0.44 in portrait.
 // `phase` is the angle star-planet-camera the opening settled on, and `reach` the distance from which the star
@@ -4830,6 +4833,7 @@ right.set(1,0,0).applyQuaternion(pose)
 east.crossVectors(up,center).normalize()
 bearing=Math.atan2(top.crossVectors(east,right).dot(center),east.dot(right))
 previousNormal=center.clone();lastBearing=bearing
+opened.zoom=zoom;opened.center.copy(center)
 camera()}
 async function start(){
 if(online){if(!token){let a=new Uint8Array(24);crypto.getRandomValues(a);token=Array.from(a,x=>x.toString(16).padStart(2,'0')).join('');localStorage.setItem(location.pathname,token)}
