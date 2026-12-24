@@ -1503,7 +1503,7 @@ overview.skyFocus=(x,y,r)=>{skyGlobe.set(x,y,r)}
 // Sky dome and stars at infinity in one frame of reference: they turn with the planets and never slide.
 function makeSky(){
 let tex=new T.Texture();tex.generateMipmaps=false;tex.minFilter=tex.magFilter=T.LinearFilter;tex.wrapS=T.RepeatWrapping
-let u={sky:{value:tex},gain:{value:1},ready:{value:0},laps:{value:3},cut:{value:new T.Vector2(.05,.4)},focus:{value:new T.Vector3()}}
+let u={sky:{value:tex},gain:{value:1},ready:{value:0},laps:{value:3},cut:{value:new T.Vector2(.05,.4)},focus:{value:new T.Vector3()},sun:{value:new T.Vector4(0,0,1,0)}}
 // The picture is decoded once and shared by every sky built later.
 if(typeof Image!=='undefined'){
  if(!skyPicture){skyPicture=new Image();skyPicture.src=SKY_NEBULA}
@@ -1512,7 +1512,7 @@ if(typeof Image!=='undefined'){
  if(skyPicture.complete&&skyPicture.naturalWidth)show();else{let waiting=skyPicture;waiting.addEventListener('load',show,{once:true});waiting.addEventListener('error',()=>{if(skyPicture===waiting)skyPicture=null},{once:true})}}
 let dome=new T.Mesh(new T.BoxGeometry(2,2,2),new T.ShaderMaterial({uniforms:u,side:T.BackSide,depthTest:false,depthWrite:false,
 vertexShader:'varying vec3 ray;void main(){ray=position;gl_Position=(projectionMatrix*vec4(mat3(viewMatrix)*position,1.)).xyww;gl_Position.z=gl_Position.w*.9999;}',
-fragmentShader:`uniform sampler2D sky;uniform float gain,ready,laps;uniform vec2 cut;uniform vec3 focus;varying vec3 ray;
+fragmentShader:`uniform sampler2D sky;uniform float gain,ready,laps;uniform vec2 cut;uniform vec3 focus;uniform vec4 sun;varying vec3 ray;
 void main(){
  vec3 d=normalize(ray);
  // The panorama goes \`laps\` times round the sky at that fraction of its size: three times in a wide frame, five in a
@@ -1526,6 +1526,9 @@ void main(){
  gas*=smoothstep(cut.x,cut.y,max(gas.r,max(gas.g,gas.b)))*vec3(.84,.96,1.08);
  // Right around the live globe the gas steps back, so the planet is not competing with the ribbon behind it.
  gas*=mix(.3,1.,smoothstep(1.,2.,length(gl_FragCoord.xy-focus.xy)/max(focus.z,.001)));
+ // It steps back round the star as well, out to a few disks: a bright knot of the ribbon beside the disk would burn
+ // to white there and bury the star's own streamers. sun is the way to the star and the angle its disk covers.
+ gas*=mix(.16,1.,smoothstep(1.,6.5,acos(clamp(dot(d,sun.xyz),-1.,1.))/max(sun.w,1e-5)));
  vec3 c=vec3(.008,.011,.028)+gas*gain*ready;
  // Break up 8-bit banding in the dark gradients.
  c+=(fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453)-.5)/200.;
@@ -1570,7 +1573,8 @@ let grp=new T.Group();grp.add(dome,stars)
 grp.userData.tex=tex
 // sunSize is the drawn radius of the star in map units, sunAt the place it is drawn at when that is not the origin of the map.
 grp.userData.use=(output,gain,sunSize,sunAt)=>{u.gain.value=gain;su.gain.value=.6+.4*gain;su.px.value=output.getPixelRatio();su.clock.value=performance.now()*.001
-let way=su.sunWay.value.copy(sunAt||atlasStar.position).sub(mapCam.position),far=Math.max(way.length(),1e-6);way.multiplyScalar(1/far);su.sunWide.value=Math.atan(sunSize/far)}
+let way=su.sunWay.value.copy(sunAt||atlasStar.position).sub(mapCam.position),far=Math.max(way.length(),1e-6);way.multiplyScalar(1/far);su.sunWide.value=Math.atan(sunSize/far)
+u.sun.value.set(way.x,way.y,way.z,su.sunWide.value)}
 return grp}
 
 function initMapScene(){
