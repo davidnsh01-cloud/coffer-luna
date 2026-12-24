@@ -4809,7 +4809,10 @@ zoom=goal=Math.max(.32,Math.min(.68,Math.min(innerWidth*(aspect<.78?.226:.148),i
 // Where to stand. The selected town has to be on the visible disk, well clear of the limb. Among the places that
 // show it, take the one with the most daylight in view: 60 to 81 degrees round from the star when the town has
 // day, further round when it has night, so that the terminator crosses the disk and the town sits among the
-// lamps. Stand about as high over the orbital plane as the nebula ribbon lies under it (SKY_DIP in flight3d.js),
+// lamps. A night town does not pull the view past 101 degrees, where two fifths of the disk are still lit: it
+// moves out towards the limb instead, as far as its label still shows (0.45). Only in the small hours, when even
+// that is not enough, does the view go further round. Stand about as high over the orbital plane as the nebula
+// ribbon lies under it (SKY_DIP in flight3d.js),
 // which puts the ribbon behind the planet, and keep the system's north towards the top of the frame.
 let {off,turn}=localSky(),orbit=Space.planetPos("earth",systemTime),au=Space.EARTH.orbitR*1e-5
 let star=V(-orbit.x,0,orbit.y).normalize(),town=currentCell.v.clone().applyQuaternion(globeToMap),side=V().crossVectors(up,star).normalize()
@@ -4824,7 +4827,7 @@ top.copy(across).multiplyScalar(Math.sin(turn)).addScaledVector(along,Math.cos(t
 for(let phase=.7;phase<2.32;phase+=.027)for(let round=0;round<tau;round+=.0524){
 stand(phase,round)
 let facing=back.dot(town),lift=Math.asin(back.y)
-let cost=30*Math.max(0,.62-facing)+Math.max(0,phase-1.42,1.05-phase)+.6*Math.abs(lift-.27)-.1*facing-.15*top.y
+let cost=90*Math.max(0,.45-facing)+12*Math.max(0,.62-facing)+40*Math.max(0,phase-1.76)+Math.max(0,phase-1.42,1.05-phase)+.6*Math.abs(lift-.27)-.1*facing-.15*top.y
 if(cost<least){least=cost;frame=[phase,round]}}
 stand(...frame);localSky(frame[0])
 let look=new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(east,top,back)),angles=new T.Euler().setFromQuaternion(look,'YXZ')
