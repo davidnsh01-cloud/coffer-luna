@@ -498,11 +498,17 @@ let corona=new T.ShaderMaterial({transparent:true,depthWrite:false,blending:T.Ad
 uniforms:{intensity:{value:1},clock:{value:0},span:{value:16},grain:{value:60}},
 vertexShader:`varying vec2 offset;uniform float span;
 void main(){
- offset=position.xy*span;
- vec4 eye=modelViewMatrix*vec4(0.,0.,0.,1.);
- float size=length(modelMatrix[0].xyz),near=min(size/span*1.03,-eye.z*.5),k=(eye.z+near)/eye.z;
- eye.xy=(eye.xy+position.xy*size)*k;eye.z+=near;
- gl_Position=projectionMatrix*eye;
+ // Away from the middle of the frame a sphere is drawn as an ellipse. The quad therefore faces the star along the
+ // line of sight and not the screen: a circle on it is a cone round that line, as the outline of the sphere is, so
+ // the mask, the rim and the glow keep to the true limb anywhere in the frame.
+ vec3 c=(modelViewMatrix*vec4(0.,0.,0.,1.)).xyz;
+ float far=length(c),size=length(modelMatrix[0].xyz),ball=size/span;
+ vec3 back=-c/far,ex=normalize(cross(vec3(0.,1.,0.),back)),ey=cross(back,ex);
+ // The outline is where the sight line touches the sphere, a little nearer than its centre.
+ offset=position.xy*span*sqrt(max(0.,1.-ball*ball/(far*far)));
+ // Drawn just in front of the sphere, shrunk towards the eye so that it covers the same part of the frame.
+ vec3 p=(c+(ex*position.x+ey*position.y)*size)*(1.-min(ball*1.03,far*.5)/far);
+ gl_Position=projectionMatrix*vec4(p,1.);
 }`,fragmentShader:`varying vec2 offset;uniform float intensity,clock,span,grain;
 ${SOLAR_NOISE}
 // A loop of plasma standing on the limb at angle ang: w is its half-width along the limb, h its height.
