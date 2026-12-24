@@ -3082,7 +3082,9 @@ function rideHome(){
 // Anything else that moves the view ends the ride.
 if(flight||following>=0||!center.equals(homing.at)){homing=null;return}
 let f=smooth(Math.log(homing.z0),Math.log(1.5),Math.log(zoom))
-homing.at.copy(center.copy(homing.from).lerp(homing.to,f).normalize())
+// Along the great circle: a straight blend of the two directions passes near nothing when they are opposite.
+let axis=V().crossVectors(homing.from,homing.to);if(axis.lengthSq()<1e-9)axis.crossVectors(homing.from,Math.abs(homing.from.y)<.9?up:V(1,0,0))
+homing.at.copy(center.copy(homing.from).applyAxisAngle(axis.normalize(),homing.from.angleTo(homing.to)*f).normalize())
 if(f>=1)homing=null}
 // A stationary tile needs no matrix traversal when its entire footprint is offscreen.
 let viewFrustum=new T.Frustum(),viewMatrix=new T.Matrix4(),tileMatrix=new T.Matrix4()
