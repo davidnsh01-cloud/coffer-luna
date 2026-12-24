@@ -943,7 +943,12 @@ updateFlights()
 for(let [i,o] of airways.entries()){
 let t=(.19+ticker/16+i*.31)%1,v=o.at(t),g=o.jet
 g.position.copy(v);g.up.copy(v).normalize();g.lookAt(o.at(t+.003));g.scale.setScalar(Math.min(23/scale,R*o.angle*.07))
-g.visible=v.dot(center)>0||zoom<2}
+g.visible=v.dot(center)>0||zoom<2
+// A route climbs a fifth of the planet's radius. Where it would rise over the limb it showed as a stray stroke
+// beside the globe, so with the whole globe in view it fades before any part of it leaves the disk.
+let over=0
+if(zoom<3)for(let k=1;k<8;k++){let p=o.at(k/8),c=p.dot(center);over=Math.max(over,(p.lengthSq()-c*c)/(R*R))}
+o.line.material.opacity=.93*(1-smooth(.9,1,over));o.line.visible=over<1}
 let list=Object.keys(s.players),key=list.map(u=>playerName(u)+s.players[u].ids.join(',')+connected(u)).join('|')
 if(key!==namePins.dataset.key){
 namePins.dataset.key=key;namePins.innerHTML=''
