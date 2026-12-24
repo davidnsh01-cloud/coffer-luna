@@ -369,33 +369,85 @@ geo.computeVertexNormals()}
 // On the system map the star alone lights a world, so it has a day side and a night side.
 // A cold floor of its own colours keeps the night side readable against the sky. The close flight view keeps its self-lit look.
 return new T.Mesh(geo,new T.MeshStandardMaterial({map:tex,roughness:.93,emissiveMap:tex,emissive:selfLit?0x777b8e:0x45547a,...(rocky?{bumpMap:tex,bumpScale:.003,flatShading:true}:{})}))}
-function solarModel(radius){
-let mat=new T.ShaderMaterial({uniforms:{phase:{value:0},show:{value:1}},vertexShader:`
-varying vec3 v,n,eye;
-void main(){v=normal;n=normalMatrix*normal;vec4 p=modelViewMatrix*vec4(position,1.);eye=-p.xyz;gl_Position=projectionMatrix*p;}`,
-fragmentShader:`
-varying vec3 v,n,eye;uniform float phase,show;
+// The star's own clock. It runs in real time, whether or not the orbits are paused. A capture can pin it.
+const starClock=()=>globalThis.seleneSunClock??performance.now()*.001
+// Radius in device pixels of a sphere of `size` world units at the place of `obj`, as `camera` draws it into `output`.
+const _diskAt=new T.Vector3(),_diskBuf=new T.Vector2()
+function diskPixels(obj,size,output,camera){
+const lens=camera.projectionMatrix.elements[5],depth=-_diskAt.setFromMatrixPosition(obj.matrixWorld).applyMatrix4(camera.matrixWorldInverse).z
+return size*lens*output.getDrawingBufferSize(_diskBuf).y*.5/(camera.isPerspectiveCamera?Math.max(size,depth):1)}
+const SOLAR_NOISE=`
 float hash(vec3 p){p=fract(p*.1031);p+=dot(p,p.yzx+33.33);return fract((p.x+p.y)*p.z);}
 float noise(vec3 p){
 vec3 a=floor(p),f=fract(p);f=f*f*(3.-2.*f);vec3 d=vec3(1,0,0);
 return mix(mix(mix(hash(a),hash(a+d),f.x),mix(hash(a+d.yxz),hash(a+vec3(1,1,0)),f.x),f.y),
-mix(mix(hash(a+d.yzx),hash(a+vec3(1,0,1)),f.x),mix(hash(a+vec3(0,1,1)),hash(a+1.),f.x),f.y),f.z);}
+mix(mix(hash(a+d.yzx),hash(a+vec3(1,0,1)),f.x),mix(hash(a+vec3(0,1,1)),hash(a+1.),f.x),f.y),f.z);}`
+// A self-lit sphere with a procedural photosphere: white-hot centre, gold, then deep orange at the limb,
+// convection cells that boil, a few spot groups and brighter patches, all turning slowly about the pole.
+// Detail follows the size on screen. `grain` is the disk radius in device pixels: below about 20 only the
+// limb gradient is left, cells come in above that, fine cells and spots once the disk is large.
+function solarModel(radius){
+let mat=new T.ShaderMaterial({uniforms:{clock:{value:0},grain:{value:60}},vertexShader:`
+varying vec3 v,n,eye;
+void main(){v=normal;n=normalMatrix*normal;vec4 p=modelViewMatrix*vec4(position,1.);eye=-p.xyz;gl_Position=projectionMatrix*p;}`,
+fragmentShader:`
+varying vec3 v,n,eye;uniform float clock,grain;
+${SOLAR_NOISE}
+vec3 hash3(vec3 p){p=fract(p*vec3(.1031,.1030,.0973));p+=dot(p,p.yxz+33.33);return fract((p.xxy+p.yxx)*p.zyx);}
+// 1 inside a convection cell, 0 in the dark lane between two cells. The cell centres wander with time.
+float cells(vec3 p,float t){
+ vec3 a=floor(p),f=fract(p);float near=8.,next=8.;
+ for(int i=-1;i<=1;i++)for(int j=-1;j<=1;j++)for(int k=-1;k<=1;k++){
+  vec3 g=vec3(float(i),float(j),float(k)),r=g+.5+.4*sin(t+6.2831*hash3(a+g))-f;
+  float d=dot(r,r);
+  if(d<near){next=near;near=d;}else if(d<next)next=d;}
+ return smoothstep(0.,.5,sqrt(next)-sqrt(near));}
+// A spot group at c on the unit sphere: one dark core and two smaller ones beside it. Returns the distance to the
+// nearest core in units of its size, so 0 is the middle of a spot and 1 its outer edge.
+float group(vec3 q,vec3 c,float size){
+ vec3 e=normalize(cross(c,vec3(.3,1.,.2))),f=cross(c,e);
+ vec2 uv=vec2(dot(q-c,e),dot(q-c,f))/size;
+ float d=min(length(uv),min(length(uv-vec2(1.7,.5))*1.8,length(uv+vec2(1.3,1.))*2.4));
+ return dot(q,c)>0.?d:9.;}
+vec3 ramp(float t){
+ vec3 c=mix(vec3(.46,.06,.01),vec3(.93,.26,.03),smoothstep(.10,.38,t));
+ c=mix(c,vec3(1.,.52,.07),smoothstep(.36,.58,t));
+ c=mix(c,vec3(1.,.78,.26),smoothstep(.56,.78,t));
+ c=mix(c,vec3(1.,.94,.66),smoothstep(.76,1.,t));
+ return mix(c,vec3(1.,1.,.93),smoothstep(1.,1.25,t));}
 void main(){
-// Golden disk: bright centre, deep orange limb, and a net of bright granule edges coarse enough to read at 25 px.
-vec3 p=normalize(v);float mu=max(0.,dot(normalize(n),normalize(eye)));
-vec3 q=p*2.6+vec3(0.,phase*.016,0.);
-float warp=noise(q*1.4+5.);
-float a=noise(q*1.9+warp*1.3),b=noise(q*4.1-warp+phase*.03);
-float net=1.-abs(2.*a-1.);
-net=mix(net,1.-abs(2.*b-1.),.38);
-${lowPower?'':'net=net*.84+.16*noise(q*9.+phase*.05);'}
-float k=smoothstep(.34,.92,net),limb=pow(mu,.5);
-vec3 col=mix(vec3(.93,.33,.04),vec3(1.,.63,.13),smoothstep(0.,.6,limb));
-col=mix(col,vec3(1.,.95,.66),k*(.3+.7*limb));
-col*=.8+.2*limb;
-gl_FragColor=vec4(min(col,vec3(1.)),show);}`})
-let m=new T.Mesh(new T.SphereGeometry(radius,96,64),mat)
-m.onBeforeRender=()=>{mat.uniforms.phase.value=performance.now()*.001}
+ vec3 p=normalize(v);float mu=max(0.,dot(normalize(n),normalize(eye)));
+ float turn=clock*.011,cs=cos(turn),sn=sin(turn);
+ vec3 q=vec3(p.x*cs-p.z*sn,p.y,p.x*sn+p.z*cs);
+ float coarse=smoothstep(20.,46.,grain),fine=smoothstep(60.,130.,grain),marks=smoothstep(24.,56.,grain);
+ // Limb darkening carries the volume: the heat falls from the centre to the rim.
+ // A small disk stays hotter to its edge, so at a distance it reads as a light and not as an orange ball.
+ float far=1.-smoothstep(26.,58.,grain);
+ float heat=mix(.36+.74*pow(mu,1.4),.68+.56*mu,far);
+ // Large slow mottling, then the cells.
+ float m=.6*noise(q*2.3+vec3(0.,clock*.021,0.))+.4*noise(q*5.3-vec3(clock*.034,0.,0.));
+ heat*=.86+.28*m;
+ float g=cells(q*9.+m*.8,clock*.5);
+ ${lowPower?'':'g=mix(g,cells(q*5.3+1.9,clock*.36),.35);'}
+ heat*=mix(1.,.83+.21*g,coarse);
+ ${lowPower?'':'heat*=mix(1.,.87+.17*cells(q*21.+3.7,clock*.8),fine*(.35+.65*mu));'}
+ // Four small spot groups ride round with the surface, so one or two are in view at a time.
+ float d=min(min(group(q,vec3(.56,.31,.77),.068),group(q,vec3(-.71,-.27,.65),.052)),min(group(q,vec3(-.36,.35,-.86),.06),group(q,vec3(.76,-.21,-.61),.047)));
+ heat+=marks*.07*(1.-smoothstep(1.,3.2,d));
+ // A thin hot line right at the limb, at least a pixel and a half wide.
+ float rim=(1.-sqrt(max(0.,1.-mu*mu)))*grain;
+ heat+=.2*(1.-smoothstep(0.,max(1.5,.035*grain),rim));
+ vec3 col=ramp(heat);
+ col=mix(col,vec3(.66,.27,.05),marks*.75*(1.-smoothstep(.62,1.,d)));
+ col=mix(col,vec3(.24,.07,.02),marks*.9*(1.-smoothstep(.22,.56,d)));
+ // Fading out, the star is added to the sky and melts from the rim inwards. It never turns into a dark disk.
+ gl_FragColor=vec4(col,1.);}`})
+// The disk is small on screen most of the time. A dense sphere there is all sub-pixel triangles, and each of them
+// runs the surface shader for a whole pixel block, so the mesh is kept coarse.
+let m=new T.Mesh(new T.SphereGeometry(radius,lowPower?40:64,lowPower?26:40),mat)
+m.onBeforeRender=(output,scene,camera)=>{
+mat.uniforms.clock.value=starClock()
+mat.uniforms.grain.value=diskPixels(m,radius*m.matrixWorld.getMaxScaleOnAxis(),output,camera)}
 return m}
 // Fraction of a unit solar disk not occulted by a disk of radius r.
 function exposedDisk(d,r){
@@ -437,37 +489,72 @@ void main(){
  gl_FragColor=vec4(rgb,max(rgb.r,max(rgb.g,rgb.b)));
 }`})
 let plane=new T.Mesh(new T.PlaneGeometry(2,2),glass);plane.frustumCulled=false;glassScene.add(plane)
-// Additive glow in units of the drawn disk radius. It starts below the brightness of the limb, stays gold,
-// and is gone by the edge of the quad. A few thin rays of uneven length sit in it.
+// Light around the star, in units of the drawn disk radius, added to the frame. From the limb outwards: a thin hot
+// rim, a tight gold glow, a wider orange one, and streamers of uneven length that drift. The quad stands just in
+// front of the sphere, so a soft bloom also falls on the middle of the disk. Up close two plasma arcs lift off the limb.
+// Everything is gone by the edge of the quad.
 let corona=new T.ShaderMaterial({transparent:true,depthWrite:false,blending:T.AdditiveBlending,
-uniforms:{intensity:{value:1},phase:{value:0},span:{value:12}},
+uniforms:{intensity:{value:1},clock:{value:0},span:{value:16},grain:{value:60}},
 vertexShader:`varying vec2 offset;uniform float span;
 void main(){
  offset=position.xy*span;
  vec4 eye=modelViewMatrix*vec4(0.,0.,0.,1.);
- eye.xy+=position.xy*length(modelMatrix[0].xyz);
+ float size=length(modelMatrix[0].xyz),near=min(size/span*1.03,-eye.z*.5),k=(eye.z+near)/eye.z;
+ eye.xy=(eye.xy+position.xy*size)*k;eye.z+=near;
  gl_Position=projectionMatrix*eye;
-}`,fragmentShader:`varying vec2 offset;uniform float intensity,phase,span;
+}`,fragmentShader:`varying vec2 offset;uniform float intensity,clock,span,grain;
+${SOLAR_NOISE}
+// A loop of plasma standing on the limb at angle ang: w is its half-width along the limb, h its height.
+float arc(vec2 p,float ang,float w,float h,float thick){
+ float c=cos(ang),s=sin(ang);vec2 q=vec2(c*p.x+s*p.y-.985,c*p.y-s*p.x);
+ float d=abs(length(vec2(q.y/w,q.x/h))-1.)*min(w,h),up=q.x/h;
+ return (exp(-d/thick)+.22*exp(-d/(thick*5.)))*smoothstep(-.03,.08,up)*(1.-.5*smoothstep(0.,1.,up));}
 void main(){
  float r=length(offset),edge=span*.5;
  if(r>=edge)discard;
- float s=max(0.,r-1.),a=atan(offset.y,offset.x);
- float glow=.5*exp(-s*2.2)+.3/(1.+s*s*1.3);
- // Six long and six short rays, each a narrow lobe that thins out with distance.
- float tall=pow(abs(cos(a*3.+.35)),520.),brief=pow(abs(cos(a*3.+1.92)),380.);
- float rays=tall*(.7+.3*sin(a*2.+1.+phase))*exp(-s*.8)+brief*.6*exp(-s*1.5);
- glow+=.26*rays*smoothstep(0.,.25,s);
- // Nothing is added over the disk itself, so its surface stays readable.
- glow*=smoothstep(.9,1.02,r)*(1.-smoothstep(edge*.4,edge,r));
- vec3 tint=mix(vec3(1.,.84,.5),vec3(1.,.58,.2),smoothstep(0.,3.,s));
- gl_FragColor=vec4(tint,glow*intensity);
+ float s=r-1.,o=max(0.,s),a=atan(offset.y,offset.x),t=clock;
+ vec2 dir=offset/max(r,1e-4);
+ // Broad lobes decide how far the light reaches in each direction. Finer strands bend a little as they leave.
+ float lobe=noise(vec3(dir*1.3+7.,t*.03)),reach=.4+3.2*lobe*lobe;
+ float bent=a+.2*o*(lobe-.5)+.12*sin(o*1.1+lobe*9.);
+ vec2 way=vec2(cos(bent),sin(bent));
+ float strand=noise(vec3(way*4.3,t*.05-o*.2+3.));
+ ${lowPower?'':'strand*=.75+.5*noise(vec3(way*9.5,o*.45-t*.08));'}
+ float stream=(.18+1.5*lobe*lobe)*(.3+1.25*strand)*exp(-o/reach);
+ // A small disk gets a tighter, stronger glow, so it still reads as a light and not as a dot.
+ float small=1.-smoothstep(14.,58.,grain);
+ float tight=(.34+.5*small)*exp(-o*3.3),wide=(.26+.2*small)*exp(-o*.7);
+ vec3 gold=vec3(1.,.86,.52),orange=vec3(1.,.52,.17),ember=vec3(.92,.30,.10);
+ vec3 c=mix(vec3(1.,.66,.28),gold,small)*tight+mix(orange,ember,smoothstep(1.,5.,o))*wide;
+ c+=mix(gold,orange,smoothstep(0.,2.2,o))*.34*stream;
+ // The rim line is at least a pixel and a half wide.
+ float line=max(1.5/grain,.011);
+ c+=vec3(1.,.42,.12)*.45*exp(-o/line);
+ // None of this falls on the disk: light added to its orange limb would clip to a yellow ring.
+ c*=smoothstep(-.5*line,.5*line,s);
+ // Bloom over the disk: the centre burns towards white.
+ c+=vec3(1.,.93,.78)*(.17+.2*small)*pow(max(0.,1.-r*r),1.3);
+ float loops=smoothstep(20.,46.,grain);
+ if(loops>0.){
+  float breath=1.+.07*sin(t*.31);
+  c+=loops*vec3(1.,.46,.16)*(.8*arc(offset,.83,.12,.36*breath,max(line*.55,.007))+.7*arc(offset,3.62,.08,.11/breath,max(line*.5,.006)));}
+ // Where the layers add up past full brightness the colour keeps its hue, so the rim stays orange and does not clip to yellow.
+ c/=max(1.,max(c.r,c.g));
+ c*=(1.-smoothstep(edge*.45,edge,r))*intensity;
+ // A little noise breaks the steps of the long gradient on the dark sky.
+ c+=(hash(vec3(gl_FragCoord.xy,1.7))-.5)/255.;
+ gl_FragColor=vec4(max(c,0.),1.);
 }`})
 mapSunGlow=new T.Mesh(new T.PlaneGeometry(1,1),corona)
+mapSunGlow.onBeforeRender=(output,scene,camera)=>{
+corona.uniforms.clock.value=starClock()
+corona.uniforms.grain.value=diskPixels(mapSunGlow,mapSunGlow.scale.x/corona.uniforms.span.value,output,camera)}
 mapScene.add(mapSunGlow)
-return (local,drawn,span=9,gain=1)=>{
-let p=new T.Vector3().project(mapCam),d=mapCam.position.length(),sr=drawn||E.SUN.r*MAP_SCALE
+// The star is drawn wherever atlasStar stands: at the centre of the map, or where overview() has moved it for the frame.
+return (local,drawn,span=lowPower?12:16,gain=1)=>{
+let at=atlasStar.position,p=at.clone().project(mapCam),d=mapCam.position.length(),sr=drawn||E.SUN.r*MAP_SCALE
 let focal=mapCam.projectionMatrix.elements[5],aspect=mapCam.aspect
-let depth=mapCam.matrixWorldInverse.elements[14]*-1
+let depth=-at.clone().applyMatrix4(mapCam.matrixWorldInverse).z
 let radius=sr*focal/Math.max(sr,depth),fraction=1,largest=0
 let source=u.source.value.set(p.x*aspect,p.y)
 u.aspect.value=aspect;u.radius.value=radius;u.edge.value.copy(source)
@@ -487,7 +574,7 @@ largest=1-visible;u.edge.value.set(x*aspect+dx*r/h,y+dy*r/h)}}
 u.openDisk.value=fraction;u.power.value=power*gain
 glassScene.visible=power*fraction>.00001
 corona.uniforms.span.value=span
-mapSunGlow.scale.setScalar(sr*span);corona.uniforms.phase.value=.05*performance.now()*.001
+mapSunGlow.position.copy(at);mapSunGlow.scale.setScalar(sr*span);mapSunGlow.visible=gain>.004
 corona.uniforms.intensity.value=(.26+.74*Math.sqrt(fraction))*gain
 }}
 let updateOptics
@@ -1797,22 +1884,24 @@ function readable(body,mesh,pixels){
 for(const {def,mesh} of mapBodies.values())readable(def,mesh,def.gas?18:11)
 // The star is drawn at SUN_DRAW of its mission radius, and never smaller than a readable disk.
 // Beside the magnified globe it keeps about a fifth of the globe's radius, so it still reads as the light source.
-{const base=E.SUN.r*MAP_SCALE,z=-atlasStar.position.clone().applyMatrix4(mapCam.matrixWorldInverse).z
- const beside=local&&inset>1.001?Math.min(40,.21*local('earth').r*innerHeight*.5):0
- const size=Math.max(base*SUN_DRAW,Math.max(8+9*detail,beside)*z/focalPx)
- sizes.set('sun',size);scaled.push([atlasStar,atlasStar.scale.clone()]);atlasStar.scale.multiplyScalar(size/base)}
+const base=E.SUN.r*MAP_SCALE,starZ=-atlasStar.position.clone().applyMatrix4(mapCam.matrixWorldInverse).z
+const globe=local&&inset>1.001?local('earth'):null
+const beside=globe?Math.min(40,.21*globe.r*innerHeight*.5):0
 // The far sky camera would put a star that is really behind the viewer next to a fully lit globe.
-// It fades out as the view turns onto the day side.
-let shown=1
-if(local&&inset>1.001){
- const toStar=atlasStar.position.clone().sub(mapEarth.position).normalize(),toEye=new T.Vector3(0,0,1).applyQuaternion(mapCam.quaternion)
- shown=1-T.MathUtils.smoothstep(toStar.dot(toEye),.5,.8)*cl((inset-1)*4,0,1)}
-temporarily(atlasStar.material,'transparent',shown<1);temporarily(atlasStar,'visible',shown>.004);temporarily(atlasStar.material.uniforms.show,'value',shown)
+// As the view turns onto the day side the star shrinks and dies away.
+const toEye=new T.Vector3(0,0,1).applyQuaternion(mapCam.quaternion),toStar=atlasStar.position.clone().sub(mapEarth.position).normalize()
+const turned=globe?1-T.MathUtils.smoothstep(toStar.dot(toEye),.5,.8)*cl((inset-1)*4,0,1):1
+// It fades by size alone: the disk stays opaque and bright while it shrinks to a point, and below a pixel or so it is
+// not drawn at all. Nothing is blended, so no dark or see-through disk can be left behind on the sky.
+const shown=T.MathUtils.smoothstep(turned,.04,.8)
+const size=Math.max(base*SUN_DRAW,Math.max(8+9*detail,beside)*starZ/focalPx)*Math.max(shown,1e-3)
+sizes.set('sun',size);scaled.push([atlasStar,atlasStar.scale.clone()]);atlasStar.scale.multiplyScalar(size/base)
+temporarily(atlasStar,'visible',shown>.04)
 // The lunar ring is drawn at the globe's own magnification, so it stays under the live moon.
 scaled.push([mapMoonOrbit,mapMoonOrbit.scale.clone()]);mapMoonOrbit.scale.setScalar(inset)
 try{
  // At whole-system scale the enlarged disk needs less glow, or it swallows the inner planets.
- updateOptics(local,sizes.get('sun'),12,(1-.45*detail)*shown);orbitReach.value=distance;orbitGraze.value=.1
+ updateOptics(local,sizes.get('sun'),undefined,shown>.04?(1-.2*detail)*shown:0);orbitReach.value=distance;orbitGraze.value=.1
  // The nebula steps back as the whole system comes into view, so the bodies and labels carry the frame.
  mapSky.userData.use(output,1-.35*T.MathUtils.smoothstep(Math.log(distance),Math.log(2500),Math.log(30000)),sizes.get('sun')*shown)
  output.render(mapScene,mapCam)
