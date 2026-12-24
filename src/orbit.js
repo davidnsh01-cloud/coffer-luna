@@ -2905,10 +2905,11 @@ scale=Math.min((mobile?w:w-260)*.414,h*(mobile?.295:.365))*zoom/R
 dx=mobile?w*.49:(w+(side.hidden?0:264))/2;dy=mobile&&!side.hidden?h*.39:h*.49
 // On a phone the open panel takes the lower half of the screen. The globe is lifted to stand clear of it, as far as
 // the star above the globe stays under the top bar and its pill (116 px). In that state the star is drawn nearer
-// to the globe, see panelSky().
+// to the globe, see panelSky(). The lift does not follow the card's own height: the card grows and shrinks with
+// the cell under the middle of the globe, and the globe would jump with it during a drag.
 if(panelSky()&&zoom<1.1){
  let star=Math.min(42,Math.max(14,.32*scale*R))
- let lifted=Math.min(dy,Math.max(side.getBoundingClientRect().top-6-scale*R,120+star+PANEL_SKY*.44*h/2))
+ let lifted=Math.min(dy,120+star+PANEL_SKY*.44*h/2)
  dy+=(lifted-dy)*(1-smooth(.75,1.1,zoom))}
 let inset=smooth(.14,.42,zoom)
 dx=w/2+(dx-w/2)*inset;dy=h/2+(dy-h/2)*inset+h*.28*directorTilt*smooth(900,5000,zoom)
