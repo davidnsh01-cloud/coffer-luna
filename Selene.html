@@ -8705,7 +8705,8 @@ drag=99;dirty=true;return}
 if(drag<(e.pointerType==="touch"?8:4)||satPress&&e.pointerType!=='mouse'&&drag<=12)return
 if(zoom<.14){
 // Rotate in the current screen plane so a first drag cannot reset roll.
-const pose=cam.quaternion.clone().multiply(new T.Quaternion().setFromEuler(new T.Euler((y-b)*.005,(x-a)*.005,0,'YXZ')))
+// The atlas may have levelled the view: turn in the frame that is on screen, then carry the turn back to the camera.
+const twist=Flight3D.atlasTwist(),pose=cam.quaternion.clone().multiply(twist).multiply(new T.Quaternion().setFromEuler(new T.Euler((y-b)*.005,(x-a)*.005,0,'YXZ'))).multiply(twist.clone().invert())
 center.set(0,0,1).applyQuaternion(pose)
 right.set(1,0,0).applyQuaternion(pose)
 previousNormal=center.clone();lastBearing=bearing
@@ -9062,7 +9063,7 @@ const SUN_DRAW=.5
 // SKY_TURN is its longitude offset, in thirds of a turn.
 const SKY_DIP=.5,SKY_TURN=.245
 let mapSky=null
-let mapTrajLine=null,mapTrajGeo=null,mapTrajPos=null
+let mapTrajLine=null,mapTrajPos=null
 let mapEncSoi=null,mapEncDot=null,mapApDot=null,mapPeDot=null,mapTliRing=null
 let mapYaw=Math.PI-.32,mapPitch=.28,mapDist=12.5,mapDistCur=12.5,mapTarget=new T.Vector3(),mapTargetCur=new T.Vector3(),mapFocusLast='',mapSnap=true
 const _mP1=new T.Vector3(),_mP2=new T.Vector3(),_mProj=new T.Vector3(),_qInvEarth=new T.Quaternion()
@@ -9273,33 +9274,85 @@ geo.computeVertexNormals()}
 // On the system map the star alone lights a world, so it has a day side and a night side.
 // A cold floor of its own colours keeps the night side readable against the sky. The close flight view keeps its self-lit look.
 return new T.Mesh(geo,new T.MeshStandardMaterial({map:tex,roughness:.93,emissiveMap:tex,emissive:selfLit?0x777b8e:0x45547a,...(rocky?{bumpMap:tex,bumpScale:.003,flatShading:true}:{})}))}
-function solarModel(radius){
-let mat=new T.ShaderMaterial({uniforms:{phase:{value:0},show:{value:1}},vertexShader:`
-varying vec3 v,n,eye;
-void main(){v=normal;n=normalMatrix*normal;vec4 p=modelViewMatrix*vec4(position,1.);eye=-p.xyz;gl_Position=projectionMatrix*p;}`,
-fragmentShader:`
-varying vec3 v,n,eye;uniform float phase,show;
+// The star's own clock. It runs in real time, whether or not the orbits are paused. A capture can pin it.
+const starClock=()=>globalThis.seleneSunClock??performance.now()*.001
+// Radius in device pixels of a sphere of `size` world units at the place of `obj`, as `camera` draws it into `output`.
+const _diskAt=new T.Vector3(),_diskBuf=new T.Vector2()
+function diskPixels(obj,size,output,camera){
+const lens=camera.projectionMatrix.elements[5],depth=-_diskAt.setFromMatrixPosition(obj.matrixWorld).applyMatrix4(camera.matrixWorldInverse).z
+return size*lens*output.getDrawingBufferSize(_diskBuf).y*.5/(camera.isPerspectiveCamera?Math.max(size,depth):1)}
+const SOLAR_NOISE=`
 float hash(vec3 p){p=fract(p*.1031);p+=dot(p,p.yzx+33.33);return fract((p.x+p.y)*p.z);}
 float noise(vec3 p){
 vec3 a=floor(p),f=fract(p);f=f*f*(3.-2.*f);vec3 d=vec3(1,0,0);
 return mix(mix(mix(hash(a),hash(a+d),f.x),mix(hash(a+d.yxz),hash(a+vec3(1,1,0)),f.x),f.y),
-mix(mix(hash(a+d.yzx),hash(a+vec3(1,0,1)),f.x),mix(hash(a+vec3(0,1,1)),hash(a+1.),f.x),f.y),f.z);}
+mix(mix(hash(a+d.yzx),hash(a+vec3(1,0,1)),f.x),mix(hash(a+vec3(0,1,1)),hash(a+1.),f.x),f.y),f.z);}`
+// A self-lit sphere with a procedural photosphere: white-hot centre, gold, then deep orange at the limb,
+// convection cells that boil, a few spot groups and brighter patches, all turning slowly about the pole.
+// Detail follows the size on screen. `grain` is the disk radius in device pixels: below about 20 only the
+// limb gradient is left, cells come in above that, fine cells and spots once the disk is large.
+function solarModel(radius){
+let mat=new T.ShaderMaterial({uniforms:{clock:{value:0},grain:{value:60}},vertexShader:`
+varying vec3 v,n,eye;
+void main(){v=normal;n=normalMatrix*normal;vec4 p=modelViewMatrix*vec4(position,1.);eye=-p.xyz;gl_Position=projectionMatrix*p;}`,
+fragmentShader:`
+varying vec3 v,n,eye;uniform float clock,grain;
+${SOLAR_NOISE}
+vec3 hash3(vec3 p){p=fract(p*vec3(.1031,.1030,.0973));p+=dot(p,p.yxz+33.33);return fract((p.xxy+p.yxx)*p.zyx);}
+// 1 inside a convection cell, 0 in the dark lane between two cells. The cell centres wander with time.
+float cells(vec3 p,float t){
+ vec3 a=floor(p),f=fract(p);float near=8.,next=8.;
+ for(int i=-1;i<=1;i++)for(int j=-1;j<=1;j++)for(int k=-1;k<=1;k++){
+  vec3 g=vec3(float(i),float(j),float(k)),r=g+.5+.4*sin(t+6.2831*hash3(a+g))-f;
+  float d=dot(r,r);
+  if(d<near){next=near;near=d;}else if(d<next)next=d;}
+ return smoothstep(0.,.5,sqrt(next)-sqrt(near));}
+// A spot group at c on the unit sphere: one dark core and two smaller ones beside it. Returns the distance to the
+// nearest core in units of its size, so 0 is the middle of a spot and 1 its outer edge.
+float group(vec3 q,vec3 c,float size){
+ vec3 e=normalize(cross(c,vec3(.3,1.,.2))),f=cross(c,e);
+ vec2 uv=vec2(dot(q-c,e),dot(q-c,f))/size;
+ float d=min(length(uv),min(length(uv-vec2(1.7,.5))*1.8,length(uv+vec2(1.3,1.))*2.4));
+ return dot(q,c)>0.?d:9.;}
+vec3 ramp(float t){
+ vec3 c=mix(vec3(.46,.06,.01),vec3(.93,.26,.03),smoothstep(.10,.38,t));
+ c=mix(c,vec3(1.,.52,.07),smoothstep(.36,.58,t));
+ c=mix(c,vec3(1.,.78,.26),smoothstep(.56,.78,t));
+ c=mix(c,vec3(1.,.94,.66),smoothstep(.76,1.,t));
+ return mix(c,vec3(1.,1.,.93),smoothstep(1.,1.25,t));}
 void main(){
-// Golden disk: bright centre, deep orange limb, and a net of bright granule edges coarse enough to read at 25 px.
-vec3 p=normalize(v);float mu=max(0.,dot(normalize(n),normalize(eye)));
-vec3 q=p*2.6+vec3(0.,phase*.016,0.);
-float warp=noise(q*1.4+5.);
-float a=noise(q*1.9+warp*1.3),b=noise(q*4.1-warp+phase*.03);
-float net=1.-abs(2.*a-1.);
-net=mix(net,1.-abs(2.*b-1.),.38);
-${lowPower?'':'net=net*.84+.16*noise(q*9.+phase*.05);'}
-float k=smoothstep(.34,.92,net),limb=pow(mu,.5);
-vec3 col=mix(vec3(.93,.33,.04),vec3(1.,.63,.13),smoothstep(0.,.6,limb));
-col=mix(col,vec3(1.,.95,.66),k*(.3+.7*limb));
-col*=.8+.2*limb;
-gl_FragColor=vec4(min(col,vec3(1.)),show);}`})
-let m=new T.Mesh(new T.SphereGeometry(radius,96,64),mat)
-m.onBeforeRender=()=>{mat.uniforms.phase.value=performance.now()*.001}
+ vec3 p=normalize(v);float mu=max(0.,dot(normalize(n),normalize(eye)));
+ float turn=clock*.011,cs=cos(turn),sn=sin(turn);
+ vec3 q=vec3(p.x*cs-p.z*sn,p.y,p.x*sn+p.z*cs);
+ float coarse=smoothstep(20.,46.,grain),fine=smoothstep(60.,130.,grain),marks=smoothstep(24.,56.,grain);
+ // Limb darkening carries the volume: the heat falls from the centre to the rim.
+ // A small disk stays hotter to its edge, so at a distance it reads as a light and not as an orange ball.
+ float far=1.-smoothstep(26.,58.,grain);
+ float heat=mix(.36+.74*pow(mu,1.4),.68+.56*mu,far);
+ // Large slow mottling, then the cells.
+ float m=.6*noise(q*2.3+vec3(0.,clock*.021,0.))+.4*noise(q*5.3-vec3(clock*.034,0.,0.));
+ heat*=.86+.28*m;
+ float g=cells(q*9.+m*.8,clock*.5);
+ ${lowPower?'':'g=mix(g,cells(q*5.3+1.9,clock*.36),.35);'}
+ heat*=mix(1.,.83+.21*g,coarse);
+ ${lowPower?'':'heat*=mix(1.,.87+.17*cells(q*21.+3.7,clock*.8),fine*(.35+.65*mu));'}
+ // Four small spot groups ride round with the surface, so one or two are in view at a time.
+ float d=min(min(group(q,vec3(.56,.31,.77),.068),group(q,vec3(-.71,-.27,.65),.052)),min(group(q,vec3(-.36,.35,-.86),.06),group(q,vec3(.76,-.21,-.61),.047)));
+ heat+=marks*.07*(1.-smoothstep(1.,3.2,d));
+ // A thin hot line right at the limb, at least a pixel and a half wide.
+ float rim=(1.-sqrt(max(0.,1.-mu*mu)))*grain;
+ heat+=.2*(1.-smoothstep(0.,max(1.5,.035*grain),rim));
+ vec3 col=ramp(heat);
+ col=mix(col,vec3(.66,.27,.05),marks*.75*(1.-smoothstep(.62,1.,d)));
+ col=mix(col,vec3(.24,.07,.02),marks*.9*(1.-smoothstep(.22,.56,d)));
+ // Fading out, the star is added to the sky and melts from the rim inwards. It never turns into a dark disk.
+ gl_FragColor=vec4(col,1.);}`})
+// The disk is small on screen most of the time. A dense sphere there is all sub-pixel triangles, and each of them
+// runs the surface shader for a whole pixel block, so the mesh is kept coarse.
+let m=new T.Mesh(new T.SphereGeometry(radius,lowPower?40:64,lowPower?26:40),mat)
+m.onBeforeRender=(output,scene,camera)=>{
+mat.uniforms.clock.value=starClock()
+mat.uniforms.grain.value=diskPixels(m,radius*m.matrixWorld.getMaxScaleOnAxis(),output,camera)}
 return m}
 // Fraction of a unit solar disk not occulted by a disk of radius r.
 function exposedDisk(d,r){
@@ -9331,47 +9384,83 @@ void main(){
  vec2 v=p-edge;
  vec3 warm=vec3(1.,.7,.38);
  // One soft veil over the frame, bodies included. No ghost rings, no streak.
- vec3 c=warm*(.11*glare(q/(2.2*s))+.05*glare(q/(7.*s)))*light;
+ vec3 c=warm*(.07*glare(q/(2.4*s))+.05*glare(q/(7.*s)))*light;
  // Diamond ring while a body is uncovering the star.
  c+=vec3(1.,.9,.72)*glint*(1.28*glare(v/.027)+.42*glare(v/.09)+.7*blade(v,.004));
  mat2 turn=mat2(.5,.866,-.866,.5);
  c+=warm*.4*glint*(blade(turn*v,.003)+blade(v*turn,.003));
  // The pass is additive over an opaque sky, alpha only matters on the flight canvas.
- vec3 rgb=clamp(c*power,0.,1.);
+ // A little noise breaks the steps of the veil on the dark sky.
+ vec3 rgb=clamp(c*power+(fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453)-.5)/255.,0.,1.);
  gl_FragColor=vec4(rgb,max(rgb.r,max(rgb.g,rgb.b)));
 }`})
 let plane=new T.Mesh(new T.PlaneGeometry(2,2),glass);plane.frustumCulled=false;glassScene.add(plane)
-// Additive glow in units of the drawn disk radius. It starts below the brightness of the limb, stays gold,
-// and is gone by the edge of the quad. A few thin rays of uneven length sit in it.
+// Light around the star, in units of the drawn disk radius, added to the frame. From the limb outwards: a thin hot
+// rim, a tight gold glow, a wider orange one, and streamers of uneven length that drift. The quad stands just in
+// front of the sphere, so a soft bloom also falls on the middle of the disk. Up close two plasma arcs lift off the limb.
+// Everything is gone by the edge of the quad.
 let corona=new T.ShaderMaterial({transparent:true,depthWrite:false,blending:T.AdditiveBlending,
-uniforms:{intensity:{value:1},phase:{value:0},span:{value:12}},
+uniforms:{intensity:{value:1},clock:{value:0},span:{value:16},grain:{value:60}},
 vertexShader:`varying vec2 offset;uniform float span;
 void main(){
  offset=position.xy*span;
  vec4 eye=modelViewMatrix*vec4(0.,0.,0.,1.);
- eye.xy+=position.xy*length(modelMatrix[0].xyz);
+ float size=length(modelMatrix[0].xyz),near=min(size/span*1.03,-eye.z*.5),k=(eye.z+near)/eye.z;
+ eye.xy=(eye.xy+position.xy*size)*k;eye.z+=near;
  gl_Position=projectionMatrix*eye;
-}`,fragmentShader:`varying vec2 offset;uniform float intensity,phase,span;
+}`,fragmentShader:`varying vec2 offset;uniform float intensity,clock,span,grain;
+${SOLAR_NOISE}
+// A loop of plasma standing on the limb at angle ang: w is its half-width along the limb, h its height.
+float arc(vec2 p,float ang,float w,float h,float thick){
+ float c=cos(ang),s=sin(ang);vec2 q=vec2(c*p.x+s*p.y-.985,c*p.y-s*p.x);
+ float d=abs(length(vec2(q.y/w,q.x/h))-1.)*min(w,h),up=q.x/h;
+ return (exp(-d/thick)+.22*exp(-d/(thick*5.)))*smoothstep(-.03,.08,up)*(1.-.5*smoothstep(0.,1.,up));}
 void main(){
  float r=length(offset),edge=span*.5;
  if(r>=edge)discard;
- float s=max(0.,r-1.),a=atan(offset.y,offset.x);
- float glow=.5*exp(-s*2.2)+.3/(1.+s*s*1.3);
- // Six long and six short rays, each a narrow lobe that thins out with distance.
- float tall=pow(abs(cos(a*3.+.35)),520.),brief=pow(abs(cos(a*3.+1.92)),380.);
- float rays=tall*(.7+.3*sin(a*2.+1.+phase))*exp(-s*.8)+brief*.6*exp(-s*1.5);
- glow+=.26*rays*smoothstep(0.,.25,s);
- // Nothing is added over the disk itself, so its surface stays readable.
- glow*=smoothstep(.9,1.02,r)*(1.-smoothstep(edge*.4,edge,r));
- vec3 tint=mix(vec3(1.,.84,.5),vec3(1.,.58,.2),smoothstep(0.,3.,s));
- gl_FragColor=vec4(tint,glow*intensity);
+ float s=r-1.,o=max(0.,s),a=atan(offset.y,offset.x),t=clock;
+ vec2 dir=offset/max(r,1e-4);
+ // Broad lobes decide how far the light reaches in each direction. Finer strands bend a little as they leave.
+ float lobe=noise(vec3(dir*1.3+7.,t*.03)),reach=.4+3.2*lobe*lobe;
+ float bent=a+.2*o*(lobe-.5)+.12*sin(o*1.1+lobe*9.);
+ vec2 way=vec2(cos(bent),sin(bent));
+ float strand=noise(vec3(way*4.3,t*.05-o*.2+3.));
+ ${lowPower?'':'strand*=.75+.5*noise(vec3(way*9.5,o*.45-t*.08));'}
+ float stream=(.18+1.5*lobe*lobe)*(.3+1.25*strand)*exp(-o/reach);
+ // A small disk gets a tighter, stronger glow, so it still reads as a light and not as a dot.
+ float small=1.-smoothstep(14.,58.,grain);
+ float tight=(.34+.5*small)*exp(-o*3.3),wide=(.26+.2*small)*exp(-o*.7);
+ vec3 gold=vec3(1.,.86,.52),orange=vec3(1.,.52,.17),ember=vec3(.92,.30,.10);
+ vec3 c=mix(vec3(1.,.66,.28),gold,small)*tight+mix(orange,ember,smoothstep(1.,5.,o))*wide;
+ c+=mix(gold,orange,smoothstep(0.,2.2,o))*.34*stream;
+ // The rim line is at least a pixel and a half wide.
+ float line=max(1.5/grain,.011);
+ c+=vec3(1.,.42,.12)*.45*exp(-o/line);
+ // None of this falls on the disk: light added to its orange limb would clip to a yellow ring.
+ c*=smoothstep(-.5*line,.5*line,s);
+ // Bloom over the disk: the centre burns towards white.
+ c+=vec3(1.,.93,.78)*(.17+.2*small)*pow(max(0.,1.-r*r),1.3);
+ float loops=smoothstep(20.,46.,grain);
+ if(loops>0.){
+  float breath=1.+.07*sin(t*.31);
+  c+=loops*vec3(1.,.46,.16)*(.8*arc(offset,.83,.12,.36*breath,max(line*.55,.007))+.7*arc(offset,3.62,.08,.11/breath,max(line*.5,.006)));}
+ // Where the layers add up past full brightness the colour keeps its hue, so the rim stays orange and does not clip to yellow.
+ c/=max(1.,max(c.r,c.g));
+ c*=(1.-smoothstep(edge*.45,edge,r))*intensity;
+ // A little noise breaks the steps of the long gradient on the dark sky.
+ c+=(hash(vec3(gl_FragCoord.xy,1.7))-.5)/255.;
+ gl_FragColor=vec4(max(c,0.),1.);
 }`})
 mapSunGlow=new T.Mesh(new T.PlaneGeometry(1,1),corona)
+mapSunGlow.onBeforeRender=(output,scene,camera)=>{
+corona.uniforms.clock.value=starClock()
+corona.uniforms.grain.value=diskPixels(mapSunGlow,mapSunGlow.scale.x/corona.uniforms.span.value,output,camera)}
 mapScene.add(mapSunGlow)
-return (local,drawn,span=9,gain=1)=>{
-let p=new T.Vector3().project(mapCam),d=mapCam.position.length(),sr=drawn||E.SUN.r*MAP_SCALE
+// The star is drawn wherever atlasStar stands: at the centre of the map, or where overview() has moved it for the frame.
+return (local,drawn,span=lowPower?12:16,gain=1)=>{
+let at=atlasStar.position,p=at.clone().project(mapCam),d=mapCam.position.length(),sr=drawn||E.SUN.r*MAP_SCALE
 let focal=mapCam.projectionMatrix.elements[5],aspect=mapCam.aspect
-let depth=mapCam.matrixWorldInverse.elements[14]*-1
+let depth=-at.clone().applyMatrix4(mapCam.matrixWorldInverse).z
 let radius=sr*focal/Math.max(sr,depth),fraction=1,largest=0
 let source=u.source.value.set(p.x*aspect,p.y)
 u.aspect.value=aspect;u.radius.value=radius;u.edge.value.copy(source)
@@ -9391,7 +9480,7 @@ largest=1-visible;u.edge.value.set(x*aspect+dx*r/h,y+dy*r/h)}}
 u.openDisk.value=fraction;u.power.value=power*gain
 glassScene.visible=power*fraction>.00001
 corona.uniforms.span.value=span
-mapSunGlow.scale.setScalar(sr*span);corona.uniforms.phase.value=.05*performance.now()*.001
+mapSunGlow.position.copy(at);mapSunGlow.scale.setScalar(sr*span);mapSunGlow.visible=gain>.004
 corona.uniforms.intensity.value=(.26+.74*Math.sqrt(fraction))*gain
 }}
 let updateOptics
@@ -10170,58 +10259,137 @@ renderer.render(scene,cam);return true}
 function toMapVec(sx,sy,sz,out){
 return out.set((sx||0)*MAP_SCALE,(sz||0)*MAP_SCALE,-(sy||0)*MAP_SCALE)}
 
-function makeCircleLine(radius,segs,color,opacity){
-let pts=[]
-for(let i=0;i<segs;i++){let a=(i/segs)*tau;pts.push(new T.Vector3(Math.cos(a)*radius,0,Math.sin(a)*radius))}
-let geo=new T.BufferGeometry().setFromPoints(pts)
-return new T.LineLoop(geo,new T.LineBasicMaterial({color,transparent:true,opacity,depthWrite:false}))}
-
-// Orbit ring drawn as a screen-space ribbon, so it keeps its width in CSS pixels on any display.
-// It fades with distance from the look point, keeps a faint ellipse when seen edge-on, and is brightest right
-// behind its body. `opacity` stays a plain property for the callers.
+// Orbits, spheres of influence and flight paths are ribbons built in screen space: a thin core inside a soft halo,
+// added to the sky, so they keep their width in CSS pixels on any display.
+// A ring is brightest just behind its body, in the body's own colour, and thins to a faint thread for the rest of the
+// turn. Its near half is stronger than its far half. It fades where it would only read as a straight bar: seen
+// edge-on, far beyond the look point, or bent less than the screen can show. It also dies out in the glare of the star.
+// The two views set orbitReach (the scale of the look) and orbitGraze (how soon a ring thins when seen edge-on).
+// calm lowers the trails on the flight map, where the lines are an instrument under the labels.
 const orbitReach={value:1e9},orbitGraze={value:.1}
-function makeOrbitLine(radius,segs,color,opacity,body,centre){
-let pos=[],other=[],mark=[],index=[]
-for(let i=0;i<segs;i++){
- let a=(i/segs)*tau,b=((i+1)/segs)*tau,p=[Math.cos(a)*radius,0,Math.sin(a)*radius],q=[Math.cos(b)*radius,0,Math.sin(b)*radius],n=i*4
- // Four corners per segment. mark = side of the line, +1 at the start and -1 at the end, ring angle.
- pos.push(...p,...p,...q,...q);other.push(...q,...q,...p,...p);mark.push(1,1,a,-1,1,a,1,-1,b,-1,-1,b)
- index.push(n,n+1,n+2,n+1,n+3,n+2)}
-let geo=new T.BufferGeometry()
-geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));geo.setAttribute('other',new T.Float32BufferAttribute(other,3));geo.setAttribute('mark',new T.Float32BufferAttribute(mark,3));geo.setIndex(index)
-// The shader writes display values, so the tint is stored as sRGB.
-let u={tint:{value:new T.Color(color).lerp(new T.Color(0x9fb6e6),.5).convertLinearToSRGB()},opacity:{value:opacity},head:{value:0},reach:orbitReach,graze:orbitGraze,view:{value:new T.Vector2(1,1)},wide:{value:3}}
-let mat=new T.ShaderMaterial({uniforms:u,transparent:true,depthWrite:false,side:T.DoubleSide,
-vertexShader:`attribute vec3 other,mark;uniform vec2 view;uniform float wide;varying float turn,side;varying vec3 world;
+const orbitLens={view:{value:new T.Vector2(1,1)},px:{value:1},clock:{value:0},calm:{value:1},star:{value:new T.Vector3(0,0,-1)}}
+const _orbP=new T.Vector3(),_orbE=new T.Euler()
+// How overview() turned the camera away from the pose it was handed.
+const atlasTwist=new T.Quaternion()
+const ORBIT_VS=`attribute vec3 along;attribute vec2 mark;
+uniform vec2 view;uniform float px,wide,size,head,reach,graze,calm;uniform vec4 look;uniform vec3 kind;
+varying float turn,side,span,keep,front;
 void main(){
- turn=mark.z;side=mark.x;
- vec4 w=modelMatrix*vec4(position,1.);world=w.xyz;
- vec4 a=viewMatrix*w,b=viewMatrix*modelMatrix*vec4(other,1.);
- // Cut the segment at the near plane, or its direction flips on screen when one end is behind the camera.
- float near=projectionMatrix[3][2]/(projectionMatrix[2][2]-1.);
- if(a.z>-near&&b.z<-near)a=mix(b,a,(b.z+near)/(b.z-a.z));
- else if(b.z>-near&&a.z<-near)b=mix(a,b,(a.z+near)/(a.z-b.z));
- vec4 ca=projectionMatrix*a,cb=projectionMatrix*b;
- vec2 dir=(cb.xy/cb.w-ca.xy/ca.w)*view*mark.y;
- float len=length(dir);dir=len>1e-5?dir/len:vec2(1.,0.);
- gl_Position=ca;gl_Position.xy+=vec2(-dir.y,dir.x)*mark.x*wide/view*ca.w;
-}`,
-fragmentShader:`uniform vec3 tint;uniform float opacity,head,reach,graze;varying float turn,side;varying vec3 world;
+ turn=mark.x;side=mark.y;
+ vec4 w=modelMatrix*vec4(position,1.),c=projectionMatrix*viewMatrix*w,t=projectionMatrix*viewMatrix*vec4(mat3(modelMatrix)*along,0.);
+ // Direction of the curve on screen, from the derivative of the projection. There is no division, so it also
+ // holds for points behind the camera and the strip needs no cut at the near plane.
+ vec2 dir=(t.xy*c.w-c.xy*t.w)*view;float len=length(dir);dir=len>0.?dir/len:vec2(1.,0.);
+ vec3 eye=cameraPosition-w.xyz;float away=length(eye);
+ // +1 at the point of the ring nearest to the camera, -1 at the farthest.
+ float depth=size>0.?clamp(((viewMatrix*w).z-(viewMatrix*vec4(modelMatrix[3].xyz,1.)).z)/size,-1.,1.):1.;
+ front=smoothstep(-1.,1.,depth);
+ // size*projection/far is the radius of the arc on screen, in screen heights. The distance is the nearer of the
+ // vertex and the ring centre: the far side of a ring too large for the frame is a flat, near-straight line
+ // and fades with the rest.
+ keep=mix(1.,smoothstep(.02,.02+2.2*graze,abs(eye.y)/away)*(1.-smoothstep(4.,14.,away/reach))*(1.-smoothstep(.6,1.5,size*projectionMatrix[1][1]*.5/min(away,length((viewMatrix*vec4(modelMatrix[3].xyz,1.)).xyz)))),kind.x);
+ // The ribbon swells behind the body and on the near half.
+ span=wide*(1.+.45*calm*look.y*exp(-fract((head-turn)/6.2831853)/look.z))*(1.-kind.z*.36*(1.-front));
+ gl_Position=c;gl_Position.xy+=vec2(-dir.y,dir.x)*side*span*px*2./view*c.w;
+}`
+const ORBIT_FS=`uniform vec3 tint,cool,star,kind;uniform vec4 look,form;uniform float opacity,head,px,clock,drift,wide,calm;
+varying float turn,side,span,keep,front;
+float hash(float n){return fract(sin(n*91.17)*43758.5453);}
 void main(){
- vec3 eye=cameraPosition-world;
- // Far arcs of big rings are the ones that flatten into lines: let them go with distance, and thin them at grazing angles.
- float fade=(1.-smoothstep(5.,20.,length(eye)/reach))*mix(.34,1.,smoothstep(.0,graze,abs(normalize(eye).y)));
- // A ring far larger than the view only crosses the frame as a straight line: leave it out.
- fade*=1.-smoothstep(1.3,3.2,length(world)/reach);
- float trail=pow(1.-mod(head-turn,6.2831853)/6.2831853,2.2);
- float line=1.-smoothstep(.42,1.,abs(side));
- gl_FragColor=vec4(mix(tint,vec3(1.),.3*trail*trail*trail),min(1.,opacity*fade*(.36+.74*trail))*line);
-}`})
+ float u=fract((head-turn)/6.2831853),tail=exp(-u/look.z),trail=calm*look.y*(.8*tail+.2*exp(-u/(look.z*4.)));
+ // Distance from the centre line in CSS pixels. The core never gets thinner than the display can draw without crawling.
+ float d=abs(side)*span,cw=max(form.x*span/wide,.72/px),hw=span/2.4;
+ float core=exp(-d*d/(cw*cw)),halo=form.z*exp(-d*d/(hw*hw));
+ float deep=1.-kind.z*(1.-front);
+ vec3 c=(cool*look.x*deep+(tint*trail+calm*look.y*.14*tail*tail*tail)*(.5+.5*deep))*(core+halo);
+ if(form.w>0.){
+  // Radians of the turn per CSS pixel, from the screen derivative.
+  float g=max(length(vec2(dFdx(turn),dFdy(turn))),1e-9)*px;
+  if(kind.y>1.5){
+   // Dust: dots at a steady pitch on screen. Two octaves cross-fade, so the count doubles without a jump.
+   float k=log2(6.2831853/(g*11.)),n=exp2(floor(k)),m=0.;
+   for(int j=0;j<2;j++){
+    float nn=j==0?n:n*2.,cell=(turn-clock*drift*.01)*nn/6.2831853,r=hash(mod(floor(cell),nn)+nn),a=(fract(cell)-.5)*6.2831853/(nn*g);
+    m+=(j==0?1.:fract(k))*(.35+.65*r)*exp(-(a*a+d*d)/(cw*cw*1.6));}
+   c=(cool*look.x*deep+tint*trail*(.5+.5*deep))*(m*2.2+halo*.6);
+  }else{
+  // Beads at a fixed number per turn. gap is their spacing on screen in CSS pixels.
+  float gap=6.2831853/(form.w*g);
+  float cell=turn*form.w/6.2831853-clock*drift,id=mod(floor(cell),form.w),a=(fract(cell)-.5)*gap,r=hash(id+1.);
+  if(kind.y>.5){
+   // Dotted line: the dots merge back into a plain line where they would crowd closer than the eye can separate.
+   float bead=exp(-a*a/(cw*cw*2.2))*min(2.4,gap/(cw*2.6));
+   c*=mix(1.,bead,smoothstep(3.5,7.,gap));
+  }else{
+   // Sparse motes that drift the way the body moves.
+   float mote=step(.6,r)*exp(-(a*a+d*d)/(2.2*cw*cw+.8))*smoothstep(9.,20.,gap)*(.55+.45*sin(clock*(.7+r)+r*40.));
+   c+=mix(tint,vec3(1.),.4)*look.w*mote*(.3+.7*tail+look.x);
+  }}
+ }
+ float glare=star.z>0.?smoothstep(star.z,star.z*2.4,length(gl_FragCoord.xy-star.xy)):1.;
+ gl_FragColor=vec4(c*(opacity*keep*glare*(1.-smoothstep(.86,1.,abs(side)))),1.);
+}`
+// Where the star is on screen and how large it is drawn, for the glare rule. The star sits at the origin of the map.
+function orbitSight(output,camera){
+let v=orbitLens.view.value
+output.getDrawingBufferSize(v);orbitLens.px.value=output.getPixelRatio();orbitLens.clock.value=performance.now()*.001%4096
+let z=-_orbP.set(0,0,0).applyMatrix4(camera.matrixWorldInverse).z
+_orbP.set(0,0,0).project(camera)
+orbitLens.star.value.set((_orbP.x+1)*v.x/2,(_orbP.y+1)*v.y/2,atlasStar?.visible&&z>0?E.SUN.r*MAP_SCALE*atlasStar.scale.x*camera.projectionMatrix.elements[5]*v.y/(2*z):-1)}
+// look: thread level, trail gain, trail length in turns, mote gain. form: core px, halo px, halo gain, beads per turn.
+// kind: ring rules on, dotted, near-far contrast.
+const ORBIT_LOOKS={
+planet:{look:[.12,.95,.1,.55],form:[.85,3.2,.3,48],kind:[1,0,.55],drift:.11,mix:.35},
+home:{look:[.3,1,.11,.8],form:[1,3.8,.4,48],kind:[1,0,.45],drift:.11,mix:1},
+moon:{look:[.16,.7,.1,0],form:[.8,2.8,.26,0],kind:[1,0,.5],mix:.5},
+soi:{look:[.42,0,1e3,0],form:[.8,2.4,.2,96],kind:[1,1,0],mix:1},
+mark:{look:[.85,0,1e3,0],form:[.95,2.8,.34,0],kind:[0,0,0],mix:1},
+meet:{look:[.6,0,1e3,0],form:[.9,2.6,.28,64],kind:[0,1,0],mix:1},
+path:{look:[.8,0,1e3,.9],form:[1.1,3.6,.42,40],kind:[0,0,0],drift:.45,mix:1}}
+function orbitRibbon(geo,style,color,radius,body,centre){
+let s=ORBIT_LOOKS[style]
+// The shader writes display values, so colours are stored as sRGB. The trail colour is the body's own, a little richer.
+let tint=new T.Color(color).convertLinearToSRGB(),hsl={};tint.getHSL(hsl);tint.setHSL(hsl.h,Math.min(1,hsl.s*1.2+.1),cl(hsl.l,.56,.7))
+let u={tint:{value:tint},cool:{value:new T.Color(0x9fb6e6).convertLinearToSRGB().lerp(tint,s.mix)},look:{value:new T.Vector4(...s.look)},form:{value:new T.Vector4(...s.form)},kind:{value:new T.Vector3(...s.kind)},
+drift:{value:s.drift||0},wide:{value:s.form[1]*2.4},size:{value:0},head:{value:0},opacity:{value:1},reach:orbitReach,graze:orbitGraze,...orbitLens}
+let mat=new T.ShaderMaterial({uniforms:u,vertexShader:ORBIT_VS,fragmentShader:ORBIT_FS,transparent:true,depthWrite:false,side:T.DoubleSide,extensions:{derivatives:true},
+blending:T.CustomBlending,blendSrc:T.OneFactor,blendDst:T.OneFactor,blendSrcAlpha:T.ZeroFactor,blendDstAlpha:T.OneFactor})
+// `opacity` stays a plain property for the callers.
 Object.defineProperty(mat,'opacity',{get:()=>u.opacity.value,set:v=>{u.opacity.value=v}})
-let line=new T.Mesh(geo,mat);line.userData.orbit=true
+let line=new T.Mesh(geo,mat);line.userData.orbit=true;line.frustumCulled=false
 // Bodies move towards a growing map angle (their mean motion is negative in mission axes).
-// The ribbon is 1.7 CSS px wide with a soft edge on each side.
-line.onBeforeRender=output=>{let b=body(),c=centre?centre():null;u.head.value=Math.atan2(b.z-(c?c.z:0),b.x-(c?c.x:0));output.getDrawingBufferSize(u.view.value);u.wide.value=2.9*output.getPixelRatio()}
+line.onBeforeRender=(output,_,camera)=>{
+ orbitSight(output,camera)
+ let e=line.matrixWorld.elements;u.size.value=radius*Math.hypot(e[0],e[1],e[2])
+ if(body){let b=body(),c=centre?centre():null;u.head.value=Math.atan2(b.z-(c?c.z:0),b.x-(c?c.x:0))}}
+return line}
+// A ring in the orbital plane. `body` returns the position of the body that rides it, `centre` of what it circles.
+function makeOrbitLine(radius,segs,color,style,body,centre){
+let pos=[],along=[],mark=[],index=[]
+for(let i=0;i<=segs;i++){
+ let a=(i/segs)*tau,x=Math.cos(a),z=Math.sin(a)
+ pos.push(x*radius,0,z*radius,x*radius,0,z*radius);along.push(-z,0,x,-z,0,x);mark.push(a,1,a,-1)
+ if(i<segs)index.push(i*2,i*2+1,i*2+2,i*2+1,i*2+3,i*2+2)}
+let geo=new T.BufferGeometry()
+geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));geo.setAttribute('along',new T.Float32BufferAttribute(along,3));geo.setAttribute('mark',new T.Float32BufferAttribute(mark,2));geo.setIndex(index)
+return orbitRibbon(geo,style,color,radius,body,centre)}
+function makeCircleLine(radius,segs,color,style='soi'){return makeOrbitLine(radius,Math.max(segs,96),color,style)}
+// A ribbon through up to `max` points that change every frame. set(points,count) takes xyz triples.
+function makePathLine(max,color){
+let pos=new Float32Array(max*6),along=new Float32Array(max*6),mark=new Float32Array(max*4),index=[]
+for(let i=0;i<max;i++){mark[i*4+1]=1;mark[i*4+3]=-1;if(i<max-1)index.push(i*2,i*2+1,i*2+2,i*2+1,i*2+3,i*2+2)}
+let geo=new T.BufferGeometry()
+geo.setAttribute('position',new T.BufferAttribute(pos,3));geo.setAttribute('along',new T.BufferAttribute(along,3));geo.setAttribute('mark',new T.BufferAttribute(mark,2));geo.setIndex(index)
+geo.setDrawRange(0,0)
+let line=orbitRibbon(geo,'path',color,0)
+line.userData.set=(p,n)=>{
+ for(let i=0;i<n;i++){
+  let a=Math.max(0,i-1)*3,b=Math.min(n-1,i+1)*3,x=p[b]-p[a],y=p[b+1]-p[a+1],z=p[b+2]-p[a+2],l=Math.hypot(x,y,z)||1,k=i*6
+  for(let j=0;j<2;j++,k+=3){pos[k]=p[i*3];pos[k+1]=p[i*3+1];pos[k+2]=p[i*3+2];along[k]=x/l;along[k+1]=y/l;along[k+2]=z/l}
+  mark[i*4]=mark[i*4+2]=tau*i/Math.max(1,n-1)}
+ for(let a of Object.values(geo.attributes))a.needsUpdate=true
+ geo.setDrawRange(0,Math.max(0,n-1)*6);line.visible=n>1}
+line.userData.tint=hex=>{line.material.uniforms.tint.value.setHex(hex).convertLinearToSRGB();line.material.uniforms.cool.value.copy(line.material.uniforms.tint.value)}
 return line}
 
 // The nebula is one equirectangular panorama, 2048x1024 JPEG without stars, embedded so the game stays one file.
@@ -10287,9 +10455,9 @@ void main(){
 stars.frustumCulled=false;stars.renderOrder=-19
 let grp=new T.Group();grp.add(dome,stars)
 grp.userData.tex=tex
-// sunSize is the drawn radius of the star in map units. The star itself sits at the origin of the map.
-grp.userData.use=(output,gain,sunSize)=>{u.gain.value=gain;su.gain.value=.6+.4*gain;su.px.value=output.getPixelRatio();su.clock.value=performance.now()*.001
-let far=mapCam.position.length();su.sunWay.value.copy(mapCam.position).multiplyScalar(-1/Math.max(far,1e-6));su.sunWide.value=Math.atan(sunSize/Math.max(far,1e-6))}
+// sunSize is the drawn radius of the star in map units, sunAt the place it is drawn at when that is not the origin of the map.
+grp.userData.use=(output,gain,sunSize,sunAt)=>{u.gain.value=gain;su.gain.value=.6+.4*gain;su.px.value=output.getPixelRatio();su.clock.value=performance.now()*.001
+let way=su.sunWay.value.copy(sunAt||atlasStar.position).sub(mapCam.position),far=Math.max(way.length(),1e-6);way.multiplyScalar(1/far);su.sunWide.value=Math.atan(sunSize/far)}
 return grp}
 
 function initMapScene(){
@@ -10312,7 +10480,7 @@ let planets=E.PLANETS||[E.EARTH,E.MARS]
 for(let p of planets){
 let orbR=p.orbitR*MAP_SCALE
 let mesh
-let orbLine=makeOrbitLine(orbR,240,new T.Color(p.color||'#8aa8d4').getHex(),.5,()=>mesh.position)
+let orbLine=makeOrbitLine(orbR,240,p.id==='earth'?0x8ae0bd:p.color||'#8aa8d4',p.id==='earth'?'home':'planet',()=>mesh.position)
 mapScene.add(orbLine)
 if(p.id==='earth'){
 mesh=buildSeleneGlobeGroup({pinSize:1.5,pinOp:.35,reliefScale:.008,nightFloor:.34,fadeMap:0})
@@ -10326,33 +10494,29 @@ if(p.ring){grp.add(makePlanetRing(p.ring[0],p.ring[1],p.kind||'saturn',p.ringTil
 mesh=grp}
 mesh.scale.setScalar(p.r*MAP_SCALE);mapScene.add(mesh)
 let soiGrp=new T.Group(),sCol=new T.Color(p.color||'#8ab4e8').getHex()
-soiGrp.add(makeCircleLine(p.soi*MAP_SCALE,72,sCol,.32))
+soiGrp.add(makeCircleLine(p.soi*MAP_SCALE,72,sCol))
 soiGrp.add(new T.Mesh(new T.SphereGeometry(p.soi*MAP_SCALE,24,16),new T.MeshBasicMaterial({color:sCol,transparent:true,opacity:.04,depthWrite:false,side:T.DoubleSide})))
 mapScene.add(soiGrp)
 mapBodies.set(p.id,{def:p,mesh,soi:soiGrp,orbit:orbLine})}
 
 // Лунара orbiting Селена (3rd planet)
-mapMoonOrbit=makeOrbitLine(E.MOON.orbitR*MAP_SCALE,160,0x9cb8dc,.6,()=>mapMoon.position,()=>mapEarth.position)
+mapMoonOrbit=makeOrbitLine(E.MOON.orbitR*MAP_SCALE,160,0xb9c6de,'moon',()=>mapMoon.position,()=>mapEarth.position)
 mapScene.add(mapMoonOrbit)
 let moonTex=makePlanetTex('moon')
 mapMoon=worldModel(moonTex)
 mapMoon.scale.setScalar(E.MOON.r*MAP_SCALE);mapScene.add(mapMoon)
 mapMoonSoi=new T.Group()
-mapMoonSoi.add(makeCircleLine(E.MOON.soi*MAP_SCALE,72,0xa8c4e8,.34))
+mapMoonSoi.add(makeCircleLine(E.MOON.soi*MAP_SCALE,72,0xa8c4e8))
 mapMoonSoi.add(new T.Mesh(new T.SphereGeometry(E.MOON.soi*MAP_SCALE,24,16),new T.MeshBasicMaterial({color:0x88b4e8,transparent:true,opacity:.045,depthWrite:false,side:T.DoubleSide})))
 mapScene.add(mapMoonSoi)
 
-mapTrajGeo=new T.BufferGeometry()
 mapTrajPos=new Float32Array(MAX_TRAJ_PTS*3)
-mapTrajGeo.setAttribute('position',new T.BufferAttribute(mapTrajPos,3))
-mapTrajGeo.setDrawRange(0,0)
-mapTrajLine=new T.Line(mapTrajGeo,new T.LineBasicMaterial({color:0xb8e2ff,transparent:true,opacity:.92}))
-mapTrajLine.frustumCulled=false;mapScene.add(mapTrajLine)
+mapTrajLine=makePathLine(MAX_TRAJ_PTS,0x7ce8ff);mapScene.add(mapTrajLine)
 
 let mkDot=(col)=>new T.Mesh(new T.SphereGeometry(1,14,10),new T.MeshBasicMaterial({color:col}))
 mapApDot=mkDot(0x8be4ff);mapPeDot=mkDot(0xffd97d);mapEncDot=mkDot(0xffe184)
-mapTliRing=makeCircleLine(1,32,0xffde7a,.9)
-mapEncSoi=makeCircleLine(1,64,0xffd273,.55)
+mapTliRing=makeCircleLine(1,32,0xffde7a,'mark')
+mapEncSoi=makeCircleLine(1,64,0xffd273,'meet')
 for(let obj of [mapApDot,mapPeDot,mapEncDot,mapTliRing,mapEncSoi]){obj.visible=false;mapScene.add(obj)}}
 
 function resetOrbit(){mapYaw=Math.PI-.32;mapPitch=.28;mapFocusLast="";mapSnap=true}
@@ -10462,7 +10626,7 @@ let rMag=_mR.length(),v2=_mV.lengthSq(),hMag=_mH.length(),rSafe=Math.max(1,rMag)
 let energy=v2*.5-b.mu/rSafe,bound=energy<-1e-6,p=(hMag*hMag)/b.mu
 let ptCount=0,apWorld=null,peWorld=null
 
-if(mapTrajLine?.material)mapTrajLine.material.color.setHex(bound?0x7ce8ff:0xffd67a)
+mapTrajLine?.userData.tint(bound?0x7ce8ff:0xffd67a)
 
 if(bound&&rMag>10){
 let a=Math.max(rMag*.5,-b.mu/(2*energy))
@@ -10518,9 +10682,7 @@ let rad=rMag+(rEnd-rMag)*(i/segs)
 toMapVec(ox+rad*_mPH.x,oy+rad*_mPH.y,rad*_mPH.z,_mP1)
 mapTrajPos[ptCount*3]=_mP1.x;mapTrajPos[ptCount*3+1]=_mP1.y;mapTrajPos[ptCount*3+2]=_mP1.z;ptCount++}}}
 
-mapTrajGeo.setDrawRange(0,ptCount)
-mapTrajGeo.attributes.position.needsUpdate=true
-mapTrajLine.visible=ptCount>1
+mapTrajLine.userData.set(mapTrajPos,ptCount)
 
 let distToCam=v=>Math.max(1,mapCam.position.distanceTo(v))
 let dotScale=v=>cl(distToCam(v)*.0085,.03,18)
@@ -10554,8 +10716,13 @@ mapTliRing.scale.setScalar(dotScale(mapTliRing.position)*2.2)}}
 
 toMapVec(shipHx,shipHy,shipHz,_mP1)
 if(mapCam.view?.enabled)mapCam.clearViewOffset()
-mapCam.updateMatrixWorld();updateOptics();mapSky.userData.use(renderer,.5,E.SUN.r*MAP_SCALE);orbitReach.value=1e9;orbitGraze.value=.015
+mapCam.updateMatrixWorld()
+// On the flight map the star keeps its mission size, but never less than a 9 px disk, so it stays in sight from the outer orbits.
+let starBase=E.SUN.r*MAP_SCALE,starSize=Math.max(starBase,9*mapCam.position.length()*Math.tan(22*Math.PI/180)/(h*.5))
+atlasStar.scale.setScalar(starSize/starBase)
+updateOptics(null,starSize);mapSky.userData.use(renderer,.5,starSize);orbitReach.value=1e9;orbitGraze.value=.015;orbitLens.calm.value=.5
 renderer.render(mapScene,mapCam);drawGlass(renderer)
+atlasStar.scale.setScalar(1)
 
 // Project 3D positions into clean 2D screen coordinates for crisp HUD labels
 let projScr=(vx,vy,vz)=>{
@@ -10624,7 +10791,7 @@ if(glassScene){disposeObjTree(glassScene);glassScene=null}
 if(mapScene){mapSky?.userData.tex.dispose();disposeObjTree(mapScene);mapScene=null}
 mapCam=null;mapEarth=null;mapMoon=null;mapMoonSoi=null;mapMoonOrbit=null
 mapBodies.clear();mapSunGlow=null;mapSky=null
-mapTrajLine=null;mapTrajGeo=null;mapTrajPos=null
+mapTrajLine=null;mapTrajPos=null
 mapEncSoi=null;mapEncDot=null;mapApDot=null;mapPeDot=null;mapTliRing=null;mapFocusLast='';mapSnap=true;homeCellId=null
 if(renderer){try{renderer.dispose()}catch{};renderer=null}
 terrainMesh=padGroup=null;scene=null;cam=null;fog=null;shipFrame=null;shipSig='';shipMeta=null;planetBodyKind='';terrainBodyKind='';cloudGroup=null;puffs=[];lastW=lastH=lastDpr=0}
@@ -10672,7 +10839,17 @@ pitch=cl(pitch,.08,1.32)
 mapCam.aspect=ratio;mapCam.near=Math.max(.1,distance*.001);mapCam.far=140000;mapCam.updateProjectionMatrix()
 mapCam.position.set(Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch)).multiplyScalar(distance).add(focus)
 mapCam.up.set(0,1,0);mapCam.lookAt(focus)
-if(frameQ){mapCam.quaternion.copy(frameQ);mapCam.position.set(0,0,distance).applyQuaternion(frameQ).add(focus)}
+atlasTwist.identity();orbitLens.calm.value=1
+if(frameQ){
+ // The opening pose rolls the frame to set the star beside the globe. The live globe and moon are drawn in that
+ // rolled frame, so the roll stays until the moon's ring has faded (500) and the globe is a dot. Then it eases out and
+ // the system lies level, whatever pose it was entered from. A portrait frame also looks from higher up, so the
+ // rings open into the height of the screen.
+ let e=_orbE.setFromQuaternion(frameQ,'YXZ'),level=T.MathUtils.smoothstep(Math.log(close),Math.log(500),Math.log(1500))
+ e.z*=1-level;e.x=Math.max(e.x-.3*level*cl((1-ratio)*2.5,0,1),Math.min(e.x,-1.32))
+ mapCam.quaternion.setFromEuler(e);mapCam.position.set(0,0,distance).applyQuaternion(mapCam.quaternion).add(focus)
+ // What was changed, in the frame of the incoming pose: a drag has to turn the levelled view, not the rolled one.
+ atlasTwist.copy(frameQ).invert().multiply(mapCam.quaternion)}
 // The sky is centred on the live globe, wherever the interface has put it.
 if(local&&inset>1.001){let e=local('earth');mapCam.setViewOffset(innerWidth,innerHeight,-e.x*innerWidth/2,e.y*innerHeight/2,innerWidth,innerHeight)}
 else if(mapCam.view?.enabled)mapCam.clearViewOffset()
@@ -10699,32 +10876,49 @@ function readable(body,mesh,pixels){
  scaled.push([mesh,original])
 }
 for(const {def,mesh} of mapBodies.values())readable(def,mesh,def.gas?18:11)
-// The star is drawn at SUN_DRAW of its mission radius, and never smaller than a readable disk.
-// Beside the magnified globe it keeps about a fifth of the globe's radius, so it still reads as the light source.
-{const base=E.SUN.r*MAP_SCALE,z=-atlasStar.position.clone().applyMatrix4(mapCam.matrixWorldInverse).z
- const beside=local&&inset>1.001?Math.min(40,.21*local('earth').r*innerHeight*.5):0
- const size=Math.max(base*SUN_DRAW,Math.max(8+9*detail,beside)*z/focalPx)
- sizes.set('sun',size);scaled.push([atlasStar,atlasStar.scale.clone()]);atlasStar.scale.multiplyScalar(size/base)}
+// The star is drawn at SUN_DRAW of its mission radius, and never smaller than a readable disk: 13 px of radius,
+// up to 28 px once the whole system is in view. Beside the magnified globe it keeps a share of the globe's radius,
+// a larger one on a tall screen, where the globe itself is small.
+const base=E.SUN.r*MAP_SCALE,starZ=-atlasStar.position.clone().applyMatrix4(mapCam.matrixWorldInverse).z
+const globe=local&&inset>1.001?local('earth'):null,tall=innerWidth<innerHeight*.78
+const beside=globe?Math.min(tall?42:46,tall?Math.max(14,.32*globe.r*innerHeight*.5):.25*globe.r*innerHeight*.5):0
 // The far sky camera would put a star that is really behind the viewer next to a fully lit globe.
-// It fades out as the view turns onto the day side.
-let shown=1
-if(local&&inset>1.001){
- const toStar=atlasStar.position.clone().sub(mapEarth.position).normalize(),toEye=new T.Vector3(0,0,1).applyQuaternion(mapCam.quaternion)
- shown=1-T.MathUtils.smoothstep(toStar.dot(toEye),.5,.8)*cl((inset-1)*4,0,1)}
-temporarily(atlasStar.material,'transparent',shown<1);temporarily(atlasStar,'visible',shown>.004);temporarily(atlasStar.material.uniforms.show,'value',shown)
+// As the view turns onto the day side the star shrinks and dies away.
+const toEye=new T.Vector3(0,0,1).applyQuaternion(mapCam.quaternion),toStar=atlasStar.position.clone().sub(mapEarth.position).normalize()
+const turned=globe?1-T.MathUtils.smoothstep(toStar.dot(toEye),.5,.8)*cl((inset-1)*4,0,1):1
+// It fades by size alone: the disk stays opaque and bright while it shrinks to a point, and below a pixel or so it is
+// not drawn at all. Nothing is blended, so no dark or see-through disk can be left behind on the sky.
+const shown=T.MathUtils.smoothstep(turned,.04,.8)
+const size=Math.max(base*SUN_DRAW,Math.max(13+15*detail,beside)*starZ/focalPx)*Math.max(shown,1e-3)
+sizes.set('sun',size);scaled.push([atlasStar,atlasStar.scale.clone()]);atlasStar.scale.multiplyScalar(size/base)
+temporarily(atlasStar,'visible',shown>.04)
+// The sky camera stands further back than the magnified globe suggests, so a growing globe would cover a star that
+// is really far off to one side. The star keeps clear of the globe's rim, unless its true place at the globe's own
+// scale is behind the globe. It moves along its own direction from the globe, so the lit side still faces it.
+const starAt=atlasStar.position.clone()
+if(globe&&starZ>0){
+ const lens=mapCam.projectionMatrix.elements[5],p=starAt.clone().project(mapCam)
+ const x=(p.x-globe.x)*mapCam.aspect,y=p.y-globe.y,off=Math.hypot(x,y),ahead=-toStar.dot(toEye)
+ const real=ahead>1e-3?lens*Math.sqrt(Math.max(0,1-ahead*ahead))/ahead:Infinity
+ const clear=Math.min(real,globe.r+1.9*size*lens/starZ)
+ if(off<clear&&off>1e-5){
+  const push=(clear/off-1)*starZ/lens
+  starAt.addScaledVector(new T.Vector3(1,0,0).applyQuaternion(mapCam.quaternion),x*push).addScaledVector(new T.Vector3(0,1,0).applyQuaternion(mapCam.quaternion),y*push)}}
 // The lunar ring is drawn at the globe's own magnification, so it stays under the live moon.
 scaled.push([mapMoonOrbit,mapMoonOrbit.scale.clone()]);mapMoonOrbit.scale.setScalar(inset)
 try{
  // At whole-system scale the enlarged disk needs less glow, or it swallows the inner planets.
- updateOptics(local,sizes.get('sun'),12,(1-.45*detail)*shown);orbitReach.value=distance;orbitGraze.value=.1
+ atlasStar.position.copy(starAt)
+ updateOptics(local,sizes.get('sun'),undefined,shown>.04?(1-.2*detail)*shown:0);orbitReach.value=distance;orbitGraze.value=.1
  // The nebula steps back as the whole system comes into view, so the bodies and labels carry the frame.
- mapSky.userData.use(output,1-.35*T.MathUtils.smoothstep(Math.log(distance),Math.log(2500),Math.log(30000)),sizes.get('sun')*shown)
+ mapSky.userData.use(output,1-.35*T.MathUtils.smoothstep(Math.log(distance),Math.log(2500),Math.log(30000)),sizes.get('sun')*shown,starAt)
  output.render(mapScene,mapCam)
-}finally{for(const [mesh,scale] of scaled)mesh.scale.copy(scale);for(let [obj,key,v] of restore)obj[key]=v}
-return [...mapBodies.values()].map(e=>[e.def,e.mesh]).concat([[E.MOON,mapMoon],[E.SUN,new T.Object3D()]]).map(([b,m])=>{
+}finally{atlasStar.position.set(0,0,0);mapSunGlow.position.set(0,0,0);for(const [mesh,scale] of scaled)mesh.scale.copy(scale);for(let [obj,key,v] of restore)obj[key]=v}
+const starMark=new T.Object3D();starMark.position.copy(starAt)
+return [...mapBodies.values()].map(e=>[e.def,e.mesh]).concat([[E.MOON,mapMoon],[E.SUN,starMark]]).map(([b,m])=>{
 let p=m.position.clone().project(mapCam)
 return {b,x:(p.x+1)*innerWidth/2,y:(1-p.y)*innerHeight/2,r:(sizes.get(b.id)||b.r*MAP_SCALE)*innerHeight*mapCam.projectionMatrix.elements[5]/(-2*m.position.clone().applyMatrix4(mapCam.matrixWorldInverse).z),depth:p.z}})}
-return {observe,drawGlass,resetOrbit,overview,init,render,renderMap,orbit,zoomBy,mapOrbit,mapZoomBy,setMapFocus,buildRocketGroup,dispose}
+return {observe,drawGlass,resetOrbit,overview,atlasTwist:()=>atlasTwist,init,render,renderMap,orbit,zoomBy,mapOrbit,mapZoomBy,setMapFocus,buildRocketGroup,dispose}
 })()
 
 const Vab3D=(()=>{
