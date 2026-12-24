@@ -4786,12 +4786,13 @@ let openingSelection=false
 const opened={zoom:0,center:V()}
 // Composition of the local sky. `off` and `turn` say where the star sits in the frame: its angle from the view
 // axis and its direction on screen, from 0.62 x 0.42 half-screens in landscape and 0.46 x 0.44 in portrait.
+// A phone on its side has the clock where the star would stand, so there the star sits lower, at 0.62 x 0.12.
 // `phase` is the angle star-planet-camera the opening settled on, and `reach` the distance from which the star
 // appears at `off` for that phase. The plan is kept between frames and renewed when the window changes.
 const skyPlan={phase:1.42,off:0,turn:0,reach:0}
 function localSky(phase=skyPlan.phase){
 let aspect=innerWidth/innerHeight,tall=aspect<.78,lens=Math.tan(22*pi/180)
-let x=(tall?.46:.62)*aspect*lens,y=(tall?.44:.42)*lens,off=Math.atan(Math.hypot(x,y))
+let x=(tall?.46:.62)*aspect*lens,y=(tall?.44:innerHeight<520?.12:.42)*lens,off=Math.atan(Math.hypot(x,y))
 return Object.assign(skyPlan,{phase,off,turn:Math.atan2(y,x),reach:Space.EARTH.orbitR*1e-5*Math.sin(phase+off)/Math.sin(off)})}
 function openingView(){
 openingSelection=true;homing=null
