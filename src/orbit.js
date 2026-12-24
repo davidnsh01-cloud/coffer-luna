@@ -3619,10 +3619,11 @@ let t=systemTime
 // Match the perspective radius to the live orthographic globe.
 let fade=1-smooth(.15,.21,zoom)
 let dist=Space.EARTH.r*1e-5*h/(2*Math.tan(22*pi/180)*scale*R)
-// Up close the sky is seen from skyPlan.reach, further back than the magnified globe, and the true distance
-// takes over smoothly once it is larger. A directed shot keeps the older rule: the sky holds its zoom-0.30 distance.
+// Up close the sky is seen from skyPlan.reach, further back than the magnified globe. The true distance joins in
+// gradually over the whole pull-back, so the sky drifts with the zoom and never stands still like a backdrop.
+// A directed shot keeps the older rule: the sky holds its zoom-0.30 distance.
 let hold=directorSky?0:skyPlan.reach
-let skyDistance=hold?hold*Math.pow(1+Math.pow(dist/hold,6),1/6):dist*(1+(zoom/.30-1)*smooth(.26,.36,zoom))
+let skyDistance=hold?Math.hypot(hold,dist):dist*(1+(zoom/.30-1)*smooth(.26,.36,zoom))
 let inset=hold?skyDistance/dist:1
 Flight3D.skyFocus(dx,dy,zoom<.15?0:scale*R)
 let bodies=Flight3D.overview(renderer,t,skyDistance,chartAngle,chartPitch,w/h,fade,zoom<.15?null:id=>{
