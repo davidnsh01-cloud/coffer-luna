@@ -757,6 +757,9 @@ float day=smoothstep(mix(-.19,-.1,spaceLit),mix(.32,.2,spaceLit),inc);
 vec3 night=base*mix(vec3(.085,.115,.23),vec3(.04,.062,.15),spaceLit);
 vec3 vivid=base*(.94+.26*max(0.,inc));
 vivid=mix(vec3(dot(vivid,vec3(.3,.59,.11))),vivid,1.18);
+// Snow and pale rock would burn out to flat white under the star. From space they sit back as cool blue-grey.
+float pale=smoothstep(.6,.82,min(base.r,min(base.g,base.b)))*(1.-smoothstep(.1,.24,max(base.r,max(base.g,base.b))-min(base.r,min(base.g,base.b))));
+vivid=mix(vivid,vec3(.64,.73,.87)*(.86+.2*max(0.,inc)),pale);
 vec3 sunlit=mix(diffuseColor.rgb,vivid,spaceLit);
 vec3 dusk=base*vec3(1.,.42,.15)*exp(-(inc-.03)*(inc-.03)*70.)*.5*spaceLit;
 diffuseColor.rgb=mix(night,sunlit,day)+dusk;
