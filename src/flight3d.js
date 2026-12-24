@@ -1845,9 +1845,10 @@ mapCam.updateMatrixWorld()
 // On the flight map the star keeps its mission size, but never less than a 9 px disk, so it stays in sight from the outer orbits.
 let starBase=E.SUN.r*MAP_SCALE,starSize=Math.max(starBase,9*mapCam.position.length()*Math.tan(22*Math.PI/180)/(h*.5))
 atlasStar.scale.setScalar(starSize/starBase)
+try{
 updateOptics(null,starSize);mapSky.userData.use(renderer,.5,starSize);orbitReach.value=1e9;orbitGraze.value=.015;orbitLens.calm.value=.5
 renderer.render(mapScene,mapCam);drawGlass(renderer)
-atlasStar.scale.setScalar(1)
+}finally{atlasStar.scale.setScalar(1)}
 
 // Project 3D positions into clean 2D screen coordinates for crisp HUD labels
 let projScr=(vx,vy,vz)=>{
