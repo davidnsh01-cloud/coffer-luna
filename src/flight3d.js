@@ -537,8 +537,10 @@ void main(){
  // The rim line is at least a pixel and a half wide.
  float line=max(1.5/grain,.011);
  c+=vec3(1.,.42,.12)*.45*exp(-o/line);
- // None of this falls on the disk: light added to its orange limb would clip to a yellow ring.
- c*=smoothstep(-.5*line,.5*line,s);
+ // None of this falls on the disk: light added to its orange limb would clip to a yellow ring. The last pixel inside
+ // the outline is half sky, because the edge of the sphere is smoothed, so it gets red alone: it fills the dull gap
+ // and cannot turn the limb yellow.
+ c=mix(vec3(.6,.06,0.)*smoothstep(-1.5/grain,-.5/grain,s),c,smoothstep(-.5*line,.5*line,s));
  // Bloom over the disk: the centre burns towards white.
  c+=vec3(1.,.93,.78)*(.17+.2*small)*pow(max(0.,1.-r*r),1.3);
  float loops=smoothstep(20.,46.,grain);
