@@ -1363,7 +1363,9 @@ return out.set((sx||0)*MAP_SCALE,(sz||0)*MAP_SCALE,-(sy||0)*MAP_SCALE)}
 // calm lowers the trails on the flight map, where the lines are an instrument under the labels.
 const orbitReach={value:1e9},orbitGraze={value:.1}
 const orbitLens={view:{value:new T.Vector2(1,1)},px:{value:1},clock:{value:0},calm:{value:1},star:{value:new T.Vector3(0,0,-1)}}
-const _orbP=new T.Vector3()
+const _orbP=new T.Vector3(),_orbE=new T.Euler()
+// How overview() turned the camera away from the pose it was handed.
+const atlasTwist=new T.Quaternion()
 const ORBIT_VS=`attribute vec3 along;attribute vec2 mark;
 uniform vec2 view;uniform float px,wide,size,head,reach,graze,calm;uniform vec4 look;uniform vec3 kind;
 varying float turn,side,span,keep,front;
@@ -1930,8 +1932,17 @@ pitch=cl(pitch,.08,1.32)
 mapCam.aspect=ratio;mapCam.near=Math.max(.1,distance*.001);mapCam.far=140000;mapCam.updateProjectionMatrix()
 mapCam.position.set(Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch)).multiplyScalar(distance).add(focus)
 mapCam.up.set(0,1,0);mapCam.lookAt(focus)
-orbitLens.calm.value=1
-if(frameQ){mapCam.quaternion.copy(frameQ);mapCam.position.set(0,0,distance).applyQuaternion(frameQ).add(focus)}
+atlasTwist.identity();orbitLens.calm.value=1
+if(frameQ){
+ // The opening pose rolls the frame to set the star beside the globe. The live globe and moon are drawn in that
+ // rolled frame, so the roll stays until the moon's ring has faded (500) and the globe is a dot. Then it eases out and
+ // the system lies level, whatever pose it was entered from. A portrait frame also looks from higher up, so the
+ // rings open into the height of the screen.
+ let e=_orbE.setFromQuaternion(frameQ,'YXZ'),level=T.MathUtils.smoothstep(Math.log(close),Math.log(500),Math.log(1500))
+ e.z*=1-level;e.x=Math.max(e.x-.3*level*cl((1-ratio)*2.5,0,1),Math.min(e.x,-1.32))
+ mapCam.quaternion.setFromEuler(e);mapCam.position.set(0,0,distance).applyQuaternion(mapCam.quaternion).add(focus)
+ // What was changed, in the frame of the incoming pose: a drag has to turn the levelled view, not the rolled one.
+ atlasTwist.copy(frameQ).invert().multiply(mapCam.quaternion)}
 // The sky is centred on the live globe, wherever the interface has put it.
 if(local&&inset>1.001){let e=local('earth');mapCam.setViewOffset(innerWidth,innerHeight,-e.x*innerWidth/2,e.y*innerHeight/2,innerWidth,innerHeight)}
 else if(mapCam.view?.enabled)mapCam.clearViewOffset()
@@ -2000,7 +2011,7 @@ const starMark=new T.Object3D();starMark.position.copy(starAt)
 return [...mapBodies.values()].map(e=>[e.def,e.mesh]).concat([[E.MOON,mapMoon],[E.SUN,starMark]]).map(([b,m])=>{
 let p=m.position.clone().project(mapCam)
 return {b,x:(p.x+1)*innerWidth/2,y:(1-p.y)*innerHeight/2,r:(sizes.get(b.id)||b.r*MAP_SCALE)*innerHeight*mapCam.projectionMatrix.elements[5]/(-2*m.position.clone().applyMatrix4(mapCam.matrixWorldInverse).z),depth:p.z}})}
-return {observe,drawGlass,resetOrbit,overview,init,render,renderMap,orbit,zoomBy,mapOrbit,mapZoomBy,setMapFocus,buildRocketGroup,dispose}
+return {observe,drawGlass,resetOrbit,overview,atlasTwist:()=>atlasTwist,init,render,renderMap,orbit,zoomBy,mapOrbit,mapZoomBy,setMapFocus,buildRocketGroup,dispose}
 })()
 
 const Vab3D=(()=>{

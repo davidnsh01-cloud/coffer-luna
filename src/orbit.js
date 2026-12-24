@@ -4609,7 +4609,8 @@ drag=99;dirty=true;return}
 if(drag<(e.pointerType==="touch"?8:4)||satPress&&e.pointerType!=='mouse'&&drag<=12)return
 if(zoom<.14){
 // Rotate in the current screen plane so a first drag cannot reset roll.
-const pose=cam.quaternion.clone().multiply(new T.Quaternion().setFromEuler(new T.Euler((y-b)*.005,(x-a)*.005,0,'YXZ')))
+// The atlas may have levelled the view: turn in the frame that is on screen, then carry the turn back to the camera.
+const twist=Flight3D.atlasTwist(),pose=cam.quaternion.clone().multiply(twist).multiply(new T.Quaternion().setFromEuler(new T.Euler((y-b)*.005,(x-a)*.005,0,'YXZ'))).multiply(twist.clone().invert())
 center.set(0,0,1).applyQuaternion(pose)
 right.set(1,0,0).applyQuaternion(pose)
 previousNormal=center.clone();lastBearing=bearing
