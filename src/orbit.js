@@ -3624,6 +3624,7 @@ let dist=Space.EARTH.r*1e-5*h/(2*Math.tan(22*pi/180)*scale*R)
 let hold=directorSky?0:skyPlan.reach
 let skyDistance=hold?hold*Math.pow(1+Math.pow(dist/hold,6),1/6):dist*(1+(zoom/.30-1)*smooth(.26,.36,zoom))
 let inset=hold?skyDistance/dist:1
+Flight3D.skyFocus(dx,dy,zoom<.15?0:scale*R)
 let bodies=Flight3D.overview(renderer,t,skyDistance,chartAngle,chartPitch,w/h,fade,zoom<.15?null:id=>{
 if(id==='earth')return {x:2*dx/w-1,y:1-2*dy/h,r:2*scale*R/h}
 let p=luna.position.clone().project(cam)
