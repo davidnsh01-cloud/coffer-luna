@@ -3051,7 +3051,10 @@ if(activeJob.d&&activeJob.d!==cache.get(activeJob.c.id)){activeJob=null;return}
 do{if(activeJob.iter.next().done){activeJob=null;return}}while(performance.now()<until)}
 
 function fly(v,z){
-following=-1;zoomAt=null;flight={from:center.clone(),to:v.clone(),z0:zoom,z1:z,t:performance.now(),duration:Math.min(2100,620+center.angleTo(v)*850+Math.abs(Math.log(z/zoom))*122)};goal=z;dirty=true}
+// The stretch below zoom 0.15 is the flight between the planet and its system. There the frame turns and the star
+// crosses it, so that stretch is flown at little more than half the pace of a flight over the ground.
+let whole=Math.abs(Math.log(z/zoom)),deep=Math.abs(Math.log(Math.min(z,.15)/Math.min(zoom,.15)))
+following=-1;zoomAt=null;flight={from:center.clone(),to:v.clone(),z0:zoom,z1:z,t:performance.now(),duration:Math.min(deep?3200:2100,620+center.angleTo(v)*850+(whole-deep)*122+deep*220)};goal=z;dirty=true}
 function travel(i,z=148){dlg.close();fly(byId.get(i).v,z)}
 function wheel(f,x,y){
 if(f>1)headHome()

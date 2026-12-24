@@ -1934,7 +1934,11 @@ out.render(stage,eye)},move(x,y){if(unlocked){angle+=x*.012;pitch=cl(pitch+y*.01
 function overview(output,time,distance,yaw,pitch,ratio,fade=1,local,lunarTime=time,frameQ,inset=1){
 initMapScene()
 let earth=E.planetPos('earth',time),moon=E.lunarBody(lunarTime),close=distance/inset
-let focus=toMapVec(earth.x,earth.y,0,new T.Vector3()).multiplyScalar(1-T.MathUtils.smoothstep(close,420,2220))
+// From the planet to the whole system the view does three things: it lets go of the planet for the star, it rolls
+// level, and on a tall screen it climbs. All three ride one eased measure of the pull-back, five octaves long, so the
+// star crosses the frame in one sweep. It begins when the moon's ring has faded (500) and the globe is a dot.
+const settle=T.MathUtils.smoothstep(Math.log(close),Math.log(500),Math.log(16000))
+let focus=toMapVec(earth.x,earth.y,0,new T.Vector3()).multiplyScalar(1-settle)
 for(let [id,ent] of mapBodies){
 // At whole-system scale, expand the inner rings so their disks remain legible.
 let blend=cl(Math.log(distance/2200)/Math.log(10),0,1)
@@ -1955,10 +1959,9 @@ mapCam.up.set(0,1,0);mapCam.lookAt(focus)
 atlasTwist.identity();orbitLens.calm.value=1
 if(frameQ){
  // The opening pose rolls the frame to set the star beside the globe. The live globe and moon are drawn in that
- // rolled frame, so the roll stays until the moon's ring has faded (500) and the globe is a dot. Then it eases out and
- // the system lies level, whatever pose it was entered from. A portrait frame also looks from higher up, so the
- // rings open into the height of the screen.
- let e=_orbE.setFromQuaternion(frameQ,'YXZ'),level=T.MathUtils.smoothstep(Math.log(close),Math.log(500),Math.log(1500))
+ // rolled frame, so the roll stays while they can be made out. Then it eases out and the system lies level, whatever
+ // pose it was entered from. A portrait frame also looks from higher up, so the rings open into the height of the screen.
+ let e=_orbE.setFromQuaternion(frameQ,'YXZ'),level=settle
  e.z*=1-level;e.x=Math.max(e.x-.3*level*cl((1-ratio)*2.5,0,1),Math.min(e.x,-1.32))
  mapCam.quaternion.setFromEuler(e);mapCam.position.set(0,0,distance).applyQuaternion(mapCam.quaternion).add(focus)
  // What was changed, in the frame of the incoming pose: a drag has to turn the levelled view, not the rolled one.
