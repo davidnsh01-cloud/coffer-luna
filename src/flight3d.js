@@ -1737,8 +1737,13 @@ mapTliRing.scale.setScalar(dotScale(mapTliRing.position)*2.2)}}
 
 toMapVec(shipHx,shipHy,shipHz,_mP1)
 if(mapCam.view?.enabled)mapCam.clearViewOffset()
-mapCam.updateMatrixWorld();updateOptics();mapSky.userData.use(renderer,.5,E.SUN.r*MAP_SCALE);orbitReach.value=1e9;orbitGraze.value=.015
+mapCam.updateMatrixWorld()
+// On the flight map the star keeps its mission size, but never less than a 9 px disk, so it stays in sight from the outer orbits.
+let starBase=E.SUN.r*MAP_SCALE,starSize=Math.max(starBase,9*mapCam.position.length()*Math.tan(22*Math.PI/180)/(h*.5))
+atlasStar.scale.setScalar(starSize/starBase)
+updateOptics(null,starSize);mapSky.userData.use(renderer,.5,starSize);orbitReach.value=1e9;orbitGraze.value=.015
 renderer.render(mapScene,mapCam);drawGlass(renderer)
+atlasStar.scale.setScalar(1)
 
 // Project 3D positions into clean 2D screen coordinates for crisp HUD labels
 let projScr=(vx,vy,vz)=>{
@@ -1882,11 +1887,12 @@ function readable(body,mesh,pixels){
  scaled.push([mesh,original])
 }
 for(const {def,mesh} of mapBodies.values())readable(def,mesh,def.gas?18:11)
-// The star is drawn at SUN_DRAW of its mission radius, and never smaller than a readable disk.
-// Beside the magnified globe it keeps about a fifth of the globe's radius, so it still reads as the light source.
+// The star is drawn at SUN_DRAW of its mission radius, and never smaller than a readable disk: 13 px of radius,
+// up to 28 px once the whole system is in view. Beside the magnified globe it keeps a share of the globe's radius,
+// a larger one on a tall screen, where the globe itself is small.
 const base=E.SUN.r*MAP_SCALE,starZ=-atlasStar.position.clone().applyMatrix4(mapCam.matrixWorldInverse).z
-const globe=local&&inset>1.001?local('earth'):null
-const beside=globe?Math.min(40,.21*globe.r*innerHeight*.5):0
+const globe=local&&inset>1.001?local('earth'):null,tall=innerWidth<innerHeight*.78
+const beside=globe?Math.min(tall?42:46,tall?Math.max(14,.32*globe.r*innerHeight*.5):.25*globe.r*innerHeight*.5):0
 // The far sky camera would put a star that is really behind the viewer next to a fully lit globe.
 // As the view turns onto the day side the star shrinks and dies away.
 const toEye=new T.Vector3(0,0,1).applyQuaternion(mapCam.quaternion),toStar=atlasStar.position.clone().sub(mapEarth.position).normalize()
@@ -1894,7 +1900,7 @@ const turned=globe?1-T.MathUtils.smoothstep(toStar.dot(toEye),.5,.8)*cl((inset-1
 // It fades by size alone: the disk stays opaque and bright while it shrinks to a point, and below a pixel or so it is
 // not drawn at all. Nothing is blended, so no dark or see-through disk can be left behind on the sky.
 const shown=T.MathUtils.smoothstep(turned,.04,.8)
-const size=Math.max(base*SUN_DRAW,Math.max(8+9*detail,beside)*starZ/focalPx)*Math.max(shown,1e-3)
+const size=Math.max(base*SUN_DRAW,Math.max(13+15*detail,beside)*starZ/focalPx)*Math.max(shown,1e-3)
 sizes.set('sun',size);scaled.push([atlasStar,atlasStar.scale.clone()]);atlasStar.scale.multiplyScalar(size/base)
 temporarily(atlasStar,'visible',shown>.04)
 // The lunar ring is drawn at the globe's own magnification, so it stays under the live moon.
