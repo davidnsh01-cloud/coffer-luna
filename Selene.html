@@ -5039,7 +5039,12 @@ updateFlights()
 for(let [i,o] of airways.entries()){
 let t=(.19+ticker/16+i*.31)%1,v=o.at(t),g=o.jet
 g.position.copy(v);g.up.copy(v).normalize();g.lookAt(o.at(t+.003));g.scale.setScalar(Math.min(23/scale,R*o.angle*.07))
-g.visible=v.dot(center)>0||zoom<2}
+g.visible=v.dot(center)>0||zoom<2
+// A route climbs a fifth of the planet's radius. Where it would rise over the limb it showed as a stray stroke
+// beside the globe, so with the whole globe in view it fades before any part of it leaves the disk.
+let over=0
+if(zoom<3)for(let k=1;k<8;k++){let p=o.at(k/8),c=p.dot(center);over=Math.max(over,(p.lengthSq()-c*c)/(R*R))}
+o.line.material.opacity=.93*(1-smooth(.9,1,over));o.line.visible=over<1}
 let list=Object.keys(s.players),key=list.map(u=>playerName(u)+s.players[u].ids.join(',')+connected(u)).join('|')
 if(key!==namePins.dataset.key){
 namePins.dataset.key=key;namePins.innerHTML=''
@@ -6992,10 +6997,17 @@ if(openingSelection&&!homing&&zoom===opened.zoom&&center.equals(opened.center))o
 dirty=true}
 function camera(){
 let w=innerWidth,h=innerHeight
+scale=Math.min((mobile?w:w-260)*.414,h*(mobile?.295:.365))*zoom/R
 dx=mobile?w*.49:(w+(side.hidden?0:264))/2;dy=mobile&&!side.hidden?h*.39:h*.49
+// On a phone the open panel takes the lower half of the screen. The globe is lifted to stand clear of it, as far as
+// the star above the globe stays under the top bar and its pill (116 px). In that state the star is drawn nearer
+// to the globe, see panelSky().
+if(panelSky()&&zoom<1.1){
+ let star=Math.min(42,Math.max(14,.32*scale*R))
+ let lifted=Math.min(dy,Math.max(side.getBoundingClientRect().top-6-scale*R,120+star+PANEL_SKY*.44*h/2))
+ dy+=(lifted-dy)*(1-smooth(.75,1.1,zoom))}
 let inset=smooth(.14,.42,zoom)
 dx=w/2+(dx-w/2)*inset;dy=h/2+(dy-h/2)*inset+h*.28*directorTilt*smooth(900,5000,zoom)
-scale=Math.min((mobile?w:w-260)*.414,h*(mobile?.295:.365))*zoom/R
 tilt=Math.min(1.37,.43*smooth(70,220,zoom)+.36*smooth(200,470,zoom)+(following>=0&&streetCam?.33:0)+directorTilt*smooth(300,1050,zoom))
 basis()
 if(directorAnchor){
@@ -7147,7 +7159,10 @@ if(activeJob.d&&activeJob.d!==cache.get(activeJob.c.id)){activeJob=null;return}
 do{if(activeJob.iter.next().done){activeJob=null;return}}while(performance.now()<until)}
 
 function fly(v,z){
-following=-1;zoomAt=null;flight={from:center.clone(),to:v.clone(),z0:zoom,z1:z,t:performance.now(),duration:Math.min(2100,620+center.angleTo(v)*850+Math.abs(Math.log(z/zoom))*122)};goal=z;dirty=true}
+// The stretch below zoom 0.15 is the flight between the planet and its system. There the frame turns and the star
+// crosses it, so that stretch is flown at little more than half the pace of a flight over the ground.
+let whole=Math.abs(Math.log(z/zoom)),deep=Math.abs(Math.log(Math.min(z,.15)/Math.min(zoom,.15)))
+following=-1;zoomAt=null;flight={from:center.clone(),to:v.clone(),z0:zoom,z1:z,t:performance.now(),duration:Math.min(deep?3200:2100,620+center.angleTo(v)*850+(whole-deep)*122+deep*220)};goal=z;dirty=true}
 function travel(i,z=148){dlg.close();fly(byId.get(i).v,z)}
 function wheel(f,x,y){
 if(f>1)headHome()
@@ -7163,7 +7178,9 @@ function rideHome(){
 // Anything else that moves the view ends the ride.
 if(flight||following>=0||!center.equals(homing.at)){homing=null;return}
 let f=smooth(Math.log(homing.z0),Math.log(1.5),Math.log(zoom))
-homing.at.copy(center.copy(homing.from).lerp(homing.to,f).normalize())
+// Along the great circle: a straight blend of the two directions passes near nothing when they are opposite.
+let axis=V().crossVectors(homing.from,homing.to);if(axis.lengthSq()<1e-9)axis.crossVectors(homing.from,Math.abs(homing.from.y)<.9?up:V(1,0,0))
+homing.at.copy(center.copy(homing.from).applyAxisAngle(axis.normalize(),homing.from.angleTo(homing.to)*f).normalize())
 if(f>=1)homing=null}
 // A stationary tile needs no matrix traversal when its entire footprint is offscreen.
 let viewFrustum=new T.Frustum(),viewMatrix=new T.Matrix4(),tileMatrix=new T.Matrix4()
@@ -7237,6 +7254,7 @@ let m=$('#mobile');if(!m)return
 m.hidden=!side.hidden
 m.textContent=(currentCell?.r>=0&&own()?(side.querySelector('#mayor .mPage .action')?.textContent.includes('Получить')?'✓ Награда':'Мэрия'):'▲ Инфо')+(currentCell&&currentCell.r>=0?' · '+nameOf(id):'')
 m.classList.toggle('fold',side.hidden)}
+const panelSky=()=>mobile&&!side.hidden&&innerWidth<=580&&innerWidth<innerHeight*.78
 function setAsideHidden(hide){
 side.hidden=!!hide
 syncAsideBtn()
@@ -7739,7 +7757,7 @@ let dist=Space.EARTH.r*1e-5*h/(2*Math.tan(22*pi/180)*scale*R)
 // Up close the sky is seen from skyPlan.reach, further back than the magnified globe. The true distance joins in
 // gradually over the whole pull-back, so the sky drifts with the zoom and never stands still like a backdrop.
 // A directed shot keeps the older rule: the sky holds its zoom-0.30 distance.
-let hold=directorSky?0:skyPlan.reach
+let hold=directorSky?0:panelSky()?skyPlan.near:skyPlan.reach
 let skyDistance=hold?Math.hypot(hold,dist):dist*(1+(zoom/.30-1)*smooth(.26,.36,zoom))
 let inset=hold?skyDistance/dist:1
 Flight3D.overview.skyFocus(dx,dy,zoom<.15?0:scale*R)
@@ -8886,11 +8904,14 @@ const opened={zoom:0,center:V()}
 // A phone on its side has the clock where the star would stand, so there the star sits lower, at 0.62 x 0.12.
 // `phase` is the angle star-planet-camera the opening settled on, and `reach` the distance from which the star
 // appears at `off` for that phase. The plan is kept between frames and renewed when the window changes.
-const skyPlan={phase:1.42,off:0,turn:0,reach:0}
+// With the panel open on a tall phone there is less room above the globe: the star keeps its direction and stands
+// at PANEL_SKY of its distance from the globe, seen from `near` instead of `reach`.
+const skyPlan={phase:1.42,off:0,turn:0,reach:0,near:0},PANEL_SKY=.75
 function localSky(phase=skyPlan.phase){
 let aspect=innerWidth/innerHeight,tall=aspect<.78,lens=Math.tan(22*pi/180)
-let x=(tall?.46:.62)*aspect*lens,y=(tall?.44:innerHeight<520?.12:.42)*lens,off=Math.atan(Math.hypot(x,y))
-return Object.assign(skyPlan,{phase,off,turn:Math.atan2(y,x),reach:Space.EARTH.orbitR*1e-5*Math.sin(phase+off)/Math.sin(off)})}
+let x=(tall?.46:.62)*aspect*lens,y=(tall?.44:innerHeight<520?.12:.42)*lens,off=Math.atan(Math.hypot(x,y)),close=Math.atan(PANEL_SKY*Math.hypot(x,y))
+const from=angle=>Space.EARTH.orbitR*1e-5*Math.sin(phase+angle)/Math.sin(angle)
+return Object.assign(skyPlan,{phase,off,turn:Math.atan2(y,x),reach:from(off),near:from(close)})}
 function openingView(){
 openingSelection=true;homing=null
 flight=zoomAt=null;following=-1;streetCam=false;lastActivity=performance.now()
@@ -8902,7 +8923,10 @@ zoom=goal=Math.max(.32,Math.min(.68,Math.min(innerWidth*(aspect<.78?.226:.148),i
 // Where to stand. The selected town has to be on the visible disk, well clear of the limb. Among the places that
 // show it, take the one with the most daylight in view: 60 to 81 degrees round from the star when the town has
 // day, further round when it has night, so that the terminator crosses the disk and the town sits among the
-// lamps. Stand about as high over the orbital plane as the nebula ribbon lies under it (SKY_DIP in flight3d.js),
+// lamps. A night town does not pull the view past 101 degrees, where two fifths of the disk are still lit: it
+// moves out towards the limb instead, as far as its label still shows (0.45). Only in the small hours, when even
+// that is not enough, does the view go further round. Stand about as high over the orbital plane as the nebula
+// ribbon lies under it (SKY_DIP in flight3d.js),
 // which puts the ribbon behind the planet, and keep the system's north towards the top of the frame.
 let {off,turn}=localSky(),orbit=Space.planetPos("earth",systemTime),au=Space.EARTH.orbitR*1e-5
 let star=V(-orbit.x,0,orbit.y).normalize(),town=currentCell.v.clone().applyQuaternion(globeToMap),side=V().crossVectors(up,star).normalize()
@@ -8917,7 +8941,7 @@ top.copy(across).multiplyScalar(Math.sin(turn)).addScaledVector(along,Math.cos(t
 for(let phase=.7;phase<2.32;phase+=.027)for(let round=0;round<tau;round+=.0524){
 stand(phase,round)
 let facing=back.dot(town),lift=Math.asin(back.y)
-let cost=30*Math.max(0,.62-facing)+Math.max(0,phase-1.42,1.05-phase)+.6*Math.abs(lift-.27)-.1*facing-.15*top.y
+let cost=90*Math.max(0,.45-facing)+12*Math.max(0,.62-facing)+40*Math.max(0,phase-1.76)+Math.max(0,phase-1.42,1.05-phase)+.6*Math.abs(lift-.27)-.1*facing-.15*top.y
 if(cost<least){least=cost;frame=[phase,round]}}
 stand(...frame);localSky(frame[0])
 let look=new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(east,top,back)),angles=new T.Euler().setFromQuaternion(look,'YXZ')
@@ -9454,11 +9478,17 @@ let corona=new T.ShaderMaterial({transparent:true,depthWrite:false,blending:T.Ad
 uniforms:{intensity:{value:1},clock:{value:0},span:{value:16},grain:{value:60}},
 vertexShader:`varying vec2 offset;uniform float span;
 void main(){
- offset=position.xy*span;
- vec4 eye=modelViewMatrix*vec4(0.,0.,0.,1.);
- float size=length(modelMatrix[0].xyz),near=min(size/span*1.03,-eye.z*.5),k=(eye.z+near)/eye.z;
- eye.xy=(eye.xy+position.xy*size)*k;eye.z+=near;
- gl_Position=projectionMatrix*eye;
+ // Away from the middle of the frame a sphere is drawn as an ellipse. The quad therefore faces the star along the
+ // line of sight and not the screen: a circle on it is a cone round that line, as the outline of the sphere is, so
+ // the mask, the rim and the glow keep to the true limb anywhere in the frame.
+ vec3 c=(modelViewMatrix*vec4(0.,0.,0.,1.)).xyz;
+ float far=length(c),size=length(modelMatrix[0].xyz),ball=size/span;
+ vec3 back=-c/far,ex=normalize(cross(vec3(0.,1.,0.),back)),ey=cross(back,ex);
+ // The outline is where the sight line touches the sphere, a little nearer than its centre.
+ offset=position.xy*span*sqrt(max(0.,1.-ball*ball/(far*far)));
+ // Drawn just in front of the sphere, shrunk towards the eye so that it covers the same part of the frame.
+ vec3 p=(c+(ex*position.x+ey*position.y)*size)*(1.-min(ball*1.03,far*.5)/far);
+ gl_Position=projectionMatrix*vec4(p,1.);
 }`,fragmentShader:`varying vec2 offset;uniform float intensity,clock,span,grain;
 ${SOLAR_NOISE}
 // A loop of plasma standing on the limb at angle ang: w is its half-width along the limb, h its height.
@@ -10343,7 +10373,7 @@ void main(){
  span=wide*(1.+.45*calm*look.y*exp(-fract((head-turn)/6.2831853)/look.z))*(1.-kind.z*.36*(1.-front));
  gl_Position=c;gl_Position.xy+=vec2(-dir.y,dir.x)*side*span*px*2./view*c.w;
 }`
-const ORBIT_FS=`uniform vec3 tint,cool,star,kind;uniform vec4 look,form;uniform float opacity,head,px,clock,drift,wide,calm;
+const ORBIT_FS=`uniform vec3 tint,cool,star,kind;uniform vec4 look,form;uniform float opacity,head,px,clock,flow,wide,calm,through;
 varying float turn,side,span,keep,front;
 float hash(float n){return fract(sin(n*91.17)*43758.5453);}
 void main(){
@@ -10360,13 +10390,13 @@ void main(){
    // Dust: dots at a steady pitch on screen. Two octaves cross-fade, so the count doubles without a jump.
    float k=log2(6.2831853/(g*11.)),n=exp2(floor(k)),m=0.;
    for(int j=0;j<2;j++){
-    float nn=j==0?n:n*2.,cell=(turn-clock*drift*.01)*nn/6.2831853,r=hash(mod(floor(cell),nn)+nn),a=(fract(cell)-.5)*6.2831853/(nn*g);
+    float nn=j==0?n:n*2.,cell=(turn-flow)*nn/6.2831853,r=hash(mod(floor(cell),nn)+nn),a=(fract(cell)-.5)*6.2831853/(nn*g);
     m+=(j==0?1.:fract(k))*(.35+.65*r)*exp(-(a*a+d*d)/(cw*cw*1.6));}
    c=(cool*look.x*deep+tint*trail*(.5+.5*deep))*(m*2.2+halo*.6);
   }else{
   // Beads at a fixed number per turn. gap is their spacing on screen in CSS pixels.
   float gap=6.2831853/(form.w*g);
-  float cell=turn*form.w/6.2831853-clock*drift,id=mod(floor(cell),form.w),a=(fract(cell)-.5)*gap,r=hash(id+1.);
+  float cell=turn*form.w/6.2831853-flow,id=mod(floor(cell),form.w),a=(fract(cell)-.5)*gap,r=hash(id+1.);
   if(kind.y>.5){
    // Dotted line: the dots merge back into a plain line where they would crowd closer than the eye can separate.
    float bead=exp(-a*a/(cw*cw*2.2))*min(2.4,gap/(cw*2.6));
@@ -10377,7 +10407,10 @@ void main(){
    c+=mix(tint,vec3(1.),.4)*look.w*mote*(.3+.7*tail+look.x);
   }}
  }
- float glare=star.z>0.?smoothstep(star.z,star.z*2.4,length(gl_FragCoord.xy-star.xy)):1.;
+ // Where the layers add up past full brightness the colour keeps its hue: the head of a trail is not a white bar.
+ c/=max(1.,max(c.r,max(c.g,c.b)));
+ // through is the share of the star's glare a line is spared.
+ float glare=star.z>0.?mix(smoothstep(star.z,star.z*2.4,length(gl_FragCoord.xy-star.xy)),1.,through):1.;
  gl_FragColor=vec4(c*(opacity*keep*glare*(1.-smoothstep(.86,1.,abs(side)))),1.);
 }`
 // Where the star is on screen and how large it is drawn, for the glare rule. The star sits at the origin of the map.
@@ -10388,10 +10421,11 @@ let z=-_orbP.set(0,0,0).applyMatrix4(camera.matrixWorldInverse).z
 _orbP.set(0,0,0).project(camera)
 orbitLens.star.value.set((_orbP.x+1)*v.x/2,(_orbP.y+1)*v.y/2,atlasStar?.visible&&z>0?E.SUN.r*MAP_SCALE*atlasStar.scale.x*camera.projectionMatrix.elements[5]*v.y/(2*z):-1)}
 // look: thread level, trail gain, trail length in turns, mote gain. form: core px, halo px, halo gain, beads per turn.
-// kind: ring rules on, dotted, near-far contrast.
+// kind: ring rules on, dotted, near-far contrast. through: the share of the star's glare the line is spared. With the
+// whole system on a phone the home ring lies inside that glare, and it is the one ring that has to be found.
 const ORBIT_LOOKS={
 planet:{look:[.12,.95,.1,.55],form:[.85,3.2,.3,48],kind:[1,0,.55],drift:.11,mix:.35},
-home:{look:[.3,1,.11,.8],form:[1,3.8,.4,48],kind:[1,0,.45],drift:.11,mix:1},
+home:{look:[.3,1,.11,.8],form:[1,3.8,.4,48],kind:[1,0,.45],drift:.11,mix:1,through:.75},
 moon:{look:[.16,.7,.1,0],form:[.8,2.8,.26,0],kind:[1,0,.5],mix:.5},
 soi:{look:[.42,0,1e3,0],form:[.8,2.4,.2,96],kind:[1,1,0],mix:1},
 mark:{look:[.85,0,1e3,0],form:[.95,2.8,.34,0],kind:[0,0,0],mix:1},
@@ -10399,18 +10433,25 @@ meet:{look:[.6,0,1e3,0],form:[.9,2.6,.28,64],kind:[0,1,0],mix:1},
 path:{look:[.8,0,1e3,.9],form:[1.1,3.6,.42,40],kind:[0,0,0],drift:.45,mix:1}}
 function orbitRibbon(geo,style,color,radius,body,centre){
 let s=ORBIT_LOOKS[style]
+// A handheld screen is small and dense: there the glow round a trail is a third narrower and a third weaker.
+let slim=lowPower&&s.look[1]>0?.67:1,form=[s.form[0],s.form[1]*slim,s.form[2]*slim,s.form[3]]
 // The shader writes display values, so colours are stored as sRGB. The trail colour is the body's own, a little richer.
 let tint=new T.Color(color).convertLinearToSRGB(),hsl={};tint.getHSL(hsl);tint.setHSL(hsl.h,Math.min(1,hsl.s*1.2+.1),cl(hsl.l,.56,.7))
-let u={tint:{value:tint},cool:{value:new T.Color(0x9fb6e6).convertLinearToSRGB().lerp(tint,s.mix)},look:{value:new T.Vector4(...s.look)},form:{value:new T.Vector4(...s.form)},kind:{value:new T.Vector3(...s.kind)},
-drift:{value:s.drift||0},wide:{value:s.form[1]*2.4},size:{value:0},head:{value:0},opacity:{value:1},reach:orbitReach,graze:orbitGraze,...orbitLens}
+let u={tint:{value:tint},cool:{value:new T.Color(0x9fb6e6).convertLinearToSRGB().lerp(tint,s.mix)},look:{value:new T.Vector4(...s.look)},form:{value:new T.Vector4(...form)},kind:{value:new T.Vector3(...s.kind)},
+flow:{value:0},wide:{value:form[1]*2.4},through:{value:s.through||0},size:{value:0},head:{value:0},opacity:{value:1},reach:orbitReach,graze:orbitGraze,...orbitLens}
 let mat=new T.ShaderMaterial({uniforms:u,vertexShader:ORBIT_VS,fragmentShader:ORBIT_FS,transparent:true,depthWrite:false,side:T.DoubleSide,extensions:{derivatives:true},
-blending:T.CustomBlending,blendSrc:T.OneFactor,blendDst:T.OneFactor,blendSrcAlpha:T.ZeroFactor,blendDstAlpha:T.OneFactor})
+// The line is screened over the frame and not added to it: on black the two are the same, and across the nebula a
+// trail keeps its own colour where the sum would be white.
+blending:T.CustomBlending,blendSrc:T.OneFactor,blendDst:T.OneMinusSrcColorFactor,blendSrcAlpha:T.ZeroFactor,blendDstAlpha:T.OneFactor})
 // `opacity` stays a plain property for the callers.
 Object.defineProperty(mat,'opacity',{get:()=>u.opacity.value,set:v=>{u.opacity.value=v}})
 let line=new T.Mesh(geo,mat);line.userData.orbit=true;line.frustumCulled=false
 // Bodies move towards a growing map angle (their mean motion is negative in mission axes).
 line.onBeforeRender=(output,_,camera)=>{
  orbitSight(output,camera)
+ // How far the beads have run. It is wrapped here at a whole number of beads (of turns, for dust), where the
+ // pattern repeats, so the motes never jump: the shader's own clock wraps every 68 minutes.
+ let run=performance.now()*.001*(s.drift||0);u.flow.value=s.kind[1]>1.5?run*.01%tau:form[3]?run%form[3]:run%4096
  let e=line.matrixWorld.elements;u.size.value=radius*Math.hypot(e[0],e[1],e[2])
  if(body){let b=body(),c=centre?centre():null;u.head.value=Math.atan2(b.z-(c?c.z:0),b.x-(c?c.x:0))}}
 return line}
@@ -10453,7 +10494,7 @@ overview.skyFocus=(x,y,r)=>{skyGlobe.set(x,y,r)}
 // Sky dome and stars at infinity in one frame of reference: they turn with the planets and never slide.
 function makeSky(){
 let tex=new T.Texture();tex.generateMipmaps=false;tex.minFilter=tex.magFilter=T.LinearFilter;tex.wrapS=T.RepeatWrapping
-let u={sky:{value:tex},gain:{value:1},ready:{value:0},laps:{value:3},cut:{value:new T.Vector2(.05,.4)},focus:{value:new T.Vector3()}}
+let u={sky:{value:tex},gain:{value:1},ready:{value:0},laps:{value:3},cut:{value:new T.Vector2(.05,.4)},focus:{value:new T.Vector3()},sun:{value:new T.Vector4(0,0,1,0)}}
 // The picture is decoded once and shared by every sky built later.
 if(typeof Image!=='undefined'){
  if(!skyPicture){skyPicture=new Image();skyPicture.src=SKY_NEBULA}
@@ -10462,7 +10503,7 @@ if(typeof Image!=='undefined'){
  if(skyPicture.complete&&skyPicture.naturalWidth)show();else{let waiting=skyPicture;waiting.addEventListener('load',show,{once:true});waiting.addEventListener('error',()=>{if(skyPicture===waiting)skyPicture=null},{once:true})}}
 let dome=new T.Mesh(new T.BoxGeometry(2,2,2),new T.ShaderMaterial({uniforms:u,side:T.BackSide,depthTest:false,depthWrite:false,
 vertexShader:'varying vec3 ray;void main(){ray=position;gl_Position=(projectionMatrix*vec4(mat3(viewMatrix)*position,1.)).xyww;gl_Position.z=gl_Position.w*.9999;}',
-fragmentShader:`uniform sampler2D sky;uniform float gain,ready,laps;uniform vec2 cut;uniform vec3 focus;varying vec3 ray;
+fragmentShader:`uniform sampler2D sky;uniform float gain,ready,laps;uniform vec2 cut;uniform vec3 focus;uniform vec4 sun;varying vec3 ray;
 void main(){
  vec3 d=normalize(ray);
  // The panorama goes \`laps\` times round the sky at that fraction of its size: three times in a wide frame, five in a
@@ -10476,6 +10517,9 @@ void main(){
  gas*=smoothstep(cut.x,cut.y,max(gas.r,max(gas.g,gas.b)))*vec3(.84,.96,1.08);
  // Right around the live globe the gas steps back, so the planet is not competing with the ribbon behind it.
  gas*=mix(.3,1.,smoothstep(1.,2.,length(gl_FragCoord.xy-focus.xy)/max(focus.z,.001)));
+ // It steps back round the star as well, out to a few disks: a bright knot of the ribbon beside the disk would burn
+ // to white there and bury the star's own streamers. sun is the way to the star and the angle its disk covers.
+ gas*=mix(.16,1.,smoothstep(1.,6.5,acos(clamp(dot(d,sun.xyz),-1.,1.))/max(sun.w,1e-5)));
  vec3 c=vec3(.008,.011,.028)+gas*gain*ready;
  // Break up 8-bit banding in the dark gradients.
  c+=(fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453)-.5)/200.;
@@ -10520,7 +10564,8 @@ let grp=new T.Group();grp.add(dome,stars)
 grp.userData.tex=tex
 // sunSize is the drawn radius of the star in map units, sunAt the place it is drawn at when that is not the origin of the map.
 grp.userData.use=(output,gain,sunSize,sunAt)=>{u.gain.value=gain;su.gain.value=.6+.4*gain;su.px.value=output.getPixelRatio();su.clock.value=performance.now()*.001
-let way=su.sunWay.value.copy(sunAt||atlasStar.position).sub(mapCam.position),far=Math.max(way.length(),1e-6);way.multiplyScalar(1/far);su.sunWide.value=Math.atan(sunSize/far)}
+let way=su.sunWay.value.copy(sunAt||atlasStar.position).sub(mapCam.position),far=Math.max(way.length(),1e-6);way.multiplyScalar(1/far);su.sunWide.value=Math.atan(sunSize/far)
+u.sun.value.set(way.x,way.y,way.z,su.sunWide.value)}
 return grp}
 
 function initMapScene(){
@@ -10783,9 +10828,10 @@ mapCam.updateMatrixWorld()
 // On the flight map the star keeps its mission size, but never less than a 9 px disk, so it stays in sight from the outer orbits.
 let starBase=E.SUN.r*MAP_SCALE,starSize=Math.max(starBase,9*mapCam.position.length()*Math.tan(22*Math.PI/180)/(h*.5))
 atlasStar.scale.setScalar(starSize/starBase)
+try{
 updateOptics(null,starSize);mapSky.userData.use(renderer,.5,starSize);orbitReach.value=1e9;orbitGraze.value=.015;orbitLens.calm.value=.5
 renderer.render(mapScene,mapCam);drawGlass(renderer)
-atlasStar.scale.setScalar(1)
+}finally{atlasStar.scale.setScalar(1)}
 
 // Project 3D positions into clean 2D screen coordinates for crisp HUD labels
 let projScr=(vx,vy,vz)=>{
@@ -10884,7 +10930,11 @@ out.render(stage,eye)},move(x,y){if(unlocked){angle+=x*.012;pitch=cl(pitch+y*.01
 function overview(output,time,distance,yaw,pitch,ratio,fade=1,local,lunarTime=time,frameQ,inset=1){
 initMapScene()
 let earth=E.planetPos('earth',time),moon=E.lunarBody(lunarTime),close=distance/inset
-let focus=toMapVec(earth.x,earth.y,0,new T.Vector3()).multiplyScalar(1-T.MathUtils.smoothstep(close,420,2220))
+// From the planet to the whole system the view does three things: it lets go of the planet for the star, it rolls
+// level, and on a tall screen it climbs. All three ride one eased measure of the pull-back, five octaves long, so the
+// star crosses the frame in one sweep. It begins when the moon's ring has faded (500) and the globe is a dot.
+const settle=T.MathUtils.smoothstep(Math.log(close),Math.log(500),Math.log(16000))
+let focus=toMapVec(earth.x,earth.y,0,new T.Vector3()).multiplyScalar(1-settle)
 for(let [id,ent] of mapBodies){
 // At whole-system scale, expand the inner rings so their disks remain legible.
 let blend=cl(Math.log(distance/2200)/Math.log(10),0,1)
@@ -10905,10 +10955,9 @@ mapCam.up.set(0,1,0);mapCam.lookAt(focus)
 atlasTwist.identity();orbitLens.calm.value=1
 if(frameQ){
  // The opening pose rolls the frame to set the star beside the globe. The live globe and moon are drawn in that
- // rolled frame, so the roll stays until the moon's ring has faded (500) and the globe is a dot. Then it eases out and
- // the system lies level, whatever pose it was entered from. A portrait frame also looks from higher up, so the
- // rings open into the height of the screen.
- let e=_orbE.setFromQuaternion(frameQ,'YXZ'),level=T.MathUtils.smoothstep(Math.log(close),Math.log(500),Math.log(1500))
+ // rolled frame, so the roll stays while they can be made out. Then it eases out and the system lies level, whatever
+ // pose it was entered from. A portrait frame also looks from higher up, so the rings open into the height of the screen.
+ let e=_orbE.setFromQuaternion(frameQ,'YXZ'),level=settle
  e.z*=1-level;e.x=Math.max(e.x-.3*level*cl((1-ratio)*2.5,0,1),Math.min(e.x,-1.32))
  mapCam.quaternion.setFromEuler(e);mapCam.position.set(0,0,distance).applyQuaternion(mapCam.quaternion).add(focus)
  // What was changed, in the frame of the incoming pose: a drag has to turn the levelled view, not the rolled one.
@@ -10931,7 +10980,8 @@ const detail=T.MathUtils.smoothstep(distance,2300,22000)*Math.min(1,innerWidth/6
 function readable(body,mesh,pixels){
  const base=body.r*MAP_SCALE
  const z=-mesh.position.clone().applyMatrix4(mapCam.matrixWorldInverse).z
- const size=Math.max(base,pixels*(globalThis.seleneAtlasScale && !body.star ? globalThis.seleneAtlasScale : 1)*detail*z/focalPx)
+ // A world whose ring is drawn is never less than a 2.5 px disk, or the head of its trail would lead nothing.
+ const size=Math.max(base,Math.max(2.5*fade,pixels*(globalThis.seleneAtlasScale && !body.star ? globalThis.seleneAtlasScale : 1)*detail)*z/focalPx)
  sizes.set(body.id,size)
  if(size<=base||mesh===mapEarth)return
  const original=mesh.scale.clone()
@@ -10941,10 +10991,11 @@ function readable(body,mesh,pixels){
 for(const {def,mesh} of mapBodies.values())readable(def,mesh,def.gas?18:11)
 // The star is drawn at SUN_DRAW of its mission radius, and never smaller than a readable disk: 13 px of radius,
 // up to 28 px once the whole system is in view. Beside the magnified globe it keeps a share of the globe's radius,
-// a larger one on a tall screen, where the globe itself is small.
+// a larger one on a tall screen, where the globe itself is small. In a low frame, a phone on its side, the globe is
+// small as well: there the star keeps 26 px, enough for its surface to show, until the globe itself has shrunk to 40.
 const base=E.SUN.r*MAP_SCALE,starZ=-atlasStar.position.clone().applyMatrix4(mapCam.matrixWorldInverse).z
 const globe=local&&inset>1.001?local('earth'):null,tall=innerWidth<innerHeight*.78
-const beside=globe?Math.min(tall?42:46,tall?Math.max(14,.32*globe.r*innerHeight*.5):.25*globe.r*innerHeight*.5):0
+const ball=globe?globe.r*innerHeight*.5:0,beside=globe?Math.min(tall?42:46,tall?Math.max(14,.32*ball):Math.max(Math.min(26,.65*ball),.25*ball)):0
 // The far sky camera would put a star that is really behind the viewer next to a fully lit globe.
 // As the view turns onto the day side the star shrinks and dies away.
 const toEye=new T.Vector3(0,0,1).applyQuaternion(mapCam.quaternion),toStar=atlasStar.position.clone().sub(mapEarth.position).normalize()
