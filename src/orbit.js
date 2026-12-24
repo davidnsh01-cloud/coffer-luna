@@ -1274,15 +1274,30 @@ let halo=new T.Mesh(new T.SphereGeometry(R*1.059,112,72),new T.ShaderMaterial({u
 void main(){
  float rim=smoothstep(.0,.33,-v.z),inc=dot(normalize(w),solarRay),day=smoothstep(-.32,.3,inc);
  vec3 air=mix(vec3(.16,.34,.92),vec3(.42,.78,1.),day)+vec3(.55,.2,.02)*exp(-inc*inc*26.)*.5;
- gl_FragColor=mix(vec4(.32,.7,1.,rim*.7),vec4(air,pow(rim,2.4)*(.05+.95*day)),spaceLit);
+ gl_FragColor=mix(vec4(.32,.7,1.,rim*.7),vec4(air,pow(rim,1.5)*(.04+.96*day)),spaceLit);
 }`}));scene.add(halo)
 halo.onBeforeRender=()=>{airUniforms.solarRay.value=solarRay}
+// From space the air also glows well outside the limb: a wide soft halo, bright on the side the star lights and
+// all but gone on the night side.
+const auraUniforms={spaceLit,toStar:{value:V()}}
+let aura=new T.Mesh(new T.SphereGeometry(R*1.36,96,48),new T.ShaderMaterial({uniforms:auraUniforms,side:T.BackSide,transparent:true,depthWrite:false,blending:T.AdditiveBlending,
+vertexShader:'varying vec3 v;void main(){v=normalMatrix*normal;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+fragmentShader:`varying vec3 v;uniform float spaceLit;uniform vec3 toStar;
+void main(){
+ vec3 n=normalize(v);
+ // Height over the limb in globe radii, read off the slope of the shell. The point of the limb below has
+ // as much day as its own direction shares with the star's.
+ float high=max(0.,1.36*length(n.xy)-1.),day=smoothstep(-.4,.5,dot(normalize(n.xy),toStar.xy));
+ float glow=(.62*exp(-high*26.)+.3*exp(-high*8.))*smoothstep(.36,.2,high);
+ gl_FragColor=vec4(mix(vec3(.1,.26,.86),vec3(.26,.58,1.),day),glow*(.07+.93*day)*spaceLit);
+}`}));aura.visible=false;aura.renderOrder=3;scene.add(aura)
+aura.onBeforeRender=()=>{auraUniforms.toStar.value.copy(solarRay).transformDirection(cam.matrixWorldInverse)}
 // Thin haze over the day limb. It also softens the hard stepped silhouette of the blocks.
 let haze=new T.Mesh(halo.geometry,new T.ShaderMaterial({uniforms:airUniforms,transparent:true,depthWrite:false,vertexShader:airVertex,fragmentShader:`varying vec3 v,w;uniform float spaceLit;uniform vec3 solarRay;
 void main(){
- float inc=dot(normalize(w),solarRay),day=smoothstep(-.2,.35,inc),edge=pow(1.-clamp(v.z,0.,1.),3.2);
+ float inc=dot(normalize(w),solarRay),day=smoothstep(-.2,.35,inc),edge=pow(1.-clamp(v.z,0.,1.),2.7);
  vec3 air=mix(vec3(.3,.56,1.),vec3(.62,.86,1.),day)+vec3(.6,.22,.03)*exp(-inc*inc*26.)*.45;
- gl_FragColor=vec4(air,edge*(.04+.6*day)*spaceLit);
+ gl_FragColor=vec4(air,edge*(.04+.72*day)*spaceLit);
 }`}));haze.visible=false;scene.add(haze)
 function clip(poly,x,z,d){
 let out=[],a=poly.at(-1);if(!a)return out
@@ -2961,7 +2976,7 @@ let jobsQueue=[],lastTile=-1,landFocus=null
 function lod(){cull();
 fadeMap.value=smooth(6,32,zoom);let close=zoom>32
 halo.visible=zoom<2.6
-spaceLit.value=1-smooth(SPACE_LIT_START,SPACE_LIT_END,zoom);haze.visible=spaceLit.value>0
+spaceLit.value=1-smooth(SPACE_LIT_START,SPACE_LIT_END,zoom);haze.visible=aura.visible=spaceLit.value>0
 national.material.opacity=1-smooth(55,100,zoom);shore.material.opacity=.65*(1-smooth(8,29,zoom))
 local.material.opacity=.27*smooth(3,16,zoom)*(1-smooth(64,108,zoom))
 roads.material.opacity=.16*smooth(9,21,zoom)*(1-smooth(30,66,zoom))
