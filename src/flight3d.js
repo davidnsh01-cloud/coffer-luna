@@ -156,7 +156,7 @@ const lowPower=typeof navigator!=='undefined'&&(navigator.maxTouchPoints>0||!!gl
 const SUN_DRAW=.5
 // The nebula ribbon lies along the circle SKY_DIP radians below the orbital plane, where the opening camera looks.
 // SKY_TURN is its longitude offset, in thirds of a turn.
-const SKY_DIP=.5,SKY_TURN=.245
+const SKY_DIP=.25,SKY_TURN=.245
 let mapSky=null
 let mapTrajLine=null,mapTrajGeo=null,mapTrajPos=null
 let mapEncSoi=null,mapEncDot=null,mapApDot=null,mapPeDot=null,mapTliRing=null
