@@ -1334,7 +1334,8 @@ let u={sky:{value:tex},gain:{value:1},ready:{value:0},laps:{value:3},cut:{value:
 if(typeof Image!=='undefined'){
  if(!skyPicture){skyPicture=new Image();skyPicture.src=SKY_NEBULA}
  const show=()=>{tex.image=skyPicture;tex.needsUpdate=true;u.ready.value=1}
- if(skyPicture.complete&&skyPicture.naturalWidth)show();else skyPicture.addEventListener('load',show,{once:true})}
+ // If the picture cannot be decoded the sky stays plain, and the next sky built tries again.
+ if(skyPicture.complete&&skyPicture.naturalWidth)show();else{let waiting=skyPicture;waiting.addEventListener('load',show,{once:true});waiting.addEventListener('error',()=>{if(skyPicture===waiting)skyPicture=null},{once:true})}}
 let dome=new T.Mesh(new T.BoxGeometry(2,2,2),new T.ShaderMaterial({uniforms:u,side:T.BackSide,depthTest:false,depthWrite:false,
 vertexShader:'varying vec3 ray;void main(){ray=position;gl_Position=(projectionMatrix*vec4(mat3(viewMatrix)*position,1.)).xyww;gl_Position.z=gl_Position.w*.9999;}',
 fragmentShader:`uniform sampler2D sky;uniform float gain,ready,laps;uniform vec2 cut;uniform vec3 focus;varying vec3 ray;
