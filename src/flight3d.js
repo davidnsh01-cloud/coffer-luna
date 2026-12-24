@@ -1427,6 +1427,8 @@ void main(){
    c+=mix(tint,vec3(1.),.4)*look.w*mote*(.3+.7*tail+look.x);
   }}
  }
+ // Where the layers add up past full brightness the colour keeps its hue: the head of a trail is not a white bar.
+ c/=max(1.,max(c.r,max(c.g,c.b)));
  float glare=star.z>0.?smoothstep(star.z,star.z*2.4,length(gl_FragCoord.xy-star.xy)):1.;
  gl_FragColor=vec4(c*(opacity*keep*glare*(1.-smoothstep(.86,1.,abs(side)))),1.);
 }`
@@ -1449,12 +1451,16 @@ meet:{look:[.6,0,1e3,0],form:[.9,2.6,.28,64],kind:[0,1,0],mix:1},
 path:{look:[.8,0,1e3,.9],form:[1.1,3.6,.42,40],kind:[0,0,0],drift:.45,mix:1}}
 function orbitRibbon(geo,style,color,radius,body,centre){
 let s=ORBIT_LOOKS[style]
+// A handheld screen is small and dense: there the glow round a trail is a third narrower and a third weaker.
+let slim=lowPower&&s.look[1]>0?.67:1,form=[s.form[0],s.form[1]*slim,s.form[2]*slim,s.form[3]]
 // The shader writes display values, so colours are stored as sRGB. The trail colour is the body's own, a little richer.
 let tint=new T.Color(color).convertLinearToSRGB(),hsl={};tint.getHSL(hsl);tint.setHSL(hsl.h,Math.min(1,hsl.s*1.2+.1),cl(hsl.l,.56,.7))
-let u={tint:{value:tint},cool:{value:new T.Color(0x9fb6e6).convertLinearToSRGB().lerp(tint,s.mix)},look:{value:new T.Vector4(...s.look)},form:{value:new T.Vector4(...s.form)},kind:{value:new T.Vector3(...s.kind)},
-drift:{value:s.drift||0},wide:{value:s.form[1]*2.4},size:{value:0},head:{value:0},opacity:{value:1},reach:orbitReach,graze:orbitGraze,...orbitLens}
+let u={tint:{value:tint},cool:{value:new T.Color(0x9fb6e6).convertLinearToSRGB().lerp(tint,s.mix)},look:{value:new T.Vector4(...s.look)},form:{value:new T.Vector4(...form)},kind:{value:new T.Vector3(...s.kind)},
+drift:{value:s.drift||0},wide:{value:form[1]*2.4},size:{value:0},head:{value:0},opacity:{value:1},reach:orbitReach,graze:orbitGraze,...orbitLens}
 let mat=new T.ShaderMaterial({uniforms:u,vertexShader:ORBIT_VS,fragmentShader:ORBIT_FS,transparent:true,depthWrite:false,side:T.DoubleSide,extensions:{derivatives:true},
-blending:T.CustomBlending,blendSrc:T.OneFactor,blendDst:T.OneFactor,blendSrcAlpha:T.ZeroFactor,blendDstAlpha:T.OneFactor})
+// The line is screened over the frame and not added to it: on black the two are the same, and across the nebula a
+// trail keeps its own colour where the sum would be white.
+blending:T.CustomBlending,blendSrc:T.OneFactor,blendDst:T.OneMinusSrcColorFactor,blendSrcAlpha:T.ZeroFactor,blendDstAlpha:T.OneFactor})
 // `opacity` stays a plain property for the callers.
 Object.defineProperty(mat,'opacity',{get:()=>u.opacity.value,set:v=>{u.opacity.value=v}})
 let line=new T.Mesh(geo,mat);line.userData.orbit=true;line.frustumCulled=false
