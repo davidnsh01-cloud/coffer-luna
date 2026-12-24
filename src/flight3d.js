@@ -479,13 +479,14 @@ void main(){
  vec2 v=p-edge;
  vec3 warm=vec3(1.,.7,.38);
  // One soft veil over the frame, bodies included. No ghost rings, no streak.
- vec3 c=warm*(.11*glare(q/(2.2*s))+.05*glare(q/(7.*s)))*light;
+ vec3 c=warm*(.07*glare(q/(2.4*s))+.05*glare(q/(7.*s)))*light;
  // Diamond ring while a body is uncovering the star.
  c+=vec3(1.,.9,.72)*glint*(1.28*glare(v/.027)+.42*glare(v/.09)+.7*blade(v,.004));
  mat2 turn=mat2(.5,.866,-.866,.5);
  c+=warm*.4*glint*(blade(turn*v,.003)+blade(v*turn,.003));
  // The pass is additive over an opaque sky, alpha only matters on the flight canvas.
- vec3 rgb=clamp(c*power,0.,1.);
+ // A little noise breaks the steps of the veil on the dark sky.
+ vec3 rgb=clamp(c*power+(fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453)-.5)/255.,0.,1.);
  gl_FragColor=vec4(rgb,max(rgb.r,max(rgb.g,rgb.b)));
 }`})
 let plane=new T.Mesh(new T.PlaneGeometry(2,2),glass);plane.frustumCulled=false;glassScene.add(plane)
