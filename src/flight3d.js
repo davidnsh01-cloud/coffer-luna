@@ -158,7 +158,7 @@ const SUN_DRAW=.5
 // SKY_TURN is its longitude offset, in thirds of a turn.
 const SKY_DIP=.5,SKY_TURN=.245
 let mapSky=null
-let mapTrajLine=null,mapTrajGeo=null,mapTrajPos=null
+let mapTrajLine=null,mapTrajPos=null
 let mapEncSoi=null,mapEncDot=null,mapApDot=null,mapPeDot=null,mapTliRing=null
 let mapYaw=Math.PI-.32,mapPitch=.28,mapDist=12.5,mapDistCur=12.5,mapTarget=new T.Vector3(),mapTargetCur=new T.Vector3(),mapFocusLast='',mapSnap=true
 const _mP1=new T.Vector3(),_mP2=new T.Vector3(),_mProj=new T.Vector3(),_qInvEarth=new T.Quaternion()
@@ -1354,58 +1354,133 @@ renderer.render(scene,cam);return true}
 function toMapVec(sx,sy,sz,out){
 return out.set((sx||0)*MAP_SCALE,(sz||0)*MAP_SCALE,-(sy||0)*MAP_SCALE)}
 
-function makeCircleLine(radius,segs,color,opacity){
-let pts=[]
-for(let i=0;i<segs;i++){let a=(i/segs)*tau;pts.push(new T.Vector3(Math.cos(a)*radius,0,Math.sin(a)*radius))}
-let geo=new T.BufferGeometry().setFromPoints(pts)
-return new T.LineLoop(geo,new T.LineBasicMaterial({color,transparent:true,opacity,depthWrite:false}))}
-
-// Orbit ring drawn as a screen-space ribbon, so it keeps its width in CSS pixels on any display.
-// It fades with distance from the look point, keeps a faint ellipse when seen edge-on, and is brightest right
-// behind its body. `opacity` stays a plain property for the callers.
+// Orbits, spheres of influence and flight paths are ribbons built in screen space: a thin core inside a soft halo,
+// added to the sky, so they keep their width in CSS pixels on any display.
+// A ring is brightest just behind its body, in the body's own colour, and thins to a faint thread for the rest of the
+// turn. Its near half is stronger than its far half. It fades where it would only read as a straight bar: seen
+// edge-on, far beyond the look point, or bent less than the screen can show. It also dies out in the glare of the star.
+// The two views set orbitReach (the scale of the look) and orbitGraze (how soon a ring thins when seen edge-on).
+// calm lowers the trails on the flight map, where the lines are an instrument under the labels.
 const orbitReach={value:1e9},orbitGraze={value:.1}
-function makeOrbitLine(radius,segs,color,opacity,body,centre){
-let pos=[],other=[],mark=[],index=[]
-for(let i=0;i<segs;i++){
- let a=(i/segs)*tau,b=((i+1)/segs)*tau,p=[Math.cos(a)*radius,0,Math.sin(a)*radius],q=[Math.cos(b)*radius,0,Math.sin(b)*radius],n=i*4
- // Four corners per segment. mark = side of the line, +1 at the start and -1 at the end, ring angle.
- pos.push(...p,...p,...q,...q);other.push(...q,...q,...p,...p);mark.push(1,1,a,-1,1,a,1,-1,b,-1,-1,b)
- index.push(n,n+1,n+2,n+1,n+3,n+2)}
-let geo=new T.BufferGeometry()
-geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));geo.setAttribute('other',new T.Float32BufferAttribute(other,3));geo.setAttribute('mark',new T.Float32BufferAttribute(mark,3));geo.setIndex(index)
-// The shader writes display values, so the tint is stored as sRGB.
-let u={tint:{value:new T.Color(color).lerp(new T.Color(0x9fb6e6),.5).convertLinearToSRGB()},opacity:{value:opacity},head:{value:0},reach:orbitReach,graze:orbitGraze,view:{value:new T.Vector2(1,1)},wide:{value:3}}
-let mat=new T.ShaderMaterial({uniforms:u,transparent:true,depthWrite:false,side:T.DoubleSide,
-vertexShader:`attribute vec3 other,mark;uniform vec2 view;uniform float wide;varying float turn,side;varying vec3 world;
+const orbitLens={view:{value:new T.Vector2(1,1)},px:{value:1},clock:{value:0},calm:{value:1},star:{value:new T.Vector3(0,0,-1)}}
+const _orbP=new T.Vector3()
+const ORBIT_VS=`attribute vec3 along;attribute vec2 mark;
+uniform vec2 view;uniform float px,wide,size,head,reach,graze,calm;uniform vec4 look;uniform vec3 kind;
+varying float turn,side,span,keep,front;
 void main(){
- turn=mark.z;side=mark.x;
- vec4 w=modelMatrix*vec4(position,1.);world=w.xyz;
- vec4 a=viewMatrix*w,b=viewMatrix*modelMatrix*vec4(other,1.);
- // Cut the segment at the near plane, or its direction flips on screen when one end is behind the camera.
- float near=projectionMatrix[3][2]/(projectionMatrix[2][2]-1.);
- if(a.z>-near&&b.z<-near)a=mix(b,a,(b.z+near)/(b.z-a.z));
- else if(b.z>-near&&a.z<-near)b=mix(a,b,(a.z+near)/(a.z-b.z));
- vec4 ca=projectionMatrix*a,cb=projectionMatrix*b;
- vec2 dir=(cb.xy/cb.w-ca.xy/ca.w)*view*mark.y;
- float len=length(dir);dir=len>1e-5?dir/len:vec2(1.,0.);
- gl_Position=ca;gl_Position.xy+=vec2(-dir.y,dir.x)*mark.x*wide/view*ca.w;
-}`,
-fragmentShader:`uniform vec3 tint;uniform float opacity,head,reach,graze;varying float turn,side;varying vec3 world;
+ turn=mark.x;side=mark.y;
+ vec4 w=modelMatrix*vec4(position,1.),c=projectionMatrix*viewMatrix*w,t=projectionMatrix*viewMatrix*vec4(mat3(modelMatrix)*along,0.);
+ // Direction of the curve on screen, from the derivative of the projection. There is no division, so it also
+ // holds for points behind the camera and the strip needs no cut at the near plane.
+ vec2 dir=(t.xy*c.w-c.xy*t.w)*view;float len=length(dir);dir=len>0.?dir/len:vec2(1.,0.);
+ vec3 eye=cameraPosition-w.xyz;float away=length(eye);
+ // +1 at the point of the ring nearest to the camera, -1 at the farthest.
+ float depth=size>0.?clamp(((viewMatrix*w).z-(viewMatrix*vec4(modelMatrix[3].xyz,1.)).z)/size,-1.,1.):1.;
+ front=smoothstep(-1.,1.,depth);
+ // size*projection/far is the radius of the arc on screen, in screen heights.
+ keep=mix(1.,smoothstep(.02,.02+2.2*graze,abs(eye.y)/away)*(1.-smoothstep(4.,14.,away/reach))*(1.-smoothstep(.6,1.5,size*projectionMatrix[1][1]*.5/away)),kind.x);
+ // The ribbon swells behind the body and on the near half.
+ span=wide*(1.+.45*calm*look.y*exp(-fract((head-turn)/6.2831853)/look.z))*(1.-kind.z*.36*(1.-front));
+ gl_Position=c;gl_Position.xy+=vec2(-dir.y,dir.x)*side*span*px*2./view*c.w;
+}`
+const ORBIT_FS=`uniform vec3 tint,cool,star,kind;uniform vec4 look,form;uniform float opacity,head,px,clock,drift,wide,calm;
+varying float turn,side,span,keep,front;
+float hash(float n){return fract(sin(n*91.17)*43758.5453);}
 void main(){
- vec3 eye=cameraPosition-world;
- // Far arcs of big rings are the ones that flatten into lines: let them go with distance, and thin them at grazing angles.
- float fade=(1.-smoothstep(5.,20.,length(eye)/reach))*mix(.34,1.,smoothstep(.0,graze,abs(normalize(eye).y)));
- // A ring far larger than the view only crosses the frame as a straight line: leave it out.
- fade*=1.-smoothstep(1.3,3.2,length(world)/reach);
- float trail=pow(1.-mod(head-turn,6.2831853)/6.2831853,2.2);
- float line=1.-smoothstep(.42,1.,abs(side));
- gl_FragColor=vec4(mix(tint,vec3(1.),.3*trail*trail*trail),min(1.,opacity*fade*(.36+.74*trail))*line);
-}`})
+ float u=fract((head-turn)/6.2831853),tail=exp(-u/look.z),trail=calm*look.y*(.8*tail+.2*exp(-u/(look.z*4.)));
+ // Distance from the centre line in CSS pixels. The core never gets thinner than the display can draw without crawling.
+ float d=abs(side)*span,cw=max(form.x*span/wide,.72/px),hw=span/2.4;
+ float core=exp(-d*d/(cw*cw)),halo=form.z*exp(-d*d/(hw*hw));
+ float deep=1.-kind.z*(1.-front);
+ vec3 c=(cool*look.x*deep+(tint*trail+calm*look.y*.14*tail*tail*tail)*(.5+.5*deep))*(core+halo);
+ if(form.w>0.){
+  // Radians of the turn per CSS pixel, from the screen derivative.
+  float g=max(length(vec2(dFdx(turn),dFdy(turn))),1e-9)*px;
+  if(kind.y>1.5){
+   // Dust: dots at a steady pitch on screen. Two octaves cross-fade, so the count doubles without a jump.
+   float k=log2(6.2831853/(g*11.)),n=exp2(floor(k)),m=0.;
+   for(int j=0;j<2;j++){
+    float nn=j==0?n:n*2.,cell=(turn-clock*drift*.01)*nn/6.2831853,r=hash(mod(floor(cell),nn)+nn),a=(fract(cell)-.5)*6.2831853/(nn*g);
+    m+=(j==0?1.:fract(k))*(.35+.65*r)*exp(-(a*a+d*d)/(cw*cw*1.6));}
+   c=(cool*look.x*deep+tint*trail*(.5+.5*deep))*(m*2.2+halo*.6);
+  }else{
+  // Beads at a fixed number per turn. gap is their spacing on screen in CSS pixels.
+  float gap=6.2831853/(form.w*g);
+  float cell=turn*form.w/6.2831853-clock*drift,id=mod(floor(cell),form.w),a=(fract(cell)-.5)*gap,r=hash(id+1.);
+  if(kind.y>.5){
+   // Dotted line: the dots merge back into a plain line where they would crowd closer than the eye can separate.
+   float bead=exp(-a*a/(cw*cw*2.2))*min(2.4,gap/(cw*2.6));
+   c*=mix(1.,bead,smoothstep(3.5,7.,gap));
+  }else{
+   // Sparse motes that drift the way the body moves.
+   float mote=step(.6,r)*exp(-(a*a+d*d)/(2.2*cw*cw+.8))*smoothstep(9.,20.,gap)*(.55+.45*sin(clock*(.7+r)+r*40.));
+   c+=mix(tint,vec3(1.),.4)*look.w*mote*(.3+.7*tail+look.x);
+  }}
+ }
+ float glare=star.z>0.?smoothstep(star.z,star.z*2.4,length(gl_FragCoord.xy-star.xy)):1.;
+ gl_FragColor=vec4(c*(opacity*keep*glare*(1.-smoothstep(.86,1.,abs(side)))),1.);
+}`
+// Where the star is on screen and how large it is drawn, for the glare rule. The star sits at the origin of the map.
+function orbitSight(output,camera){
+let v=orbitLens.view.value
+output.getDrawingBufferSize(v);orbitLens.px.value=output.getPixelRatio();orbitLens.clock.value=performance.now()*.001%4096
+let z=-_orbP.set(0,0,0).applyMatrix4(camera.matrixWorldInverse).z
+_orbP.set(0,0,0).project(camera)
+orbitLens.star.value.set((_orbP.x+1)*v.x/2,(_orbP.y+1)*v.y/2,atlasStar?.visible&&z>0?E.SUN.r*MAP_SCALE*atlasStar.scale.x*camera.projectionMatrix.elements[5]*v.y/(2*z):-1)}
+// look: thread level, trail gain, trail length in turns, mote gain. form: core px, halo px, halo gain, beads per turn.
+// kind: ring rules on, dotted, near-far contrast.
+const ORBIT_LOOKS={
+planet:{look:[.12,.95,.1,.55],form:[.85,3.2,.3,48],kind:[1,0,.55],drift:.11,mix:.35},
+home:{look:[.3,1,.11,.8],form:[1,3.8,.4,48],kind:[1,0,.45],drift:.11,mix:1},
+moon:{look:[.16,.7,.1,0],form:[.8,2.8,.26,0],kind:[1,0,.5],mix:.5},
+soi:{look:[.42,0,1e3,0],form:[.8,2.4,.2,96],kind:[1,1,0],mix:1},
+mark:{look:[.85,0,1e3,0],form:[.95,2.8,.34,0],kind:[0,0,0],mix:1},
+meet:{look:[.6,0,1e3,0],form:[.9,2.6,.28,64],kind:[0,1,0],mix:1},
+path:{look:[.8,0,1e3,.9],form:[1.1,3.6,.42,40],kind:[0,0,0],drift:.45,mix:1}}
+function orbitRibbon(geo,style,color,radius,body,centre){
+let s=ORBIT_LOOKS[style]
+// The shader writes display values, so colours are stored as sRGB. The trail colour is the body's own, a little richer.
+let tint=new T.Color(color).convertLinearToSRGB(),hsl={};tint.getHSL(hsl);tint.setHSL(hsl.h,Math.min(1,hsl.s*1.2+.1),cl(hsl.l,.56,.7))
+let u={tint:{value:tint},cool:{value:new T.Color(0x9fb6e6).convertLinearToSRGB().lerp(tint,s.mix)},look:{value:new T.Vector4(...s.look)},form:{value:new T.Vector4(...s.form)},kind:{value:new T.Vector3(...s.kind)},
+drift:{value:s.drift||0},wide:{value:s.form[1]*2.4},size:{value:0},head:{value:0},opacity:{value:1},reach:orbitReach,graze:orbitGraze,...orbitLens}
+let mat=new T.ShaderMaterial({uniforms:u,vertexShader:ORBIT_VS,fragmentShader:ORBIT_FS,transparent:true,depthWrite:false,side:T.DoubleSide,extensions:{derivatives:true},
+blending:T.CustomBlending,blendSrc:T.OneFactor,blendDst:T.OneFactor,blendSrcAlpha:T.ZeroFactor,blendDstAlpha:T.OneFactor})
+// `opacity` stays a plain property for the callers.
 Object.defineProperty(mat,'opacity',{get:()=>u.opacity.value,set:v=>{u.opacity.value=v}})
-let line=new T.Mesh(geo,mat);line.userData.orbit=true
+let line=new T.Mesh(geo,mat);line.userData.orbit=true;line.frustumCulled=false
 // Bodies move towards a growing map angle (their mean motion is negative in mission axes).
-// The ribbon is 1.7 CSS px wide with a soft edge on each side.
-line.onBeforeRender=output=>{let b=body(),c=centre?centre():null;u.head.value=Math.atan2(b.z-(c?c.z:0),b.x-(c?c.x:0));output.getDrawingBufferSize(u.view.value);u.wide.value=2.9*output.getPixelRatio()}
+line.onBeforeRender=(output,_,camera)=>{
+ orbitSight(output,camera)
+ let e=line.matrixWorld.elements;u.size.value=radius*Math.hypot(e[0],e[1],e[2])
+ if(body){let b=body(),c=centre?centre():null;u.head.value=Math.atan2(b.z-(c?c.z:0),b.x-(c?c.x:0))}}
+return line}
+// A ring in the orbital plane. `body` returns the position of the body that rides it, `centre` of what it circles.
+function makeOrbitLine(radius,segs,color,style,body,centre){
+let pos=[],along=[],mark=[],index=[]
+for(let i=0;i<=segs;i++){
+ let a=(i/segs)*tau,x=Math.cos(a),z=Math.sin(a)
+ pos.push(x*radius,0,z*radius,x*radius,0,z*radius);along.push(-z,0,x,-z,0,x);mark.push(a,1,a,-1)
+ if(i<segs)index.push(i*2,i*2+1,i*2+2,i*2+1,i*2+3,i*2+2)}
+let geo=new T.BufferGeometry()
+geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));geo.setAttribute('along',new T.Float32BufferAttribute(along,3));geo.setAttribute('mark',new T.Float32BufferAttribute(mark,2));geo.setIndex(index)
+return orbitRibbon(geo,style,color,radius,body,centre)}
+function makeCircleLine(radius,segs,color,style='soi'){return makeOrbitLine(radius,Math.max(segs,96),color,style)}
+// A ribbon through up to `max` points that change every frame. set(points,count) takes xyz triples.
+function makePathLine(max,color){
+let pos=new Float32Array(max*6),along=new Float32Array(max*6),mark=new Float32Array(max*4),index=[]
+for(let i=0;i<max;i++){mark[i*4+1]=1;mark[i*4+3]=-1;if(i<max-1)index.push(i*2,i*2+1,i*2+2,i*2+1,i*2+3,i*2+2)}
+let geo=new T.BufferGeometry()
+geo.setAttribute('position',new T.BufferAttribute(pos,3));geo.setAttribute('along',new T.BufferAttribute(along,3));geo.setAttribute('mark',new T.BufferAttribute(mark,2));geo.setIndex(index)
+geo.setDrawRange(0,0)
+let line=orbitRibbon(geo,'path',color,0)
+line.userData.set=(p,n)=>{
+ for(let i=0;i<n;i++){
+  let a=Math.max(0,i-1)*3,b=Math.min(n-1,i+1)*3,x=p[b]-p[a],y=p[b+1]-p[a+1],z=p[b+2]-p[a+2],l=Math.hypot(x,y,z)||1,k=i*6
+  for(let j=0;j<2;j++,k+=3){pos[k]=p[i*3];pos[k+1]=p[i*3+1];pos[k+2]=p[i*3+2];along[k]=x/l;along[k+1]=y/l;along[k+2]=z/l}
+  mark[i*4]=mark[i*4+2]=tau*i/Math.max(1,n-1)}
+ for(let a of Object.values(geo.attributes))a.needsUpdate=true
+ geo.setDrawRange(0,Math.max(0,n-1)*6);line.visible=n>1}
+line.userData.tint=hex=>{line.material.uniforms.tint.value.setHex(hex).convertLinearToSRGB();line.material.uniforms.cool.value.copy(line.material.uniforms.tint.value)}
 return line}
 
 // The nebula is one equirectangular panorama, 2048x1024 JPEG without stars, embedded so the game stays one file.
@@ -1496,7 +1571,7 @@ let planets=E.PLANETS||[E.EARTH,E.MARS]
 for(let p of planets){
 let orbR=p.orbitR*MAP_SCALE
 let mesh
-let orbLine=makeOrbitLine(orbR,240,new T.Color(p.color||'#8aa8d4').getHex(),.5,()=>mesh.position)
+let orbLine=makeOrbitLine(orbR,240,p.id==='earth'?0x8ae0bd:p.color||'#8aa8d4',p.id==='earth'?'home':'planet',()=>mesh.position)
 mapScene.add(orbLine)
 if(p.id==='earth'){
 mesh=buildSeleneGlobeGroup({pinSize:1.5,pinOp:.35,reliefScale:.008,nightFloor:.34,fadeMap:0})
@@ -1510,33 +1585,29 @@ if(p.ring){grp.add(makePlanetRing(p.ring[0],p.ring[1],p.kind||'saturn',p.ringTil
 mesh=grp}
 mesh.scale.setScalar(p.r*MAP_SCALE);mapScene.add(mesh)
 let soiGrp=new T.Group(),sCol=new T.Color(p.color||'#8ab4e8').getHex()
-soiGrp.add(makeCircleLine(p.soi*MAP_SCALE,72,sCol,.32))
+soiGrp.add(makeCircleLine(p.soi*MAP_SCALE,72,sCol))
 soiGrp.add(new T.Mesh(new T.SphereGeometry(p.soi*MAP_SCALE,24,16),new T.MeshBasicMaterial({color:sCol,transparent:true,opacity:.04,depthWrite:false,side:T.DoubleSide})))
 mapScene.add(soiGrp)
 mapBodies.set(p.id,{def:p,mesh,soi:soiGrp,orbit:orbLine})}
 
 // Лунара orbiting Селена (3rd planet)
-mapMoonOrbit=makeOrbitLine(E.MOON.orbitR*MAP_SCALE,160,0x9cb8dc,.6,()=>mapMoon.position,()=>mapEarth.position)
+mapMoonOrbit=makeOrbitLine(E.MOON.orbitR*MAP_SCALE,160,0xb9c6de,'moon',()=>mapMoon.position,()=>mapEarth.position)
 mapScene.add(mapMoonOrbit)
 let moonTex=makePlanetTex('moon')
 mapMoon=worldModel(moonTex)
 mapMoon.scale.setScalar(E.MOON.r*MAP_SCALE);mapScene.add(mapMoon)
 mapMoonSoi=new T.Group()
-mapMoonSoi.add(makeCircleLine(E.MOON.soi*MAP_SCALE,72,0xa8c4e8,.34))
+mapMoonSoi.add(makeCircleLine(E.MOON.soi*MAP_SCALE,72,0xa8c4e8))
 mapMoonSoi.add(new T.Mesh(new T.SphereGeometry(E.MOON.soi*MAP_SCALE,24,16),new T.MeshBasicMaterial({color:0x88b4e8,transparent:true,opacity:.045,depthWrite:false,side:T.DoubleSide})))
 mapScene.add(mapMoonSoi)
 
-mapTrajGeo=new T.BufferGeometry()
 mapTrajPos=new Float32Array(MAX_TRAJ_PTS*3)
-mapTrajGeo.setAttribute('position',new T.BufferAttribute(mapTrajPos,3))
-mapTrajGeo.setDrawRange(0,0)
-mapTrajLine=new T.Line(mapTrajGeo,new T.LineBasicMaterial({color:0xb8e2ff,transparent:true,opacity:.92}))
-mapTrajLine.frustumCulled=false;mapScene.add(mapTrajLine)
+mapTrajLine=makePathLine(MAX_TRAJ_PTS,0x7ce8ff);mapScene.add(mapTrajLine)
 
 let mkDot=(col)=>new T.Mesh(new T.SphereGeometry(1,14,10),new T.MeshBasicMaterial({color:col}))
 mapApDot=mkDot(0x8be4ff);mapPeDot=mkDot(0xffd97d);mapEncDot=mkDot(0xffe184)
-mapTliRing=makeCircleLine(1,32,0xffde7a,.9)
-mapEncSoi=makeCircleLine(1,64,0xffd273,.55)
+mapTliRing=makeCircleLine(1,32,0xffde7a,'mark')
+mapEncSoi=makeCircleLine(1,64,0xffd273,'meet')
 for(let obj of [mapApDot,mapPeDot,mapEncDot,mapTliRing,mapEncSoi]){obj.visible=false;mapScene.add(obj)}}
 
 function resetOrbit(){mapYaw=Math.PI-.32;mapPitch=.28;mapFocusLast="";mapSnap=true}
@@ -1646,7 +1717,7 @@ let rMag=_mR.length(),v2=_mV.lengthSq(),hMag=_mH.length(),rSafe=Math.max(1,rMag)
 let energy=v2*.5-b.mu/rSafe,bound=energy<-1e-6,p=(hMag*hMag)/b.mu
 let ptCount=0,apWorld=null,peWorld=null
 
-if(mapTrajLine?.material)mapTrajLine.material.color.setHex(bound?0x7ce8ff:0xffd67a)
+mapTrajLine?.userData.tint(bound?0x7ce8ff:0xffd67a)
 
 if(bound&&rMag>10){
 let a=Math.max(rMag*.5,-b.mu/(2*energy))
@@ -1702,9 +1773,7 @@ let rad=rMag+(rEnd-rMag)*(i/segs)
 toMapVec(ox+rad*_mPH.x,oy+rad*_mPH.y,rad*_mPH.z,_mP1)
 mapTrajPos[ptCount*3]=_mP1.x;mapTrajPos[ptCount*3+1]=_mP1.y;mapTrajPos[ptCount*3+2]=_mP1.z;ptCount++}}}
 
-mapTrajGeo.setDrawRange(0,ptCount)
-mapTrajGeo.attributes.position.needsUpdate=true
-mapTrajLine.visible=ptCount>1
+mapTrajLine.userData.set(mapTrajPos,ptCount)
 
 let distToCam=v=>Math.max(1,mapCam.position.distanceTo(v))
 let dotScale=v=>cl(distToCam(v)*.0085,.03,18)
@@ -1742,7 +1811,7 @@ mapCam.updateMatrixWorld()
 // On the flight map the star keeps its mission size, but never less than a 9 px disk, so it stays in sight from the outer orbits.
 let starBase=E.SUN.r*MAP_SCALE,starSize=Math.max(starBase,9*mapCam.position.length()*Math.tan(22*Math.PI/180)/(h*.5))
 atlasStar.scale.setScalar(starSize/starBase)
-updateOptics(null,starSize);mapSky.userData.use(renderer,.5,starSize);orbitReach.value=1e9;orbitGraze.value=.015
+updateOptics(null,starSize);mapSky.userData.use(renderer,.5,starSize);orbitReach.value=1e9;orbitGraze.value=.015;orbitLens.calm.value=.5
 renderer.render(mapScene,mapCam);drawGlass(renderer)
 atlasStar.scale.setScalar(1)
 
@@ -1813,7 +1882,7 @@ if(glassScene){disposeObjTree(glassScene);glassScene=null}
 if(mapScene){mapSky?.userData.tex.dispose();disposeObjTree(mapScene);mapScene=null}
 mapCam=null;mapEarth=null;mapMoon=null;mapMoonSoi=null;mapMoonOrbit=null
 mapBodies.clear();mapSunGlow=null;mapSky=null
-mapTrajLine=null;mapTrajGeo=null;mapTrajPos=null
+mapTrajLine=null;mapTrajPos=null
 mapEncSoi=null;mapEncDot=null;mapApDot=null;mapPeDot=null;mapTliRing=null;mapFocusLast='';mapSnap=true;homeCellId=null
 if(renderer){try{renderer.dispose()}catch{};renderer=null}
 terrainMesh=padGroup=null;scene=null;cam=null;fog=null;shipFrame=null;shipSig='';shipMeta=null;planetBodyKind='';terrainBodyKind='';cloudGroup=null;puffs=[];lastW=lastH=lastDpr=0}
@@ -1861,6 +1930,7 @@ pitch=cl(pitch,.08,1.32)
 mapCam.aspect=ratio;mapCam.near=Math.max(.1,distance*.001);mapCam.far=140000;mapCam.updateProjectionMatrix()
 mapCam.position.set(Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch)).multiplyScalar(distance).add(focus)
 mapCam.up.set(0,1,0);mapCam.lookAt(focus)
+orbitLens.calm.value=1
 if(frameQ){mapCam.quaternion.copy(frameQ);mapCam.position.set(0,0,distance).applyQuaternion(frameQ).add(focus)}
 // The sky is centred on the live globe, wherever the interface has put it.
 if(local&&inset>1.001){let e=local('earth');mapCam.setViewOffset(innerWidth,innerHeight,-e.x*innerWidth/2,e.y*innerHeight/2,innerWidth,innerHeight)}
