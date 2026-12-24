@@ -1393,7 +1393,7 @@ void main(){
  span=wide*(1.+.45*calm*look.y*exp(-fract((head-turn)/6.2831853)/look.z))*(1.-kind.z*.36*(1.-front));
  gl_Position=c;gl_Position.xy+=vec2(-dir.y,dir.x)*side*span*px*2./view*c.w;
 }`
-const ORBIT_FS=`uniform vec3 tint,cool,star,kind;uniform vec4 look,form;uniform float opacity,head,px,clock,drift,wide,calm,through;
+const ORBIT_FS=`uniform vec3 tint,cool,star,kind;uniform vec4 look,form;uniform float opacity,head,px,clock,flow,wide,calm,through;
 varying float turn,side,span,keep,front;
 float hash(float n){return fract(sin(n*91.17)*43758.5453);}
 void main(){
@@ -1410,13 +1410,13 @@ void main(){
    // Dust: dots at a steady pitch on screen. Two octaves cross-fade, so the count doubles without a jump.
    float k=log2(6.2831853/(g*11.)),n=exp2(floor(k)),m=0.;
    for(int j=0;j<2;j++){
-    float nn=j==0?n:n*2.,cell=(turn-clock*drift*.01)*nn/6.2831853,r=hash(mod(floor(cell),nn)+nn),a=(fract(cell)-.5)*6.2831853/(nn*g);
+    float nn=j==0?n:n*2.,cell=(turn-flow)*nn/6.2831853,r=hash(mod(floor(cell),nn)+nn),a=(fract(cell)-.5)*6.2831853/(nn*g);
     m+=(j==0?1.:fract(k))*(.35+.65*r)*exp(-(a*a+d*d)/(cw*cw*1.6));}
    c=(cool*look.x*deep+tint*trail*(.5+.5*deep))*(m*2.2+halo*.6);
   }else{
   // Beads at a fixed number per turn. gap is their spacing on screen in CSS pixels.
   float gap=6.2831853/(form.w*g);
-  float cell=turn*form.w/6.2831853-clock*drift,id=mod(floor(cell),form.w),a=(fract(cell)-.5)*gap,r=hash(id+1.);
+  float cell=turn*form.w/6.2831853-flow,id=mod(floor(cell),form.w),a=(fract(cell)-.5)*gap,r=hash(id+1.);
   if(kind.y>.5){
    // Dotted line: the dots merge back into a plain line where they would crowd closer than the eye can separate.
    float bead=exp(-a*a/(cw*cw*2.2))*min(2.4,gap/(cw*2.6));
@@ -1458,7 +1458,7 @@ let slim=lowPower&&s.look[1]>0?.67:1,form=[s.form[0],s.form[1]*slim,s.form[2]*sl
 // The shader writes display values, so colours are stored as sRGB. The trail colour is the body's own, a little richer.
 let tint=new T.Color(color).convertLinearToSRGB(),hsl={};tint.getHSL(hsl);tint.setHSL(hsl.h,Math.min(1,hsl.s*1.2+.1),cl(hsl.l,.56,.7))
 let u={tint:{value:tint},cool:{value:new T.Color(0x9fb6e6).convertLinearToSRGB().lerp(tint,s.mix)},look:{value:new T.Vector4(...s.look)},form:{value:new T.Vector4(...form)},kind:{value:new T.Vector3(...s.kind)},
-drift:{value:s.drift||0},wide:{value:form[1]*2.4},through:{value:s.through||0},size:{value:0},head:{value:0},opacity:{value:1},reach:orbitReach,graze:orbitGraze,...orbitLens}
+flow:{value:0},wide:{value:form[1]*2.4},through:{value:s.through||0},size:{value:0},head:{value:0},opacity:{value:1},reach:orbitReach,graze:orbitGraze,...orbitLens}
 let mat=new T.ShaderMaterial({uniforms:u,vertexShader:ORBIT_VS,fragmentShader:ORBIT_FS,transparent:true,depthWrite:false,side:T.DoubleSide,extensions:{derivatives:true},
 // The line is screened over the frame and not added to it: on black the two are the same, and across the nebula a
 // trail keeps its own colour where the sum would be white.
@@ -1469,6 +1469,9 @@ let line=new T.Mesh(geo,mat);line.userData.orbit=true;line.frustumCulled=false
 // Bodies move towards a growing map angle (their mean motion is negative in mission axes).
 line.onBeforeRender=(output,_,camera)=>{
  orbitSight(output,camera)
+ // How far the beads have run. It is wrapped here at a whole number of beads (of turns, for dust), where the
+ // pattern repeats, so the motes never jump: the shader's own clock wraps every 68 minutes.
+ let run=performance.now()*.001*(s.drift||0);u.flow.value=s.kind[1]>1.5?run*.01%tau:form[3]?run%form[3]:run%4096
  let e=line.matrixWorld.elements;u.size.value=radius*Math.hypot(e[0],e[1],e[2])
  if(body){let b=body(),c=centre?centre():null;u.head.value=Math.atan2(b.z-(c?c.z:0),b.x-(c?c.x:0))}}
 return line}
