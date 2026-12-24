@@ -949,7 +949,9 @@ el.textContent=(s.players[u].bot?'ИИ  ':connected(u)?'●  ':'○  ')+playerNa
 let used=[]
 for(let el of namePins.children){
 let v=byId.get(+el.dataset.town).v,[x,y]=screenPos(v)
-el.hidden=(zoom<1.1&&Math.abs(x-dx)<125&&Math.abs(y-dy)<42)||zoom>180||v.dot(center)<.12||x<8||x>innerWidth-8||y<90||y>innerHeight-50
+// Far out the tags keep clear of the selected town's own label, which the opening shows away from the centre.
+let [ownX,ownY]=openingSelection?screenPos(currentCell.v):[dx,dy]
+el.hidden=(zoom<1.1&&Math.abs(x-ownX)<125&&Math.abs(y-ownY)<42)||zoom>180||v.dot(center)<.12||x<8||x>innerWidth-8||y<90||y>innerHeight-50
 if(el.hidden)continue
 let y0=y
 while(used.some(a=>Math.abs(x-a[0])<99&&Math.abs(y-a[1])<29))y-=30
@@ -2869,6 +2871,7 @@ renderer.setPixelRatio(Math.min(devicePixelRatio,handheld?1.65:1.35));renderer.s
 if(typeof CityAtmosphere!=='undefined')CityAtmosphere.resize(w,h)
 let sky=$('#sky'),g=sky.getContext('2d');sky.width=w;sky.height=h;seed=76
 cosmos(g,w,h);for(let i=0;i<0;i++){g.fillStyle='rgba(220,230,255,'+rand()*.8+')';g.beginPath();g.arc(rand()*w,rand()*h,rand()*1.2,0,7);g.fill()}
+localSky()
 dirty=true}
 function camera(){
 let w=innerWidth,h=innerHeight
@@ -3030,10 +3033,21 @@ function fly(v,z){
 following=-1;zoomAt=null;flight={from:center.clone(),to:v.clone(),z0:zoom,z1:z,t:performance.now(),duration:Math.min(2100,620+center.angleTo(v)*850+Math.abs(Math.log(z/zoom))*122)};goal=z;dirty=true}
 function travel(i,z=148){dlg.close();fly(byId.get(i).v,z)}
 function wheel(f,x,y){
-openingSelection=false
+if(f>1)headHome()
 following=-1;flight=null;goal=Math.max(Math.exp(-8.3),Math.min(3600,goal*f))
-if(zoom<140&&Math.hypot(x-dx,y-dy)<44){x=dx;y=dy}let hit=f>1&&goal>1.2&&zoom>1.2&&ground(x,y);zoomAt=hit?{v:hit,x,y}:null;dirty=true}
+if(zoom<140&&Math.hypot(x-dx,y-dy)<44){x=dx;y=dy}let hit=f>1&&goal>1.2&&zoom>1.2&&!homing&&ground(x,y);zoomAt=hit?{v:hit,x,y}:null;dirty=true}
 let zoomAt=null
+// The opening shows the selected town away from the centre of the disk. Until the player drags the globe or flies
+// somewhere, that town stays selected, and zooming in closes in on it: the view rides one fixed path from the
+// opening to the town, so zooming back out returns to the opening.
+let homing=null
+function headHome(){if(openingSelection&&!homing)homing={from:center.clone(),to:currentCell.v.clone(),z0:zoom,at:center.clone()}}
+function rideHome(){
+// Anything else that moves the view ends the ride.
+if(flight||following>=0||!center.equals(homing.at)){homing=null;return}
+let f=smooth(Math.log(homing.z0),Math.log(1.5),Math.log(zoom))
+homing.at.copy(center.copy(homing.from).lerp(homing.to,f).normalize())
+if(f>=1)homing=null}
 // A stationary tile needs no matrix traversal when its entire footprint is offscreen.
 let viewFrustum=new T.Frustum(),viewMatrix=new T.Matrix4(),tileMatrix=new T.Matrix4()
 function blocksInView(d){
@@ -3073,7 +3087,8 @@ dirty=true}
 if(following>=0&&people[following]&&current()){
 center.lerp(globalPoint(currentCell,people[following].v),1-Math.exp(-dt*9)).normalize();dirty=true}
 if(dirty){
-camera();if(!openingSelection||zoom>.69||flight||touches.size){openingSelection=false;activate(hitCell(center))}lod();labels(!zoomingFast);dirty=false}
+if(homing)rideHome()
+camera();if(!homing&&(!openingSelection||zoom>.69||flight)){openingSelection=false;activate(hitCell(center))}lod();labels(!zoomingFast);dirty=false}
 else if(!zoomingFast&&wasZoomingFast)labels(true)
 wasZoomingFast=zoomingFast
 if(handheld){
@@ -3604,9 +3619,9 @@ let t=systemTime
 // Match the perspective radius to the live orthographic globe.
 let fade=1-smooth(.15,.21,zoom)
 let dist=Space.EARTH.r*1e-5*h/(2*Math.tan(22*pi/180)*scale*R)
-// Up close the sky is seen from localSky().reach, further back than the magnified globe, and the true distance
+// Up close the sky is seen from skyPlan.reach, further back than the magnified globe, and the true distance
 // takes over smoothly once it is larger. A directed shot keeps the older rule: the sky holds its zoom-0.30 distance.
-let hold=directorSky?0:localSky().reach
+let hold=directorSky?0:skyPlan.reach
 let skyDistance=hold?hold*Math.pow(1+Math.pow(dist/hold,6),1/6):dist*(1+(zoom/.30-1)*smooth(.26,.36,zoom))
 let inset=hold?skyDistance/dist:1
 let bodies=Flight3D.overview(renderer,t,skyDistance,chartAngle,chartPitch,w/h,fade,zoom<.15?null:id=>{
@@ -4561,7 +4576,7 @@ ft.innerHTML='<span id=distance></span><button id=less>−</button><input id=dep
 $('#more').onclick=()=>wheel(1.85,dx,dy);$('#less').onclick=()=>wheel(.54,dx,dy)
 $('#all').onclick=()=>fly(center,zoom>=.14&&zoom<2?Math.exp(-8.3):1);$('#rotate').onclick=()=>orbitYaw(pi/6)
 $('#rotate').ondblclick=()=>{bearing=0;let geo=V().crossVectors(up,center);if(geo.lengthSq()>1e-6){right.copy(geo).normalize();previousNormal=center.clone();lastBearing=0}dirty=true}
-$('#depth').oninput=e=>{openingSelection=false;flight=zoomAt=null;following=-1;goal=zoom=Math.exp(+e.target.value);dirty=true}
+$('#depth').oninput=e=>{let z=Math.exp(+e.target.value);if(z>zoom)headHome();flight=zoomAt=null;following=-1;goal=zoom=z;dirty=true}
 $('#clock').hidden=false;timeButtons();panel();initMobileGuards()}
 const touches=new Map()
 let yawPointer=null,twistSum=0,twisting=false
@@ -4580,7 +4595,7 @@ return Math.atan2(b[1]-a[1],b[0]-a[0])}
 cv.oncontextmenu=e=>e.preventDefault()
 let lastTapX=-100,lastTapY=-100,tap=0,drag=99
 cv.onwheel=e=>{e.preventDefault();wheel(Math.exp(Math.min(.52,Math.max(-.52,-e.deltaY*(e.deltaMode?.07:.0035)))),e.clientX,e.clientY)}
-cv.onpointerdown=e=>{openingSelection=false
+cv.onpointerdown=e=>{
 twistSum=0;twisting=false
 if(e.button===2||e.button===1||e.shiftKey&&e.pointerType==='mouse'){yawPointer=e.pointerId;tap=0}
 satPress=yawPointer===e.pointerId?null:satelliteAt(e.clientX,e.clientY,e.pointerType!=='mouse');skyMouse=null;cv.setPointerCapture(e.pointerId);flight=zoomAt=null;goal=zoom;following=-1;touches.set(e.pointerId,[e.clientX,e.clientY]);drag=touches.size===1?0:99}
@@ -4600,8 +4615,9 @@ twisting=true;orbitYaw(twistSum);twistSum=0}}
 else{twisting=false;twistSum=0}
 let [u,v]=touches.values(),cx=(u[0]+v[0])/2,cy=(u[1]+v[1])/2
 if(twisting)zoomAt=null
-if(!twisting&&zoom>.7&&!zoomAt)zoomAt={v:ground(cx-(a-x)*.5,cy-(b-y)*.5),x:cx,y:cy}
+if(!twisting&&zoom>.7&&!zoomAt&&!homing)zoomAt={v:ground(cx-(a-x)*.5,cy-(b-y)*.5),x:cx,y:cy}
 if(!zoomAt?.v)zoomAt=null
+if(gap()>prior)headHome()
 goal=Math.min(3600,Math.max(Math.exp(-8.3),goal*gap()/prior))
 if(zoomAt){zoomAt.x=cx;zoomAt.y=cy
 let after=ground(cx,cy);if(after)center.applyQuaternion(new T.Quaternion().setFromUnitVectors(after,zoomAt.v)).normalize()}
@@ -4617,7 +4633,7 @@ chartAngle-=(a-x)*.005
 dirty=true;return}
 center.addScaledVector(right,(x-a)/Math.max(scale*R,160)).addScaledVector(north,(b-y)/Math.max(scale*R,160)/Math.cos(tilt)).normalize()
 if(Math.abs(center.y)>.985){center.y=Math.sign(center.y)*.985;center.normalize()}
-basis();dirty=true}
+basis();openingSelection=false;homing=null;dirty=true}
 cv.onpointercancel=cv.onlostpointercapture=e=>{
 if(yawPointer===e.pointerId)yawPointer=null
 if(touches.delete(e.pointerId)){drag=99;satPress=zoomAt=null}}
@@ -4746,34 +4762,42 @@ finally{renderer.setScissorTest(false);g.removeFromParent();clear(g);geo.dispose
 let openingSelection=false
 // Composition of the local sky. `off` and `turn` say where the star sits in the frame: its angle from the view
 // axis and its direction on screen, from 0.62 x 0.42 half-screens in landscape and 0.46 x 0.44 in portrait.
-// `phase` is the angle star-planet-camera of the opening, `lift` the camera's height over the orbital plane,
-// and `reach` the distance from which the star appears at `off` for that phase.
-function localSky(){
+// `phase` is the angle star-planet-camera the opening settled on, and `reach` the distance from which the star
+// appears at `off` for that phase. The plan is kept between frames and renewed when the window changes.
+const skyPlan={phase:1.42,off:0,turn:0,reach:0}
+function localSky(phase=skyPlan.phase){
 let aspect=innerWidth/innerHeight,tall=aspect<.78,lens=Math.tan(22*pi/180)
-let x=(tall?.46:.62)*aspect*lens,y=(tall?.44:.42)*lens,off=Math.atan(Math.hypot(x,y)),phase=1.42
-return {off,turn:Math.atan2(y,x),phase,lift:.5,reach:Space.EARTH.orbitR*1e-5*Math.sin(phase+off)/Math.sin(off)}}
+let x=(tall?.46:.62)*aspect*lens,y=(tall?.44:.42)*lens,off=Math.atan(Math.hypot(x,y))
+return Object.assign(skyPlan,{phase,off,turn:Math.atan2(y,x),reach:Space.EARTH.orbitR*1e-5*Math.sin(phase+off)/Math.sin(off)})}
 function openingView(){
-openingSelection=true
+openingSelection=true;homing=null
 flight=zoomAt=null;following=-1;streetCam=false;lastActivity=performance.now()
 if(online)ticker=(s.epoch||0)*48+serverHour*2
 updateSun()
 let aspect=innerWidth/innerHeight
 let base=Math.min((mobile?innerWidth:innerWidth-260)*.414,innerHeight*(mobile?.295:.365))
 zoom=goal=Math.max(.32,Math.min(.68,Math.min(innerWidth*(aspect<.78?.226:.148),innerHeight*.191)/base))
-// Stand `phase` round the planet from the star and a little above the orbital plane, so the terminator crosses
-// the disk. Then roll the frame until the star sits at its place in the picture.
-let sky=localSky(),orbit=Space.planetPos("earth",systemTime),au=Space.EARTH.orbitR*1e-5
-let star=V(-orbit.x,0,orbit.y).normalize(),frame=null
-for(let turn of [1,-1]){
-let side=V().crossVectors(up,star).multiplyScalar(turn*Math.cos(sky.lift)).addScaledVector(up,Math.sin(sky.lift))
-let back=star.clone().multiplyScalar(Math.cos(sky.phase)).addScaledVector(side,Math.sin(sky.phase)).normalize()
-let ray=star.clone().multiplyScalar(au).addScaledVector(back,-sky.reach).normalize()
-let across=ray.addScaledVector(back,-ray.dot(back)).normalize(),along=V().crossVectors(back,across)
-let east=across.clone().multiplyScalar(Math.cos(sky.turn)).addScaledVector(along,-Math.sin(sky.turn))
-let top=across.clone().multiplyScalar(Math.sin(sky.turn)).addScaledVector(along,Math.cos(sky.turn))
-// Of the two sides of the planet, take the one that keeps the system's north towards the top of the frame.
-if(!frame||top.y>frame[1].y)frame=[east,top,back]}
-let look=new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(...frame)),angles=new T.Euler().setFromQuaternion(look,'YXZ')
+// Where to stand. The selected town has to be on the visible disk, well clear of the limb. Among the places that
+// show it, take the one with the most daylight in view: 60 to 81 degrees round from the star when the town has
+// day, further round when it has night, so that the terminator crosses the disk and the town sits among the
+// lamps. Stay a little above the orbital plane and keep the system's north towards the top of the frame.
+let {off,turn}=localSky(),orbit=Space.planetPos("earth",systemTime),au=Space.EARTH.orbitR*1e-5
+let star=V(-orbit.x,0,orbit.y).normalize(),town=currentCell.v.clone().applyQuaternion(globeToMap),side=V().crossVectors(up,star).normalize()
+let back=V(),ray=V(),across=V(),along=V(),east=V(),top=V(),frame=null,least=Infinity
+const stand=(phase,round)=>{
+back.copy(star).multiplyScalar(Math.cos(phase)).addScaledVector(side,Math.sin(phase)*Math.cos(round)).addScaledVector(up,Math.sin(phase)*Math.sin(round))
+// Roll the frame until the star sits at its place in the picture.
+ray.copy(star).multiplyScalar(au).addScaledVector(back,-au*Math.sin(phase+off)/Math.sin(off))
+across.copy(ray).addScaledVector(back,-ray.dot(back)).normalize();along.crossVectors(back,across)
+east.copy(across).multiplyScalar(Math.cos(turn)).addScaledVector(along,-Math.sin(turn))
+top.copy(across).multiplyScalar(Math.sin(turn)).addScaledVector(along,Math.cos(turn))}
+for(let phase=.7;phase<2.32;phase+=.027)for(let round=0;round<tau;round+=.0524){
+stand(phase,round)
+let facing=back.dot(town),lift=Math.asin(back.y)
+let cost=30*Math.max(0,.62-facing)+Math.max(0,phase-1.42,1.05-phase)+Math.max(0,.25-lift,lift-.7)-.1*facing-.15*top.y
+if(cost<least){least=cost;frame=[phase,round]}}
+stand(...frame);localSky(frame[0])
+let look=new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(east,top,back)),angles=new T.Euler().setFromQuaternion(look,'YXZ')
 chartAngle=angles.y;chartPitch=-angles.x
 dirty=true
 // Transform the desired sky pose into the rotating globe's coordinate frame.
@@ -4781,8 +4805,8 @@ let pose=globeToMap.clone().invert().multiply(look)
 center.set(0,0,1).applyQuaternion(pose)
 right.set(1,0,0).applyQuaternion(pose)
 // The frame is rolled to place the star, so the compass bearing is read back from it.
-let east=V().crossVectors(up,center).normalize()
-bearing=Math.atan2(V().crossVectors(east,right).dot(center),east.dot(right))
+east.crossVectors(up,center).normalize()
+bearing=Math.atan2(top.crossVectors(east,right).dot(center),east.dot(right))
 previousNormal=center.clone();lastBearing=bearing
 camera()}
 async function start(){
