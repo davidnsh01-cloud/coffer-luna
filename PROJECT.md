@@ -1,0 +1,62 @@
+# Как устроена SELENE
+
+[Запуск и управление](README.md) · [Архитектура](ARCHITECTURE.md) · [Проверки](TESTING.md) · [Следующая задача](TASKS.md)
+
+## Что открывает игрок
+
+| Файл | Назначение |
+| --- | --- |
+| [index.html](index.html) | Главная страница GitHub Pages. Использует [planet.jpg](planet.jpg) и [selene.svg](selene.svg). |
+| [Selene.html](Selene.html) | Готовая одиночная игра для сайта и автономного запуска. Сборщик создаёт этот файл целиком. |
+| [Coffer-Selene.html](Coffer-Selene.html) | Вход по старой ссылке с переходом к текущей игре. |
+| [server.cjs](server.cjs), [start-lan.cmd](start-lan.cmd) | Отдельный сервер для совместной игры. Запускается на компьютере владельца мира. |
+| [street.html](street.html) | Отдельный уличный прототип. Для обычной прогулки открой город в Selene.html. |
+
+## Как собирается игра
+
+[build.cjs](build.cjs) читает [шаблон](src/template.html), подставляет значок, стартовый экран, стили, Three.js, общую симуляцию и клиентские модули. Встраивает две текстуры WebP и пять звуков MP3, затем проверяет синтаксис скриптов. Точный список входных файлов и меток находится в сборщике.
+
+```text
+src/ + economy.js + selene.svg
+              │
+          build.cjs
+              │
+          Selene.html ───── GitHub Pages или локальный файл
+              │
+          server.cjs ────── общий мир в локальной сети
+```
+
+[economy.js](economy.js) работает и в браузере, и на сервере. Для сетевой игры нужны исходные модули и [neighbors.json](neighbors.json). Правила покупок и начислений меняй в общей логике, а отображение суммы и обработку нажатий проверяй в клиенте. Решение, которое влияет на игровой мир, должно воспроизводиться после загрузки сохранения и у второго участника.
+
+## Где менять механику
+
+Все пути в таблице ведут в [src/](src/). Начни с первого модуля в нужной строке.
+
+| Задача | Основные файлы |
+| --- | --- |
+| Старт, интерфейс, обучение | [dawn.js](src/dawn.js), [dawn.html](src/dawn.html), [interface.css](src/interface.css), [onboard.js](src/onboard.js) |
+| Планета, города и уличная сеть | [geo.js](src/geo.js), [orbit.js](src/orbit.js), [access.js](src/access.js) |
+| Мэр, работа, личные покупки, казна | [mayorEngine.js](src/mayorEngine.js), [mayorDesk.js](src/mayorDesk.js), [studio.js](src/studio.js) |
+| Электричество и подземные сети | [conduits.js](src/conduits.js), [gridDesk.js](src/gridDesk.js), [gridArt.js](src/gridArt.js) |
+| Дома, дворы и бизнес | [homes.js](src/homes.js), [yards.js](src/yards.js), [mainStreet.js](src/mainStreet.js), [factories.js](src/factories.js) |
+| Редактор, планы этажей и интерьеры | [plotBook.js](src/plotBook.js), [roomPlans.js](src/roomPlans.js), [rooms.js](src/rooms.js), [tenant.js](src/tenant.js) |
+| Жители и занятия | [streetPeople.js](src/streetPeople.js), [neighbours.js](src/neighbours.js), [roomHost.js](src/roomHost.js) |
+| Управление от первого лица, границы городов | [streetPlay.js](src/streetPlay.js), [streetWorld.js](src/streetWorld.js), [terrainContact.js](src/terrainContact.js) |
+| Машина, движение, тоннели | [chassis.js](src/chassis.js), [roadster.js](src/roadster.js), [motorCabin.js](src/motorCabin.js), [mountainRoad.js](src/mountainRoad.js) |
+| Железная дорога и авиация | [regional.js](src/regional.js), [railway.js](src/railway.js), [airfield.js](src/airfield.js), [departures.js](src/departures.js) |
+| Вода, берега, растения и снег | [waters.js](src/waters.js), [banks.js](src/banks.js), [botany.js](src/botany.js), [nearNature.js](src/nearNature.js), [winter.js](src/winter.js) |
+| Погода, ночь, видимость и камера | [climate.js](src/climate.js), [nightField.js](src/nightField.js), [sight.js](src/sight.js), [streetLens.js](src/streetLens.js) |
+| Звуки города и природы | [audio.js](src/audio.js), [acoustics.js](src/acoustics.js) |
+| Положение светил и затмения | [solar.js](src/solar.js), [skywatch.js](src/skywatch.js), [streetSky.js](src/streetSky.js) |
+| Космодром, полёт и Луна | [launchGround.js](src/launchGround.js), [space.js](src/space.js), [flight.js](src/flight.js), [flight3d.js](src/flight3d.js), [colony.js](src/colony.js) |
+
+## Почему в корне столько скриптов
+
+[qa.cjs](qa.cjs) ищет файлы `*QA.cjs` в корне и копирует нужные модули во временную папку `.qa/`. Перенос проверки в подпапку без изменения этого списка исключит её из общего запуска. [Проверка мира](worldQA.cjs) вынесена в отдельную группу. Сценарии `*Review.cjs` помогают проверять внешний вид, а `*Take.cjs` и `*Mix.py` используются для [съёмки](REELS.md). Готовые видео и тестовые миры остаются локально.
+
+## Перед публикацией
+
+1. В чистом клоне запусти `node build.cjs --check` и `npm test`. При расхождении изучи изменения в исходниках и готовой игре до пересборки.
+2. После правок выполни `npm run build` и [проверки нужной механики](TESTING.md). Для браузерных тестов понадобятся Chrome и `npm ci`.
+3. Просмотри `git diff --cached`. Включи все файлы, которые нужны для сборки, и обновлённый HTML. Оставь за пределами Git миры, локальные настройки, ссылки комнат, записи и резервные копии.
+4. Проверь `git diff --cached --check` и сборку из чистой копии коммита. После публикации в `main` сравни файл на Pages с `HEAD:Selene.html` по [инструкции](TESTING.md). Обновление сайта не перезапускает серверы игроков.

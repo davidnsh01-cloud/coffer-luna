@@ -13,6 +13,7 @@ else if(!q&&E.densityPlan(t,a)?.missing.length===0)assert(!act('scale'))
 else{
 let f=E.mayorAdvice(t,a).first
 if(f?.[2])act('build',E.suggestLot(t,f[2]),f[2])
+else if(f?.[3]==='connectElectric')assert(!act('feeder',a.electric.repair,'tap'))
 else if(f?.[3]==='expandDistrict'){let p=E.expansion(t);if(p)act(p.op,p.line,2)}
 else if(f)issues[f[3]]=(issues[f[3]]||0)+1
 if(!q&&E.densityPlan(t,a)?.missing.some(([label])=>label==='Уровни терминалов'))act('build',E.suggestLot(t,12),12)}

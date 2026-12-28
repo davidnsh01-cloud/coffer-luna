@@ -11,23 +11,31 @@ if(typeof dlg!=='undefined'&&dlg.open)dlg.close()
 update()}
 function state(){
 let hasCity=typeof me==='function'&&!!me()
-let built=false,hasSpace=!!flags.space
+let hasSpace=!!flags.space
 if(hasCity){
 for(let tid of me().ids){
 let t=typeof townOf==='function'?townOf(tid):null
 if(!t)continue
-if(t.xp>0||t.done?.length||Object.keys(t.roads||{}).length>14||t.lots?.some((a,idx)=>a[0]&&idx>8)){built=true}
 if(t.lots?.some(a=>a[0]===29)||t.mission)hasSpace=true}}
 if(typeof s!=='undefined'&&s.colonies&&Object.keys(s.colonies).length>0)hasSpace=true
 let zoomed=typeof zoom!=='undefined'&&(zoom>=165||flags.zoomed)
 if(typeof zoom!=='undefined'&&zoom>=165)flags.zoomed=true
-if(!hasCity)return {step:1,total:4,title:'Шаг 1/4 · Стань мэром',text:'Приблизь любой город на карте или нажми кнопку ниже, чтобы взять управление.',cta:'Найти город и возглавить',run:()=>{
-let free=typeof land!=='undefined'&&land.find(c=>typeof E!=='undefined'&&!E.owner(s,c.id))
-if(free&&typeof travel==='function')travel(free.id,165)}}
-if(!built)return {step:2,total:4,title:'Шаг 2/4 · Первая стройка',text:'Построй дорогу, жилой квартал или ферму, чтобы город начал расти.',cta:'Открыть план города',run:()=>{
-let myId=me()?.ids?.[0]
-if(myId!=null&&typeof id!=='undefined'&&id!==myId&&typeof travel==='function'){travel(myId,195);setTimeout(()=>{if(typeof planMenu==='function')planMenu()},350)}
-else if(typeof planMenu==='function')planMenu()}}
+if(!hasCity){
+ const here=currentCell?.r>=0&&!E.owner(s,id)
+ return {step:1,total:4,title:'Шаг 1/4 · Стань мэром',
+  text:here?'Прими этот город или выбери другой на карте. Тебя ждут 56 ◈ и ключи от машины.':'Выбери свободный город и нажми «Мэр».',
+  cta:here?'Открыть назначение':'Найти свободный город',run:()=>{
+   if(currentCell?.r>=0&&!E.owner(s,id))return MayorDesk.main()
+   const free=land.find(c=>!E.owner(s,c.id))
+   if(free)travel(free.id,165)
+  }}
+}
+const m=me().mayor
+if(!m||!m.shifts&&!m.sales&&!m.firstHome&&!m.firstStop&&!m.firstShop){
+ return {step:2,total:4,title:'Шаг 2/4 · Личные дела',
+  text:'В книжке мэра выбери «Найти работу». Можно сразу купить квартиру или открыть свою лавку.',
+  cta:own()?'Записная книжка':'В свой город',run:()=>own()?MayorDesk.main():travel(me().ids[0],122)}
+}
 if(!zoomed)return {step:3,total:4,title:'Шаг 3/4 · Улицы вблизи',text:'Приблизь город до уровня улиц, чтобы увидеть транспорт, фонари и жителей.',cta:'Приблизить к улицам',run:()=>{
 let myId=me()?.ids?.[0]
 if(myId!=null&&typeof travel==='function')travel(myId,240)}}
@@ -45,7 +53,7 @@ lastSig='done';el.hidden=true;saveDismiss();dismissed=true
 if(typeof note==='function')note('🎉 Обучение пройдено! Все инструменты открыты.')
 if(typeof WorldAudio!=='undefined')WorldAudio.play('level')}
 return}
-let sig=st.step+'|'+st.title
+let sig=st.step+'|'+st.title+'|'+st.cta
 if(sig===lastSig&&!el.hidden)return
 lastSig=sig
 el.hidden=false

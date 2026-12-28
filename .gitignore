@@ -1,7 +1,23 @@
+# Local worlds and configuration
 world*.json
 world*.json.tmp
+.env
+.env.*
+!.env.example
+
+# Dependencies and test sessions
 node_modules/
+.qa/
+*.log
+
+# Local captures and archives
+/outputs/
+/backups/
+*.zip
+*.bak
+*.mp4
+*.mov
+*.webm
+
 .DS_Store
 Thumbs.db
-
-.qa/

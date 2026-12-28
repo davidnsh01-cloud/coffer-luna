@@ -39,9 +39,18 @@ await tap('#buildDistrict')
 await p.waitForSelector('dialog[open]',{state:'hidden',timeout:4000})
 await tap('#cityHall');built=true;continue}
 if(label.startsWith('Получить')){await tap('#mayor .action');continue}
+if(label.startsWith('Подвести электричество')){
+ await tap('#mayor .action')
+ await p.waitForSelector('#gridApply')
+ const cable=await q('#gridApply').isEnabled()
+ if(cable)await tap('#gridApply')
+ await tap('.gdClose')
+ if(!await q('#mayor').isVisible())await tap('#cityHall')
+ if(cable)continue
+}
 if(/^(Построить|Улучшить|Подобрать)/.test(label)&&+(label.match(/(\d+) ◈/)?.[1]||0)<=cash){
 await tap('#mayor .action')
-await tap(label.startsWith('Построить')?'#catalog .list button':'dialog .action')
+await tap(label.startsWith('Построить')?'#catalog .list button':label.startsWith('Улучшить')?'dialog button:has-text("Улучшить до")':'dialog button:has-text("Проложить улицу")')
 await p.waitForSelector('dialog[open]',{state:'hidden',timeout:4000})
 await tap('#cityHall')
 }

@@ -456,7 +456,7 @@ let radAngle=Math.atan2(m.y,m.x),proAngle=orb.v>1?Math.atan2(m.vy,m.vx):radAngle
 let mass=massOf(m),aMax=st&&st.fuel>1e-4?(st.thrust/mass):0,gSurf=b.mu/(b.r*b.r)
 if(m.phase==='out'){
 if(m.body==='earth'){
-if(m.sub==='pad'){m.milestones.liftoff=true;setSub(m,'ascent');m.angle=radAngle;m.throttle=1;m.warp=1}
+if(m.sub==='pad'){m.spin=tau/86400;m.vx=m.y*m.spin;m.milestones.liftoff=true;setSub(m,'ascent');m.angle=radAngle;m.throttle=1;m.warp=1}
 if(m.sub==='ascent'){
 m.warp=1
 let pitch=h<1200?0:clamp((h-1200)/25000,0,1)*(Math.PI/2)
@@ -505,7 +505,10 @@ if(m.sub==='loi'){
 aimAngle(m,retroAngle,dt,5)
 let maxCap=m.body==='mars'?640000:280000,peTarget=m.body==='mars'?10000:12000
 if(orb.e<.85&&orb.ap<maxCap){m.milestones.moonOrbit=true;if(m.body==='mars')m.milestones.marsOrbit=true}
-if(m.milestones.moonOrbit&&orb.pe<peTarget){m.throttle=0;setSub(m,'descent');m.warp=1;return}
+// A steep, bound approach can intersect the ground without ever
+// meeting the eccentricity target. Do not hover until the tanks empty.
+const radial=orb.energy<0&&orb.pe<0&&orb.ap<maxCap&&h<61000&&orb.vr<0
+if((m.milestones.moonOrbit||radial)&&orb.pe<peTarget){m.throttle=0;setSub(m,'descent');m.warp=1;return}
 if(orb.vr<0&&h>60000&&orb.e>.7){m.throttle=0;m.warp=h>120000?25:5}
 else{m.warp=1;m.throttle=m.milestones.moonOrbit&&orb.pe<25000?.35:1}
 return}
@@ -539,7 +542,11 @@ if(orb.energy>(m.body==='mars'?52000:45000)){m.throttle=0;m.milestones.tei=true;
 return}
 if(m.sub==='coast_earth'){m.throttle=0;aimAngle(m,escAngle,dt,3);m.warp=h>40000?50:5;return}
 }else{
-if(h<32000){setSub(m,'reentry');m.milestones.reentry=true;m.warp=1;m.throttle=0;aimAngle(m,Math.atan2(-m.vy,-m.vx),dt,5);return}
+if(h<32000){
+ // A returning capsule must shed the transfer booster before the
+ // parachute deploys. Keep the attached stack during an orbital pass.
+ if(m.hasChute&&m.stageIdx<m.stages.length-1&&orb.vr<0&&orb.pe<10000)stageRocket(m)
+ setSub(m,'reentry');m.milestones.reentry=true;m.warp=1;m.throttle=0;aimAngle(m,Math.atan2(-m.vy,-m.vx),dt,5);return}
 if(m.sub!=='coast_earth')setSub(m,'coast_earth')
 if(orb.pe>17000||orb.pe<-45000){
 m.warp=1
@@ -825,19 +832,20 @@ for(let t of Object.values(s.towns||{})){
 let m=t.mission
 if(!flightLive(m))continue
 let level=t.lots.find(b=>b[0]===29)?.[1]||1
-let effDt=m.phase==='drill'?dt:dt*(m.warp||1)
-m.bank=(m.bank||0)+effDt
-let manual=!m.auto&&m.phase!=='drill'&&(m.warp||1)===1
-let quantum=manual?1/60:1/30
-while(m.bank+1e-10>=quantum&&flightLive(m)){
-let maxStep=m.phase==='drill'?1/10:(m.burn>0||m.sub==='tli'||(bodyOf(m.body).atm>0&&m.height<35000)||m.height<18000)?.08:1.6
-if(!m.auto&&m.height<500&&m.sub!=='pad')maxStep=1/30
-let step=manual?quantum:Math.min(m.bank,maxStep);if(step<1/60)break
-let prevWarp=m.warp||1
-m.bank-=step;motion(m,step,level)
-if((m.warp||1)<prevWarp)m.bank=Math.min(m.bank,.08)
+// Accumulate real seconds. A change in warp only affects the time
+// remaining after that step, never the past part of a long frame.
+let bank=(m.bank||0)/(m.bankWarp||m.warp||1)+dt
+while(flightLive(m)){
+ const w=m.phase==='drill'?1:m.warp||1
+ const near=m.height<35000||m.burn>0||m.sub==='tli'
+ const maxStep=m.auto?Math.min(1.6,w/20):Math.min(w/60,near?.08:1.6)
+ const step=m.phase==='drill'?.1:maxStep
+ if(bank+1e-11<step/w)break
+ bank-=step/w
+ motion(m,step,level)
 if(m.phase==='done'){t.minerals??=[0,0];t.minerals[m.ore]+=m.cargo;if(onDone)onDone(t);else if(t.xp!=null)t.xp+=35}
-if(!flightLive(m))changed=true}}
+if(!flightLive(m))changed=true}
+m.bankWarp=m.warp||1;m.bank=flightLive(m)?Math.max(0,bank)*m.bankWarp:0}
 return changed}
 
 function launchReturn(m){

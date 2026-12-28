@@ -141,11 +141,11 @@ return {unlock,update,playStage,playChute,playToggle,toggleMute,isMuted:()=>mute
 const Flight3D=(()=>{
 const T=THREE,tau=Math.PI*2,cl=(v,a,b)=>Math.max(a,Math.min(b,v))
 let renderer=null,scene=null,cam=null,sun=null,amb=null,engLight=null,fog=null
-let skyStars=null,planetMesh=null,atmoMesh=null,planetBodyKind=''
+let launchSky=null,skyStars=null,planetMesh=null,atmoMesh=null,planetBodyKind=''
 let terrainGroup=null,terrainMesh=null,padGroup=null,cloudGroup=null,terrainBodyKind=''
 let shipFrame=null,shipGroup=null,shipSig='',shipMeta=null
 let debrisMap=new Map(),puffs=[],lastDebrisCount=0,lastDebrisTime=-1,exhaustAcc=0
-let camYaw=.32,camPitch=.16,camDist=34,camDistCur=34,lastW=0,lastH=0,lastDpr=0
+let camYaw=.32,camPitch=.16,camDist=34,camDistCur=34,portRange=86,lastW=0,lastH=0,lastDpr=0
 let planetTextures={},terrainTextures={},glowTex=null,smokeTex=null,cloudTex=null,earthCloudTex=null,metalTex=null,metalDarkTex=null,concreteTex=null
 const MAP_SCALE=1e-5,MAX_TRAJ_PTS=220
 let mapScene=null,mapCam=null,mapStars=null,mapEarth=null,mapMoon=null,mapMoonSoi=null,mapMoonOrbit=null
@@ -163,7 +163,8 @@ const _vU=new T.Vector3(),_vN=new T.Vector3(),_vE=new T.Vector3(),_vRefZ=new T.V
 const _vThr=new T.Vector3(),_vVel=new T.Vector3(),_mBasis=new T.Matrix4()
 const _qFrame=new T.Quaternion(),_qFrameInv=new T.Quaternion(),_qCraft=new T.Quaternion(),_qLocal=new T.Quaternion()
 const _qHome=new T.Quaternion(),_qPlanetSpin=new T.Quaternion(),_ePlanet=new T.Euler(0,0,0,'XYZ'),_vUpY=new T.Vector3(0,1,0),_vHome=new T.Vector3(),_vSunLocal=new T.Vector3()
-let homeCellId=null,homeLocalR=1
+let homeCellId=null,homeLocalR=1,homeAnchor=null,terrainSite='',portCamera=false,freeCamera=false
+const warmSun=new T.Color(0xffc080),highSun=new T.Color(0xfff6e0),blueDusk=new T.Color(0x0b1731)
 
 function getGlowTex(){
 if(glowTex)return glowTex
@@ -241,6 +242,33 @@ g.fillStyle='#151a2477';for(let dx of [5,59])for(let dy of [5,59])g.fillRect(x+d
 concreteTex=new T.CanvasTexture(c);concreteTex.wrapS=T.RepeatWrapping;concreteTex.wrapT=T.RepeatWrapping;concreteTex.repeat.set(6,6);concreteTex.colorSpace=T.SRGBColorSpace
 return concreteTex}
 
+// Feather both the angular edges and the end of the plume. UV.y is
+// reversed on the downward-facing cones relative to the expansion nozzle.
+function plume(color,opacity,vacuum=false){
+ return new T.ShaderMaterial({
+  transparent:true,depthWrite:false,blending:T.AdditiveBlending,
+  uniforms:{ink:{value:new T.Color(color)},alpha:{value:opacity},flip:{value:vacuum?1:0}},
+  vertexShader:`varying vec3 facing,pos;
+   varying vec2 st;
+   void main(){
+    facing=normalMatrix*normal;
+    vec4 p=modelViewMatrix*vec4(position,1.);
+    pos=p.xyz;st=uv;
+    gl_Position=projectionMatrix*p;
+   }`,
+  fragmentShader:`varying vec3 facing,pos;
+   varying vec2 st;
+   uniform vec3 ink;uniform float alpha,flip;
+   void main(){
+    float u=mix(st.y,1.-st.y,flip);
+    float limb=smoothstep(.02,.762,abs(dot(normalize(facing),normalize(pos))));
+    float glow=pow(1.-smoothstep(.013,1.,u),1.6);
+    float jets=.86+.14*sin(u*31.+2.*sin(st.x*18.84956));
+    gl_FragColor=vec4(ink,alpha*limb*glow*jets);
+    #include <colorspace_fragment>
+   }`
+ })
+}
 function getMats(){
 if(getMats.c)return getMats.c
 let mTex=makeMetalPanelTex(false),dTex=makeMetalPanelTex(true)
@@ -255,10 +283,10 @@ glass:new T.MeshStandardMaterial({color:0x55ccf2,emissive:0x174860,roughness:.15
 drillOn:new T.MeshStandardMaterial({color:0x53d4ab,roughness:.45}),
 drillOff:new T.MeshStandardMaterial({color:0xe59c3c,roughness:.45}),
 throat:new T.MeshBasicMaterial({color:0xffdd88,blending:T.AdditiveBlending,transparent:true,opacity:.95,depthWrite:false}),
-flameOut:new T.MeshBasicMaterial({color:0xff7f24,blending:T.AdditiveBlending,transparent:true,opacity:.52,depthWrite:false}),
-flameMid:new T.MeshBasicMaterial({color:0xffcb66,blending:T.AdditiveBlending,transparent:true,opacity:.72,depthWrite:false}),
-flameCore:new T.MeshBasicMaterial({color:0xfff9e6,blending:T.AdditiveBlending,transparent:true,opacity:.92,depthWrite:false}),
-flameVac:new T.MeshBasicMaterial({color:0x9ebcff,blending:T.AdditiveBlending,transparent:true,opacity:.26,depthWrite:false,side:T.DoubleSide}),
+flameOut:plume(0xff7f24,.62),
+flameMid:plume(0xffcb66,.78),
+flameCore:plume(0xfff9e6,.98),
+flameVac:plume(0x71afff,.544,true),
 plasma:new T.MeshBasicMaterial({color:0xff6e2e,transparent:true,opacity:0,side:T.DoubleSide,depthWrite:false,blending:T.AdditiveBlending}),
 chuteRed:new T.MeshStandardMaterial({color:0xeb5e3d,roughness:.75,side:T.DoubleSide}),
 chuteWhite:new T.MeshStandardMaterial({color:0xf4f7fb,roughness:.75,side:T.DoubleSide}),
@@ -295,7 +323,44 @@ g.putImageData(img,0,0)
 let tex=new T.CanvasTexture(c);tex.wrapS=T.RepeatWrapping;tex.wrapT=T.RepeatWrapping;tex.colorSpace=T.SRGBColorSpace
 return terrainTextures[k]=tex}
 
-function worldSkin(kind){
+// Build the same procedural textures off the UI thread. Keep the fallback
+// identical for file browsers without OffscreenCanvas / blob worker support.
+let loadingSkins
+function warmSkins(){
+ if(loadingSkins)return loadingSkins
+ if(typeof Worker==='undefined'||typeof OffscreenCanvas==='undefined'||!OffscreenCanvas.prototype.transferToImageBitmap)return Promise.resolve()
+ const pending=['moon','rock','mars','venus','jupiter','saturn','uranus','neptune'].filter(k=>!planetTextures[k])
+ if(!pending.length)return Promise.resolve()
+ const body='const cl=(v,a,b)=>Math.max(a,Math.min(b,v));\n'+worldSkin.toString()+';onmessage=({data:k})=>{const bitmap=worldSkin(k,true);postMessage([k,bitmap],[bitmap])}'
+ function load(){
+  return new Promise(resolve=>{
+   let worker,stopped=false,timer
+   const done=()=>{if(stopped)return;stopped=true;clearTimeout(timer);worker?.terminate();resolve()}
+   try{
+    const url=URL.createObjectURL(new Blob([body],{type:'text/javascript'}))
+    try{worker=new Worker(url)}finally{URL.revokeObjectURL(url)}
+    const next=()=>{if(!pending.length)done();else worker.postMessage(pending.shift())}
+    worker.onmessage=({data:[kind,bmp]})=>{
+     try{
+      if(!planetTextures[kind]){
+       // A real canvas retains the normal Three.js flipY and sRGB handling.
+       const c=document.createElement('canvas')
+       c.width=bmp.width;c.height=bmp.height;c.getContext('2d').drawImage(bmp,0,0)
+       const tex=new T.CanvasTexture(c)
+       tex.colorSpace=T.SRGBColorSpace;tex.wrapS=T.RepeatWrapping
+       tex.userData.rocky=['rock','mars','moon'].includes(kind)
+       planetTextures[kind]=tex
+      }
+     }finally{bmp.close();next()}
+    }
+    worker.onerror=e=>{e.preventDefault();done()}
+    timer=setTimeout(done,12000);next()
+   }catch{done()}
+  })
+ }
+ return loadingSkins=Promise.all(Array.from({length:navigator.hardwareConcurrency>=6?2:1},load))
+}
+function worldSkin(kind,worker=false){
 const ramps={
 rock:['302c3c','594958','927669','c39e81','ead4b0'],
 moon:['252b40','495067','788399','abb4c4','eee9dd'],
@@ -308,7 +373,7 @@ neptune:['101d61','1c3ca1','286bdb','4ea6ff','bdeaff']}
 let colors=(ramps[kind]||ramps.rock).map(h=>h.match(/../g).map(x=>parseInt(x,16)))
 let seed=kind.split('').reduce((n,c)=>n*31+c.charCodeAt(0),19)>>>0
 const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
-function canvas(w,h){let c=document.createElement('canvas');c.width=w;c.height=h;return c.getContext('2d')}
+function canvas(w,h){if(worker)return new OffscreenCanvas(w,h).getContext('2d',{willReadFrequently:true});let c=document.createElement('canvas');c.width=w;c.height=h;return c.getContext('2d')}
 let g=canvas(1024,512),n=canvas(1024,512)
 // Periodic octaves with a repeated border for a continuous longitude seam.
 for(let i=0;i<7;i++){
@@ -321,17 +386,31 @@ n.drawImage(q.canvas,-1024/w,0,1024+2048/w,512)}
 let noise=n.getImageData(0,0,1024,512).data
 let sample=(x,y)=>noise[(((y&511)<<10)+(x&1023))*4]/255-.5
 let gas=!['rock','mars','moon'].includes(kind),out=g.createImageData(1024,512),d=out.data
+const smoothBand=(v,a,w)=>Math.max(0,1-Math.abs(v-a)/w)
 let storm=kind==='jupiter'||kind==='neptune',cy=kind==='jupiter'?306:204
 for(let y=0;y<512;y++)for(let x=0;x<1024;x++){
 let i=(y*1024+x)*4,a=sample(x,y),b=sample(x*3,y*3),t=.48+a*1.75+b*.44
 if(gas){
 let dx=(x-365)/74,dy=(y-cy+7*a+4*b+4*dx)/29,r=Math.sqrt(dx*dx+dy*dy)
 let sw=storm?Math.exp(-r*r*.8):0
-let v=y+(kind==='venus'?98:22)*a+5*b+sw*(dy*26+dx*9)
+const turbulence=sample(x+Math.floor(74*a),y*5+Math.floor(25*b))
+let v=y+(kind==='venus'?98:22)*a+5*b+sw*(dy*26+dx*9)+3*turbulence
 let stripe=Math.sin(v*.128+2*Math.sin(v*.046))*.21+Math.sin(v*.39)*.08+Math.cos(v*.065)*.12
 t=.57+stripe*(kind==='uranus'?.37:kind==='venus'?.6:1)+a*.69+b*.27
-if(storm&&r<1.5)t+=(1-r/1.5)*(.18*Math.sin(13*r+8*a+Math.atan2(dy,dx)*2)+.42*b-.58)
-}else t=Math.round(t*15)/15+.45*b
+if(storm&&r<1.5)t+=(1-r/1.5)*(.234*Math.sin(15*r+8*a+Math.atan2(dy,dx)*2)+.42*b-.61)
+if(kind==='saturn')t=.58+(t-.58)*.62+.063*Math.sin(v*1.86)+.082*turbulence
+if(kind==='uranus')t=.53+(t-.5)*.62+.23*Math.pow(Math.abs(y-256)/256,3)
+if(kind==='neptune')t+=.24*smoothBand(v,169,7)+.18*smoothBand(v,345,4)-.074
+if(kind==='jupiter')t+=.043*Math.sin(v*1.87)+.189*turbulence
+if(kind==='venus')t+=.139*Math.sin(.072*v+3*a+Math.sin(x*Math.PI/128))
+}else{
+ t=Math.round(t*21)/21+.45*b
+ if(kind==='mars'){
+  const canyon=Math.abs(y-269-19*a-7*b-9*Math.sin(x*.044))
+  t-=.36*Math.max(0,1-canyon/6)*Math.max(0,1-Math.abs(x-382)/155)
+  t-=.19*Math.max(0,1-Math.hypot(x-526,y-211)/64)
+ }
+}
 let polar=Math.abs(y-256)/256
 t=cl(t,0,.999)*4
 let k=Math.floor(t),f=t-k,ice=kind==='mars'?cl((polar+.2*a-.83)*14,0,1):0
@@ -345,6 +424,7 @@ if(u+r<0||u-r>1024)continue
 let grad=g.createRadialGradient(u,y,0,u,y,r)
 ;['#211c3030','#1c102865','#fff4ca80','#ffffff00'].forEach((c,j)=>grad.addColorStop([0,.65,.81,1][j],c))
 g.fillStyle=grad;g.fillRect(u-r,y-r,r*2,r*2)}}
+if(worker)return g.canvas.transferToImageBitmap()
 let tex=new T.CanvasTexture(g.canvas);tex.colorSpace=T.SRGBColorSpace;tex.wrapS=T.RepeatWrapping
 tex.userData.rocky=!gas
 return tex}
@@ -358,7 +438,7 @@ let x=pos.getX(i),y=pos.getY(i),z=pos.getZ(i)
 let h=.004*Math.sin(x*17+y*11)*Math.cos(z*23-y*18)+.002*Math.sin(z*53+x*39)
 pos.setXYZ(i,x*(1+h),y*(1+h),z*(1+h))}
 geo.computeVertexNormals()}
-return new T.Mesh(geo,new T.MeshStandardMaterial({map:tex,roughness:.93,emissiveMap:tex,emissive:0x777b8e,...(rocky?{bumpMap:tex,bumpScale:.003,flatShading:true}:{})}))}
+return new T.Mesh(geo,new T.MeshStandardMaterial({map:tex,roughness:.93,emissiveMap:tex,emissive:0x464964,...(rocky?{bumpMap:tex,bumpScale:.003,flatShading:true}:{})}))}
 function solarModel(radius){
 let mat=new T.ShaderMaterial({uniforms:{phase:{value:0}},vertexShader:`
 varying vec3 v,n,eye;
@@ -375,10 +455,13 @@ vec3 p=normalize(v);float mu=max(0.,dot(normalize(n),normalize(eye)));
 float warp=noise(p*5.+phase*.06);
 vec3 q=p*13.+warp*2.8;
 float k=noise(q)*.42+noise(q*3.2-phase*.16)*.27+noise(q*10.)*.21+noise(q*29.)*.1;
+float lanes=abs(noise(q*7.+phase*.08)-.5);
+k+=.054*smoothstep(.12,.42,lanes)-.159*smoothstep(.72,.87,warp);
 float heat=smoothstep(.18,.72,k+.21*mu);
 vec3 col=mix(vec3(1.,.22,.015),vec3(1.,.79,.2),heat);
 col=mix(col,vec3(1.,.995,.85),smoothstep(.49,.89,k+.31*mu));
-col+=vec3(.1,.38,.24)*pow(1.-mu,5.);
+col*=.85+.15*sqrt(mu);
+col+=vec3(.237,.398,.19)*pow(1.-mu,6.);
 gl_FragColor=vec4(col,1.);}`})
 let m=new T.Mesh(new T.SphereGeometry(radius,128,80),mat)
 m.onBeforeRender=()=>{mat.uniforms.phase.value=performance.now()*.001}
@@ -548,7 +631,7 @@ g.clearRect(0,0,1024,512)
 for(let i=0;i<150;i++){
 let cx=hVal(i,1,3)*1024,cy=34+hVal(i,2,7)*444,rx=28+hVal(i,3,11)*92,ry=6+hVal(i,4,13)*18
 let al=.12+hVal(i,5,17)*.22
-let gr=g.createRadialGradient(cx,cy,2,cx,cy,rx)
+let gr=g.createRadialGradient(0,0,2,0,0,rx)
 gr.addColorStop(0,`rgba(255,255,255,${al})`);gr.addColorStop(.6,`rgba(240,248,255,${al*.45})`);gr.addColorStop(1,'rgba(240,248,255,0)')
 g.save();g.translate(cx,cy);g.scale(1,ry/rx);g.fillStyle=gr;g.beginPath();g.arc(0,0,rx,0,tau);g.fill();g.restore()}
 earthCloudTex=new T.CanvasTexture(c);earthCloudTex.colorSpace=T.SRGBColorSpace;earthCloudTex.wrapS=T.RepeatWrapping
@@ -569,8 +652,68 @@ return tex}
 let fallback=new T.DataTexture(new Uint8Array([128,128,128,255, 140,128,120,255, 118,128,136,255, 128,128,128,255]),2,2)
 fallback.wrapS=fallback.wrapT=T.RepeatWrapping;fallback.needsUpdate=true;return fallback}
 
+// Flight terrain and weather are lit in planet coordinates. At low
+// altitudes the camera can be *inside* the shell, so its silhouette uses
+// the ray's impact parameter, not the z component of a vertex normal.
+function flightWeather(uSun,uCrags,uFlight){
+ const shell=new T.Group()
+ const haze=new T.ShaderMaterial({
+  transparent:true,depthWrite:false,side:T.BackSide,uniforms:{sunDir:uSun,flight:uFlight},
+  vertexShader:`varying vec3 viewP,centre,loc;
+   void main(){
+    vec4 p=modelViewMatrix*vec4(position,1.);
+    float invR=1./length(modelViewMatrix[0].xyz);
+    viewP=p.xyz*invR;centre=modelViewMatrix[3].xyz*invR;
+    loc=position;gl_Position=projectionMatrix*p;
+   }`,
+  fragmentShader:`varying vec3 viewP,centre,loc;uniform vec3 sunDir; uniform float flight;
+   void main(){
+    vec3 ray=normalize(viewP);
+    float nearest=max(0.,dot(ray,centre));
+    float h=max(0.,length(centre-nearest*ray)-1.);
+    float a=exp(-h*105.)*(1.-smoothstep(.022,.047,h));
+    float lit=smoothstep(-.46,.25,dot(normalize(loc),sunDir));
+    vec3 scatter=mix(vec3(.037,.21,.59),vec3(.51,.81,1.),a*a);
+    gl_FragColor=vec4(scatter,a*flight*(.065+.88*lit));
+    #include <colorspace_fragment>
+   }`
+ })
+ const cloud=new T.ShaderMaterial({
+  transparent:true,depthWrite:false,uniforms:{sunDir:uSun,grain:uCrags,flight:uFlight},
+  vertexShader:`varying vec3 pos;
+   void main(){
+    pos=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+   }`,
+  fragmentShader:`varying vec3 pos;
+   uniform vec3 sunDir;uniform sampler2D grain;uniform float flight;
+   ${airNoiseGLSL}
+   void main(){
+    vec3 n=normalize(pos);
+    vec3 p=n*vec3(15.,22.,15.);
+    float wind=noise(p*.47);
+    p+=vec3(1.09,-1.47,.95)*wind;
+    p.y+=.62*sin(n.x*8.+n.z*5.);
+    float large=noise(p);
+    float band=noise(p*2.21+.48*large);
+    float small=noise(p*5.5+.42*band);
+    vec2 q=vec2(atan(n.z,n.x)*.159154943+.5,asin(clamp(n.y,-1.,1.))*.318309886+.5);
+    float edge=texture2D(grain,q*vec2(42.,21.)+.17*wind+.036*small).r;
+    float f=.49*large+.23*band+.172*small+.108*edge;
+    float deck=smoothstep(.524,.693,f);
+    float sun=smoothstep(-.18,.28,dot(n,sunDir));
+    vec3 c=mix(vec3(.55,.716,.841),vec3(1.),.64*deck+.36*small);
+    gl_FragColor=vec4(c*(.033+.967*sun),deck*(.18+.52*sun)*flight);
+    #include <colorspace_fragment>
+   }`
+ })
+ shell.add(new T.Mesh(new T.SphereGeometry(1.047,128,80),haze))
+ const veil=new T.Mesh(new T.SphereGeometry(1.011,144,88),cloud)
+ shell.add(veil)
+ return {shell,veil}
+}
+
 function buildSeleneGlobeGroup(opts={}){
-let grp=new T.Group(),relief=opts.reliefScale??.008
+let grp=new T.Group(),relief=opts.reliefScale??.008,uFlight={value:0}
 let uTide={value:0},uFade={value:opts.fadeMap??0},uSpot={value:new T.Vector3(0,0,1)},uSun={value:new T.Vector3(.55,.45,.7).normalize()},uNight={value:opts.nightFloor??.34},uCrags={value:makeSeleneCragTex()}
 if(typeof globe!=='undefined'&&globe?.geometry?.attributes?.position&&globe?.geometry?.attributes?.color){
 let rSrc=(typeof R==='number'&&R>100)?R:4000,invR=1/rSrc
@@ -582,10 +725,20 @@ let setArr=new Float32Array(vCount),uplArr=new Float32Array(vCount)
 for(let vi=0;vi<vCount;vi++){
 let i=vi*3,px=srcP[i]*invR,py=srcP[i+1]*invR,pz=srcP[i+2]*invR,len=Math.hypot(px,py,pz)||1
 let stVal=srcSet?srcSet[vi]:-1,upVal=srcUpl?srcUpl[vi]:0
+// 64 is the ocean flag in the atlas, never terrain elevation.
+if(stVal<0||upVal>1)upVal=0
 let disp=1+Math.max(0,upVal)*relief
 pArr[i]=px*disp;pArr[i+1]=py*disp;pArr[i+2]=pz*disp
 nArr[i]=px/len;nArr[i+1]=py/len;nArr[i+2]=pz/len
 setArr[vi]=stVal;uplArr[vi]=upVal}
+// Sea-level vertices must also coincide on the inland side of a beach.
+if(typeof cells!=='undefined')for(const c of cells){
+ if(c.r<0||!c.near.some(n=>n.r<0))continue
+ for(let j=0;j<c.pts.length;j++)for(let e=0;e<2;e++)if(c.pts[(j+e)%c.pts.length].cells.some(n=>n.r<0)){
+  const i=(c.first+3*j+1+e)*3
+  pArr[i]=srcP[i]*invR;pArr[i+1]=srcP[i+1]*invR;pArr[i+2]=srcP[i+2]*invR
+ }
+}
 let geo=new T.BufferGeometry()
 geo.setAttribute('position',new T.BufferAttribute(pArr,3))
 geo.setAttribute('normal',new T.BufferAttribute(nArr,3))
@@ -593,14 +746,14 @@ geo.setAttribute('color',new T.BufferAttribute(cArr,3))
 geo.setAttribute('settlement',new T.BufferAttribute(setArr,1))
 geo.setAttribute('uplift',new T.BufferAttribute(uplArr,1))
 let gMat=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide})
-gMat.customProgramCacheKey=()=>'selene_planet_v1'
+gMat.customProgramCacheKey=()=>'selene_planet_v2'
 gMat.onBeforeCompile=sh=>{
 sh.uniforms.tide=uTide;sh.uniforms.lightSpot=uSpot;sh.uniforms.fadeMap=uFade;sh.uniforms.crags=uCrags
-sh.uniforms.sunDir=uSun;sh.uniforms.nightFloor=uNight
-sh.vertexShader='attribute float settlement,uplift; varying float zone,alt; varying vec3 loc;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nzone=settlement;alt=uplift;loc=position;')
-sh.fragmentShader='varying float zone,alt; varying vec3 loc;uniform float fadeMap,tide,nightFloor;uniform vec3 lightSpot,sunDir;uniform sampler2D crags;\n'+sh.fragmentShader.replace('#include <color_fragment>',`
+sh.uniforms.sunDir=uSun;sh.uniforms.nightFloor=uNight;sh.uniforms.flight=uFlight
+sh.vertexShader='attribute float settlement,uplift; varying float zone,alt; varying vec3 loc,eyeLocal;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nzone=settlement;alt=uplift;loc=position;eyeLocal=-(mat3(modelViewMatrix)*position+modelViewMatrix[3].xyz)*mat3(modelViewMatrix);')
+sh.fragmentShader='varying float zone,alt; varying vec3 loc,eyeLocal;uniform float fadeMap,tide,nightFloor,flight;uniform vec3 lightSpot,sunDir;uniform sampler2D crags;\n'+sh.fragmentShader.replace('#include <color_fragment>',`
 #include <color_fragment>
-if(zone>=0.){
+if(zone>-.5){
 vec3 n=normalize(loc);
 vec2 uv=vec2(atan(n.z,n.x)*.159154943+.5,asin(clamp(n.y,-1.,1.))*.318309886+.5)*vec2(92.,46.);
 vec3 tex=texture2D(crags,uv).rgb;
@@ -609,7 +762,8 @@ vec3 terrainColor=mix(vec3(.17,.39,.18),vec3(.044,.20,.144),smoothstep(.025,.29,
 terrainColor=mix(terrainColor,vec3(.249,.296,.322),smoothstep(.25,.53,ht));
 terrainColor=mix(terrainColor,vec3(.89,.95,1.),smoothstep(.60,.79,ht+tex.b*.052));
 terrainColor*=.32+1.16*tex.g+.19*tex.b;
-terrainColor=mix(terrainColor,vec3(.56,.51,.32),smoothstep(.8,.99,zone)*.58);
+terrainColor=mix(terrainColor,vec3(.51,.44,.24),.44*(1.-smoothstep(.12,.38,ht))*(1.-smoothstep(.11,.5,abs(n.y)))*smoothstep(.45,.7,tex.r));
+terrainColor=mix(terrainColor,vec3(.77,.867,.968),smoothstep(.82,.91,abs(n.y)+.072*(tex.g-.5)));
 diffuseColor.rgb=mix(diffuseColor.rgb,terrainColor,max(fadeMap,smoothstep(.13,.54,ht)*.94));
 }else{
 vec3 normalW=normalize(loc);
@@ -640,23 +794,27 @@ vec3 beach=mix(vec3(.94,.77,.48),vec3(.63,.53,.33),smoothstep(-.038,.0,d));
 beach*=.95+.11*curl.b;
 diffuseColor.rgb=mix(beach,water,smoothstep(-.007,.006,d));
 }
-diffuseColor.rgb*=mix(nightFloor,1.,smoothstep(-.22,.36,dot(normalize(loc),sunDir)));
+float incidence=smoothstep(-.185,.295,dot(normalize(loc),sunDir));
+diffuseColor.rgb*=mix(nightFloor,1.,incidence);
+float path=1.-abs(dot(normalize(eyeLocal),normalize(loc)));
+float mist=flight*(.088+.798*pow(path,3.4));
+diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.39,.692,.999)*(.021+.95*incidence),mist);
 `)}
 grp.add(new T.Mesh(geo,gMat))
 grp.userData.geo=geo
-if(typeof shore!=='undefined'&&shore?.geometry?.attributes?.position){
+if(!opts.natural&&typeof shore!=='undefined'&&shore?.geometry?.attributes?.position){
 let sp=shore.geometry.attributes.position.array,sArr=new Float32Array(sp.length),sK=1.0018*invR
 for(let i=0;i<sp.length;i++)sArr[i]=sp[i]*sK
 let sg=new T.BufferGeometry();sg.setAttribute('position',new T.BufferAttribute(sArr,3))
 let shM=new T.LineSegments(sg,new T.LineBasicMaterial({color:0x9cffff,transparent:true,opacity:.6,depthWrite:false}))
 grp.add(shM);grp.userData.coasts=shM}
-if(typeof national!=='undefined'&&national?.geometry?.attributes?.position){
+if(!opts.natural&&typeof national!=='undefined'&&national?.geometry?.attributes?.position){
 let np=national.geometry.attributes.position.array,nArrB=new Float32Array(np.length),nK=1.0024*invR
 for(let i=0;i<np.length;i++)nArrB[i]=np[i]*nK
 let ng=new T.BufferGeometry();ng.setAttribute('position',new T.BufferAttribute(nArrB,3))
 let natM=new T.LineSegments(ng,new T.LineBasicMaterial({color:0xfff0c6,transparent:true,opacity:.22,depthWrite:false}))
 grp.add(natM);grp.userData.borders=natM}
-if(typeof dots!=='undefined'&&dots?.length){
+if(!opts.natural&&typeof dots!=='undefined'&&dots?.length){
 let dArr=new Float32Array(dots.length),dK=1.0045*invR
 for(let i=0;i<dots.length;i++)dArr[i]=dots[i]*dK
 let dg=new T.BufferGeometry();dg.setAttribute('position',new T.BufferAttribute(dArr,3))
@@ -667,15 +825,21 @@ grp.userData.isSelene=true
 let tex=makePlanetTex('earth')
 grp.add(new T.Mesh(new T.SphereGeometry(1,64,48),new T.MeshLambertMaterial({map:tex,color:tex?0xffffff:0x4a90d9})))}
 grp.userData.uniforms={tide:uTide,lightSpot:uSpot,fadeMap:uFade,sunDir:uSun,nightFloor:uNight,crags:uCrags}
+if(opts.natural){
+ const weather=flightWeather(uSun,uCrags,uFlight)
+ grp.add(weather.shell);grp.userData.clouds=weather.veil;grp.userData.flight=uFlight
+}else{
 let cTex=makeEarthCloudTex()
 let cloudM=new T.Mesh(new T.SphereGeometry(1.022,48,32),new T.MeshLambertMaterial({map:cTex,color:0xffffff,transparent:true,opacity:cTex?.24:0,depthWrite:false}))
 if(!cTex)cloudM.visible=false
 grp.add(cloudM);grp.userData.clouds=cloudM
 grp.add(makeFresnelHalo('.32','.7','.98','.7',1.059))
+}
 return grp}
 
 function disposeObjTree(g){
 if(!g)return
+g.userData?.uniforms?.crags?.value?.dispose()
 g.traverse(obj=>{
 if(obj.geometry)try{obj.geometry.dispose()}catch{}
 if(obj.material){let mats=Array.isArray(obj.material)?obj.material:[obj.material];for(let mt of mats)try{mt.dispose()}catch{}}})}
@@ -763,8 +927,8 @@ let fg=new T.Group()
 let throat=new T.Mesh(new T.CircleGeometry(bw*.42,14),M.throat);throat.rotation.x=Math.PI*.5;throat.position.set(0,-h*.02,0);fg.add(throat)
 let sheath=new T.Mesh(new T.ConeGeometry(bw*.58,h*3.6,14,1,true),M.flameOut);sheath.rotation.x=Math.PI;sheath.position.set(0,-h*1.8,0);fg.add(sheath)
 let mid=new T.Mesh(new T.ConeGeometry(bw*.36,h*2.5,12,1,true),M.flameMid);mid.rotation.x=Math.PI;mid.position.set(0,-h*1.25,0);fg.add(mid)
-let core=new T.Mesh(new T.ConeGeometry(bw*.2,h*1.45,10),M.flameCore);core.rotation.x=Math.PI;core.position.set(0,-h*.72,0);fg.add(core)
-let vacCone=new T.Mesh(new T.CylinderGeometry(bw*.42,bw*1.35,h*4.4,16,1,true),M.flameVac);vacCone.position.set(0,-h*2.2,0);vacCone.visible=false;fg.add(vacCone)
+let core=new T.Mesh(new T.ConeGeometry(bw*.28,h*1.92,16,1,true),M.flameCore);core.rotation.x=Math.PI;core.position.set(0,-h*.96,0);fg.add(core)
+let vacCone=new T.Mesh(new T.CylinderGeometry(bw*.424,bw*1.28,h*5.62,28,1,true),M.flameVac);vacCone.position.set(0,-h*2.81,0);vacCone.visible=false;fg.add(vacCone)
 let diamonds=[]
 if(gTex){
 for(let di of [0,1,2]){
@@ -815,11 +979,17 @@ let t=Math.hypot(x-u,z-v)/w
 elev+=w*(.17*Math.exp(-(((t-1)*6)**2))-.28*Math.max(0,1-t*t))*mask}}
 return {elev,y:-.45+elev-(r*r)/175000}}
 
-function buildTerrain(kind){
+function buildTerrain(kind,port){
+terrainSite=port?.key||''
 if(!terrainGroup){terrainGroup=new T.Group();scene.add(terrainGroup)}
 disposeGroupGeos(terrainGroup)
 while(terrainGroup.children.length)terrainGroup.remove(terrainGroup.children[0])
 let bKind=(E.bodyOf?E.bodyOf(kind).kind:null)||kind
+if(port){
+ const mat=LaunchGround.soil(new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide}),port)
+ terrainMesh=new T.Mesh(LaunchGround.surroundings(port),mat)
+ terrainGroup.add(terrainMesh)
+}else{
 let tex=makeLandscapeTex(bKind)
 
 // 14 km curved radial Polar Terrain Dome (dense detail at pad, rolling mountains to horizon)
@@ -829,7 +999,8 @@ let cLow=new T.Color(bKind==='mars'?0xb55a36:bKind==='moon'?0x808690:bKind==='ve
 let cMid=new T.Color(bKind==='mars'?0x8c3c20:bKind==='moon'?0x686e78:bKind==='venus'?0x9f763c:bKind==='rock'?0x6b635b:0x63945d)
 let cRock=new T.Color(bKind==='mars'?0x622918:bKind==='moon'?0x50555e:0x8a929a)
 let cSnow=new T.Color(0xeef5ff),cTmp=new T.Color()
-posArr[0]=0;posArr[1]=-.45;posArr[2]=0;uvArr[0]=0;uvArr[1]=0
+const foot=-.45
+posArr[0]=0;posArr[1]=foot;posArr[2]=0;uvArr[0]=0;uvArr[1]=0
 colArr[0]=cLow.r;colArr[1]=cLow.g;colArr[2]=cLow.b
 let v=1
 for(let ri=1;ri<=RINGS;ri++){
@@ -859,7 +1030,7 @@ geo.setAttribute('color',new T.BufferAttribute(colArr,3))
 geo.setAttribute('uv',new T.BufferAttribute(uvArr,2))
 geo.setIndex(idx);geo.computeVertexNormals()
 terrainMesh=new T.Mesh(geo,new T.MeshLambertMaterial({map:tex,color:0xffffff,vertexColors:true,transparent:false,depthWrite:true,opacity:1}))
-terrainGroup.add(terrainMesh)
+terrainGroup.add(terrainMesh)}
 if(kind!=='earth'&&!E.bodyOf(kind).gas&&kind!=='sun'){
 let rock=new T.InstancedMesh(new T.DodecahedronGeometry(1,0),new T.MeshLambertMaterial({flatShading:true}),540)
 let pt=new T.Object3D()
@@ -870,6 +1041,8 @@ pt.updateMatrix();rock.setMatrixAt(i,pt.matrix);rock.setColorAt(i,cTmp.copy(cMid
 terrainGroup.add(rock)}
 
 if(kind==='earth'){
+padGroup=null
+if(!port){
 padGroup=new T.Group()
 let cTex=makeConcreteTex(),dTex=makeMetalPanelTex(true)
 let concMat=new T.MeshStandardMaterial({map:cTex,color:0xc8d0da,roughness:.88,metalness:.06})
@@ -996,7 +1169,7 @@ trees.forEach((tree,i)=>{
 let p=tree.geometry.parameters,r=p.radius||p.radiusBottom;tree.scale.set(r,p.height,r);tree.updateMatrix();mesh.setMatrixAt(i,tree.matrix)
 tree.removeFromParent();tree.geometry.dispose()});padGroup.add(mesh)}
 padGroup.userData.beacons=beacons
-terrainGroup.add(padGroup)
+terrainGroup.add(padGroup)}
 
 cloudGroup=new T.Group()
 let cldTex=getCloudTex()
@@ -1025,6 +1198,7 @@ pts[i*3]=R*sr*Math.cos(th);pts[i*3+1]=R*u;pts[i*3+2]=R*sr*Math.sin(th)}
 sg.setAttribute('position',new T.BufferAttribute(pts,3))
 skyStars=new T.Points(sg,new T.PointsMaterial({color:0xf2f7ff,size:240,sizeAttenuation:true,transparent:true,opacity:1}))
 scene.add(skyStars)
+launchSky=makeStreetSky();scene.add(launchSky.dome)
 shipFrame=new T.Group();scene.add(shipFrame)
 puffs=[]
 let sTex=getSmokeTex()
@@ -1032,11 +1206,13 @@ for(let i=0;i<80;i++){
 let pm=new T.SpriteMaterial({map:sTex,color:0xe8eef5,transparent:true,opacity:0,depthWrite:false})
 let m=new T.Sprite(pm);m.visible=false;scene.add(m);puffs.push({m,vx:0,vy:0,vz:0,life:0,max:1,s0:1,grow:2.8,op0:.42})}}
 
-function surfaceSpin(m){return m.sub==='pad'?0:((m.time-(m.liftTime||0))*tau/86400)%tau}
+function surfaceSpin(m){return m.sub==='pad'?0:((m.time-(m.liftTime||0))*(m.spin||0))%tau}
 function updateHomeQuat(launchId){
 let curId=launchId??(typeof id!=='undefined'?id:null)
-if(curId===homeCellId)return
-homeCellId=curId
+const a=LaunchGround.anchor?.id===curId?LaunchGround.anchor:null
+if(curId===homeCellId&&a===homeAnchor)return
+homeCellId=curId;homeAnchor=a
+if(a){_vHome.copy(a.normal);_qHome.copy(a.q);computeHomeLocalR(planetMesh?.userData.geo);return}
 let hc=(typeof byId!=='undefined'&&curId!=null&&byId.get(curId))||(typeof currentCell!=='undefined'&&currentCell)||(typeof land!=='undefined'&&land[0])
 if(hc?.v){
 _vHome.set(hc.v.x,hc.v.y,hc.v.z).normalize();_qHome.setFromUnitVectors(_vHome,_vUpY)
@@ -1059,7 +1235,7 @@ if(atmoMesh){disposeObjTree(atmoMesh);scene.remove(atmoMesh);atmoMesh=null}
 let bDef=E.bodyOf?E.bodyOf(kind):E.EARTH
 let texKind=bDef.kind||kind
 if(kind==='earth'){
-planetMesh=buildSeleneGlobeGroup({pinSize:1.4,pinOp:.22,reliefScale:.004,nightFloor:.94,fadeMap:.38})
+planetMesh=buildSeleneGlobeGroup({natural:true,reliefScale:.004,nightFloor:.04,fadeMap:1})
 computeHomeLocalR(planetMesh.userData?.geo)
 planetMesh.quaternion.copy(_qHome)
 scene.add(planetMesh)
@@ -1083,10 +1259,16 @@ let p=puffs.find(v=>v.life<=0);if(!p)return
 p.life=p.max=life;p.s0=s0;p.vx=vx;p.vy=vy;p.vz=vz;p.grow=grow;p.op0=op0
 p.m.position.set(x,y,z);p.m.material.color.setHex(col);p.m.visible=true;p.m.scale.setScalar(s0)}
 
-function orbit(dx,dy){camYaw+=dx*.008;camPitch=cl(camPitch+dy*.007,-1.1,1.2)}
-function zoomBy(f){camDist=cl(camDist/f,12,260)}
+function orbit(dx,dy){freeCamera=true;camYaw+=dx*.008;camPitch=cl(camPitch+dy*.007,-1.1,1.2)}
+function zoomBy(f){freeCamera=true;camDist=cl(camDist/f,12,260)}
 
 function render(m,canvas,dt=.033){
+// Sub-frame motion for the external camera. Physics, telemetry, commands
+// and saves always keep the last complete guidance step.
+if(m.auto&&m.bank>0&&m.warp===1&&m.sub!=='pad'&&(m.phase==='out'||m.phase==='back')){
+ const d=Math.min(m.bank,.05),x=m.x+m.vx*d,y=m.y+m.vy*d,z=(m.z||0)+(m.vz||0)*d
+ m={...m,x,y,z,time:m.time+d,height:Math.max(0,m.height+Math.hypot(x,y,z)-Math.hypot(m.x,m.y,m.z||0))}
+}
 if(renderer&&canvas&&renderer.domElement!==canvas)dispose()
 if(!renderer&&canvas)init(canvas)
 if(!renderer||!canvas)return false
@@ -1099,13 +1281,25 @@ cam.aspect=w/h;cam.updateProjectionMatrix()}
 
 let b=E.bodyOf?E.bodyOf(m.body):(m.body==='moon'?E.MOON:E.EARTH),CELL=E.CELL_M||.85
 let alt=Math.max(0,m.height||0),radAng=Math.atan2(m.y,m.x)
+const port=LaunchGround.resolve(scene,m,alt)
+const earth=m.body==='earth'
+if(earth)updateHomeQuat(m.homeId)
+const day=earth?sunlight(_vHome):1
 let atmoFrac=b.atm>0?cl(1-alt/b.atm,0,1):0
 _bgWork.copy(_bgDark)
-if(m.body==='earth')_bgWork.lerp(_bgEarth,atmoFrac*.92)
-else if(m.body==='mars')_bgWork.lerp(_bgMars,atmoFrac*.72)
-else if(b.atm>0&&b.color)_bgWork.lerp(new T.Color(b.color),atmoFrac*.55)
+if(earth){
+ _bgWork.lerp(blueDusk,atmoFrac).lerp(_bgEarth,atmoFrac*atmoFrac*atmoFrac*day*.97)
+ sun.position.copy(solarRay).applyQuaternion(_qHome).multiplyScalar(380)
+ sun.color.copy(warmSun).lerp(highSun,day)
+ sun.intensity=2.42*(1-atmoFrac*(1-day))
+ amb.intensity=.22+1.57*day
+}else{
+ sun.position.set(160,180,200);sun.color.copy(highSun);sun.intensity=2;amb.intensity=1.45
+}
+if(m.body==='mars')_bgWork.lerp(_bgMars,atmoFrac*.72)
+else if(!earth&&b.atm>0&&b.color)_bgWork.lerp(new T.Color(b.color),atmoFrac*.55)
 renderer.setClearColor(_bgWork,1)
-if(skyStars)skyStars.material.opacity=b.atm>0?cl(1-atmoFrac*1.25,.04,1):1
+if(skyStars)skyStars.material.opacity=b.atm>0?cl(1-atmoFrac*(.28+.98*day),0,1):1
 if(fog&&b.atm>0&&alt<6800){
 fog.color.copy(_bgWork);fog.density=(m.body==='mars'?.0001:.000085)*cl(1-alt/6800,0,1);scene.fog=fog
 }else scene.fog=null
@@ -1125,7 +1319,7 @@ let burnKeys=new Set(),curSt=m.stages[m.stageIdx],nextSt=m.stages[m.stageIdx+1]
 let pKey=it=>{let d=E.partById?.[it[0]];return it[0]+':'+it[1]+':'+it[2]+':'+(it.length>=4&&it[3]!=null?it[3]:-((d?.w||2)*.5))}
 for(let it of (curSt?.parts||[]))burnKeys.add(pKey(it))
 if(curSt?.boosters>0&&nextSt)for(let it of (nextSt.parts||[]))burnKeys.add(pKey(it))
-let vac=m.body==='moon'||alt>(m.body==='mars'?9000:16000),burn=m.burn||0,nowMs=performance.now()
+let vac=m.body==='moon'||alt>(m.body==='mars'?9000:16000),burn=m.burn||0,nowMs=window.cineMS??performance.now()
 if(shipMeta){
 for(let eg of shipMeta.engines){
 eg.pivot.rotation.z=m.gimbal||0
@@ -1173,8 +1367,12 @@ let showSphere=!useDome||alt>=1800
 planetMesh.visible=showSphere
 if(atmoMesh)atmoMesh.visible=showSphere
 if(showSphere){
-let maxD=55000,sc=Math.min(1,maxD/Math.max(1,b.r+alt))
-let rVis=Math.max(4,b.r*sc),surfGap=useDome?cl(1-(alt-1800)/3000,0,1)*1600:0
+// While a local terrain mesh is fading, the sphere must remain *behind*
+ // it. Compressing only the sphere into the far plane would put the
+ // continental map in front of the streets at roughly 1.9 km altitude.
+const compact=Math.min(1,55000/Math.max(1,b.r+alt)),nearHome=earth&&!!LaunchGround.anchor
+const sc=nearHome?1+(compact-1)*smooth(5900,17600,alt):compact
+let rVis=Math.max(4,b.r*sc),surfGap=nearHome?2100*(1-smooth(4500,9300,alt)):useDome?cl(1-(alt-1800)/3000,0,1)*1600:0
 let effR=planetMesh.userData?.isSelene?rVis*homeLocalR:rVis
 planetMesh.scale.setScalar(rVis);planetMesh.position.set(0,-effR-alt*sc-belowCom-surfGap,0)
 if(planetMesh.userData?.isSelene){
@@ -1184,14 +1382,16 @@ _qPlanetSpin.setFromEuler(_ePlanet)
 planetMesh.quaternion.copy(_qPlanetSpin).multiply(_qHome)
 let u=planetMesh.userData.uniforms
 if(u){
+u.sunDir.value.copy(solarRay);u.lightSpot.value.copy(solarRay)
 u.tide.value+=dt*.75
-u.fadeMap.value=cl((1-alt/14000)*.52,0,.52)}
+u.fadeMap.value=1}
 }else{
 planetMesh.rotation.y=radAng}
+if(planetMesh.userData?.flight)planetMesh.userData.flight.value=smooth(3130,7900,alt)
 if(planetMesh.userData?.clouds)planetMesh.userData.clouds.rotation.y=m.time*.000013
 if(atmoMesh){atmoMesh.scale.setScalar(rVis+(b.atm||0)*sc);atmoMesh.position.copy(planetMesh.position)}}}
 
-if(terrainBodyKind!==m.body)buildTerrain(m.body)
+if(terrainBodyKind!==m.body||port&&terrainSite!==port.key)buildTerrain(m.body,port)
 if(terrainGroup){
 let showTer=useDome&&alt<7400
 terrainGroup.visible=showTer
@@ -1201,14 +1401,28 @@ terrainGroup.position.set(cl(hDist,-1200,1200),-alt-belowCom,cl(zDist,-1200,1200
 let terFade=cl(1-(alt-2600)/3400,0,1)
 if(terrainMesh?.material){
 let mat=terrainMesh.material,needTrans=terFade<.995
+if(mat.userData.slide)mat.userData.slide.value.copy(terrainGroup.position)
 if(mat.transparent!==needTrans){mat.transparent=needTrans;mat.depthWrite=!needTrans;mat.needsUpdate=true}
 mat.opacity=terFade}
 if(padGroup){
-padGroup.visible=alt<4200&&Math.hypot(hDist,zDist)<1200
+padGroup.visible=!port&&alt<4200&&Math.hypot(hDist,zDist)<1200
 if(padGroup.userData?.beacons?.length){
 let blink=.55+.45*Math.sin(nowMs*.006)
 for(let bc of padGroup.userData.beacons)bc.visible=blink>.45}}}}
 
+if(port)LaunchGround.show(port,m,terrainGroup,day,dt)
+const nearPad=!!port&&day>.1&&alt<790
+if(nearPad){
+ const r=Math.round(108+alt*.41),light=sun.shadow
+ light.mapSize.set(handheld?768:1536,handheld?768:1536)
+ light.normalBias=.1;light.bias=-.00025;light.radius=2
+ Object.assign(light.camera,{left:-r,right:r,top:r,bottom:-r,near:1,far:1100})
+ light.camera.updateProjectionMatrix()
+ sun.target.position.copy(terrainGroup.position);sun.target.updateMatrixWorld()
+ sun.position.add(sun.target.position)
+}else{sun.target.position.set(0,0,0);sun.target.updateMatrixWorld()}
+renderer.shadowMap.enabled=sun.castShadow=nearPad
+renderer.shadowMap.type=T.PCFShadowMap
 // Pooled debris in local horizon space
 for(let [idx,db] of (m.debris||[]).entries()){
 let dEnt=debrisMap.get(idx)
@@ -1248,12 +1462,49 @@ p.life-=dt;p.m.position.x+=p.vx*dt;p.m.position.y+=p.vy*dt;p.m.position.z+=p.vz*
 let k=1-p.life/p.max
 p.m.scale.setScalar(p.s0*(1+k*p.grow));p.m.material.opacity=Math.max(0,(p.life/p.max)*p.op0)}
 
+// Start on the outward side of the pad, then tip down towards the
+// actual neighbourhood. Any user input relinquishes automatic framing.
+if(!freeCamera){
+ if(port&&alt<3200){
+  const span=shipMeta?(shipMeta.maxY-shipMeta.minY)*CELL:30
+  const away=smooth(156,1700,alt),lift=smooth(3,240,alt)
+  const toTown=wrapPi(port.bearing-port.view+.13)
+  const clear=port.half*1.52
+  camYaw=port.view+toTown*smooth(0,1,Math.log(Math.max(1,alt/clear))/Math.log(379/clear))+.28*away
+  camPitch=.222+.36*smooth(9,194,alt)+.581*smooth(178,1270,alt)
+  portRange=camDist=cl(Math.max(span*1.81+6,port.half*2.18)+23*lift+46*away,42,230)
+  if(!portCamera){portCamera=true;camDistCur=camDist}
+ }else if(portCamera&&earth&&alt>=3200){
+  // Use height rather than wall time. A player speeding up the ascent
+  // sees the same arc over the horizon as one flying at real time.
+  const v=smooth(0,1,Math.log(Math.max(1,alt/3200))/Math.log(5.6))
+  camPitch=1.163-.946*v
+  camDist=portRange+(46-portRange)*v
+ }else if(portCamera){
+  const k=Math.min(1,dt*.73);camPitch+=k*(.217-camPitch);camDist+=k*(46-camDist)
+ }
+}
 // Smooth camera distance interpolation + ultra-subtle bounded liftoff micro-rumble (zero violent shake)
 camDistCur+=(camDist-camDistCur)*Math.min(1,dt*10)
 let rumble=(burn*atmoFrac*.025+(m.heat||0)*.03)
 let sx=rumble*Math.sin(nowMs*.047),sy=rumble*Math.cos(nowMs*.061)
 cam.position.set(Math.sin(camYaw)*Math.cos(camPitch)*camDistCur+sx,Math.sin(camPitch)*camDistCur+sy,Math.cos(camYaw)*Math.cos(camPitch)*camDistCur)
 cam.lookAt(0,0,0)
+// Increase precision on the far terrain as the launch pad recedes.
+// Return to a short near plane for the VAB and close manual camera.
+const nearClip=earth&&alt>95&&camDistCur>28?Math.min(9,camDistCur*.154):.25
+if(Math.abs(nearClip-cam.near)>.05){cam.near=nearClip;cam.updateProjectionMatrix()}
+launchSky.dome.visible=earth&&alt<21000
+if(launchSky.dome.visible){
+ launchSky.update(cam,day)
+ const u=launchSky.dome.material.uniforms
+ u.sunVec.value.applyQuaternion(_qHome)
+ u.moonVec.value.copy(ephemeris.moonBody).applyQuaternion(_qHome).normalize()
+ u.haze.value.lerp(_bgWork,smooth(500,13000,alt))
+ u.vacuum.value=smooth(1400,21000,alt)
+ u.time.value=m.time
+ if(scene.fog)fog.color.copy(u.haze.value)
+}
 renderer.render(scene,cam);return true}
 
 function toMapVec(sx,sy,sz,out){
@@ -1273,21 +1524,35 @@ mapScene.add(new T.HemisphereLight(0xd8e8ff,0x2a3b58,.82))
 let sunPt=new T.PointLight(0xfff6e0,2.35,0,0);sunPt.position.set(0,0,0);mapScene.add(sunPt)
 
 let sg=new T.BufferGeometry(),pts=new Float32Array(1800*3)
+let skySeed=7921
+const sampleSky=()=>((skySeed=Math.imul(skySeed,1664525)+1013904223>>>0)/4294967296)
 for(let i=0;i<1800;i++){
-let u=Math.random()*2-1,th=Math.random()*tau,sr=Math.sqrt(1-u*u),R=65000
+let u=sampleSky()*2-1,th=sampleSky()*tau,sr=Math.sqrt(1-u*u),R=65000
 pts[i*3]=R*sr*Math.cos(th);pts[i*3+1]=R*u;pts[i*3+2]=R*sr*Math.sin(th)}
 sg.setAttribute('position',new T.BufferAttribute(pts,3))
 for(let layer=0;layer<3;layer++){
 let positions=[],colors=[]
 for(let i=0;i<2400;i++){
 let theta=i*2.399963+layer,u=Math.sin(i*24.17+layer)*.09+Math.sin(i*7.3)*.045
-let radius=33000+layer*11000
+let radius=33000+layer*11000+sampleSky()*9300
 positions.push(radius*Math.cos(theta),radius*(u+.32*Math.sin(theta)),radius*Math.sin(theta))
 colors.push(i%7?.55:1,.72,i%7?1:.62)}
 let field=new T.BufferGeometry()
 field.setAttribute('position',new T.Float32BufferAttribute(positions,3));field.setAttribute('color',new T.Float32BufferAttribute(colors,3))
 mapScene.add(new T.Points(field,new T.PointsMaterial({vertexColors:true,size:1.45-layer*.21,sizeAttenuation:false,transparent:true,opacity:.26,depthWrite:false,blending:T.AdditiveBlending})))}
-mapStars=new T.Points(sg,new T.PointsMaterial({color:0xf2f7ff,size:2.1,sizeAttenuation:false,transparent:true,opacity:.92,depthWrite:false}))
+mapStars=new T.Points(sg,new T.ShaderMaterial({transparent:true,depthWrite:false,blending:T.AdditiveBlending,
+ vertexShader:`varying float spectrum;
+ void main(){
+  spectrum=fract(float(gl_VertexID)*.754877666);
+  gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+  gl_PointSize=1.34+5.7*pow(spectrum,7.);
+ }`,
+ fragmentShader:`varying float spectrum;
+ void main(){
+  float r=length(gl_PointCoord-.5);
+  vec3 tint=mix(vec3(1.,.77,.53),vec3(.61,.81,1.),fract(9.*spectrum));
+  gl_FragColor=vec4(tint,exp(-65.*r*r)+.243*exp(-15.*r*r));
+ }`}))
 mapScene.add(mapStars)
 
 // Central Star (Солярис)
@@ -1369,7 +1634,7 @@ renderer.setClearColor(0x040710,1)
 let planetPosFn=E.planetPos||((id,t)=>id==='moon'?E.lunarBody(t):id==='mars'?(E.marsBody?E.marsBody(t):{x:5200000,y:0,vx:0,vy:0}):{x:0,y:0,vx:0,vy:0})
 let earthP=planetPosFn('earth',m.time),moonRel=E.lunarBody(m.time)
 for(let [pid,ent] of mapBodies.entries()){
-ent.orbit.scale.setScalar(1)
+ent.orbit.scale.setScalar(1);ent.orbit.position.set(0,0,0);ent.orbit.quaternion.identity()
 let pp=planetPosFn(pid,m.time)
 toMapVec(pp.x,pp.y,0,_mP1)
 ent.mesh.position.copy(_mP1);ent.soi.position.copy(_mP1)
@@ -1382,7 +1647,7 @@ if(ent.mesh.userData?.clouds)ent.mesh.userData.clouds.rotation.y=m.time*.000013
 toMapVec(earthP.x+moonRel.x,earthP.y+moonRel.y,0,_mP1)
 if(mapMoon){mapMoon.position.copy(_mP1);mapMoon.rotation.y=moonRel.angle}
 if(mapMoonSoi)mapMoonSoi.position.copy(_mP1)
-if(mapMoonOrbit){toMapVec(earthP.x,earthP.y,0,_mP2);mapMoonOrbit.position.copy(_mP2)}
+if(mapMoonOrbit){toMapVec(earthP.x,earthP.y,0,_mP2);mapMoonOrbit.position.copy(_mP2);mapMoonOrbit.scale.setScalar(1);mapMoonOrbit.quaternion.identity()}
 
 let originHelio=m.body==='sun'?{x:0,y:0,vx:0,vy:0}:planetPosFn(m.body,m.time)
 let b=E.bodyOf?E.bodyOf(m.body):E.EARTH
@@ -1602,6 +1867,8 @@ shipScr={x:sScr[0],y:sScr[1],angle:onPad?0:ang,onPad:!!onPad}}
 return {labels,shipScr}}
 
 function dispose(){
+if(launchSky){disposeObjTree(launchSky.dome);launchSky=null}
+LaunchGround.release();portCamera=freeCamera=false;homeAnchor=null;terrainSite='';camYaw=.32;camPitch=.16;camDist=camDistCur=34
 if(terrainGroup){disposeGroupGeos(terrainGroup);terrainGroup=null}
 if(shipGroup){disposeGroupGeos(shipGroup);shipGroup=null}
 if(planetMesh){disposeObjTree(planetMesh);planetMesh=null}
@@ -1614,6 +1881,7 @@ mapCam=null;mapStars=null;mapEarth=null;mapMoon=null;mapMoonSoi=null;mapMoonOrbi
 mapBodies.clear();mapSunGlow=null
 mapTrajLine=null;mapTrajGeo=null;mapTrajPos=null
 mapEncSoi=null;mapEncDot=null;mapApDot=null;mapPeDot=null;mapTliRing=null;mapFocusLast='';mapSnap=true;homeCellId=null
+if(sun?.shadow?.map)sun.shadow.dispose()
 if(renderer){try{renderer.dispose()}catch{};renderer=null}
 terrainMesh=padGroup=null;scene=null;cam=null;fog=null;shipFrame=null;shipSig='';shipMeta=null;planetBodyKind='';terrainBodyKind='';cloudGroup=null;puffs=[];lastW=lastH=lastDpr=0}
 
@@ -1635,22 +1903,37 @@ model.rotation.set(pitch,angle+ms*(body.id==="moon"?.00017:.00009),0,'YXZ')
 eye.position.z=(body.ring?9.2:5.4)/magnification
 out.render(stage,eye)},move(x,y){if(unlocked){angle+=x*.012;pitch=cl(pitch+y*.01,-1.46,1.46)}},zoom(v){magnification=v}}}
 
-function overview(output,time,distance,yaw,pitch,ratio,fade=1,local,lunarTime=time,frameQ){
+function mapEllipse(ring,a,e,p,q,scale){
+ const z=new T.Vector3().crossVectors(q,p).normalize()
+ ring.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(p,q.clone().negate(),z))
+ ring.position.copy(p).multiplyScalar(-e*a*scale*MAP_SCALE)
+ ring.scale.set(scale,scale,scale*Math.sqrt(1-e*e))
+}
+function overview(output,time,distance,yaw,pitch,ratio,fade=1,local,lunarTime=time,frameQ,sky){
 initMapScene()
 let earth=E.planetPos('earth',time),moon=E.lunarBody(lunarTime)
+if(sky){earth.x=sky.earthAU.x*E.EARTH.orbitR;earth.y=-sky.earthAU.z*E.EARTH.orbitR}
 let focus=toMapVec(earth.x,earth.y,0,new T.Vector3()).multiplyScalar(1-T.MathUtils.smoothstep(distance,420,2220))
 for(let [id,ent] of mapBodies){
 // At whole-system scale, expand the inner rings so their disks remain legible.
-let blend=cl(Math.log(distance/2200)/Math.log(10),0,1)
-let spread=Math.pow(30.05/ent.def.au,.62*blend*blend*(3-2*blend))
+// Ease the log spacing without expanding inner orbits faster than the pullback.
+const u=cl(Math.log(distance/2220)/Math.log(48000/2220),0,1),edge=.10
+const blend=(u<edge?u*u/(2*edge):u>1-edge?1-edge-(1-u)**2/(2*edge):u-edge/2)/(1-edge)
+const spread=Math.pow(30.05/ent.def.au,.62*blend)
 ent.orbit.scale.setScalar(spread)
-// Compress outer periods only in the visual atlas.
-let p=E.planetPos(id,time*ent.def.au)
+// Display distances are compressed, but the phases use one ephemeris.
+if(id==='earth'&&sky)mapEllipse(ent.orbit,ent.def.orbitR,sky.earthE,sky.peri,sky.north,spread)
+let p=id==='earth'?earth:E.planetPos(id,sky?sky.meanTime:time)
 toMapVec(p.x,p.y,0,ent.mesh.position).multiplyScalar(spread);ent.soi.visible=false
 ent.mesh.rotation.set(0,id==='earth'?time*tau/86400:time*tau/50000,0)
 ent.orbit.visible=true}
 toMapVec(moon.x,moon.y,0,mapMoon.position).add(mapEarth.position)
 mapMoon.rotation.y=moon.angle;mapMoonOrbit.position.copy(mapEarth.position);mapMoonOrbit.visible=distance<500;mapMoonSoi.visible=false
+if(sky){
+ mapMoon.position.copy(sky.satellite).multiplyScalar(E.MOON.orbitR*MAP_SCALE).add(mapEarth.position)
+ mapEllipse(mapMoonOrbit,E.MOON.orbitR,sky.moonE,sky.lunarPeri,sky.pole,1)
+ mapMoonOrbit.position.add(mapEarth.position)
+}
 for(let m of [mapTrajLine,mapEncSoi,mapEncDot,mapApDot,mapPeDot,mapTliRing])if(m)m.visible=false
 pitch=cl(pitch,.08,1.32)
 mapCam.aspect=ratio;mapCam.near=Math.max(.1,distance*.001);mapCam.far=140000;mapCam.updateProjectionMatrix()
@@ -1668,19 +1951,21 @@ let mat=obj.material
 temporarily(mat,'opacity',mat.opacity*fade*(obj===mapMoonOrbit?cl((500-distance)/200,0,1):1))}
 // The overview keeps disks readable without changing mission sizes or orbits.
 const scaled=[],sizes=new Map(),focalPx=innerHeight*mapCam.projectionMatrix.elements[5]*.5
-const detail=T.MathUtils.smoothstep(distance,2300,22000)*Math.min(1,innerWidth/650,innerHeight/800)
+// A fixed screen-space floor, never a growing multiplier at the end of the zoom.
+const viewport=cl(Math.min(innerWidth/650,innerHeight/800),.58,1)
 function readable(body,mesh,pixels){
  const base=body.r*MAP_SCALE
  const z=-mesh.position.clone().applyMatrix4(mapCam.matrixWorldInverse).z
- const size=Math.max(base,pixels*(globalThis.seleneAtlasScale && !body.star ? globalThis.seleneAtlasScale : 1)*detail*z/focalPx)
+ const floor=pixels*viewport*Math.max(0,z)/focalPx
+ const size=(base**4+floor**4)**.25
  sizes.set(body.id,size)
  if(size<=base||mesh===mapEarth)return
  const original=mesh.scale.clone()
  mesh.scale.multiplyScalar(size/base)
  scaled.push([mesh,original])
 }
-for(const {def,mesh} of mapBodies.values())readable(def,mesh,def.gas?18:11)
-readable(E.SUN,atlasStar,26)
+for(const {def,mesh} of mapBodies.values())readable(def,mesh,def.gas?10:6)
+readable(E.SUN,atlasStar,18)
 try{
  updateOptics(local)
  mapSunGlow.scale.multiplyScalar(sizes.get('sun')/(E.SUN.r*MAP_SCALE))
@@ -1689,7 +1974,7 @@ try{
 return [...mapBodies.values()].map(e=>[e.def,e.mesh]).concat([[E.MOON,mapMoon],[E.SUN,new T.Object3D()]]).map(([b,m])=>{
 let p=m.position.clone().project(mapCam)
 return {b,x:(p.x+1)*innerWidth/2,y:(1-p.y)*innerHeight/2,r:(sizes.get(b.id)||b.r*MAP_SCALE)*innerHeight*mapCam.projectionMatrix.elements[5]/(-2*m.position.clone().applyMatrix4(mapCam.matrixWorldInverse).z),depth:p.z}})}
-return {observe,drawGlass,resetOrbit,overview,init,render,renderMap,orbit,zoomBy,mapOrbit,mapZoomBy,setMapFocus,buildRocketGroup,dispose}
+return {warmSkins,observe,solarModel,drawGlass,resetOrbit,overview,init,render,renderMap,orbit,zoomBy,mapOrbit,mapZoomBy,setMapFocus,buildRocketGroup,dispose}
 })()
 
 const Vab3D=(()=>{

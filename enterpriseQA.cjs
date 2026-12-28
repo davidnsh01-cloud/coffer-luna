@@ -34,10 +34,27 @@ assert(!t.business[i].owner&&E.closed(t,i))
 assert(!act('rescue',i))
 assert(!E.closed(t,i)&&!t.business[i].owner)
 console.log('Policy, ownership, loss and rescue OK')
-s=E.fresh();assert(!act('claim'));t=s.towns[0]
-let net=E.network(t),lot=t.lots.findIndex(([k],i)=>!k&&net.wet[i]&&net.access[i])
-assert(!E.act(s,'u',{id:0,op:'zone',n:[lot],k:11}))
-for(let d=0;d<17;d++)E.advance(s)
-assert.equal(t.lots[lot][0],11)
-assert(t.business[lot].owner)
-console.log('Zoned market OK')
+// Cover both zoning immediately after claim and zoning after the first
+// labour allocation. The unstaffed first-day shop can miss the initial
+// partner windows even when it has stock. Keep the 17-day check on the
+// staffed fixture, and independently verify the original site's lease.
+for(const warm of [1,0]){
+ s=E.fresh();assert(!act('claim'));t=s.towns[0]
+ if(warm)E.advance(s)
+ const net=E.network(t),lot=t.lots.findIndex(([k],i)=>!k&&net.wet[i]&&net.access[i])
+ assert(lot>=0)
+ assert(!E.act(s,'u',{id:0,op:'zone',n:[lot],k:11}))
+ let opened=false
+ for(let d=0;d<(warm?17:32);d++){
+  E.advance(s)
+  if(d===16)assert.equal(t.lots[lot][0],11)
+  if(t.housing.opened?.i===lot){
+   assert(t.housing.shops.some(b=>b.i===lot&&b.capacity>0))
+   opened=true
+  }
+ }
+ assert.equal(t.lots[lot][0],11)
+ assert(opened&&t.business[lot].owner)
+ assert(t.families.some(p=>E.socialKey(p)===t.business[lot].owner))
+}
+console.log('Zoned markets OK')

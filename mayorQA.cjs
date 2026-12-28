@@ -24,11 +24,15 @@ await p.waitForFunction(()=>cur().civicFocus===1)
 for(let [width,height] of [[320,640],[390,844],[1366,768]]){
 await p.setViewportSize({width,height})
 await p.waitForTimeout(350)
-let ok=await p.evaluate(()=>{
-let el=document.querySelector('#mayor'),a=el.parentElement.getBoundingClientRect(),f=document.querySelector('footer').getBoundingClientRect()
-return el.scrollWidth<=el.clientWidth+1&&a.top>=0&&a.bottom<=f.top+1})
+let bounds=await p.evaluate(()=>{
+const el=document.querySelector('#mayor'),a=el.parentElement.getBoundingClientRect()
+// The compact layout replaces the scale footer with the open town sheet.
+// Check the visible navigation bar and any footer that remains on screen.
+const bars=[...document.querySelectorAll('body>footer,body>nav')].filter(e=>e.getClientRects().length>0).map(e=>e.getBoundingClientRect())
+return {overflow:el.scrollWidth-el.clientWidth,left:a.left,right:a.right,top:a.top,bottom:a.bottom,width:a.width,height:a.height,
+ limit:Math.min(innerHeight,...bars.map(r=>r.top)),bars:bars.length}})
 if(process.env.SHOT)await p.screenshot({path:process.env.SHOT+width+'.png',scale:'css'})
-if(!ok)throw Error('Mayor panel overlap '+width)}
+if(!bounds.bars||bounds.width<180||bounds.height<100||bounds.overflow>1||bounds.left<0||bounds.right>width+1||bounds.top<0||bounds.bottom>bounds.limit+1)throw Error('Mayor panel overlap '+width+' '+JSON.stringify(bounds))}
 await p.locator('#cityHall').tap()
 await p.locator('#finishDay').tap()
 await p.waitForFunction(()=>cur().day===2&&rate===0&&cur().civicDays?.[1]===1,null,{timeout:5000})

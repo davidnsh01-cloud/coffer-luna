@@ -196,14 +196,27 @@ if(!sandbox&&(!own()||currentCell.r<0)){mine();return}
 let t=sandbox?testFlightTown:cur(),m=t.mission,site=sandbox?0:t.lots.findIndex(b=>b[0]===29)
 flightPage=null
 if(!sandbox&&site<0){
-let net=E.network(t),gMap=E.groundMap(t),g=E.streetGraph(gMap)
+let net=E.network(t),gMap=E.groundMap(t),g=E.streetGraph(gMap),quote=E.padQuote(t,s)
 let n=t.lots.map((_,i)=>i).filter(i=>!t.lots[i]?.[0]&&net.access[i]&&!t.zones[i]&&g.fit[i]>=.35&&(!E.spaceportAllowed||E.spaceportAllowed(t,i))).sort((a,b)=>gMap.lots[b].v.length()-gMap.lots[a].v.length())[0]??-1
 box('Лунная программа','<p>'+nameOf(id)+' · '+t.cash+' ◈</p><p>Построй космоцентр на окраине города (вдали от жилых кварталов), собери многоступенчатую ракету и выведи корабль к Лунаре. Центру нужны дорога и 5 единиц энергии. Содержание 6 ◈/день.</p>')
-if(n>=0)btn(dlg,'Построить на окраине (участок № '+(n+1)+') · '+E.price(t,29,0)+' ◈',async()=>{if(await act('build',n,29))spaceProgram()},'action')
+if(quote){
+ const q=quote
+ dlg.insertAdjacentHTML('beforeend','<section class="padQuote"><small>Предложение инженеров · участок '+(q.n+1)+'</small><div class="gdList"><span>Стартовый комплекс</span><b>'+q.build+' ◈</b></div><div class="gdList"><span>Подъезд и ЛЭП</span><b>'+(q.wire+q.access)+' ◈</b></div><p>'+(q.connected?'Хватит мощности для пуска.':'Перед пуском потребуется питание.')+'</p></section>')
+ btn(dlg,'Построить космоцентр · '+q.cost+' ◈',async()=>{
+  if(await act('spaceSite',q.n,q.cost)){rebuild(q.n);spaceProgram()}
+ },'action').id='newSpaceport'
+ $('#newSpaceport').disabled=t.cash<q.cost
+}
+else if(n>=0)btn(dlg,'Построить на окраине (участок № '+(n+1)+') · '+E.price(t,29,0)+' ◈',async()=>{if(await act('build',n,29))spaceProgram()},'action')
 else btn(dlg,'Провести дорогу на окраину',planMenu)
 btn(dlg,'🧪 Тестовый полёт и сборка (бесплатно)',()=>spaceProgram(true),'action')
 btn(dlg,'Выбрать участок на карте',()=>{dlg.close();travel(id,250);note('Выбери свободный участок и космический центр в списке')});return}
 let phase=m?.phase,live=m&&!['done','lost'].includes(phase)
+if(!live&&!sandbox&&!E.electricity(t,s).served[site]){
+ box('Космоцентр без питания','<p>Для пуска нужны дорога и 5 МВт на каждый уровень космоцентра.</p>')
+ btn(dlg,'Подвести электричество',()=>GridDesk.open(site),'action')
+ btn(dlg,'Учебный полёт',()=>spaceProgram(true));return
+}
 let defPreset=(E.rocketPresets[3]||E.rocketPresets[1]).cfg
 vabCfg=E.normalizeConfig(t.craft||(sandbox?defPreset:[1,1,0]))
 box(sandbox?(live?'🧪 Тест: '+flightTitleFor(m):'🧪 Полигон (KSP 3D) · Сборка и полёт'):(live?flightTitleFor(m):'Цех сборки (3D) · '+nameOf(id)),'<div id=spaceDeck></div>')
@@ -452,6 +465,7 @@ btn(presetPop,'Цель экспедиции<b>'+(launchTarget==='mars'?'Охр�
 btn(presetPop,'Автопилот при старте<b>'+(launchAuto?'ВКЛ':'РУЧН.')+'</b>',()=>{launchAuto=!launchAuto;renderPresetPop()})
 btn(presetPop,'Очистить чертёж<b>Сброс</b>',()=>{bp=[['pod',-1,0,-1]];selectedIdx=-1;sfsPan={x:0,y:0};sfsZoom=1;sfsPresetOpen=false;if(vabMode==='3d'&&typeof Vab3D!=='undefined')Vab3D.resetView(bp);syncAll()})
 if(!sandbox){
+btn(presetPop,'Учебный старт без затрат',()=>{testFlightTown.craft=E.normalizeConfig(vabCfg);testFlightTown.mission=null;sfsPresetOpen=false;spaceProgram(true)})
 btn(presetPop,'Космоцентр на карте ↗',()=>{dlg.close();if(!current())district(currentCell);let pt=globalPoint(currentCell,current().lots[site].v);fly(pt,610)})
 for(let k of [0,1])if(t.minerals?.[k])btn(presetPop,(k?'Продать кристаллы':'Продать руду')+' ×'+t.minerals[k]+'<b>+'+(t.minerals[k]*(k?14:55))+(k?' очк':' ◈')+'</b>',()=>cmd('use',k))}}
 
@@ -506,9 +520,12 @@ if(typeof Vab3D!=='undefined')Vab3D.dispose()
 shipZoom=1;mapScale=1;mapPan={x:0,y:0};spaceView=typeof Flight3D!=='undefined'?lastShipView:'ship'
 if(typeof FlightAudio!=='undefined')FlightAudio.unlock()
 if(sandbox){
-testFlightTown.craft=d2.cfg;testFlightTown.mission=Space.createMission(d2.cfg,launchAuto,launchTarget);testFlightTown.mission.homeId=id;spaceProgram(true)
+testFlightTown.craft=d2.cfg;testFlightTown.mission=Space.createMission(d2.cfg,launchAuto,launchTarget);testFlightTown.mission.homeId=id;testFlightTown.mission.launchSite=cur()?.lots?.findIndex(b=>b[0]===29)??-1;spaceProgram(true)
 }else{
-if(await act('expedition','assemble',vabCfg))await cmd('start',{auto:launchAuto,target:launchTarget})}}
+if(await act('expedition','assemble',vabCfg)){
+ if(!online&&!rate){rate=1;timeButtons()}
+ await cmd('start',{auto:launchAuto,target:launchTarget})
+}}}
 
 function hitPartAt(clientX,clientY){
 if(vabMode==='3d'&&typeof Vab3D!=='undefined'&&v3dCanvas)return Vab3D.hitPart(clientX,clientY,v3dCanvas,bp)
@@ -816,6 +833,8 @@ trk.onpointerdown=e=>{e.preventDefault();dragThr=true;trk.setPointerCapture(e.po
 trk.onpointermove=e=>{if(dragThr)setThrFromPointer(e)}
 trk.onpointerup=trk.onpointercancel=()=>{dragThr=false}
 $('#engBtn').onclick=()=>{let cm=activeMission();if(cm)pilotCmd({engineOn:!cm.engineOn})}
+const ignition=btn($('#spaceDeck'),'Зажигание',()=>{if(activeMission()?.sub==='pad')pilotCmd({throttle:1})},'action')
+ignition.id='padIgnition';ignition.title='Пуск двигателей на полной тяге · Пробел'
 
 let bindHold=(el,keyName,dir,setHold)=>{
 if(!el)return
@@ -841,6 +860,8 @@ let pctSet=Math.round(thrSet*100)
 if($('#thrVal'))$('#thrVal').textContent=pctSet+'%'
 if($('#thrFill'))$('#thrFill').style.height=pctSet+'%'
 if($('#thrKnob'))$('#thrKnob').style.bottom=pctSet+'%'
+const ignition=$('#padIgnition')
+if(ignition)ignition.hidden=m.sub!=='pad'||m.engineOn||m.auto||spaceView==='map'
 let eb=$('#engBtn');if(eb){let on=!!(m.engineOn??(m.throttle>.005));eb.textContent=on?'ON':'OFF';eb.classList.toggle('on',on)}
 let fl=$('#sfsFuelList')
 if(fl){
@@ -980,7 +1001,7 @@ let drift=Math.sqrt(Math.max(0,m.speed*m.speed-orb.vr*orb.vr))
 vEscTxt='<br>↕ '+orb.vr.toFixed(1)+' м/с · ↔ '+drift.toFixed(1)+' м/с'+(alt<2500?(m.legsOpen&&m.hasLegs?' · Опоры ✓':' · Без опор'):'')}
 if(!flightPage?.metaAt||performance.now()-flightPage.metaAt>100){
 if(flightPage)flightPage.metaAt=performance.now()
-if($('#sfsMetaTL'))$('#sfsMetaTL').innerHTML=`<b>${bodyLbl}</b> · ${(m.auto?'🤖 ':'')+subLabelFor(m)}<br>Высота: <b>${fmtAlt(alt)}</b> · Масса <b>${(m.massNow||0).toFixed(1)} т</b><br>Скорость: <b>${velTxt}</b>${vEscTxt}`
+if($('#sfsMetaTL'))$('#sfsMetaTL').innerHTML=`<b>${m.body==='earth'&&alt<4300&&LaunchGround.current?nameOf(m.homeId)+' · №'+(LaunchGround.current.n+1):bodyLbl}</b> · ${(m.auto?'🤖 ':'')+subLabelFor(m)}<br>Высота: <b>${fmtAlt(alt)}</b> · Масса <b>${(m.massNow||0).toFixed(1)} т</b><br>Скорость: <b>${velTxt}</b>${vEscTxt}`
 if($('#sfsMetaTR'))$('#sfsMetaTR').innerHTML=`Топливо: <b>${fuelPct}%</b> · Δv <b>${Math.round(m.dvLeft||0)}</b>${twrTxt}<br>Ap <b>${fmtAlt(orb.ap)}</b> · Pe <b>${fmtAlt(orb.pe)}</b><br>${fmtTime(m.time)}`
 }
 if(m.phase==='drill'){

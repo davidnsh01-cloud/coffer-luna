@@ -1,3 +1,7 @@
+if(process.argv[2]==='--drive-check'){require('./driveTake.cjs');return}
+if(process.argv[2]==='--current'){require('./currentTake.cjs');return}
+if(process.argv[2]==='--habitat'){require('./habitatTake.cjs');return}
+if(process.argv[2]==='--city-review'){require('./transitTake.cjs');return}
 const {chromium}=require('playwright-core'),{pathToFileURL}=require('node:url')
 ;(async()=>{
 const browser=await chromium.launch({channel:'chrome',args:['--enable-unsafe-swiftshader']})
@@ -38,19 +42,19 @@ console.log(await page.evaluate(()=>{
  return [solarHour(center),sunlight(center),cast.length,people.filter(p=>p.visible).length,people.filter(p=>p.visible).slice(0,4).map(p=>p.status)]
 }))
 const test=process.argv.includes('--preview')
-const total=492
+const total=984
 for(let n=0;n<total;n++){
  if(test&&n%12&&n!==total-1)continue
  const {data,legend}=await page.evaluate(({n,test})=>{
-  const t=n/24
+  const t=n/48
   if(!n){
-   if(!cast.length)throw Error("No pedestrians for take");window.lead=cast[0]
-   // Freeze the pavement under the first step, not the moving resident.
+   if(!cast.length)throw Error("No pedestrians for take");window.lead=cast[0];for(let j=0;j<60;j++)frame(previous+1000/48);window.initialHeading=lead.heading
+   // Follow briefly, then lock the final pavement point through the arc.
    directorAnchor=lead.v.clone().applyMatrix4(current().root.matrix)
-   window.shotOrigin=directorAnchor.clone().normalize()
+   window.shotOrigin=directorAnchor.clone()
    moonClock=77;lastActivity=Infinity
    directorSky=new THREE.Quaternion()
-   window.seleneAtlasScale=.82;window.snowCover={value:0}
+   window.snowCover={value:0}
    window.wetCover={value:0}
    scene.traverse(obj=>{
     const mat=obj.material
@@ -74,22 +78,48 @@ for(let n=0;n<total;n++){
   const rain=smooth(1.7,2.35,t)*(1-smooth(3.15,3.85,t)),snow=smooth(3.35,4.3,t)*(1-smooth(5.65,6.7,t))
   wetCover.value=rain;snowCover.value=snow
   window.seleneWeatherCue={mode:t<3.6?'rain':'snow',weight:t<3.6?rain*3.4:snow*1.65}
-  const street=smooth(.18,5.8,t),out=smooth(4.85,10.1,t),atlas=smooth(10.45,18,t)
-  zoom=goal=11500*Math.pow(630/11500,street)*Math.pow(.49/630,out)*Math.pow(.000327/.49,atlas)
-  directorTilt=.38*(1-smooth(2,5.5,t))
-  center.copy(shotOrigin);bearing=0
+  const street=smooth(.65,5.92,t),out=smooth(4.85,10.1,t),atlas=smooth(10.45,18,t)
+  zoom=goal=14800*Math.pow(630/14800,street)*Math.pow(.49/630,out)*Math.pow(.000327/.49,atlas)
+  directorTilt=.45*(1-smooth(.7,3.65,t))
+  if(t<1.65){
+   const pos=lead.v.clone().applyMatrix4(current().root.matrix)
+   directorAnchor.addScaledVector(pos.clone().sub(shotOrigin),1-smooth(.5,1.65,t))
+   shotOrigin.copy(pos)
+  }
+  center.copy(directorAnchor).normalize()
+  bearing=.38*smooth(2.55,5.9,t)*(1-smooth(5.9,9.7,t))
   // Compose the distant backdrop independently. Never steer the globe towards the star.
   const orbit=Space.planetPos('earth',systemTime)
   const yaw=pi/2+Math.atan2(orbit.y,orbit.x)+.115
   directorSky.setFromEuler(new THREE.Euler(-.196-.57*smooth(11.6,17.8,t),yaw,0,'YXZ'))
   dirty=true
-  frame(previous+(test?155:1000/24))
-  if(n%12===0&&t<5&&flock)console.log('flock',t,flock.children[2].getWorldPosition(new THREE.Vector3()).project(cam).toArray());const marker=directorAnchor.clone().project(skyVisible()?atlasCam:cam)
+  frame(previous+(test?155:1000/48))
+  if(!test&&t<2){
+   if(n){
+    const speed=48*Math.hypot(lead.v.x-lastWalk.x,lead.v.z-lastWalk.z)
+    if(Math.abs(speed-lead.walkSpeed)>.002)throw Error('Opening speed '+n+' '+speed)
+   }
+   window.lastWalk=lead.v.clone()
+  }
+  if(t<2.45){
+   const hero=lead.v.clone().applyMatrix4(current().root.matrix).project(cam)
+   if(!lead.visible||Math.abs(hero.x)>.56||Math.abs(hero.y)>.64)throw Error('Lost pedestrian '+n)
+  }
+  if(t<1.5&&Math.abs(lead.heading-initialHeading)>.22)throw Error('Opening turn '+n);
+  const marker=directorAnchor.clone().project(skyVisible()?atlasCam:cam)
   const error=Math.hypot(marker.x*360,marker.y*640)
   if(zoom>.15&&error>.1)throw Error('Street drift '+n+' '+error)
   if(zoom>.15)window.maxError=Math.max(window.maxError||0,error)
   if(t>18&&Math.abs(new THREE.Euler().setFromQuaternion(mapFrame,'YXZ').z)>.002)throw Error('Camera roll')
   let legend=chartHits.filter(o=>o.b.id!=='moon').map(({x,y,r,b})=>[b.id,Math.round(x),Math.round(y),Math.round(r),b.name,b.color])
+  if(t>=14){
+   window.minRadius??=new Map()
+   for(const [id,,,r] of legend){
+    const min=Math.min(minRadius.get(id)??r,r)
+    if(r>min+1)throw Error('Atlas radius increased: '+id+' '+min+' -> '+r+' at '+n)
+    minRadius.set(id,min)
+   }
+  }
   return {data:drawShot(),legend}
  },{n,test})
  save(n,data)

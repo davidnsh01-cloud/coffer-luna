@@ -22,8 +22,10 @@ for(let j=1;j<n;j++){
 let pt=surface(mix(a,b,j/n),4).applyMatrix4(d.root.matrix)
 ray.set(pt,down);rays++
 let hits=ray.intersectObjects([d.pavement,...(d.shortcuts?.values()||[])],false),terrain=ray.intersectObject(d.range,false)[0]
-if(hits.some(x=>x.distance<3.96))covered++
-if(terrain&&terrain.distance<3.96)buried++}}}
+// After lowering the kerb, compare the mesh itself to the ground.
+const road=hits[0]?.distance
+if(road<4-StreetGrade.road+.004)covered++
+if(terrain&&terrain.distance<road-.0005)buried++}}}
 return {rays,covered,buried,long}})
 console.log(result)
 await page.evaluate(()=>{spaceProgram(true);document.querySelector('#sfsLaunchBtn').click();spaceView='map'})

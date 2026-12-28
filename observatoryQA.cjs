@@ -12,12 +12,18 @@ activate(byId.get(0));center.copy(currentCell.v);bearing=0;await act('claim',nul
 flight=null;zoom=goal=.00034;dirty=true
 let next=()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))
 await next()
+// The default view rotates with the home globe. Lock a real camera in
+// inertial space so even Earth's own orbit is measurable in pixels.
+const savedFrame=directorSky
+directorSky=mapFrame.clone()
+await next()
 let points=()=>chartHits.filter(q=>!q.b.star).map(q=>[q.b.id,q.x,q.y])
 let from=points()
 document.querySelector('#badge').click()
 for(let i=0;i<25;i++)turnMoon(.1)
 await next()
 let to=points()
+directorSky=savedFrame
 document.querySelector('#badge').click()
 let stopped=systemTime
 await next()

@@ -13,6 +13,7 @@ if(q.ready){assert(!act('milestone',step));continue}
 let f=E.mayorAdvice(t,a).first
 msg=f?.[0]
 if(f?.[2])err=act('build',E.suggestLot(t,f[2]),f[2])
+else if(f?.[3]==='connectElectric')assert.equal(err=act('feeder',a.electric.repair,'tap'),'')
 else if(f?.[3]==='expandDistrict'){let p=E.expansion(t);if(p)err=act(p.op,p.line,2)}
 assert(!act('tick'))}
 if(t.mayorStep===5)wins++

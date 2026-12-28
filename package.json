@@ -3,7 +3,11 @@
   "private": true,
   "scripts": {
     "build": "node build.cjs",
+    "build:check": "node build.cjs --check",
     "test": "node qa.cjs smoke",
+    "test:core": "node qa.cjs core",
+    "test:browser": "node qa.cjs browser",
+    "test:world": "node qa.cjs world",
     "test:all": "node qa.cjs all"
   },
   "devDependencies": {

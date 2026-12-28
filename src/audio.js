@@ -1,6 +1,6 @@
 const WorldAudio=(()=>{
 const STORE_KEY='cw-sound-mute'
-let ctx=null,master=null,ambGain=null,ambFilter=null,ambSrc=null,muted=false
+let foley=null,ctx=null,master=null,ambGain=null,ambFilter=null,ambSrc=null,muted=false
 let nextBirdMs=0,nextHornMs=0
 try{muted=localStorage.getItem(STORE_KEY)==='1'}catch{}
 function syncBtn(){
@@ -11,7 +11,8 @@ b.title=muted?'Звук выключен (M)':'Звук включён (M)'
 b.setAttribute('aria-label',b.title)
 b.classList.toggle('muted',muted)}
 function unlock(){
-if(ctx||typeof window==='undefined')return
+if(ctx?.state==='suspended'&&navigator.userActivation?.hasBeenActive!==false)ctx.resume().catch(()=>{})
+if(ctx||typeof window==='undefined'||navigator.userActivation?.hasBeenActive===false)return
 let AC=window.AudioContext||window.webkitAudioContext
 if(!AC)return
 try{
@@ -25,7 +26,15 @@ ambFilter=ctx.createBiquadFilter();ambFilter.type='lowpass';ambFilter.frequency.
 ambGain=ctx.createGain();ambGain.gain.value=0
 ambSrc.connect(ambFilter);ambFilter.connect(ambGain);ambGain.connect(master)
 ambSrc.start(0)
+foley=streetFoley(ctx,master)
+document.addEventListener('visibilitychange',visibility)
 }catch{ctx=null}}
+function visibility(){
+ if(!ctx||!master)return
+ const awake=!document.hidden&&!muted
+ master.gain.setTargetAtTime(awake?.8:0,ctx.currentTime,.036)
+ if(!awake)foley?.update(true)
+}
 function chirp(){
 if(!ctx||!master)return
 let now=ctx.currentTime
@@ -48,9 +57,12 @@ g.gain.setValueAtTime(.0001,now);g.gain.exponentialRampToValueAtTime(.009,now+.0
 o.connect(g);g.connect(flt);o.start(now);o.stop(now+.15)}}
 function update(zoom,light,isOcean,paused,weather=''){
 if(!ctx||!ambGain||!ambFilter)return
+if(ctx.state==='suspended')return
 let now=ctx.currentTime,ms=performance.now()
 let inFlight=typeof dlg!=='undefined'&&dlg?.open&&typeof flightPage!=='undefined'&&flightPage
-if(muted||document.hidden||inFlight){
+const quiet=muted||document.hidden||inFlight
+if(foley)foley.update(quiet,light,zoom)
+if(quiet){
 ambGain.gain.setTargetAtTime(0,now,.18);return}
 if(ctx.state==='suspended')ctx.resume().catch(()=>{})
 let targetGain=0,targetFreq=210
@@ -65,17 +77,18 @@ o.frequency.value=3350+i*13;g.gain.setValueAtTime(0,at);g.gain.linearRampToValue
 o.connect(g);g.connect(master);o.start(at);o.stop(at+.06)}}
 ambFilter.frequency.setTargetAtTime(targetFreq,now,.35)
 ambGain.gain.setTargetAtTime(targetGain,now,.3)
-if(zoom>=115&&!paused&&!isOcean){
+if(zoom>=115&&!paused&&!isOcean&&!Rooms.active&&!StreetPlay.state){
 if(!nextBirdMs)nextBirdMs=ms+4000+Math.random()*5000
 if(!nextHornMs)nextHornMs=ms+9000+Math.random()*8000
 if(!weather&&light>.42&&ms>nextBirdMs){chirp();nextBirdMs=ms+7500+Math.random()*8500}
 if(zoom>=145&&light>.25&&ms>nextHornMs){softHorn();nextHornMs=ms+16000+Math.random()*16000}}}
 function play(kind='click'){
-if(muted)return
+if(muted||document.hidden)return
 if(!ctx)unlock()
 if(!ctx||!master)return
 try{
 if(ctx.state==='suspended')ctx.resume().catch(()=>{})
+if(foley?.play(kind))return
 let now=ctx.currentTime
 const tone=(f0,f1,dur,type='sine',vol=.06,delay=0)=>{
 let o=ctx.createOscillator(),g=ctx.createGain()
@@ -100,7 +113,7 @@ function toggleMute(){
 muted=!muted
 try{localStorage.setItem(STORE_KEY,muted?'1':'0')}catch{}
 if(!muted)unlock()
-if(master&&ctx)master.gain.setTargetAtTime(muted?0:.8,ctx.currentTime,.05)
+visibility()
 syncBtn()
 return muted}
-return {unlock,update,play,isMuted,toggleMute,syncBtn}})()
+return {unlock,update,play,isMuted,toggleMute,syncBtn,get state(){return foley?.state}}})()

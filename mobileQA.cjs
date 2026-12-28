@@ -17,12 +17,20 @@ if(rayBefore.distanceTo(solarRay)>1e-5)throw Error('zoom changed local sun')}
 zoom=savedZoom;systemTime=savedTime;updateSun()
 let d=current(),parks=d.lots.filter(p=>isPark(p.k))
 let savedSeed=seed
-for(let k=1;k<=31;k++){
+for(let k=1;k<E.types.length;k++){
 let shapes=new Set()
 for(let l=1;l<=4;l++){
 let root=new T.Group(),signature=[];seed=42
-if(k===1)customHouse(root,l,1,currentCell);else building(root,k,l,1,[])
-root.traverse(m=>{if(m.isMesh)signature.push([m.geometry.id,m.material.color.getHex(),...m.scale.toArray(),...m.position.toArray()])})
+const scratch={c:currentCell,works:[],flues:[]}
+const height=building(scratch,root,k,l,1)
+if(!Number.isFinite(height)||height<=0)throw Error('invalid model height '+k)
+for(const w of scratch.works)for(const part of w.model.parts){
+ const matrix=part.local.elements
+ if(matrix.some(q=>!Number.isFinite(q)))throw Error('invalid model transform '+k)
+ signature.push([part.geo.id,part.c.getHex(),...matrix])
+}
+root.updateMatrixWorld(true)
+root.traverse(m=>{if(m.isMesh)signature.push([m.geometry.id,m.material.color.getHex(),...m.matrixWorld.elements])})
 if(!signature.length)throw Error('missing model '+k)
 shapes.add(JSON.stringify(signature))}
 if(shapes.size!==4)throw Error('duplicate level '+k)}
@@ -30,7 +38,10 @@ seed=savedSeed
 if(!parks.length)throw Error('no park')
 for(let lot of parks)for(let i=0;i<100;i++){
 let v=parkPoint(d,lot,i*.063),c=lot._spot||lot.v,r=Math.hypot(v.x-c.x,v.z-c.z)
-if(r<d.step*.378*(lot._spotSetback??1)*.56)throw Error('walk inside pond')}
+const scale=d.step*plotScale(lot.k)*(lot._spotSetback??lot.setback??lot.fit??1)
+// Use the yard datum shared by the pavement and the foundations.
+const rise=scale*storeyScale(lot.k),top=surface(c,siteLevel(lot.k,rise)).y+.094*rise
+if(!insideLot(lot,v)||r/scale<.75||r/scale>=Parkland.at(lot.green.rim,i*.063)||Math.abs(r/scale-Parkland.at(lot.green.radius,i*.063))>.001||Math.abs(v.y-top)>.001)throw Error('walk outside paved ring')}
 if(sunlight(center)>0.01||sunlight(center.clone().negate())<.99)throw Error('sun direction')
 })
 console.log(await p.evaluate(()=>[renderer.getPixelRatio(),renderer.info.render.triangles,renderer.info.render.calls]))

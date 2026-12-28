@@ -23,7 +23,11 @@ assert.equal(legacy.towns[0].treasury.debt,10)
  await p.click('a[href="Selene.html"]')
  await p.waitForSelector('nav svg',{timeout:45000})
  assert.equal(await p.title(),'Selene')
- const click=sel=>p.locator(sel).click({timeout:8000})
+ const click=async sel=>{
+  const item=p.locator(sel)
+  if((sel==='.studioNav'||sel==='.reserveNav')&&!await item.isVisible())await p.locator('#navMore').click({timeout:8000})
+  await item.click({timeout:8000})
+ }
  await click('.studioNav')
  await click('dialog button.action')
  assert(await p.locator('nav').isHidden())

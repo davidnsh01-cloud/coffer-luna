@@ -80,7 +80,12 @@ try{
     await act('claim',null,0);s.towns[0].cash=3000
     flight=null;zoom=goal=220;hour=21.5;dirty=true
   })
-  await page.waitForTimeout(900)
+  // The renderer builds a newly claimed district across multiple frames.
+  // Wait for its first populated frame before checking the lamps and street view.
+  await page.waitForFunction(()=>{
+    const d=current()
+    return d?.c?.id===0&&!d.inProgress&&!!d.buildings?.visible&&!!d._fx?.group&&!!d.fleet
+  },null,{timeout:45000})
   await page.evaluate(()=>{MayorOnboarding.tick(zoom);animatePeople(.05)})
   const fxCheck=await page.evaluate(()=>{
     let d=current()

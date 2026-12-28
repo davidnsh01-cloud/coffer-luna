@@ -1,0 +1,130 @@
+const assert=require('node:assert/strict')
+const T=require('./src/three.js'),geo=require('./src/geo.js'),{byId}=geo(T),E=require('./economy.js')
+E.configure(id=>geo.streetMap(T,E,byId.get(id)),byId)
+const layouts=E.life.book
+let variants=0
+for(const kind of [1,33,34,39])for(const [name,plan] of layouts.presets(kind,2)){
+ const mirrored=layouts.reflect(plan)
+ assert.deepEqual(layouts.reflect(mirrored),plan)
+ for(const version of [plan,mirrored]){
+  const q=layouts.quote(layouts.draft(kind,2),version,kind)
+  assert.ok(!q.error,name+' · '+q.error)
+  assert.equal(layouts.quote(plan,version,kind).cost,0)
+  assert.deepEqual(q.plan,version)
+  variants++
+ }
+}
+assert.equal(variants,36)
+console.log('Valid initial plans, rotations and mirror images',variants)
+const id=125140,s=E.fresh(),run=(op,n,k,who='qa',at=id)=>E.act(s,who,{id:at,op,n,k})
+const ok=(...args)=>assert.equal(run(...args),'',JSON.stringify(args))
+ok('claim');ok('claim',0,0,'qa',125141);ok('claim',0,0,'guest',10026)
+const t=s.towns[id],p=s.players.qa,m=p.mayor,a=()=>E.stats(t,s),day=()=>E.advance(s)
+assert(m.wallet<65);assert(E.life.story(p).name!==E.life.story(s.players.guest).name)
+let budget=t.cash
+assert(run('mayorGrant',-10));assert(run('mayorGrant',5,0,'guest'))
+assert.equal(t.cash,budget)
+const b=E.life.suggest(t,33,a())[0].i
+ok('build',b,33);assert.equal(t.cash,budget)
+assert(run('remove',b))
+const f=t.properties[b],bread=t.lots.findIndex(b=>b[0]===18),store=t.lots.findIndex(b=>b[0]===12)
+ok('mayorShift',bread)
+assert(run('mayorShift',store))
+assert(run('mayorShift',s.towns[125141].lots.findIndex(b=>b[0]===18),0,'qa',125141))
+assert(run('mayorOrder',b,{g:0,mode:'pickup',from:-1}))
+ok('mayorOrder',b,{g:0,mode:'pickup',from:store})
+assert.equal(f.stock[0],0);assert.equal(m.cargo.qty,6)
+assert(run('mayorOrder',b,{g:0,mode:'pickup',from:store}))
+assert(run('mayorSell',b))
+ok('mayorOrder',b,{g:0,mode:'unload'})
+assert(!m.cargo);assert.equal(f.stock[0],6)
+ok('mayorPrice',b,{g:0,v:8});assert.equal(f.queue.length,0)
+ok('mayorPrice',b,{g:0,v:2});assert(f.queue.length>0)
+const order=f.queue[0],pay=m.wallet,balance=t.wallets[order.n]??(12+order.n%9)
+assert(run('mayorServe',b,order.key,'guest'))
+ok('mayorServe',b,order.key)
+assert(run('mayorServe',b,order.key))
+assert.equal(f.sales,1);assert.equal(f.stock[0],5);assert.equal(m.wallet,pay+2)
+assert.equal(t.wallets[order.n],balance-2)
+ok('mayorAuto',b,true)
+day()
+assert(f.sales>1&&t.workshop.tax>0);assert(t.families.some(p=>p.meal&&p.shop===b))
+ok('mayorOrder',b,{g:1,mode:'courier'})
+const backup=structuredClone(f.plan)
+const sealed=structuredClone(f.plan)
+sealed.walls=Array.from({length:7},(_,x)=>[x,1,1])
+assert(run('mayorPlan',b,{rev:1,plan:sealed}))
+assert.deepEqual(f.plan,backup)
+const newPlan=structuredClone(f.plan)
+newPlan.items.push([0,0,2,'lamp'])
+ok('mayorPlan',b,{rev:1,plan:newPlan})
+assert.equal(f.rev,2);assert(run('mayorPlan',b,{rev:1,plan:backup}))
+assert(run('mayorPlan',b,{rev:2,plan:{...backup,items:[[0,1,0,'constructor']]}}))
+assert(run('mayorPlan',b,{rev:2,plan:backup},'guest'))
+assert.deepEqual(t.properties[b].plan,newPlan)
+const oldTown=JSON.parse(JSON.stringify(s))
+delete oldTown.players.qa.mayor
+delete oldTown.towns[id].mains;delete oldTown.towns[id].workshop
+const remade=E.migrateWorld(oldTown)
+assert(remade.players.qa.mayor&&remade.towns[id].mains&&remade.towns[id].workshop)
+const same=JSON.parse(JSON.stringify(remade))
+assert.deepEqual(JSON.parse(JSON.stringify(E.migrateWorld(same))),JSON.parse(JSON.stringify(remade)))
+console.log('Shop, trunk, wallets, jobs, customer identity and plan validation passed',f.sales)
+t.cash=10000;m.wallet=2000
+const build=k=>{
+ const pick=E.life.suggest(t,k,a())[0]
+ assert(pick,'available building '+k)
+ const i=pick.i
+ ok('build',i,k)
+ const q=E.wirePlan(t,s,i)
+ if(q?.keys.length)ok('feeder',i,'tap')
+ return i
+}
+const wind=t.lots.findIndex(([k])=>k===3)
+while(t.lots[wind][1]<4)ok('build',wind,3)
+const stop=build(34),well=build(35),lab=build(36),heat=build(37),gas=build(38),villa=build(39)
+assert.equal(a().electric.served[stop],true)
+const house=t.lots.findIndex(v=>v[0]===1)
+ok('mayorFlat',house)
+assert(run('remove',house));assert(run('build',house,1))
+const attach=(n,c)=>ok('pipe',n,{c,mode:'tap'})
+const close=(n,c)=>ok('pipe',n,{c,mode:'close'})
+for(let c=0;c<4;c++){
+ if(!a().utilities.service[c].served[house])attach(house,c)
+ assert(a().utilities.service[c].served[house])
+ close(house,c);assert(!a().utilities.service[c].served[house])
+ const budget=t.cash,plan=E.pipes.plan(t,a(),c,house)
+ assert(plan.cost>0);attach(house,c)
+ assert.equal(t.cash,budget-plan.cost)
+ assert(a().utilities.service[c].served[house])
+ assert(run('pipe',house,{c,mode:'tap'}))
+}
+assert(a().utilities.central)
+if(!a().utilities.service[0].served[lab])attach(lab,0)
+t.families.forEach((p,i)=>{p.vital=45;t.wallets[i]=35})
+day()
+assert(t.workshop.given>=1,'working pharmacy')
+assert(t.workshop.petrol>=5&&t.workshop.oil>0)
+assert(t.workshop.lastFuel===10)
+let liters=t.workshop.petrol
+const pump=t.properties[stop]
+ok('mayorOrder',stop,{mode:'pickup',from:well,g:3});ok('mayorOrder',stop,{mode:'unload',g:3})
+assert.equal(t.workshop.petrol,liters-5)
+assert(pump.queue.length)
+let motor=pump.queue[0],vehicle=t.families[motor.n].vehicle
+const fuel=vehicle.fuel
+ok('mayorServe',stop,motor.key)
+assert.equal(vehicle.fuel,fuel+5)
+ok('mayorOrder',stop,{mode:'courier',g:3})
+const remaining=m.fuel
+ok('mayorFuel',stop);ok('mayorDrive',235)
+assert.equal(m.fuel,(remaining+5)-.0235);assert.equal(pump.stock[3],0)
+assert(run('mayorDrive',-1));assert(run('mayorOrder',stop,{mode:'courier',g:0}))
+ok('mayorGrant',10)
+for(let k of [stop,well])for(let l=1;l<4;l++)ok('build',k,t.lots[k][0])
+for(let k of [stop,well])assert(run('build',k,t.lots[k][0]))
+const copy=E.migrateWorld(JSON.parse(JSON.stringify(s)))
+for(let i=0;i<6;i++){day();E.advance(copy)}
+const sameData=z=>JSON.parse(JSON.stringify([z.players.qa.mayor,z.towns[id].properties,z.towns[id].workshop,z.towns[id].mains,z.towns[id].wallets]))
+assert.deepEqual(sameData(copy),sameData(s))
+console.log('Plant, filling, health, gas, heat, water, sewer, housing and save continuity',JSON.stringify({sold:pump.sales,treated:t.workshop.given,litres:t.workshop.refined,city:t.id}))
