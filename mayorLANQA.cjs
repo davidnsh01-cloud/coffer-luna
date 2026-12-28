@@ -71,9 +71,13 @@ const sender=player=>async(...args)=>{
  assert.deepEqual(loaded.s.towns[town].properties[j].receipts,after.s.towns[town].properties[j].receipts)
  console.log('PASS simultaneous payment requests, foreign station and visitor fuel persist through restart')
  const original=loaded.s.players[host].mayor.wallet
- const hit=await me('mayorImpact',78,0)
+ const point={km:78,x:-672,z:1000,nx:0,nz:1000,width:136}
+ assert((await cmd('a','mayorImpact',{...point,z:-1000},0)).error)
+ const hit=await me('mayorImpact',point,0)
  const estimate=E.life.condition(hit.s.players[host].mayor)
  assert(estimate.wear>0&&estimate.cost<=12)
+ assert.equal(estimate.hits.length,1)
+ for(const [key,value] of Object.entries(point))assert.equal(estimate.hits[0][key],value)
  assert((await cmd('b','mayorRepair','tools',1,city)).error)
  await stop();await start()
  assert.deepEqual(E.life.condition((await guest()).s.players[host].mayor),estimate)

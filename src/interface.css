@@ -131,7 +131,7 @@ body>#note{z-index:10}
  #streetHud #walkPad.active{border-color:#9dfce2;background-color:#1a5158ae}
  #streetHud.inside #walkPad{display:flex}
  #streetHud:has(#roomPanel:not([hidden])) #walkPad{display:none}
- #streetHud #walkBrake,#streetHud #walkJump:not([hidden]){border-radius:25px;box-shadow:inset 0 0 0 1px #d5f2ff40}
+ #streetHud #walkJump:not([hidden]){border-radius:25px;box-shadow:inset 0 0 0 1px #d5f2ff40}
  #streetHud #walkAct{max-width:calc(100vw - 168px);white-space:normal;text-align:center;line-height:1.24;min-height:46px}
  #streetHud #walkInfo{pointer-events:none}
 }

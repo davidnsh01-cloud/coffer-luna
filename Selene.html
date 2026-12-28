@@ -1,4 +1,21 @@
 <!doctype html><html lang=ru><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><meta name="theme-color" content="#080c18"><title>Selene</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="SELENE">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<script>
+// The downloadable HTML and private LAN sessions use no companion files.
+if(/^https?:$/.test(location.protocol)&&!location.pathname.startsWith('/session/')){
+ const add=(rel,href,sizes)=>{
+  const link=document.createElement('link')
+  link.rel=rel;link.href=href
+  if(sizes)link.sizes=sizes
+  document.head.append(link)
+ }
+ add('manifest','./selene.webmanifest')
+ add('apple-touch-icon','./selene-180.png','180x180')
+}
+</script>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCIgZmlsbD0ibm9uZSIgYXJpYS1oaWRkZW49InRydWUiPjxwYXRoIGZpbGw9IiNmZmQwOTQiIGQ9Ik00NCAxMkEyMyAyMyAwIDEgMCA1MiA0NEEyMSAyMSAwIDAgMSA0NCAxMloiLz48cGF0aCBkPSJNMTUgMzFDLTEzIDU4IDEzIDU1IDM2IDQwUzY4IDggNDcgMTUiIHN0cm9rZT0iI2ZmZjVkZiIgc3Ryb2tlLXdpZHRoPSIyLjYiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIvPjxjaXJjbGUgY3g9IjQ2IiBjeT0iMjIiIHI9IjUiIGZpbGw9IiNhZWJlZmYiLz48L3N2Zz4=">
 <style>
 *{box-sizing:border-box}html,body{margin:0;padding:0;position:fixed;inset:0;width:100%;height:100%;height:100dvh;overflow:hidden;overscroll-behavior:none;overscroll-behavior-x:none;overscroll-behavior-y:none;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}body{color:white;background:#0c1124;font:15px 'Segoe UI',sans-serif}aside,dialog,#list,#sfsPartList{overscroll-behavior:contain;touch-action:pan-y;-webkit-overflow-scrolling:touch}input[type=range]{touch-action:pan-x}#flightStage,#sfsGridWrap,#thrTrack{touch-action:none}canvas,#bg,#labels{position:fixed;inset:0;width:100%;height:100%;touch-action:none}#bg{background:radial-gradient(ellipse at 64% 50%,#324981,#161d3e 48%,#090c1e)}#labels{pointer-events:none;overflow:hidden}#labels span{position:absolute;transform:translate(-50%,-50%);white-space:nowrap;text-shadow:0 1px 4px #00112f,0 2px 6px #00112f;font-weight:700;font-size:13px}#labels .pin{padding:7px 12px;background:#141c36;color:#ffdf89;border:1px solid #ffe991;border-radius:25px;transform:translate(-50%,-110%)}
@@ -163,7 +180,6 @@ aside button:not(.action,.active):hover,dialog:not([class]):not(:has(#spaceDeck,
  #walkPad{grid-template-columns:repeat(3,42px);gap:4px}
  #streetHud #walkPad button{width:42px;height:45px}
  #streetHud #walkJump:not([hidden]){right:calc(var(--gap) + 76px);width:69px;font-size:12px}
- #streetHud #walkJump:not([hidden])+#walkBrake{width:69px}
 }
 @media (pointer:coarse) and (max-height:390px),(max-width:720px) and (max-height:390px){
  #streetHud #walkQuality{top:var(--skyline);right:calc(var(--gap) + 100px)}
@@ -174,7 +190,6 @@ aside button:not(.action,.active):hover,dialog:not([class]):not(:has(#spaceDeck,
  #walkPad{grid-template-columns:repeat(3,42px);gap:4px}
  #streetHud #walkPad button{width:42px;height:45px}
  #streetHud #walkJump:not([hidden]){right:calc(var(--gap) + 76px);width:69px;font-size:12px}
- #streetHud #walkJump:not([hidden])+#walkBrake{width:69px}
 }
 @media (pointer:coarse) and (max-height:390px),(max-width:720px) and (max-height:390px){
  #streetHud #walkQuality{top:var(--skyline);right:calc(var(--gap) + 100px)}
@@ -518,7 +533,7 @@ body.trainRide #streetEnter,body.walking>:not(#view,#streetHud,#note,dialog){dis
 #streetHud #walkAct,#walkInfo{bottom:calc(var(--curb) + 49px);font-size:14px;padding:11px 20px;background:#b6f3d8;color:#0a3132;border:1px solid #f5fffd80}
 #streetHud #walkAct:hover{background:#e0fff0}
 #walkInfo{background:#152d3aeb;color:#ffe5b4;white-space:normal;text-align:center;max-width:78vw;width:max-content}
-#walkPad,#walkBrake,#walkJump{display:none}
+#walkPad,#walkJump{display:none}
 @media (max-width:980px),(max-height:590px){
  #streetEnter{right:10px;bottom:144px;font-size:12px;padding:8px 12px}
  #walkKeys{display:none}
@@ -537,19 +552,16 @@ body.trainRide #streetEnter,body.walking>:not(#view,#streetHud,#note,dialog){dis
  #streetHud #walkAct,#walkInfo{left:auto;right:var(--gap);bottom:calc(var(--curb) + 67px);transform:none;padding:13px 17px}
  #walkInfo{bottom:calc(var(--curb) + 184px)}
  #walkPad{display:grid;left:var(--gap);bottom:var(--curb);grid-template-columns:repeat(3,51px);gap:5px}
- #streetHud #walkPad button,#streetHud #walkBrake{background:#102734cf;justify-content:center;padding:0;width:51px;height:51px;font-size:20px;border-radius:19px}
+ #streetHud #walkPad button{background:#102734cf;justify-content:center;padding:0;width:51px;height:51px;font-size:20px;border-radius:19px}
  #streetHud #walkPad button:first-child{grid-column:2}
  #streetHud #walkPad button:nth-child(2){grid-column:1}
- #streetHud #walkBrake{display:flex;bottom:var(--curb);right:var(--gap);width:103px;font-size:13px}
  #streetHud #walkJump:not([hidden]){display:flex;align-items:center;justify-content:center;bottom:var(--curb);right:calc(var(--gap) + 82px);width:76px;height:51px;font-size:13px;border-radius:19px;background:#1a534ecf;padding:0}
- #streetHud #walkJump:not([hidden])+#walkBrake{width:75px}
- #streetHud #walkPad button.down,#streetHud #walkBrake.down,#streetHud #walkJump:active{background:#6ad0b9;color:#132439}
+ #streetHud #walkPad button.down,#streetHud #walkJump:active{background:#6ad0b9;color:#132439}
 }
 @media(max-width:356px){
  #walkPad{grid-template-columns:repeat(3,42px);gap:4px}
  #streetHud #walkPad button{width:42px;height:45px}
  #streetHud #walkJump:not([hidden]){right:calc(var(--gap) + 76px);width:69px;font-size:12px}
- #streetHud #walkJump:not([hidden])+#walkBrake{width:69px}
 }
 @media (pointer:coarse) and (max-height:390px),(max-width:720px) and (max-height:390px){
  #streetHud #walkQuality{top:var(--skyline);right:calc(var(--gap) + 100px)}
@@ -737,7 +749,7 @@ body>#note{z-index:10}
  #streetHud #walkPad.active{border-color:#9dfce2;background-color:#1a5158ae}
  #streetHud.inside #walkPad{display:flex}
  #streetHud:has(#roomPanel:not([hidden])) #walkPad{display:none}
- #streetHud #walkBrake,#streetHud #walkJump:not([hidden]){border-radius:25px;box-shadow:inset 0 0 0 1px #d5f2ff40}
+ #streetHud #walkJump:not([hidden]){border-radius:25px;box-shadow:inset 0 0 0 1px #d5f2ff40}
  #streetHud #walkAct{max-width:calc(100vw - 168px);white-space:normal;text-align:center;line-height:1.24;min-height:46px}
  #streetHud #walkInfo{pointer-events:none}
 }
@@ -1496,6 +1508,11 @@ body>dialog.civic .cdBody .cdHint{border-radius:12px;padding:10px 13px;line-heig
 .cdMix output{text-align:right;color:var(--gold);font-size:12px}
 .cdBodywork div{display:flex;align-items:center;gap:8px}
 .cdBodywork b{margin-left:auto;color:var(--gold)}
+.cdBodywork .cdHit{gap:16px;padding-top:5px}
+.cdHit svg{width:58px;height:96px;flex-shrink:0}
+.cdHit span{display:grid;gap:4px;font-size:12px;color:#cbd7f6}
+.cdHit strong{font-size:15px;color:#fff6e9}
+body>dialog.civic .cdHit small{color:#ffcf97;letter-spacing:1px}
 .cdBodywork meter{display:block;width:100%;height:13px}
 .cdBodywork meter::-webkit-meter-bar{background:#38435f;border:none}
 .cdBodywork meter::-webkit-meter-optimum-value{background:#97c4f6}
@@ -1572,32 +1589,30 @@ dialog.civic .cdTheme button[aria-pressed=true]{background:var(--blue);color:whi
   touch-action:none;user-select:none;box-shadow:0 3px 14px #08122935,inset 0 2px #ffffff12;
   font-weight:680;font-size:12px;transition:transform .06s
  }
- #streetHud .direction svg{width:39%;height:39%;stroke-width:2.65}
+ #streetHud.driving :is(#driveLeft,#driveRight) svg{width:39%;height:39%;stroke-width:2.65}
  #streetHud #driveLeft{left:var(--padSide)}
  #streetHud #driveRight{left:calc(var(--padSide) + var(--dsize) + var(--row-gap))}
  #streetHud.driving :is(#driveLeft,#driveRight){border-radius:50%}
- #streetHud.driving .pedal svg{width:27px;height:27px}
- #streetHud.driving #driveGas{background:var(--amber);color:#321f37;right:var(--padSide);height:calc(var(--psize) + 19px);width:var(--psize);border-radius:23px;font-size:13px}
- #streetHud.driving #walkBrake{right:calc(var(--padSide) + var(--psize) + var(--row-gap));color:#ffdfd1;width:var(--psize);height:calc(var(--psize) + 4px);background:linear-gradient(145deg,#683848ea,#392440f2);border-color:#ffcab9ae;border-radius:22px}
- #streetHud.driving #driveMode{left:auto;right:var(--gap);top:calc(var(--skyline) + 225px);bottom:auto;border-radius:13px;min-height:39px;height:39px;width:90px;font-size:13px;letter-spacing:1px}
+ #streetHud.driving :is(#driveForward,#driveBack) svg{width:43%;height:43%;stroke-width:2.45}
+ #streetHud.driving button.pedal{width:var(--psize);height:calc(var(--psize) + 8px);border-radius:24px}
+ #streetHud.driving #driveForward{background:var(--amber);color:#282038;right:var(--padSide);border-color:#ffecce}
+ #streetHud.driving #driveBack{right:calc(var(--padSide) + var(--psize) + var(--row-gap));color:#ffe2d3;background:linear-gradient(145deg,#733e52f7,#38243df5);border-color:#ffcab9b0}
+ #streetHud.driving.braking #walkSpeed b{background:#ae4854;color:white}
  #streetHud.driving #walkHealth{top:calc(var(--skyline) + 180px);height:39px;width:90px}
- #streetHud.driving.reverse :is(#driveMode,#driveGas){background:var(--blue);color:white}
- #streetHud.driving button.driveKey.down,#streetHud.driving #driveMode:active{transform:translateY(2px) scale(.95);filter:brightness(1.2);box-shadow:inset 0 2px 8px #11183252}
+ #streetHud.driving button.driveKey.down{transform:translateY(2px) scale(.95);filter:brightness(1.2);box-shadow:inset 0 2px 8px #11183252}
  #streetHud.driving #walkSpeed{bottom:calc(var(--active-floor) + 103px);left:50%;right:auto;transform:translateX(-50%);height:55px;padding:5px 12px 8px}
  #streetHud.driving #walkSpeed strong{font-size:26px}
- body.walking #streetHud.driving #walkAct,body.walking #streetHud.driving #walkInfo{left:50%;right:auto;transform:translateX(-50%);bottom:calc(var(--active-floor) + 170px);min-height:42px;padding:10px 16px;max-width:calc(100vw - 30px)}
+ body.walking #streetHud.driving #walkInfo{left:50%;right:auto;transform:translateX(-50%);bottom:calc(var(--active-floor) + 170px);min-height:42px;padding:10px 16px;max-width:calc(100vw - 30px)}
  #streetHud:not(.driving):not(.inside) #walkAct{right:var(--padSide);left:auto;bottom:calc(var(--active-floor) + 92px);transform:none}
 }
 @media(max-height:480px) and (orientation:landscape){
  #streetHud{--dsize:clamp(58px,19vh,80px);--psize:clamp(60px,18vh,76px)}
  #streetHud.driving #walkHealth{right:calc(var(--gap) + 102px);top:calc(var(--skyline) + 45px)}
- #streetHud.driving #driveMode{right:calc(var(--gap) + 102px);top:calc(var(--skyline) + 90px)}
  #streetHud.driving #walkSpeed{bottom:var(--active-floor)}
- body.walking #streetHud.driving #walkAct,body.walking #streetHud.driving #walkInfo{bottom:calc(var(--active-floor) + 65px);max-width:calc(100vw - 320px)}
+ body.walking #streetHud.driving #walkInfo{bottom:calc(var(--active-floor) + 65px);max-width:calc(100vw - 320px)}
  #streetHud:not(.driving):not(.inside) #walkAct{bottom:var(--active-floor);left:50%;right:auto;transform:translateX(-50%);max-width:calc(100vw - 274px)}
  #streetHud #walkRotate{display:none}
 }
-@media(max-width:370px){#streetHud{--dsize:clamp(50px,17vw,62px);--psize:clamp(54px,17vw,62px)}#streetHud.driving .driveKey{font-size:11px}#streetHud.driving #walkBrake{font-size:11px}}
 
 /* Profiles and small text keep the same contrast in either palette. */
 body>header #mode{text-shadow:none}
@@ -1615,6 +1630,51 @@ body>aside #mayor #voiceOpen{background:linear-gradient(115deg,#354675,#272f48);
 body>aside #mayor .mGoal{background:#ffffff09}
 
 #streetHud #walkSpeed small{text-transform:none}
+
+/* Full screen and the stationary action stay in the tool cluster.
+   The controls at the bottom only steer, brake and accelerate. */
+#streetHud #walkScreen{position:fixed;right:calc(var(--gap) + 128px);top:var(--skyline);height:40px;width:42px;justify-content:center;padding:0;border:var(--keyline);border-radius:13px;color:#fff8ee;background:var(--pane)}
+#streetHud #walkScreen:hover{background:#313d60}
+#walkScreen svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2.1;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+body.walking #streetHud.driving #walkAct{top:calc(var(--skyline) + 174px);bottom:auto;left:auto;right:var(--gap);transform:none;padding:8px 12px;min-height:40px;min-width:88px;font-size:13px;border-radius:13px}
+.cdInstall{display:grid;gap:8px}
+.cdInstall>div{display:flex;gap:10px;align-items:center;font-size:14px;line-height:1.35}
+.cdInstall b{display:grid;place-items:center;flex:0 0 26px;height:26px;color:#fff6e2!important;background:#394877;border-radius:50%;font-size:13px}
+.cdTransfer{border-top:1px solid var(--hair);margin-top:12px}
+.cdPair [data-cd="install"]:only-child{grid-column:1/-1}
+@media(pointer:coarse),(max-width:720px){
+ #streetHud{--gap:max(11px,env(safe-area-inset-left),env(safe-area-inset-right))}
+ #streetHud #walkScreen{right:calc(var(--gap) + 102px)}
+ #streetHud #walkTown,#streetHud.inside #walkTown{max-width:calc(100vw - var(--gap) * 2 - 154px)}
+ body.walking #streetHud.driving #walkAct{top:calc(var(--skyline) + 225px);width:90px;padding:5px;min-height:39px;font-size:12px}
+}
+@media(max-height:480px) and (orientation:landscape){
+ #streetHud #walkScreen{right:calc(var(--gap) + 226px)}
+ #streetHud #walkTown,#streetHud.inside #walkTown{max-width:calc(100vw - var(--gap) * 2 - 277px)}
+ body.walking #streetHud.driving #walkAct{top:calc(var(--skyline) + 90px);right:calc(var(--gap) + 102px)}
+}
+@media(max-height:310px) and (orientation:landscape){
+ #streetHud #walkMap,#streetHud.inside #walkMap{height:clamp(51px,23vh,69px);width:clamp(51px,23vh,69px);top:calc(var(--skyline) + 55px)}
+ #streetHud #walkPad{width:clamp(78px,35vh,100px)}
+ #streetHud.driving #walkSpeed{height:47px;padding:3px 11px 6px;row-gap:1px}
+ body.walking #streetHud.driving #walkInfo{bottom:calc(var(--active-floor) + 51px);min-height:33px;padding:5px 9px}
+ body>dialog.civic:has(.cdInstall){max-height:94dvh;padding:10px 18px 14px}
+ .cdInstall{gap:5px}
+ .cdInstall>div{font-size:13px}
+}
+.cdStage{position:relative;isolation:isolate;border:1px solid #ffffff23;border-radius:16px;overflow:hidden;background:radial-gradient(ellipse at 48% 38%,#667393,#303854 59%,#1d2338)}
+.cdStage:before{content:"";position:absolute;inset:54% 12% 5%;background:radial-gradient(ellipse closest-side,#080d21b8,transparent);pointer-events:none}
+body>dialog.civic .cdStage canvas{display:block;position:relative;inset:auto;width:100%;height:auto;aspect-ratio:2;touch-action:none;cursor:grab;pointer-events:auto}
+body>dialog.civic .cdStage canvas:active{cursor:grabbing}
+body>dialog.civic .cdStage button.cdSpin{position:absolute;top:50%;right:6px;margin:0;transform:translateY(-50%);width:38px;min-height:42px;padding:0;justify-content:center;background:#151a31bb;border:1px solid #ffffff4f}
+body>dialog.civic .cdStage button.cdSpin.zoom{top:auto;bottom:7px;transform:none;font-size:22px;line-height:1;min-height:36px}
+body>dialog.civic .cdStage button.cdSpin.left{left:6px;right:auto;transform:translateY(-50%) rotate(180deg)}
+@media(max-height:430px) and (orientation:landscape){
+ body>dialog.civic:has(.cdStage){max-height:96dvh}
+ body>dialog.civic:has(.cdStage) .cdBody{padding:6px 10px 10px}
+ body>dialog.civic .cdStage canvas{width:min(100%,121dvh);margin:auto}
+ body>dialog.civic:has(.cdStage) [data-cd=backToCar]{display:none}
+}
 
 #dawn{position:fixed;inset:0;display:block;isolation:isolate;z-index:10000000;background:#11172b;color:#f6f6ea;pointer-events:auto;user-select:none;touch-action:none;font-family:system-ui,sans-serif}
 #dawn>svg{position:absolute;width:100%;height:100%;inset:0}
@@ -3165,17 +3225,54 @@ function municipalLife({book,types,graph,network,price,logTx,points,peopleOf,soc
  }
  // One car belongs to the player across every town. Old saves have no
  // bodywork entry and stay pristine until the first substantial impact.
+ // The contact coordinates and normal are signed thousandths. Legacy LAN
+ // clients supplied just a signed speed, which means a centred bumper hit.
+ function impact(n){
+  const old=Number.isInteger(n),km=old?n:n?.km
+  if(!Number.isInteger(km)||Math.abs(km)<13||km>141||km< -23)return null
+  if(old)return {km,x:0,z:Math.sign(km)*1000,nx:0,nz:Math.sign(km)*1000,width:1000}
+  const {x,z,nx,nz,width}=n
+  if(![x,z,nx,nz,width].every(q=>Number.isInteger(q)&&Math.abs(q)<=1000)||width<0||
+   Math.abs(nx*nx+nz*nz-1e6)>1500||!(Math.abs(x)===1000&&x*nx>0||Math.abs(z)===1000&&z*nz>0))return null
+  return {km,x,z,nx,nz,width}
+ }
  function condition(m){
   const b=m?.bodywork,front=b?.front||0,rear=b?.rear||0
   const wear=Math.min(100,front+rear)
-  return {front,rear,wear,revision:b?.revision||0,cost:Math.ceil(.12*wear)}
+  const hits=b?.hits||[]
+  if(!b?.hits)for(const [loss,sign] of [[front,1],[rear,-1]])if(loss){
+   const km=Math.min(sign<0?23:141,12+Math.max(1,Math.round((Math.sqrt(.27**2+.0148*loss)-.27)/.0074)))
+   hits.push({...impact(sign*km),loss,full:loss})
+  }
+  return {front,rear,wear,hits,revision:b?.revision||0,cost:Math.ceil(.12*wear)}
  }
- function dent(m,speed){
-  const d=condition(m),km=Math.abs(speed)-12
-  if(km<=0||d.wear===100)return 0
-  const wear=Math.min(100-d.wear,Math.max(1,Math.round(km*.27+km*km*.0037)))
-  m.bodywork={front:d.front+(speed>0?wear:0),rear:d.rear+(speed<0?wear:0),revision:d.revision+1}
-  return wear
+ function storeHits(m,d,hits){
+  const b={front:0,rear:0,revision:d.revision+1,hits}
+  for(const h of hits)b[h.z>=0?'front':'rear']+=h.loss
+  m.bodywork=b
+ }
+ function dent(m,n){
+  const hit=impact(n),d=condition(m)
+  if(!hit||d.wear===100)return 0
+  const km=Math.abs(hit.km)-12
+  const loss=Math.min(100-d.wear,Math.max(1,Math.round(km*.27+km*km*.0037)))
+  const hits=[...d.hits,{...hit,loss,full:loss}]
+  // Bound the saved geometry and remeshing work. Combine the closest pair
+  // on the same half of the car, retaining the stronger point and all wear.
+  if(hits.length>16){
+   let best=Infinity,i,j
+   for(let a=0;a<hits.length;a++)for(let b=0;b<a;b++){
+    const u=hits[a],v=hits[b]
+    if((u.z<0)!==(v.z<0))continue
+    const dist=(u.x-v.x)**2+5*(u.z-v.z)**2+(u.nx-v.nx)**2+(u.nz-v.nz)**2
+    if(dist<best){best=dist;i=a;j=b}
+   }
+   const u=hits[i],v=hits[j]
+   hits[i]={...u.loss>=v.loss?u:v,loss:u.loss+v.loss,full:u.full+v.full}
+   hits.splice(j,1)
+  }
+  storeHits(m,d,hits)
+  return loss
  }
  function vehicleCommand(s,t,m,op,n,k){
   const d=condition(m)
@@ -3183,8 +3280,7 @@ function municipalLife({book,types,graph,network,price,logTx,points,peopleOf,soc
   // collision after a repair, or repair a different state for a stale price.
   if(!Number.isSafeInteger(k)||k!==d.revision)return 'Состояние машины изменилось'
   if(op==='mayorImpact'){
-   if(!Number.isInteger(n)||Math.abs(n)<13||n>141||n< -23||d.wear===100)return 'Проверь скорость удара'
-   dent(m,n);return ''
+   return dent(m,n)?'':'Проверь параметры удара'
   }
   if(!d.wear)return 'Машина уже в порядке'
   if(n==='workshop'){
@@ -3193,8 +3289,14 @@ function municipalLife({book,types,graph,network,price,logTx,points,peopleOf,soc
    m.bodywork={front:0,rear:0,revision:d.revision+1}
   }else if(n==='tools'){
    if(m.lastFix===(s.epoch||0))return 'Набор инструментов доступен завтра'
-   const front=Math.max(0,d.front-24),rear=Math.max(0,d.rear-Math.max(0,24-d.front))
-   m.bodywork={front,rear,revision:d.revision+1}
+   let budget=24
+   const hits=[]
+   for(const hit of d.hits){
+    const fixed=Math.min(budget,hit.loss)
+    budget-=fixed
+    if(hit.loss>fixed)hits.push({...hit,loss:hit.loss-fixed})
+   }
+   storeHits(m,d,hits)
    m.lastFix=s.epoch||0
   }else return 'Выбери способ ремонта'
   return ''
@@ -3316,7 +3418,7 @@ function municipalLife({book,types,graph,network,price,logTx,points,peopleOf,soc
   if(!t.properties)return
   for(const i in t.properties)if(trade(t.properties[i].kind))queue(t,a,+i)
  }
- return {goods,retail,pack,wholesale,work,bagLimit,bagSize,buyAt,profile,story,condition,dent,setupTown,motorist,errand,appearance,personal,buy,suggest,capacity,stored,source,ready,command,day,refresh,book}
+ return {goods,retail,pack,wholesale,work,bagLimit,bagSize,buyAt,profile,story,impact,condition,dent,setupTown,motorist,errand,appearance,personal,buy,suggest,capacity,stored,source,ready,command,day,refresh,book}
 }
 if(typeof module!=='undefined')module.exports=municipalLife
 </script><script data-sim>const Engine=(()=>{
@@ -9337,14 +9439,22 @@ const SurfaceKit=(()=>{
  }
  // A nine-panel face with shared tangent normals on the rolled edges.
  // Reserved for close inspection. The city batches keep their unit boxes.
- function roundBox(w,h,d,r){
-  const g=new T.BoxGeometry(w,h,d,3,3,3),p=g.attributes.position,n=g.attributes.normal
+ function roundBox(w,h,d,r,pitch=0){
+  // Extra vertices belong to the flat part of a deformable panel. Keep
+  // the same two outer bevels and normals as the three-segment box.
+  const steps=n=>pitch?Math.max(3,Math.ceil(n/pitch)+2):3
+  const count={x:steps(w),y:steps(h),z:steps(d)}
+  const g=new T.BoxGeometry(w,h,d,count.x,count.y,count.z),p=g.attributes.position,n=g.attributes.normal
   const half=V(w*.5,h*.5,d*.5),v=V(),c=V()
   for(let i=0;i<p.count;i++){
    v.fromBufferAttribute(p,i)
    for(const k of ['x','y','z']){
     c[k]=Math.sign(v[k])*(half[k]-r)
-    if(Math.abs(v[k])<half[k]*.7)v[k]=c[k]
+    if(count[k]===3){
+     if(Math.abs(v[k])<half[k]*.7)v[k]=c[k]
+    }else if(Math.abs(v[k])<half[k]*.99999){
+     v[k]=c[k]=v[k]*(1-r/half[k])*count[k]/(count[k]-2)
+    }
    }
    v.sub(c).normalize();n.setXYZ(i,v.x,v.y,v.z)
    v.multiplyScalar(r).add(c);p.setXYZ(i,v.x,v.y,v.z)
@@ -9424,8 +9534,12 @@ const SurfaceKit=(()=>{
   for(const q of d.forestTrunks||[])stamp(q.x,q.z,.286,.916,0x3c6047,true)
   envMap.needsUpdate=true
  }
- function paint(m,leather=false){
-  apply(m,leather?'hide':'coat',sh=>{
+ function paint(m,leather=false,damage=false){
+  apply(m,damage?'damaged-coat':leather?'hide':'coat',sh=>{
+   if(damage){
+    sh.vertexShader='attribute float strain;varying float wear;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nwear=strain;')
+    sh.fragmentShader='varying float wear;\n'+sh.fragmentShader
+   }
    Object.assign(sh.uniforms,envUniforms)
    sh.vertexShader='varying vec3 coachUV;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\ncoachUV=position;')
    sh.fragmentShader=envCode+'varying vec3 coachUV;\n'+sh.fragmentShader.replace('#include <color_fragment>',`
@@ -9433,6 +9547,18 @@ const SurfaceKit=(()=>{
    vec2 trimUV=coachUV.xy+coachUV.z*vec2(.61,-.89);
    vec4 finish=texture2D(filmGrain,trimUV*${leather?'13.':'6.5'})-.5;
    diffuseColor.rgb*=1.+${leather?'.21*finish.r+.33*finish.g':'.056*finish.r+.07*finish.g'};
+   ${damage?`
+   if(wear>.16){
+    // Scraped paint is anchored to the damaged panels. Long chips and
+    // exposed metal follow steep folds without a screen-space pass.
+    vec2 p=vec2(coachUV.x+.71*coachUV.z,coachUV.y+.23*coachUV.z-.13*coachUV.x);
+    vec2 scrape=texture2D(filmGrain,p*vec2(3.2,52.)+finish.ba*.04).rg-.5;
+    float chip=smoothstep(.59,.72,wear*.59+finish.r*.31+scrape.r*1.55+scrape.g*.44);
+    float rub=smoothstep(.18,.64,wear)*smoothstep(.08,.27,scrape.r+finish.r*.27);
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.031,.035,.043),rub*.74);
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.44,.405,.359),chip);
+   }
+   `:''}
    `).replace('#include <normal_fragment_maps>',`
    #include <normal_fragment_maps>
    normal=normalize(normal+vec3(finish.ba,0.)*${leather?'.129':'.032'});
@@ -28556,11 +28682,11 @@ function makeStreetCar(){
  const {cabin}=StreetUnits.car
  const body=0x0c6868,trim=0x0a2130,ink=0x152232,dark=0x0d1622,tan=0xbd7450,chrome=0xc5d4d6
  const surfaces=[
-  SurfaceKit.paint(new T.MeshStandardMaterial({vertexColors:true,metalness:.19,roughness:.329})),
+  SurfaceKit.paint(new T.MeshStandardMaterial({vertexColors:true,metalness:.19,roughness:.329}),false,true),
   new T.MeshBasicMaterial({vertexColors:true}),
   SurfaceKit.paint(new T.MeshStandardMaterial({vertexColors:true,metalness:.025,roughness:.73,side:T.DoubleSide}),true)]
  const bands=new Map([[body,0],[0x0d4048,1],[0x478784,2],[0x153c3d,1],[0x2c5355,1],[0x214348,1],[0x447574,2],[0x466867,2],[0x213e51,3],[0x152d42,4],[0x284053,3],[0xd68e65,5],[0xe0a078,5],[0xf1b78e,6],[0xe4a57c,5],[0xd89670,5],[0xe9ab7d,5],[0xc28662,7],[0xe3a277,5],[0x362521,8],[0x2b211e,8],[0x32241e,8]])
- const sections=[],rollers=[],crush=[],rearLights=[]
+ const sections=[],rollers=[],crush=[]
  const store=new Map(),vec=V(),color=new T.Color(),rot=new T.Euler(),matrix=new T.Matrix4(),normals=new T.Matrix3()
  let parent=root
  function part(g,c,x,y,z,rx=0,ry=0,rz=0,m=0){
@@ -28586,7 +28712,10 @@ function makeStreetCar(){
  }
  const box=(c,x,y,z,w,h,l,rx=0,ry=0,rz=0,m=0)=>{
   const size=Math.min(w,h,l),rounding=c===body?.009:c===tan?.006:.0037
-  const g=size>=.004&&Math.max(w,h,l)>.013?SurfaceKit.roundBox(w,h,l,Math.min(size*.42,rounding)):new T.BoxGeometry(w,h,l)
+  const exterior=parent===door||parent===root&&y<.128&&(Math.abs(z)>.107||Math.abs(x)>.093||l>.255)
+  const pitch=exterior&&Math.max(w,h,l)>.027?(fine?.0105:.015):0
+  const g=size>=.004&&Math.max(w,h,l)>.013?SurfaceKit.roundBox(w,h,l,Math.min(size*.42,rounding),pitch):
+   pitch?new T.BoxGeometry(w,h,l,Math.ceil(w/pitch),Math.ceil(h/pitch),Math.ceil(l/pitch)):new T.BoxGeometry(w,h,l)
   part(g,c,x,y,z,rx,ry,rz,m)
  }
  const windshield=SurfaceKit.glass()
@@ -28619,7 +28748,12 @@ function makeStreetCar(){
  // Rows run from back to front, each row rolls away at the shoulders.
  function skin(rows,tint){
   const g=new T.BufferGeometry(),pos=[],idx=[],n=fine?28:16
-  for(const [z,height,width,drop] of rows){
+  const grid=[rows[0]]
+  for(let j=1;j<rows.length;j++){
+   const a=rows[j-1],b=rows[j],steps=b[1]>.14?1:Math.ceil((b[0]-a[0])/(fine?.007:.010))
+   for(let i=1;i<=steps;i++)grid.push(a.map((v,k)=>v+(b[k]-v)*i/steps))
+  }
+  for(const [z,height,width,drop] of grid){
    for(let i=0;i<=n;i++){
     const f=2*i/n-1,k=pos.length/3
     pos.push(width*f,height-drop*(.39*f*f+.61*f**6),z)
@@ -28632,7 +28766,7 @@ function makeStreetCar(){
  // Separate compound curves on the door and fixed quarter panel. Their
  // highlights move with the opening door. The sill, glass and wheel stay put.
  function doorSkin(q,from,to,pivot){
-  const g=new T.BufferGeometry(),pos=[],idx=[],n=fine?17:8
+  const g=new T.BufferGeometry(),pos=[],idx=[],n=fine?22:15
   const rows=[[.049,.104],[.054,.1061],[.063,.10658],[.071,.10694],[.079,.10722],[.09,.10733],[.099,.10711],[.104,.10688],[.109,.10631],[.112,.1043],[.1132,.101]]
   for(const [h,edge] of rows){
    for(let i=0;i<=n;i++){
@@ -28755,11 +28889,12 @@ function makeStreetCar(){
  sign.fillStyle='#edfaf9';sign.font='bold 22px sans-serif';sign.fillText('S',9,59)
  sign.fillStyle='#172128';sign.font='bold 62px monospace';sign.fillText('SLN 084',47,60)
  const enamel=new T.CanvasTexture(plate);enamel.colorSpace=T.SRGBColorSpace
- const tag=new T.Mesh(new T.PlaneGeometry(.059,.014),new T.MeshStandardMaterial({map:enamel,roughness:.38}))
+ const tag=new T.Mesh(new T.PlaneGeometry(.059,.014,10,3),new T.MeshStandardMaterial({map:enamel,roughness:.38}))
  tag.position.set(0,.071,-.2273);tag.rotation.y=Math.PI;root.add(tag)
- const frontTag=tag.clone()
- frontTag.position.set(0,.055,.229);frontTag.rotation.y=0
+ const frontTag=tag.clone();frontTag.geometry=tag.geometry.clone()
+ frontTag.position.set(0,.055,.229);frontTag.rotation.set(0,0,0)
  root.add(frontTag)
+ crush.push({g:tag.geometry,offset:tag.position,flip:-1},{g:frontTag.geometry,offset:frontTag.position,flip:1})
  box(0x98bcc3,0,.09,-.224,.013,.009,.002)
  box(0x145356,0,.09,-.2255,.008,.006,.002)
  box(ink,0,.124,-.173,.061,.002,.003,.4,0,.08)
@@ -29087,7 +29222,8 @@ function makeStreetCar(){
   const g=new T.BufferGeometry()
   for(const [k,a] of [['position',b.p],['normal',b.n],['color',b.c]])g.setAttribute(k,new T.Float32BufferAttribute(a,3))
   g.setIndex(b.faces)
-  if(group===root)crush.push({pos:g.attributes.position})
+  if(i===0)g.setAttribute('strain',new T.BufferAttribute(new Uint8Array(g.attributes.position.count),1,true))
+  if(group===root||group===door)crush.push({g,offset:group===door?door.position:V(),flip:1,lit:i===1})
   if(b.ranges.length)sections.push({a:g.attributes.color,ranges:b.ranges})
   const mesh=new T.Mesh(g,surfaces[i])
   mesh.castShadow=mesh.receiveShadow=i!==1
@@ -29122,6 +29258,7 @@ function makeStreetCar(){
   return mat.uniforms.intensity
  }
  pool(.34,.64,0,0,0x050b13,false)
+ const beam=[1,1]
  const lights=[-1,1].map(q=>pool(.49,1.26,.106*q,.68,0xffe9b5,true))
  // Working instrument needles and an overhead clock, both from the live trip.
  const needles=[]
@@ -29138,15 +29275,15 @@ function makeStreetCar(){
  mirror.rotation.y=Math.PI;mirror.position.set(0,cabin(.174),.0505);mirror.scale.y=.819;overhead.add(mirror)
  const tailMat=new T.MeshBasicMaterial({color:0xff3621})
  for(const q of [-1,1]){
-  const light=new T.Mesh(new T.BoxGeometry(.04,.004,.001),tailMat)
-  light.position.set(q*.078,.084,-.229);root.add(light);rearLights.push(light)
+  const light=new T.Mesh(new T.BoxGeometry(.04,.004,.001,7,1,1),tailMat)
+  light.position.set(q*.078,.084,-.229);root.add(light);crush.push({g:light.geometry,offset:light.position,flip:1})
  }
  let spin=0,readout='',navTick=null,appearance='',lower=0
  const mixColor=(t,f)=>new T.Color(t).multiplyScalar(f)
- function applyCharacter(){
+ function applyCharacter(force=false){
   const dye=MayorDesk.dye,paint=MayorDesk.paint,skin=MayorDesk.skin,hair=MayorDesk.hair
   const key=String(paint)+dye
-  if(!paint||key===appearance)return
+  if(!paint||!force&&key===appearance)return
   appearance=key
   const palette=[new T.Color(paint),mixColor(paint,.42),mixColor(paint,1.32),new T.Color(dye),mixColor(dye,.46),
    new T.Color(skin),mixColor(skin,1.13),mixColor(skin,.72),new T.Color(hair)]
@@ -29170,38 +29307,64 @@ function makeStreetCar(){
    set.needsUpdate=true
   }
  }
- // Keep pristine vertices for the nose and tail only. Neither the wheel
- // pivots nor the cabin and its moving parts are deformed by an impact.
- let damageStamp=-1
+ // Use the original mesh on every repair and impact. Move even the small
+ // trim and plates in the same body-space field. Wheels, windows and driver
+ // have their own pivots outside this list. No geometry work while cruising.
+ let lastBody,damageStamp='',oldWear=0,oldPaint
  function shapePanels(){
-  const damage=MayorDesk.wear
-  if(damage===damageStamp)return
-  damageStamp=damage
-  const d=MayorDesk.damage(),front=Math.sqrt(d.front*.01),rear=Math.sqrt(d.rear*.01)
-  for(const panel of crush){
-   const {pos}=panel
-   if(!panel.raw&&!damage)continue
-   if(!panel.raw){
-    panel.raw=[]
-    for(let i=0;i<pos.count;i++){
-     const z=pos.getZ(i)
-     if(Math.abs(z)>.128)panel.raw.push(i,pos.getX(i),pos.getY(i),z)
+  const body=MayorDesk.bodywork
+  if(lastBody===body&&oldPaint===appearance)return
+  lastBody=body
+  // A LAN refresh can replace the object without changing its shape.
+  // Two cars with equal total wear need not have the same damaged wing.
+  const damage=MayorDesk.wear,stamp=damage?JSON.stringify(body):''
+  if(damageStamp===stamp&&oldPaint===appearance)return
+  const reset=oldWear>0
+  damageStamp=stamp;oldWear=damage;oldPaint=appearance
+  if(!damage&&!reset)return
+  for(const part of crush){
+   const {position,normal,color,strain}=part.g.attributes
+   if(strain){strain.array.fill(0);strain.needsUpdate=true}
+   if(!part.raw){
+    part.raw=position.array.slice();part.norm=normal.array.slice()
+    if(color)part.tint=color.array.slice()
+   }else{
+    position.array.set(part.raw);normal.array.set(part.norm)
+    if(color){color.array.set(part.tint);color.needsUpdate=true}
+    position.needsUpdate=normal.needsUpdate=true
+   }
+  }
+  applyCharacter(true)
+  beam[0]=beam[1]=1
+  if(!damage)return
+  const bend=CarImpact.field(form,StreetUnits.metres,MayorDesk.damage().hits),p={}
+  for(const i of [0,1])if(bend(i?.075:-.075,.086,.226,p))beam[i]=Math.max(.16,1-p.rub*1.7)
+  for(const part of crush){
+   const {g,raw,offset,flip,norm}=part,{position,normal,color,strain}=g.attributes
+   let changed=false
+   for(let i=0;i<raw.length;i+=3){
+    const x=raw[i]*flip+offset.x,y=raw[i+1]+offset.y,z=raw[i+2]*flip+offset.z
+    if(!bend(x,y,z,p))continue
+    changed=true
+    position.array[i]+=p.x*flip;position.array[i+1]+=p.y;position.array[i+2]+=p.z*flip
+    if(strain)strain.array[i/3]=Math.round(255*p.rub)
+    if(color){
+     // Compressed metal goes dark in the crease, exposed edges lose paint.
+     const scuff=part.lit?0:Math.max(0,p.rub-.62)*.53
+     const shade=part.lit?Math.max(.055,1-2.35*p.rub):1-.94*p.rub
+     for(let j=i;j<i+3;j++)color.array[j]=color.array[j]*shade+scuff
     }
    }
-   const v=panel.raw
-   for(let j=0;j<v.length;j+=4){
-    const i=v[j],x=v[j+1],y=v[j+2],z=v[j+3]
-    const bend=Math.min(1,(Math.abs(z)-.128)/.098)*(z>0?front:rear)
-    const ridge=Math.sin(82*x+16*z+5*y)
-    const hood=Math.sin((Math.abs(z)-.128)*31)
-    pos.setXYZ(i,x+bend*.0035*ridge,y+bend*(.012*hood+.005*ridge-.006),
-     z-Math.sign(z)*bend*(.028+.009*ridge+.004*Math.sin(201*y)))
+   if(!changed)continue
+   g.computeVertexNormals()
+   // Preserve authored highlights (in particular rounded trim and bevels)
+   // where the collision did not reach the mesh.
+   for(let i=0;i<raw.length;i+=3)if(position.array[i]===raw[i]&&position.array[i+1]===raw[i+1]&&position.array[i+2]===raw[i+2]){
+    normal.array[i]=norm[i];normal.array[i+1]=norm[i+1];normal.array[i+2]=norm[i+2]
    }
-   pos.needsUpdate=true
+   position.needsUpdate=normal.needsUpdate=true
+   if(color)color.needsUpdate=true
   }
-  frontTag.position.set(.003*front,.055-.004*front,.229-.025*front);frontTag.rotation.z=.13*front
-  tag.position.set(-.002*rear,.071-.005*rear,-.2273+.022*rear);tag.rotation.z=-.17*rear
-  for(const lamp of rearLights)lamp.position.z=-.229+.026*rear
  }
  const armAxis=V(0,1,0),toward=V()
  function update(angle,steer,distance,night,driver,speed,yaw,hour,braking,frame,blend,dt=1/60){
@@ -29229,7 +29392,7 @@ function makeStreetCar(){
    navigation.fillStyle='#aedbcd';navigation.font='600 26px system-ui'
    navigation.textAlign='right';navigation.fillText(frame.label,259,174,117)
    navigation.textAlign='left';navigation.fillStyle='#577079';navigation.fillRect(269,152,2,25)
-   navigation.fillStyle='#ffbf77';navigation.fillText(StreetUnits.gear(speed,frame,trip.reverse),280,174,36)
+   navigation.fillStyle='#ffbf77';navigation.fillText(StreetUnits.gear(speed,frame),280,174,36)
    mini.needsUpdate=true
   }
   const cabin=driver&&!trip.chase&&!trip.lookingBack
@@ -29265,9 +29428,75 @@ function makeStreetCar(){
    ax.position.y=.04+Math.min(.024,Math.max(-.029,travel))
    contactLevels.setComponent(index,Math.min(.075,Math.max(-.075,travel)))
   }
-  for(const l of lights)l.value=driver?.075*night:0
+  for(let i=0;i<2;i++)lights[i].value=driver?.075*night*beam[i]:0
  }
- return {root,update}
+ function inspect(canvas,hit){
+  applyCharacter();shapePanels()
+  // Copy only transforms. Geometry and paint are the actual street car.
+  // Render into a small texture on demand, using the game's GL context.
+  const model=root.clone(true),stage=new T.Scene(),ctx=canvas.getContext('2d')
+  model.position.set(0,0,0);model.rotation.set(0,0,0);model.visible=true
+  for(const child of model.children)if(child.renderOrder===7)child.visible=false
+  const {width:w,height:h}=canvas
+  const key=new T.DirectionalLight(0xffedd0,2.32),fill=new T.DirectionalLight(0xabcaff,1.87)
+  stage.add(model,key,fill,new T.HemisphereLight(0xecf2ff,0xbca298,1.56))
+  const lens=new T.PerspectiveCamera(29,w/h,.02,3)
+  const start=Math.atan2(.76*hit.x,hit.z)+(Math.abs(hit.x)<110?.29:0)
+  let angle=start,lift=.32,frame,drag,detail=false
+  const target=new T.WebGLRenderTarget(w,h,{samples:renderer.capabilities.isWebGL2?2:0})
+  target.texture.colorSpace=T.SRGBColorSpace
+  const rgba=new Uint8Array(w*h*4),pixels=ctx.createImageData(w,h)
+  function draw(){
+   frame=0
+   if(!canvas.isConnected||!dlg.open||renderer.getContext().isContextLost())return
+   const sn=Math.sin(angle),cs=Math.cos(angle)
+   const distance=detail?.307:.502+Math.abs(cs)*.075+Math.max(0,lift-.33)*.39
+   const r=distance*Math.cos(lift)
+   const x=detail?.059*sn:0,z=detail?.131*cs:0,y=detail?.056:.057
+   lens.position.set(x+sn*r,y+distance*Math.sin(lift),z+cs*r)
+   lens.lookAt(x,y,z)
+   key.position.set(sn*.85-cs*.54,1.26,cs*.85+sn*.54)
+   fill.position.set(cs-sn,.73,-sn-cs)
+   const prev=renderer.getRenderTarget(),bg=renderer.getClearColor(new T.Color()),alpha=renderer.getClearAlpha()
+   try{
+    renderer.setRenderTarget(target);renderer.setClearColor(0,0)
+    renderer.clear();renderer.render(stage,lens)
+    renderer.readRenderTargetPixels(target,0,0,w,h,rgba)
+   }finally{
+    renderer.setRenderTarget(prev);renderer.setClearColor(bg,alpha)
+   }
+   for(let j=0;j<h;j++)pixels.data.set(rgba.subarray(j*w*4,(j+1)*w*4),(h-1-j)*w*4)
+   ctx.putImageData(pixels,0,0)
+  }
+  function change(dx,dy=0){
+   angle+=dx;lift=Math.max(.055,Math.min(.72,lift+dy))
+   if(!frame)frame=requestAnimationFrame(draw)
+  }
+  canvas.onpointerdown=e=>{
+   if(drag)return
+   canvas.setPointerCapture(e.pointerId);drag={id:e.pointerId,x:e.clientX,y:e.clientY}
+  }
+  canvas.onpointermove=e=>{
+   if(drag?.id!==e.pointerId)return
+   change((drag.x-e.clientX)*5/canvas.clientWidth,(e.clientY-drag.y)*1.6/canvas.clientHeight)
+   drag.x=e.clientX;drag.y=e.clientY
+  }
+  canvas.onpointerup=canvas.onlostpointercapture=canvas.onpointercancel=e=>{if(drag?.id===e.pointerId)drag=null}
+  canvas.onkeydown=e=>{
+   if(!['ArrowLeft','ArrowRight','Home'].includes(e.key))return
+   e.preventDefault();e.stopPropagation()
+   if(e.key==='Home')lift=.32
+   change(e.key==='Home'?start-angle:e.key==='ArrowLeft'?-.25:.25)
+  }
+  draw()
+  return {turn:q=>change(q),zoom(){
+   detail=!detail
+   if(detail){angle=start;lift=.28}
+   change(0)
+   return detail
+  },close(){cancelAnimationFrame(frame);target.dispose()}}
+ }
+ return {root,update,inspect}
 }
 // The cadastral builder uses distinct heights to identify overlapping
 // paint and structural passes. Resolve them into one physical surface
@@ -29405,7 +29634,7 @@ function terrainContact(d,soilOnly=false){
   for(const tree of at(x,z).trees)if((x-tree.x)**2+(z-tree.z)**2<1.82)return true
   return false
  }
- return {height,strikes,wooded,trunks,base}
+ return {height,strikes,wooded,trunks,base,solids:(x,z)=>at(x,z).solid}
 }
 // One district-space alignment for the excavation, lining, lighting, rain
 // shelter and vehicle clearance. All distances include the spherical grade.
@@ -29517,6 +29746,23 @@ const MountainRoad=(()=>{
   }
   const a=offset(p,x,z)
   return a>p.width-.018-r&&a<p.width+(t<p.lo+.27||t>p.hi-.27?.112:.049)+r
+ }
+ // Collision rectangles share the inner surface, portal thickness and wings
+ // of wall(). Bumpers can hit the end face as well as the long side.
+ function colliders(p){
+  const boxes=[],{x:ux,z:uz}=p.axis
+  function part(side,start,end,inner,outer){
+   const t=(start+end)*.5,q=side*(p.width+(inner+outer)*.5)
+   const w=(outer-inner)*.5,h=(end-start)*.5
+   boxes.push({x:p.mid.x+ux*t+uz*q,z:p.mid.z+uz*t-ux*q,ux,uz,w,h,r:Math.hypot(w,h)})
+  }
+  for(const side of [-1,1]){
+   part(side,p.lo,p.hi,-.018,.049)
+   part(side,p.lo,p.lo+.27,.049,.112)
+   part(side,p.hi-.27,p.hi,.049,.112)
+  }
+  for(const q of p.wings||[])part(q.side,q.start,q.end,.006,.07)
+  return boxes
  }
  function shelter(p,x,z){
   if(!p||offset(p,x,z)>p.width)return 0
@@ -29700,8 +29946,178 @@ const MountainRoad=(()=>{
   shell.receiveShadow=true
   group.add(shell,new T.Mesh(geo,new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide})))
  }
- return {survey,approaches,attach,shade,cleared,wall,shelter,weather,bind,prime}
+ return {survey,approaches,attach,shade,cleared,wall,colliders,shelter,weather,bind,prime}
 })()
+// Collision frame: metres are converted at the physics boundary. In the car
+// frame +X points left, +Z points forward. The normal points INTO the obstacle.
+const CarImpact=(()=>{
+ const abs=Math.abs,min=Math.min,max=Math.max,clamp=(v,r)=>max(-r,min(r,v))
+ function hull(form){
+  const w=form.w*.5,l=form.l*.5,range=Math.hypot(w,l)
+  function hit(x,z,nx,nz,depth,width){
+   return {x:clamp(x/w,1),z:clamp(z/l,1),nx,nz,depth,width:min(1,width/(2*w))}
+  }
+  // A circle against a rectangle, or the closest point in the local metric
+  // of a fallen trunk/oblong boulder. A side swipe belongs to the door, even
+  // between the old axle probes. The normal at a rounded edge is continuous.
+  function round(o,x,z,s,c){
+   const r=o.pole?(o.radius??.009):o.r
+   const dx=o.x-x,dz=o.z-z
+   if(dx*dx+dz*dz>=(r+range)**2)return
+   const a=dx*c-dz*s,b=dx*s+dz*c
+   let u=clamp(a,w),v=clamp(b,l)
+   if(u===a&&v===b){
+    const side=w-abs(a)<l-abs(b),q=Math.sign(side?a:b)||1
+    return hit(side?w*q:a,side?b:l*q,side?q:0,side?0:q,r+min(w-abs(a),l-abs(b)),r)
+   }
+   let xx=1,xz=0,zz=1
+   if(o.short>0){
+    const cs=o.cs*c+o.sn*s,sn=o.sn*c-o.cs*s,k=(r/o.short)**2-1
+    xx+=sn*sn*k;xz=cs*sn*k;zz+=cs*cs*k
+    // Minimise on each candidate edge. The unrestricted minimum (the
+    // obstacle centre) is already known to be outside the car.
+    let best=Infinity
+    for(let j=0;j<4;j++){
+     const p=j===0?w:-w,q=j===2?l:-l
+     const i=j<2?p:clamp(a-xz*(q-b)/xx,w)
+     const t=j<2?clamp(b-xz*(p-a)/zz,l):q
+     const d=xx*(i-a)**2+2*xz*(i-a)*(t-b)+zz*(t-b)**2
+     if(d<best){u=i;v=t;best=d}
+    }
+   }
+   const fx=(a-u)*xx+(b-v)*xz,fz=(b-v)*zz+(a-u)*xz
+   const sq=fx*(a-u)+fz*(b-v)
+   if(sq>=r*r)return
+   const len=Math.hypot(fx,fz)||1
+   return hit(u,v,fx/len,fz/len,(r-Math.sqrt(sq))*Math.sqrt(sq)/len,r)
+  }
+  // Separating axes of the vehicle and the oriented building, car or wall.
+  // Project the two facing features on the contact tangent and clip them.
+  // Parallel faces use the midpoint of their common segment. At an angle
+  // the segment collapses to the actual corner that touches first.
+  function box(o,x,z,s,c){
+   const dx=o.x-x,dz=o.z-z
+   if(dx*dx+dz*dz>(range+o.r)**2)return
+   const a=dx*c-dz*s,b=dx*s+dz*c
+   const u=o.uz*c+o.ux*s,v=o.uz*s-o.ux*c,cu=abs(u),cv=abs(v)
+   const px=w+cu*o.w+cv*o.h-abs(a)
+   if(px<=0)return
+   const pz=l+cv*o.w+cu*o.h-abs(b)
+   if(pz<=0)return
+   const t=a*u+b*v,y=b*u-a*v
+   const pu=o.w+cu*w+cv*l-abs(t),pv=o.h+cv*w+cu*l-abs(y)
+   const depth=min(px,pz,pu,pv)
+   if(depth<=0)return
+   let nx,nz
+   if(depth===px){nx=Math.sign(a)||1;nz=0}
+   else if(depth===pz){nx=0;nz=Math.sign(b)||1}
+   else if(depth===pu){const q=Math.sign(t)||1;nx=q*u;nz=q*v}
+   else{const q=Math.sign(y)||1;nx=-q*v;nz=q*u}
+   const an=nx*u+nz*v,bn=nz*u-nx*v
+   // A few millimetres of compliance avoid a sudden jump from the centre
+   // to a corner caused by round-off in nearly parallel walls.
+   const sign=(n,r)=>abs(n)*r<.001?0:Math.sign(n)
+   const ax=sign(nx,w),az=sign(nz,l),bu=sign(an,o.w),bv=sign(bn,o.h)
+   const base=-nz*ax*w+nx*az*l,edge=-nz*a+nx*b+bn*bu*o.w-an*bv*o.h
+   const ha=(!ax?abs(nz)*w:0)+(!az?abs(nx)*l:0)
+   const hb=(!bu?abs(bn)*o.w:0)+(!bv?abs(an)*o.h:0)
+   const lo=max(base-ha,edge-hb),hi=min(base+ha,edge+hb)
+   const mid=base+clamp((lo+hi)*.5-base,ha),n=abs(nx)*w+abs(nz)*l
+   return hit(nx*n-nz*mid,nz*n+nx*mid,nx,nz,depth,max(0,hi-lo))
+  }
+  // Never trap a driver if a moving body or streamed prop entered the car.
+  // An outward increment is legal, but cannot cross the obstacle.
+  function contact(o,x,z,s,c,old){
+   const test=o.ux!=null&&o.w!=null&&o.h!=null?box:round
+   const h=test(o,x,z,s,c)
+   if(!h)return
+   if(old){
+    const prev=test(o,old.x,old.z,Math.sin(old.yaw),Math.cos(old.yaw))
+    if(prev&&prev.depth>=h.depth-1e-9)return
+   }
+   h.vx=o.vx||0;h.vz=o.vz||0;h.person=!!o.person
+   return h
+  }
+  return contact
+ }
+ function event(hit,form,metres,yaw,forward,side,omega){
+  const sn=Math.sin(yaw),cs=Math.cos(yaw)
+  const x=hit.x*form.w*metres*.5,z=hit.z*form.l*metres*.5
+  const vx=side+omega*z-(hit.vx*cs-hit.vz*sn)*metres
+  const vz=forward-omega*x-(hit.vx*sn+hit.vz*cs)*metres
+  const closing=max(0,vx*hit.nx+vz*hit.nz)
+  // The normal component does work on the panel. A glancing blow sheds
+  // most energy tangentially. An offset impulse also spins the vehicle.
+  const arm=z*hit.nx-x*hit.nz,inertia=(form.w**2+form.l**2)*metres**2/12
+  const effective=closing/Math.sqrt(1+arm*arm/inertia)
+  const reverse=forward<0,own=Math.hypot(forward,side)
+  const km=min(reverse?23:141,Math.round(min(effective,own*1.36)*3.6))
+  const q=n=>Math.round(n*1000)||0
+  return {km:reverse?-km:km,x:q(hit.x),z:q(hit.z),nx:q(hit.nx),nz:q(hit.nz),width:q(hit.width)}
+ }
+ // A permanent displacement field in metres, sampled by every exterior
+ // panel including trim and lights. The passenger cell and wheel anchors
+ // stay rigid. Sample only on a new damage revision or a change of paint.
+ const smooth=t=>(t=min(1,max(0,t)),t*t*(3-2*t))
+ function field(form,metres,hits){
+  const sx=form.cross*metres,sz=form.body*metres
+  const zones=hits.map(h=>{
+   const nx=h.nx*.001,nz=h.nz*.001
+   const f=Math.sqrt(h.loss/h.full),speed=abs(h.km)
+   const level=min(1,(speed-9)/105),force=f*level
+   const span=.285+.68*Math.sqrt(level)
+   return {nx,nz,x:.1075*sx*h.x*.001,z:.228*sz*h.z*.001,
+    pad:.00076*h.width,span,range:.39+.8*Math.sqrt(level),
+    force,depth:f*(1-Math.exp(-(speed-10)*.014))*(1-.19*h.width*.001)}
+  })
+  return function bend(x,y,z,p){
+   if(y<.013||y>.136||abs(x)<.066&&abs(z)<.098)return false
+   const upper=smooth((y-.067)/.036)
+   const door=smooth((abs(x)-.066)/.038)*smooth((.115-y)/.019)
+   const end=smooth((abs(z)-.098)/.087)*smooth((.136-y)/.019)
+   const shell=max(door,end)
+   if(!shell)return false
+   let dx=0,dy=0,dz=0,wear=0
+   for(const h of zones){
+    const u=x*sx-h.x,v=z*sz-h.z
+    const across=u*h.nz-v*h.nx,into=-u*h.nx-v*h.nz
+    const q=max(0,abs(across)-h.pad)/h.span
+    const r=abs(into)/h.range
+    if(q>=1||r>=1)continue
+    // Most of a wall bears on a broad, flat section. A post presses
+    // deeper into a narrow strip. Creases are continuous across seams.
+    const edge=smooth(1-q),compression=smooth(1-r)
+    const k=edge*compression*h.depth*shell
+    if(k<=.00001)continue
+    // A primary V-fold sits behind the impact, then a weaker return
+    // crease. Vary the shoulders with the contact, without periodic
+    // ripples in straight trim or along the whole of a broad bumper.
+    const a=across+.13*into+.08*h.x,flank=abs(a)
+    const peak=.13+.26*h.depth+.09*flank-.07*a
+    const ridge=max(0,1-abs(into-peak)/.19)
+    const seam=max(0,1-abs(flank-.19*into-.116)/.17)
+    const buckle=ridge*(.77+.23*seam)-.26*max(0,1-abs(into-peak-.21)/.11)
+    const push=k*(.985+.068*buckle+.051*seam)
+    dx-=h.nx*push*.209
+    dz-=h.nz*push*(z>0?.73:.53)
+    dy+=k*(upper*(.061+.409*buckle)*end-.045+.052*seam-.067*flank)
+    dx+=h.nz*across*k*(.063+.053*ridge)
+    dz-=h.nx*across*k*.045
+    wear=max(wear,k*(.53+.68*seam+.41*ridge)*(.72+.52*h.force))
+   }
+   if(!wear)return false
+   // Repeated blows cannot push a panel into the seats or the ground.
+   p.x=clamp(dx/sx,.029)
+   const shoulder=smooth((abs(x)-.071)/.034)*smooth((.102-y)/.028)
+   p.z=clamp(dz/sz,min(.080-.035*shoulder,max(.008,abs(z)-.103)))
+   p.y=max(.02-y,clamp(dy/sx,.033))
+   p.rub=min(1,wear)
+   return true
+  }
+ }
+ return {hull,event,field}
+})()
+if(typeof module!=='undefined')module.exports=CarImpact
 // Two axle bicycle dynamics. Forward is local +Z, left is local +X.
 // A district is stored in plot coordinates. Use the same conversion for
 // the rendered scene, SI forces, survey areas, and the pedestrian.
@@ -29711,7 +30127,7 @@ const StreetUnits=(()=>{
  const local=length=>length/metres
  const speed=v=>Math.round(Math.abs(v)*metres*3.6)
  const gears=['D1','D2','D3','D4','D5']
- const gear=(v,frame,reverse)=>v<local(-.15)?'R':v>local(.15)?gears[frame.range||0]:reverse?'R':'P'
+ const gear=(v,frame)=>v<local(-.04)?'R':v>local(.04)?gears[frame.range||0]:'P'
  // Roadster mesh is authored in body space. Keep the axles, cabin,
  // headlamps and collision hull in the same coordinate system.
  // Length stays constant. The tyre shoulders and arches (not the
@@ -29822,10 +30238,13 @@ const DrivePhysics=(()=>{
   const delta=s.steer,sn=Math.sin(delta),cs=Math.cos(delta)
   // Each axle can use only the traction left after braking. The rear
   // handbrake lowers side grip and permits a short, controllable slide.
-  const opposing=throttle*v<-.05
-  if(opposing&&throttle<0)f.reverseDelay=.17
-  else f.reverseDelay=Math.max(0,f.reverseDelay-h)
-  f.brake=brake||hand||opposing
+  // Direction changes go through a short, observable stop. Releasing
+  // the arrow clears the intent, so braking cannot queue a later launch.
+  const opposing=throttle*v<0
+  if(opposing)f.reverseDelay=.185
+  else f.reverseDelay=throttle?Math.max(0,f.reverseDelay-h):0
+  const holding=!!(throttle&&f.reverseDelay>0&&!opposing)
+  f.brake=!!(brake||hand||opposing||holding)
   const frontLoad=max(.54-.011*f.ax,.42,.67)
   const frontMax=g*frontLoad*f.frontMu*(brake?.59:opposing?.81:1)
   const rearMax=g*(1-frontLoad)*f.rearMu*(hand?.21:brake?.57:1)
@@ -29842,16 +30261,16 @@ const DrivePhysics=(()=>{
   const highway=max((speed-14)/10,0,1)
   const resistance=f.rollDrag+(.0047-.00354*highway)*v*v+f.bog*(speed+.096*v*v)
   const power=throttle>0?6.39/(1+(.053-.016*highway)*speed)*(1-.44*damage):3.36
-  const input=brake||opposing||throttle<0&&f.reverseDelay?0:throttle
+  const input=brake||opposing||holding?0:throttle
   powertrain(f,h,v,input)
   let thrust=input*Math.min(power,traction*g*.87)
-  const decel=brake?g*traction*.99:opposing?g*traction*.82:hand?4.55*traction:0
+  const decel=brake||opposing||holding?g*traction*.99:hand?4.55*traction:0
   const gripLoss=sn*fy1-vy*w
   thrust-=g*Math.sin(max(f.grade-f.levelPitch,-.61,.61))
   let next=v+(thrust-gripLoss)*h
   next=Math.sign(next)*Math.max(0,Math.abs(next)-(resistance+decel)*h)
   if((brake||!input||hand)&&speed<.12&&Math.abs(thrust)<1.42)next=0
-  if(opposing&&v*next<0)next=0
+  if(holding||opposing&&(v*next<=0||Math.abs(next)<.045)||brake&&speed<.045)next=0
   if(f.lock>0&&Math.sign(input)===f.into)next=0
   // Allow coasting down to the damaged limit after a state update.
   const limit=39-23*damage
@@ -29887,6 +30306,17 @@ const DrivePhysics=(()=>{
     f.collisionSpeed=Math.hypot(next,side)
     f.into=Math.sign(next);f.lock=.117
     f.impact=f.collisionSpeed
+    const contact=d.barrier.contact
+    f.strike=null
+    if(contact&&!contact.person){
+     const impact=typeof module==='undefined'?CarImpact:require('./impact.js')
+     f.strike=impact.event(contact,car,meters,yaw,next,side,omega)
+    }
+    if(f.strike){
+     const kick=Math.min(1,Math.abs(f.strike.km)/72)
+     f.pitchV-=1.43*kick*contact.nz
+     f.rollV+=kick*(contact.nx*1.5+contact.x*.56)
+    }
     f.shock=Math.min(1,speed*.096)
     f.ax=-Math.sign(next)*Math.min(8,speed*1.6)
     next=side=omega=0
@@ -29903,9 +30333,9 @@ const DrivePhysics=(()=>{
   suspension(f,h)
  }
  function pause(s){
-  if(s.chassis)Object.assign(s.chassis,{lat:0,omega:0,ax:0,ay:0,brake:false,skid:0,lock:0,range:0,load:0,shifting:0,rpm:832})
+  if(s.chassis)Object.assign(s.chassis,{lat:0,omega:0,ax:0,ay:0,brake:false,skid:0,lock:0,reverseDelay:0,range:0,load:0,shifting:0,rpm:832})
  }
- return {step,create,suspension,pause,meters,wheels,grip}
+ return {step,create,suspension,pause,meters,wheels,grip,car}
 })()
 if(typeof module!=='undefined'&&module.exports)module.exports=DrivePhysics
 // Dimensions of anything touched by a resident are in metres. A building can
@@ -30163,7 +30593,7 @@ function streetDistrict(d){
  const garden=d.gardens,gardenCount=d.gardenStones?.length,build=d.buildings
  const exits=d.exits.slice(),changed=()=>garden!==d.gardens||gardenCount!==d.gardenStones?.length||build!==d.buildings||range!==d.range?.geometry||woods!==d.woodsGroup||roadMesh!==d.pavement||park!==d.parkSurface||
   exits.length!==d.exits.length||d.exits.some((p,i)=>p!==exits[i])
- const grid=new Map(),roads=[],sites=[],bodies=[],inverse=d.root.matrix.clone().invert()
+ const grid=new Map(),roads=[],sites=[],bodies=[],moving=[],inverse=d.root.matrix.clone().invert()
  const track=(a,b,level,ramp=false)=>{
   const x=b.x-a.x,z=b.z-a.z,len=Math.hypot(x,z)
   if(len<.02)return
@@ -30357,7 +30787,7 @@ function streetDistrict(d){
    }
  }
  for(const b of wallsBySite)remember(b,b.r+.21)
- for(const b of steps){b.step=true;remember(b,Math.hypot(b.w,b.h)+.059)}
+ for(const b of steps){b.step=true;remember(b,Math.hypot(b.w,b.h)+(b.platform?.21:.059))}
  let storedPoles=0
  function indexPoles(){
   for(const p of poles)remember({x:p.x,z:p.z,radius:p.radius,pole:true},.25)
@@ -30383,7 +30813,7 @@ function streetDistrict(d){
   return !!terrain.strikes(x,z,r)
  }
  function traffic(){
-  bodies.length=0
+  moving.length=bodies.length=0
   if(d._fx?.roadPts?.length&&(d._fx.roadPts.length+(d.signalLamps?.length||0))!==storedPoles){
    for(const p of d._fx.roadPts)if(!poles.includes(p)){
     poles.push(p);remember({x:p.x,z:p.z,pole:true},.25)
@@ -30395,6 +30825,7 @@ function streetDistrict(d){
    const dog=p.parkTrip?.dog&&p.dogPosition
    if(dog)bodies.push({x:dog.x,z:dog.z,r:StreetUnits.local(.182),person:true})
   }
+  for(const p of bodies)moving.push(p)
   for(const v of [...(d.fleet?.vehicles||[]),...worldVehicles]){
    const p=v.pose||v.visitPose
    if(!p||v.parked&&!v.visitPose||v.indoor&&!v.visitPose||p.distanceToSquared(target)>6400)continue
@@ -30402,6 +30833,8 @@ function streetDistrict(d){
    const f=p.f.clone().transformDirection(inverse)
    const radius=(v.w||.16)*.5,span=Math.max(0,(v.l||.44)-radius*1.72)
    const n=Math.max(2,Math.ceil(span/radius)+1)
+   const len=Math.hypot(f.x,f.z)||1,h=(v.l||.44)*.5
+   moving.push({x:q.x,z:q.z,ux:f.x/len,uz:f.z/len,w:radius,h,r:Math.hypot(radius,h),vx:f.x*(v.speed||0),vz:f.z*(v.speed||0)})
    for(let i=0;i<n;i++){
     const t=(i/(n-1)-.5)*span
     bodies.push({x:q.x+t*f.x,z:q.z+t*f.z,r:radius,vx:f.x*(v.speed||0),vz:f.z*(v.speed||0)})
@@ -30452,15 +30885,39 @@ function streetDistrict(d){
   const c=hitCell(globalPoint(d.c,V(x,0,z)))
   return c!==d.c&&c.r>=0?c:null
  }
+ const collide=CarImpact.hull(form)
+ let lining,wingCount
  function barrier(x,z,yaw,old){
   barrier.contact=null
-  const sn=Math.sin(yaw),cs=Math.cos(yaw),os=old&&Math.sin(old.yaw),oc=old&&Math.cos(old.yaw)
-  for(const t of samples){
+  const sn=Math.sin(yaw),cs=Math.cos(yaw)
+  // All three static bins include the half diagonal of the player's car.
+  // Keep the same narrow collision test for driving and finding parking.
+  const walls=objects.get(Math.floor(x)*65536+Math.floor(z))||empty
+  for(const o of walls){
+   if(o.step&&!o.platform||o.gate&&o.gate.open>=.75)continue
+   const h=collide(o,x,z,sn,cs,old)
+   if(h){barrier.contact=h;return 'solid'}
+  }
+  for(const o of terrain.solids(x,z)){
+   const h=collide(o,x,z,sn,cs,old)
+   if(h){barrier.contact=h;return 'solid'}
+  }
+  if(d.pass){
+   if(!lining||wingCount!==d.pass.wings?.length){
+    lining=MountainRoad.colliders(d.pass);wingCount=d.pass.wings?.length
+   }
+   for(const o of lining){
+    const h=collide(o,x,z,sn,cs,old)
+    if(h){barrier.contact=h;return 'solid'}
+   }
+  }
+  for(const o of moving){
+   const h=collide(o,x,z,sn,cs,old)
+   if(h){barrier.contact=h;return 'traffic'}
+  }
+  if(d.channel||d.lake)for(const t of samples){
    const a=x+t*sn,b=z+t*cs
-   if(walls(a,b,form.w*.476,true))return 'solid'
-   const other=busy(a,b,form.w*.495,old&&{x:old.x+t*os,z:old.z+t*oc})
-   if(other){barrier.contact=other;return 'traffic'}
-   if((d.channel||d.lake)&&waterGap(d,a,b,.19)<.12&&!pavement(a,b,.023))return 'water'
+   if(waterGap(d,a,b,.19)<.12&&!pavement(a,b,.023))return 'water'
   }
   if(!inside(x,z)&&(!old||!neighbour(x,z)))return 'coast'
   return ''
@@ -31638,6 +32095,122 @@ function tyreTraces(parent){
  }
  return {reset,update}
 }
+// Fullscreen is a user gesture. A Home Screen launch can instead run the
+// whole world (map and street) without a browser toolbar on iPhone.
+const FullView=(()=>{
+ const root=document.documentElement
+ const active=()=>!!(document.fullscreenElement||document.webkitFullscreenElement)
+ const app=()=>!!navigator.standalone||matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches&&!active()
+ const available=()=>!!(document.fullscreenEnabled&&root.requestFullscreen||document.webkitFullscreenEnabled&&root.webkitRequestFullscreen)
+ const title=()=>active()?'Свернуть экран':app()?'Запуск с иконки':'На весь экран'
+ let control
+ function paint(){
+  if(!control)return
+  control.hidden=app()
+  control.title=title();control.setAttribute('aria-label',title())
+  control.setAttribute('aria-pressed',String(active()))
+  const path=active()?'M3 8h5V3m8 0v5h5M3 16h5v5m8 0v-5h5':'M3 9V4h5m8 0h5v5M3 15v5h5m8 0h5v-5'
+  control.innerHTML='<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+path+'"/></svg>'
+ }
+ async function toggle(){
+  if(!active()&&!available()||app())return MayorDesk.screenGuide()
+  if(dlg.open)dlg.close()
+  try{
+   if(active())await (document.exitFullscreen||document.webkitExitFullscreen).call(document)
+   else if(document.fullscreenEnabled&&root.requestFullscreen)await root.requestFullscreen({navigationUI:'hide'})
+   else await root.webkitRequestFullscreen()
+   paint()
+  }catch{MayorDesk.screenGuide()}
+ }
+ function install(button){
+  control=button
+  button.onclick=toggle
+  document.addEventListener('fullscreenchange',paint)
+  document.addEventListener('webkitfullscreenchange',paint)
+  window.addEventListener('pageshow',paint)
+  paint()
+ }
+ const format='selene.solo.1',limit=8*1024*1024
+ function download(){
+  const blob=new Blob([JSON.stringify({format,world:s})],{type:'application/json'})
+  const link=document.createElement('a')
+  link.href=URL.createObjectURL(blob)
+  link.download='SELENE-'+new Date().toISOString().slice(0,10)+'.json'
+  document.body.append(link);link.click();link.remove()
+  setTimeout(()=>URL.revokeObjectURL(link.href),60000)
+ }
+ // Accept only a solo world. Never import browser settings or LAN credentials.
+ function readCopy(text){
+  const file=JSON.parse(text,(k,v)=>{
+   if(['__proto__','prototype','constructor'].includes(k)||/[<>"`]/.test(k)||
+      typeof v==='string'&&/[<>"`]/.test(v)||typeof v==='number'&&!Number.isFinite(v))throw Error()
+   return v
+  })
+  const w=file.world,ids=w?.players?.me?.ids
+  if(file.format!==format||!Array.isArray(ids)||!ids.length||w.players.me.bot||
+   !Array.isArray(w.log)||!Array.isArray(w.donors)||
+   !Number.isFinite(w.pool)||Array.isArray(w.towns))throw Error()
+  for(const [id,p] of Object.entries(w.players)){
+   if(id!=='me'&&(!/^npc\d+$/.test(id)||!p.bot)||!Array.isArray(p.ids)||
+     !p.ids.every(i=>Number.isInteger(i)&&w.towns[i]?.id===i))throw Error()
+   const m=p.mayor
+   if(!m||!Number.isFinite(m.wallet)||!Number.isFinite(m.fuel)||!p.ids.includes(m.home))throw Error()
+   if(m.bodywork?.hits){
+    const {hits,front,rear}=m.bodywork
+    if(!Array.isArray(hits)||hits.length>16||!hits.every(h=>E.life.impact(h)&&Number.isInteger(h.loss)&&
+      h.loss>0&&Number.isInteger(h.full)&&h.full>=h.loss)||hits.reduce((n,h)=>n+h.loss,0)!==front+rear)throw Error()
+   }
+  }
+  for(const [i,t] of Object.entries(w.towns)){
+   if(String(t.id)!==i||!byId.has(t.id)||!Number.isInteger(t.day)||!Number.isFinite(t.cash)||
+    !Array.isArray(t.lots)||t.lots.length<E.capacity(t.id)||!t.lots.every(a=>Array.isArray(a)&&
+     Number.isInteger(a[0])&&a[0]>=0&&a[0]<E.types.length&&Number.isInteger(a[1])))throw Error()
+  }
+  return E.migrateWorld(w)
+ }
+ function vacant(){
+  try{
+   return !online&&!me()?.ids?.length&&!JSON.parse(localStorage.getItem(key))?.players?.me?.ids?.length
+  }catch{return false}
+ }
+ function transfer(b){
+  if(online)return
+  const has=!!me()?.ids?.length
+  if(!has&&!vacant())return
+  const p=document.createElement('div')
+  p.className='cdTransfer';b.append(p)
+  const status=document.createElement('p')
+  status.className='cdHint';status.setAttribute('role','status');p.append(status)
+  status.textContent=has?'В Safari и на экране «Домой» могут быть разные сохранения. Скачай копию, затем открой её из меню часов в новой игре.':'Есть сохранение из другой версии запуска? Выбери свой файл SELENE до основания первого города.'
+  if(has){btn(p,'Скачать копию мира',download,'cdSoft').dataset.cd='saveCopy';return}
+  const input=document.createElement('input')
+  input.type='file';input.hidden=true;input.accept='.json,application/json';p.append(input)
+  const pick=btn(p,'Выбрать копию мира',()=>input.click(),'cdSoft')
+  pick.dataset.cd='pickCopy'
+  let copy
+  const start=btn(p,'Открыть мир',()=>{
+   if(!copy||!vacant()){status.textContent='В этой игре уже есть сохранение. Импорт отменён.';return}
+   try{localStorage.setItem(key,JSON.stringify(copy))}
+   catch{status.textContent='Не удалось записать копию. Проверь свободное место.';return}
+   location.reload()
+  },'cdPrimary')
+  start.dataset.cd='loadCopy';start.hidden=true
+  input.onchange=async()=>{
+   const file=input.files?.[0];input.value=''
+   if(!file)return
+   start.hidden=true;pick.disabled=true;copy=null
+   try{
+    if(file.size>limit)throw Error()
+    copy=readCopy(await file.text())
+    const ids=copy.players.me.ids,home=ids[0]
+    status.textContent=nameOf(home)+' · день '+copy.towns[home].day+' · городов '+ids.length+'. Игра откроется заново.'
+    start.hidden=false
+   }catch{status.textContent='Не удалось прочитать мир. Выбери файл SELENE в формате JSON.'}
+   finally{pick.disabled=false}
+  }
+ }
+ return {install,title,available,toggle,app,active,transfer}
+})()
 // A local street visit. The mayor's camera and economy remain independent;
 // every trip uses the current town tile and returns to the prior map view.
 const StreetPlay=(()=>{
@@ -31764,9 +32337,9 @@ const StreetPlay=(()=>{
     <button id="walkJump" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 11l7-7 7 7M12 4v13M5 21h14"/></svg>Прыжок</button>
     <button id="driveLeft" class="driveKey direction" aria-label="Поворот налево" data-motion="KeyA" hidden><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
     <button id="driveRight" class="driveKey direction" aria-label="Поворот направо" data-motion="KeyD" hidden><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
-    <button id="driveMode" class="driveKey" aria-label="Переключить на задний ход" hidden>D ⇄ R</button>
-    <button id="walkBrake" class="driveKey pedal" data-motion="Space" hidden><svg viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="3"/><path d="M7 10v4m5-4v4m5-4v4"/></svg>Тормоз</button>
-    <button id="driveGas" class="driveKey pedal" data-motion="Pedal" hidden><svg viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M10 6v12m4-12v12"/></svg><span>Газ</span></button>`
+    <button id="driveBack" class="driveKey pedal" aria-label="Тормозить, затем ехать назад" data-motion="KeyS" hidden><svg viewBox="0 0 24 24"><path d="M12 3v17M5 13l7 7 7-7"/></svg></button>
+    <button id="driveForward" class="driveKey pedal" aria-label="Ехать вперёд" data-motion="KeyW" hidden><svg viewBox="0 0 24 24"><path d="M12 21V4M5 11l7-7 7 7"/></svg></button>
+    <button id="walkScreen" aria-label="На весь экран" title="На весь экран"></button>`
   document.body.append(enter,hud)
   Rooms.install({release,refresh,msg,carModel:()=>vehicle.root,skyAt:(eye,day)=>sky.update(eye,day)})
   installStick($('#walkPad'))
@@ -31780,13 +32353,7 @@ const StreetPlay=(()=>{
   }
   $('#walkLeave').onclick=close;$('#walkReset').onclick=()=>Rooms.active?Rooms.leave():reset();$('#walkCam').onclick=()=>{if(Rooms.active)return Rooms.lift();if(live?.driving)live.chase=!live.chase};$('#walkAct').onclick=action
   $('#walkHealth').onclick=()=>{if(live?.ready)MayorDesk.car()}
-  $('#driveMode').onclick=()=>{
-   if(!live?.driving||live.transition||dlg.open)return
-   if(Math.abs(live.speed)>local(.35)||pressed('Pedal')){msg('Сначала остановись',1.25);return}
-   live.reverse=!live.reverse
-   showRange(live)
-   WorldAudio.play('switch')
-  }
+  FullView.install($('#walkScreen'))
   const jumpButton=$('#walkJump')
   jumpButton.onpointerdown=e=>{e.preventDefault();jump()}
   jumpButton.onclick=e=>{if(!e.detail)jump()}
@@ -31932,7 +32499,7 @@ const StreetPlay=(()=>{
   Rooms.teardown()
   const b=live.before
   release();live=null;projectWorld();hud.hidden=true;hideRotation()
-  hud.classList.remove('driving','impact')
+  hud.classList.remove('driving','impact','braking')
   for(const b of hud.querySelectorAll('.driveKey,#walkHealth'))b.hidden=true
   scene.remove(rig,sky.dome);scene.fog=b.fog
   document.body.classList.remove('walking')
@@ -32114,14 +32681,6 @@ const StreetPlay=(()=>{
   DrivePhysics.pause(s);s.rearYaw=null
   WorldAudio.play('cab');s.transition={entering:!s.driving,age:0}
  }
- function showRange(s){
-  const mode=$('#driveMode')
-  mode.textContent=s.reverse?'R ⇄ D':'D ⇄ R'
-  mode.setAttribute('aria-label',s.reverse?'Переключить на передний ход':'Переключить на задний ход')
-  $('#driveGas span').textContent=s.reverse?'Назад':'Газ'
-  hud.classList.toggle('reverse',!!s.reverse)
-  s.hudGear=null
- }
  function refresh(){
   const s=live,drive=s.driving
   map.hidden=$('#walkKeys').hidden=false
@@ -32130,8 +32689,9 @@ const StreetPlay=(()=>{
   $('#walkKeys').innerHTML=hints.map(([k,t])=>'<span><kbd>'+k+'</kbd> '+t+'</span>').join('')
   $('#walkAct').innerHTML='<span class="kb">E · </span>'+(drive?'Выйти':'За руль')
   $('#walkAct').dataset.prompt=''
-  clearTouches();s.reverse=false;showRange(s)
+  clearTouches();s.hudGear=null
   hud.classList.toggle('driving',drive)
+  hud.classList.remove('braking');s.hudBrake=false
   $('#walkPad').hidden=drive
   for(const b of hud.querySelectorAll('.driveKey'))b.hidden=!drive
   $('#walkHealth').hidden=!drive
@@ -32142,16 +32702,13 @@ const StreetPlay=(()=>{
  function contactEvent(s,hit){
   const f=s.chassis,other=s.district.barrier.contact
   if((hit!=='solid'&&hit!=='traffic')||other?.person||s.elapsed<(s.nextImpact||0))return false
-  const sign=f.into||1,c=s.car
-  const projected=other?StreetUnits.metres*(Math.sin(c.yaw)*other.vx+Math.cos(c.yaw)*other.vz)*sign:0
-  // A moving car passing a stationary player must not generate a bill.
-  const speed=Math.min(f.impact*1.36,f.impact-(projected||0))
-  const km=Math.min(sign<0?23:140,Math.round(speed*3.6))
+  if(!f.strike)return false
+  const km=Math.abs(f.strike.km)
   if(km<5)return false
   s.nextImpact=s.elapsed+1.24
   WorldAudio.play(km>=56?'wreck':km>=13?'bump':'scrape')
   if(km<13)return false
-  const changed=MayorDesk.accident(sign*km)
+  const changed=MayorDesk.accident(f.strike)
   if(changed){
    s.damage=MayorDesk.wear
    s.hitFlash=s.elapsed+.37
@@ -32170,7 +32727,7 @@ const StreetPlay=(()=>{
    }
    return
   }
-  const forward=pressed('KeyW','ArrowUp')-pressed('KeyS','ArrowDown')
+  const up=pressed('KeyW','ArrowUp'),down=pressed('KeyS','ArrowDown'),forward=up-down
   const side=pressed('KeyA')-pressed('KeyD'),turn=pressed('ArrowLeft')-pressed('ArrowRight')
   if(!s.driving){
    p.yaw+=turn*h*1.95
@@ -32192,8 +32749,10 @@ const StreetPlay=(()=>{
    return
   }
   const empty=MayorDesk.empty(),x=c.x,z=c.z
-  const gas=pressed('Pedal')?(s.reverse?-1:1):forward
-  DrivePhysics.step(s,h,empty?0:gas,clamp(side+turn,-1,1),empty?1:pressed('Space'),s.handbrake=pressed('ShiftLeft','ShiftRight'))
+  // An opposing arrow brakes to rest before driving the other way.
+  // Two fingers on the arrows act as a stationary brake, even on a grade.
+  const brake=empty||pressed('Space')||!!(up&&down)
+  DrivePhysics.step(s,h,brake?0:forward,clamp(side+turn,-1,1),brake,s.handbrake=pressed('ShiftLeft','ShiftRight'))
   if(!empty)MayorDesk.travelCost(s,Math.hypot(c.x-x,c.z-z)*StreetUnits.metres)
   const hit=s.chassis.hit
   if(hit&&contactEvent(s,hit))return
@@ -32398,7 +32957,7 @@ const StreetPlay=(()=>{
    prompt.innerHTML='<span class="kb">E</span>'
    prompt.append(document.createTextNode(text))
   }
-  prompt.hidden=!info.hidden||!!s.jump||!!s.transition||!!s.crossing||!(drive?Math.abs(s.speed)<=local(.69):s.rest||seat||gate||pump||nearby(s))
+  prompt.hidden=!info.hidden||!!s.jump||!!s.transition||!!s.crossing||!(drive?Math.abs(s.speed)<=local(.69)&&!pressed('KeyW','KeyS','ArrowUp','ArrowDown'):s.rest||seat||gate||pump||nearby(s))
   // Keep instruments in step with the mirror without drawing the map
   // or rebuilding text nodes on every frame.
   const time=Math.floor(hour*60)
@@ -32407,13 +32966,15 @@ const StreetPlay=(()=>{
    s.hudMinute=time
   }
   if(drive){
-   const speed=StreetUnits.speed(s.speed),gear=StreetUnits.gear(s.speed,s.chassis,s.reverse)
+   const speed=StreetUnits.speed(s.speed),gear=StreetUnits.gear(s.speed,s.chassis)
    if(s.hudBody!==s.damage){
     const b=$('#walkHealth')
     s.hudBody=s.damage;b.querySelector('span').textContent=(100-s.damage)+'%'
     b.classList.toggle('damaged',s.damage>0)
     b.setAttribute('aria-label','Кузов '+(100-s.damage)+'%. Состояние и ремонт')
    }
+   const braking=s.chassis.brake
+   if(s.hudBrake!==braking){s.hudBrake=braking;hud.classList.toggle('braking',braking)}
    const rev=Math.round((s.chassis.rpm||832)/92)
    if(s.hudRev!==rev){
     s.hudRev=rev;$('#walkRev i').style.transform='scaleX('+Math.min(1,rev/60)+')'
@@ -32597,7 +33158,7 @@ const StreetPlay=(()=>{
   }
   aim(s,dt)
  }
- return {install,open,visit,close,unlock,primeRig,eye,localEye,projectWorld,step,reserve,get state(){return live}}
+ return {install,open,visit,close,unlock,primeRig,inspectCar:(canvas,hit)=>vehicle.inspect(canvas,hit),eye,localEye,projectWorld,step,reserve,get state(){return live}}
 })()
 
 // Details in true metres relative to the operable door. All pieces join
@@ -36259,7 +36820,12 @@ const MayorDesk=(()=>{
  const addr=i=>E.types[cur().lots[i][0]][0]+' № '+(i+1)
  const business=book.business
  let task=null,launch,quick,nav,viewKey,openId,dirtyEdit=false,serial=0,pendingTicket=-1
+ let inspection=null
+ function endInspection(){
+  inspection?.close();inspection=null
+ }
  function shell(title,tab=0,back=null,label=''){
+  endInspection()
   const first=!dlg.open||!dlg.classList.contains('civic')
   // A short trip can end before the periodic fuel report. Settle it when
   // the driver opens the logbook, including arrival and pump actions.
@@ -36289,7 +36855,7 @@ const MayorDesk=(()=>{
   requestAnimationFrame(()=>{if(stamp===serial&&dlg.classList.contains('civic'))dlg.scrollTop=keep?was:0})
   return content
  }
- function discard(){dlg.classList.remove('civic');dlg.removeAttribute('aria-labelledby');dirtyEdit=false;viewKey='';serial++}
+ function discard(){endInspection();dlg.classList.remove('civic');dlg.removeAttribute('aria-labelledby');dirtyEdit=false;viewKey='';serial++}
  async function post(op,n,k,after){
   if(openId!==id||!dlg.open||pendingTicket===serial)return false
   const token=pendingTicket=serial
@@ -36916,7 +37482,7 @@ const MayorDesk=(()=>{
   }
  }
  function accident(km){
-  if(Math.abs(km)<13||damage().wear>=100)return false
+  if(!life.impact(km)||damage().wear>=100)return false
   const m=purse()
   if(!m)life.dent(preview,km)
   else{
@@ -36924,6 +37490,41 @@ const MayorDesk=(()=>{
    flushDamage()
   }
   return true
+ }
+ function inspectHit(hit,label){
+  const b=shell(label,null,car,'Осмотр кузова')
+  const frame=node(b,'cdStage')
+  const canvas=node(frame,'cdPreview','','canvas')
+  canvas.width=handheld?672:960;canvas.height=canvas.width/2;canvas.tabIndex=0
+  canvas.setAttribute('aria-label','Осмотреть кузов. Веди пальцем или нажимай стрелки. Home вернёт к месту удара.')
+  inspection=StreetPlay.inspectCar(canvas,hit)
+  for(const [q,word] of [[-1,'Повернуть влево'],[1,'Повернуть вправо']]){
+   const arrow=pic(frame,'arrow',word,()=>inspection.turn(q*Math.PI/6),'cdSpin')
+   if(q<0)arrow.classList.add('left')
+  }
+  const zoom=tap(frame,'+',()=>{
+   const close=inspection.zoom()
+   zoom.textContent=close?'−':'+'
+   zoom.setAttribute('aria-pressed',String(close))
+   zoom.setAttribute('aria-label',close?'Показать целиком':'Приблизить место удара')
+  },'cdSpin zoom','zoomHit')
+  zoom.setAttribute('aria-label','Приблизить место удара')
+  zoom.setAttribute('aria-pressed','false')
+  tap(b,'К ремонту',car,'cdSoft','backToCar')
+ }
+ function damageMap(status,hits){
+  const h=hits[hits.length-1],left=h.x>0,front=h.z>=0
+  const label=Math.abs(h.x)<475?(front?'Передний бампер':'Задний бампер'):
+   Math.abs(h.z)<492?(left?'Левая дверь':'Правая дверь'):
+   (left?'Левое':'Правое')+(front?' переднее':' заднее')+' крыло'
+  // Top view. The nose points up and local +X is to the driver's left.
+  const dots=hits.map(({x,z,loss},i)=>{
+   const r=(3+Math.sqrt(loss)*.55).toFixed(1),cx=36-22*x/1000,cy=63-48*z/1000
+   return '<g transform="translate('+cx+' '+cy+')" fill="'+(i===hits.length-1?'#ff9967':'#edc073')+'"><circle r="'+(Number(r)+4)+'" opacity=".25"/><circle r="'+r+'" stroke="#ffefcd" stroke-width="1.25"/></g>'
+  }).join('')
+  const svg='<svg viewBox="0 0 72 126" aria-hidden="true"><path d="M32 6L36 2 40 6" fill="none" stroke="#e5eaff" stroke-width="2"/><g stroke="#adbbdf" stroke-linejoin="round" stroke-width="1.5"><rect x="14" y="15" width="44" height="96" rx="11" fill="#52648b"/><path d="M20 39Q36 35 52 39L48 52H24ZM20 92L24 83H48L52 92Q36 96 20 92ZM18 47L22 56V79L18 85ZM54 47L50 56V79L54 85Z" fill="#192139"/><path d="M19 22H29M43 22H53" stroke="#ffe7ae" stroke-width="3"/><path d="M20 105H29M43 105H52" stroke="#ff907e" stroke-width="3"/></g>'+dots+'</svg>'
+  node(status,'cdHit',svg+'<span><small>Последний удар</small><strong>'+label+'</strong>Эквивалент удара · '+Math.abs(h.km)+' км/ч</span>')
+  if(StreetPlay.state?.car)tap(status,'Осмотреть в 3D',()=>inspectHit(h,label),'cdSoft','inspectHit')
  }
  function workshop(b,m){
   const c=damage(),h=100-c.wear
@@ -36935,7 +37536,8 @@ const MayorDesk=(()=>{
   }
   if(!c.wear)return
   const used=m&&m.lastFix===(s.epoch||0)
-  hint(b,(c.front&&c.rear?'Повреждены оба бампера':c.front?'Удар спереди':'Удар сзади')+' · до '+Math.round((39-.23*c.wear)*3.6)+' км/ч. При аварии деньги не списываются.')
+  if(c.hits.length)damageMap(status,c.hits)
+  hint(b,'Скорость до '+Math.round((39-.23*c.wear)*3.6)+' км/ч. При аварии деньги не списываются.')
   const fix=async mode=>{
    if(!m){preview.bodywork=null;dlg.close();WorldAudio.play('service');return}
    const view=serial
@@ -37299,6 +37901,20 @@ const MayorDesk=(()=>{
   }
   return svg+'</svg>'
  }
+ function screenGuide(){
+  const launched=FullView.app()
+  const apple=/iPhone|iPad|iPod/.test(navigator.platform)||/iPhone|iPad/.test(navigator.userAgent)||navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1
+  const b=shell(launched?'Запуск с иконки':'Без вкладок',null,null,'SELENE')
+  if(launched)hint(b,'Игра уже открыта с экрана «Домой».')
+  else{
+   const steps=apple?['В Safari нажми «Поделиться»','Выбери «На экран Домой»','Включи «Открыть как веб-приложение», если есть, и нажми «Добавить»']:
+    ['Открой меню браузера','Выбери «Установить» или «На главный экран»','Подтверди добавление игры']
+   const row=node(b,'cdInstall')
+   for(const [j,step] of steps.entries())node(row,'','<b>'+(j+1)+'</b><span>'+step+'</span>')
+   hint(b,'Запускай SELENE с иконки. Для игры нужен интернет.')
+  }
+  FullView.transfer(b)
+ }
  function almanac(){
   if(dlg.open||tool||$('#roomPanel')&&!$('#roomPanel').hidden)return
   const l=StreetPlay.state,inTown=currentCell.r>=0,t=inTown&&cur()
@@ -37326,6 +37942,9 @@ const MayorDesk=(()=>{
    },'','ink-'+vm)
    button.setAttribute('aria-pressed',String((document.documentElement.dataset.ink||'dawn')===vm))
   }
+  const screens=node(b,'cdPair')
+  if(!FullView.app()&&(FullView.active()||FullView.available()))tap(screens,FullView.title(),FullView.toggle,'cdSoft','fullscreen')
+  tap(screens,FullView.app()?'Перенос мира':'Запуск с иконки',screenGuide,'cdSoft','install')
   const mix=node(b,'cdMix')
   for(const [k,name] of [['car','Машина'],['feet','Шаги'],['outside','Окружение']]){
    const a=node(mix,'','<span>'+name+'</span><input type="range" min="0" max="100" value="'+StreetMix.read(k)+'"><output>'+StreetMix.read(k)+'%</output>','label')
@@ -37335,7 +37954,7 @@ const MayorDesk=(()=>{
   }
   if(l){
    group(b,'Управление')
-   const keys=handheld?[...(l.driving?[['←  →','Поворот'],['D / R','Смена направления после остановки'],['Педали','Газ и тормоз']]:[['Стик','Слегка — шаг, до края — бег']]),['Свайп','Осмотреться'],['Мини-карта','Масштаб или план этажа'],['Мэр','Личные дела и заказы']]:
+   const keys=handheld?[...(l.driving?[['←  →','Поворот'],['↑','Вперёд'],['↓','Торможение и задний ход после остановки'],['↑ + ↓','Удерживать на месте']]:[['Стик','Слегка — шаг, до края — бег']]),['Свайп','Осмотреться'],['Мини-карта','Масштаб или план этажа'],['Мэр','Личные дела и заказы']]:
     [['WASD',l.driving?'Газ, реверс и руль':'Идти'],['E','Действовать'],['Пробел',l.driving?'Тормозить':'Прыгнуть'],['Shift',l.driving?'Ручной тормоз':'Бежать'],['B','Записная книжка'],['Y','Действие по маршруту'],['M','Мини-карта или план'],['Tab','Захватить или отпустить курсор']]
    if(!handheld&&l.driving)keys.splice(4,0,['N','Окна'],['V','Камера'],['Q','Оглянуться'])
    const area=node(b,'cdControls')
@@ -37725,7 +38344,8 @@ const MayorDesk=(()=>{
   const ro=new ResizeObserver(()=>{if(!canvas.isConnected)ro.disconnect();else draw()})
   ro.observe(canvas)
  }
- return {install,main,almanac,panelData,shopping,nozzle,dispenser,attach,discard,style,property,design,jobs,job,car,ring,register,supply,pipes,hud,pin,trail,routeLine,travelCost,empty,resident,damage,accident,
+ return {install,main,almanac,screenGuide,panelData,shopping,nozzle,dispenser,attach,discard,style,property,design,jobs,job,car,ring,register,supply,pipes,hud,pin,trail,routeLine,travelCost,empty,resident,damage,accident,
+  get bodywork(){return (purse()||preview).bodywork},
   get wear(){const b=(purse()||preview).bodywork;return b?Math.min(100,b.front+b.rear):0},
   get paint(){return paints[purse()?.paint]||null},get dye(){return dyes[purse()?.look]||null},get skin(){return skinTone(purse()?.look??0)},get hair(){return hairTone(purse()?.look??0)},get task(){return resolve()}}
 })()

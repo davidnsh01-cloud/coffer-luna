@@ -126,6 +126,11 @@ body>dialog.civic .cdBody .cdHint{border-radius:12px;padding:10px 13px;line-heig
 .cdMix output{text-align:right;color:var(--gold);font-size:12px}
 .cdBodywork div{display:flex;align-items:center;gap:8px}
 .cdBodywork b{margin-left:auto;color:var(--gold)}
+.cdBodywork .cdHit{gap:16px;padding-top:5px}
+.cdHit svg{width:58px;height:96px;flex-shrink:0}
+.cdHit span{display:grid;gap:4px;font-size:12px;color:#cbd7f6}
+.cdHit strong{font-size:15px;color:#fff6e9}
+body>dialog.civic .cdHit small{color:#ffcf97;letter-spacing:1px}
 .cdBodywork meter{display:block;width:100%;height:13px}
 .cdBodywork meter::-webkit-meter-bar{background:#38435f;border:none}
 .cdBodywork meter::-webkit-meter-optimum-value{background:#97c4f6}
@@ -202,32 +207,30 @@ dialog.civic .cdTheme button[aria-pressed=true]{background:var(--blue);color:whi
   touch-action:none;user-select:none;box-shadow:0 3px 14px #08122935,inset 0 2px #ffffff12;
   font-weight:680;font-size:12px;transition:transform .06s
  }
- #streetHud .direction svg{width:39%;height:39%;stroke-width:2.65}
+ #streetHud.driving :is(#driveLeft,#driveRight) svg{width:39%;height:39%;stroke-width:2.65}
  #streetHud #driveLeft{left:var(--padSide)}
  #streetHud #driveRight{left:calc(var(--padSide) + var(--dsize) + var(--row-gap))}
  #streetHud.driving :is(#driveLeft,#driveRight){border-radius:50%}
- #streetHud.driving .pedal svg{width:27px;height:27px}
- #streetHud.driving #driveGas{background:var(--amber);color:#321f37;right:var(--padSide);height:calc(var(--psize) + 19px);width:var(--psize);border-radius:23px;font-size:13px}
- #streetHud.driving #walkBrake{right:calc(var(--padSide) + var(--psize) + var(--row-gap));color:#ffdfd1;width:var(--psize);height:calc(var(--psize) + 4px);background:linear-gradient(145deg,#683848ea,#392440f2);border-color:#ffcab9ae;border-radius:22px}
- #streetHud.driving #driveMode{left:auto;right:var(--gap);top:calc(var(--skyline) + 225px);bottom:auto;border-radius:13px;min-height:39px;height:39px;width:90px;font-size:13px;letter-spacing:1px}
+ #streetHud.driving :is(#driveForward,#driveBack) svg{width:43%;height:43%;stroke-width:2.45}
+ #streetHud.driving button.pedal{width:var(--psize);height:calc(var(--psize) + 8px);border-radius:24px}
+ #streetHud.driving #driveForward{background:var(--amber);color:#282038;right:var(--padSide);border-color:#ffecce}
+ #streetHud.driving #driveBack{right:calc(var(--padSide) + var(--psize) + var(--row-gap));color:#ffe2d3;background:linear-gradient(145deg,#733e52f7,#38243df5);border-color:#ffcab9b0}
+ #streetHud.driving.braking #walkSpeed b{background:#ae4854;color:white}
  #streetHud.driving #walkHealth{top:calc(var(--skyline) + 180px);height:39px;width:90px}
- #streetHud.driving.reverse :is(#driveMode,#driveGas){background:var(--blue);color:white}
- #streetHud.driving button.driveKey.down,#streetHud.driving #driveMode:active{transform:translateY(2px) scale(.95);filter:brightness(1.2);box-shadow:inset 0 2px 8px #11183252}
+ #streetHud.driving button.driveKey.down{transform:translateY(2px) scale(.95);filter:brightness(1.2);box-shadow:inset 0 2px 8px #11183252}
  #streetHud.driving #walkSpeed{bottom:calc(var(--active-floor) + 103px);left:50%;right:auto;transform:translateX(-50%);height:55px;padding:5px 12px 8px}
  #streetHud.driving #walkSpeed strong{font-size:26px}
- body.walking #streetHud.driving #walkAct,body.walking #streetHud.driving #walkInfo{left:50%;right:auto;transform:translateX(-50%);bottom:calc(var(--active-floor) + 170px);min-height:42px;padding:10px 16px;max-width:calc(100vw - 30px)}
+ body.walking #streetHud.driving #walkInfo{left:50%;right:auto;transform:translateX(-50%);bottom:calc(var(--active-floor) + 170px);min-height:42px;padding:10px 16px;max-width:calc(100vw - 30px)}
  #streetHud:not(.driving):not(.inside) #walkAct{right:var(--padSide);left:auto;bottom:calc(var(--active-floor) + 92px);transform:none}
 }
 @media(max-height:480px) and (orientation:landscape){
  #streetHud{--dsize:clamp(58px,19vh,80px);--psize:clamp(60px,18vh,76px)}
  #streetHud.driving #walkHealth{right:calc(var(--gap) + 102px);top:calc(var(--skyline) + 45px)}
- #streetHud.driving #driveMode{right:calc(var(--gap) + 102px);top:calc(var(--skyline) + 90px)}
  #streetHud.driving #walkSpeed{bottom:var(--active-floor)}
- body.walking #streetHud.driving #walkAct,body.walking #streetHud.driving #walkInfo{bottom:calc(var(--active-floor) + 65px);max-width:calc(100vw - 320px)}
+ body.walking #streetHud.driving #walkInfo{bottom:calc(var(--active-floor) + 65px);max-width:calc(100vw - 320px)}
  #streetHud:not(.driving):not(.inside) #walkAct{bottom:var(--active-floor);left:50%;right:auto;transform:translateX(-50%);max-width:calc(100vw - 274px)}
  #streetHud #walkRotate{display:none}
 }
-@media(max-width:370px){#streetHud{--dsize:clamp(50px,17vw,62px);--psize:clamp(54px,17vw,62px)}#streetHud.driving .driveKey{font-size:11px}#streetHud.driving #walkBrake{font-size:11px}}
 
 /* Profiles and small text keep the same contrast in either palette. */
 body>header #mode{text-shadow:none}
@@ -245,3 +248,48 @@ body>aside #mayor #voiceOpen{background:linear-gradient(115deg,#354675,#272f48);
 body>aside #mayor .mGoal{background:#ffffff09}
 
 #streetHud #walkSpeed small{text-transform:none}
+
+/* Full screen and the stationary action stay in the tool cluster.
+   The controls at the bottom only steer, brake and accelerate. */
+#streetHud #walkScreen{position:fixed;right:calc(var(--gap) + 128px);top:var(--skyline);height:40px;width:42px;justify-content:center;padding:0;border:var(--keyline);border-radius:13px;color:#fff8ee;background:var(--pane)}
+#streetHud #walkScreen:hover{background:#313d60}
+#walkScreen svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2.1;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+body.walking #streetHud.driving #walkAct{top:calc(var(--skyline) + 174px);bottom:auto;left:auto;right:var(--gap);transform:none;padding:8px 12px;min-height:40px;min-width:88px;font-size:13px;border-radius:13px}
+.cdInstall{display:grid;gap:8px}
+.cdInstall>div{display:flex;gap:10px;align-items:center;font-size:14px;line-height:1.35}
+.cdInstall b{display:grid;place-items:center;flex:0 0 26px;height:26px;color:#fff6e2!important;background:#394877;border-radius:50%;font-size:13px}
+.cdTransfer{border-top:1px solid var(--hair);margin-top:12px}
+.cdPair [data-cd="install"]:only-child{grid-column:1/-1}
+@media(pointer:coarse),(max-width:720px){
+ #streetHud{--gap:max(11px,env(safe-area-inset-left),env(safe-area-inset-right))}
+ #streetHud #walkScreen{right:calc(var(--gap) + 102px)}
+ #streetHud #walkTown,#streetHud.inside #walkTown{max-width:calc(100vw - var(--gap) * 2 - 154px)}
+ body.walking #streetHud.driving #walkAct{top:calc(var(--skyline) + 225px);width:90px;padding:5px;min-height:39px;font-size:12px}
+}
+@media(max-height:480px) and (orientation:landscape){
+ #streetHud #walkScreen{right:calc(var(--gap) + 226px)}
+ #streetHud #walkTown,#streetHud.inside #walkTown{max-width:calc(100vw - var(--gap) * 2 - 277px)}
+ body.walking #streetHud.driving #walkAct{top:calc(var(--skyline) + 90px);right:calc(var(--gap) + 102px)}
+}
+@media(max-height:310px) and (orientation:landscape){
+ #streetHud #walkMap,#streetHud.inside #walkMap{height:clamp(51px,23vh,69px);width:clamp(51px,23vh,69px);top:calc(var(--skyline) + 55px)}
+ #streetHud #walkPad{width:clamp(78px,35vh,100px)}
+ #streetHud.driving #walkSpeed{height:47px;padding:3px 11px 6px;row-gap:1px}
+ body.walking #streetHud.driving #walkInfo{bottom:calc(var(--active-floor) + 51px);min-height:33px;padding:5px 9px}
+ body>dialog.civic:has(.cdInstall){max-height:94dvh;padding:10px 18px 14px}
+ .cdInstall{gap:5px}
+ .cdInstall>div{font-size:13px}
+}
+.cdStage{position:relative;isolation:isolate;border:1px solid #ffffff23;border-radius:16px;overflow:hidden;background:radial-gradient(ellipse at 48% 38%,#667393,#303854 59%,#1d2338)}
+.cdStage:before{content:"";position:absolute;inset:54% 12% 5%;background:radial-gradient(ellipse closest-side,#080d21b8,transparent);pointer-events:none}
+body>dialog.civic .cdStage canvas{display:block;position:relative;inset:auto;width:100%;height:auto;aspect-ratio:2;touch-action:none;cursor:grab;pointer-events:auto}
+body>dialog.civic .cdStage canvas:active{cursor:grabbing}
+body>dialog.civic .cdStage button.cdSpin{position:absolute;top:50%;right:6px;margin:0;transform:translateY(-50%);width:38px;min-height:42px;padding:0;justify-content:center;background:#151a31bb;border:1px solid #ffffff4f}
+body>dialog.civic .cdStage button.cdSpin.zoom{top:auto;bottom:7px;transform:none;font-size:22px;line-height:1;min-height:36px}
+body>dialog.civic .cdStage button.cdSpin.left{left:6px;right:auto;transform:translateY(-50%) rotate(180deg)}
+@media(max-height:430px) and (orientation:landscape){
+ body>dialog.civic:has(.cdStage){max-height:96dvh}
+ body>dialog.civic:has(.cdStage) .cdBody{padding:6px 10px 10px}
+ body>dialog.civic .cdStage canvas{width:min(100%,121dvh);margin:auto}
+ body>dialog.civic:has(.cdStage) [data-cd=backToCar]{display:none}
+}

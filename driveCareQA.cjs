@@ -94,6 +94,34 @@ run(async({page,init})=>{
  await page.locator('#walkHealth').click({timeout:5000})
  await page.locator('[data-cd=repair]').waitFor()
  await shot('repair')
+ const point=await page.evaluate(()=>MayorDesk.damage().hits.at(-1))
+ assert(Math.max(Math.abs(point.x),Math.abs(point.z))===1000)
+ const positions=await page.evaluate(()=>panel())
+ await page.locator('[data-cd=inspectHit]').click({timeout:5000})
+ await page.locator('.cdPreview').waitFor()
+ await shot('body-view')
+ const read=()=>page.evaluate(()=>{
+  const canvas=$('.cdPreview'),a=canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height).data
+  let lit=0,hash=0
+  for(let i=0;i<a.length;i+=4){
+   if(a[i+3]>128)lit++
+   hash=Math.imul(hash^a[i+1],16777619)
+  }
+  return {lit,hash,gl:renderer.getContext().getError()}
+ })
+ const first=await read()
+ assert(first.lit>5000&&first.gl===0,JSON.stringify(first))
+ await page.locator('[data-cd=zoomHit]').click()
+ await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done()))))
+ await shot('damage-detail')
+ assert((await read()).lit>first.lit)
+ await page.locator('.cdSpin:not(.left):not(.zoom)').click()
+ await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done()))))
+ assert.notEqual((await read()).hash,first.hash)
+ await page.locator('.cdHead button').first().click()
+ assert(await page.evaluate(a=>panel().every((x,i)=>a[i]===x),positions))
+ await page.locator('[data-cd=repair]').waitFor()
+ console.log('Contact and 3D inspection',point,first)
  await page.locator('[data-cd=repair]').click()
  await page.waitForFunction(()=>MayorDesk.wear===0,null,{timeout:3500})
  await page.evaluate(()=>{dlg.close();tickCity(2)})

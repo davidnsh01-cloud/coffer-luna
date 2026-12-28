@@ -346,17 +346,54 @@ function municipalLife({book,types,graph,network,price,logTx,points,peopleOf,soc
  }
  // One car belongs to the player across every town. Old saves have no
  // bodywork entry and stay pristine until the first substantial impact.
+ // The contact coordinates and normal are signed thousandths. Legacy LAN
+ // clients supplied just a signed speed, which means a centred bumper hit.
+ function impact(n){
+  const old=Number.isInteger(n),km=old?n:n?.km
+  if(!Number.isInteger(km)||Math.abs(km)<13||km>141||km< -23)return null
+  if(old)return {km,x:0,z:Math.sign(km)*1000,nx:0,nz:Math.sign(km)*1000,width:1000}
+  const {x,z,nx,nz,width}=n
+  if(![x,z,nx,nz,width].every(q=>Number.isInteger(q)&&Math.abs(q)<=1000)||width<0||
+   Math.abs(nx*nx+nz*nz-1e6)>1500||!(Math.abs(x)===1000&&x*nx>0||Math.abs(z)===1000&&z*nz>0))return null
+  return {km,x,z,nx,nz,width}
+ }
  function condition(m){
   const b=m?.bodywork,front=b?.front||0,rear=b?.rear||0
   const wear=Math.min(100,front+rear)
-  return {front,rear,wear,revision:b?.revision||0,cost:Math.ceil(.12*wear)}
+  const hits=b?.hits||[]
+  if(!b?.hits)for(const [loss,sign] of [[front,1],[rear,-1]])if(loss){
+   const km=Math.min(sign<0?23:141,12+Math.max(1,Math.round((Math.sqrt(.27**2+.0148*loss)-.27)/.0074)))
+   hits.push({...impact(sign*km),loss,full:loss})
+  }
+  return {front,rear,wear,hits,revision:b?.revision||0,cost:Math.ceil(.12*wear)}
  }
- function dent(m,speed){
-  const d=condition(m),km=Math.abs(speed)-12
-  if(km<=0||d.wear===100)return 0
-  const wear=Math.min(100-d.wear,Math.max(1,Math.round(km*.27+km*km*.0037)))
-  m.bodywork={front:d.front+(speed>0?wear:0),rear:d.rear+(speed<0?wear:0),revision:d.revision+1}
-  return wear
+ function storeHits(m,d,hits){
+  const b={front:0,rear:0,revision:d.revision+1,hits}
+  for(const h of hits)b[h.z>=0?'front':'rear']+=h.loss
+  m.bodywork=b
+ }
+ function dent(m,n){
+  const hit=impact(n),d=condition(m)
+  if(!hit||d.wear===100)return 0
+  const km=Math.abs(hit.km)-12
+  const loss=Math.min(100-d.wear,Math.max(1,Math.round(km*.27+km*km*.0037)))
+  const hits=[...d.hits,{...hit,loss,full:loss}]
+  // Bound the saved geometry and remeshing work. Combine the closest pair
+  // on the same half of the car, retaining the stronger point and all wear.
+  if(hits.length>16){
+   let best=Infinity,i,j
+   for(let a=0;a<hits.length;a++)for(let b=0;b<a;b++){
+    const u=hits[a],v=hits[b]
+    if((u.z<0)!==(v.z<0))continue
+    const dist=(u.x-v.x)**2+5*(u.z-v.z)**2+(u.nx-v.nx)**2+(u.nz-v.nz)**2
+    if(dist<best){best=dist;i=a;j=b}
+   }
+   const u=hits[i],v=hits[j]
+   hits[i]={...u.loss>=v.loss?u:v,loss:u.loss+v.loss,full:u.full+v.full}
+   hits.splice(j,1)
+  }
+  storeHits(m,d,hits)
+  return loss
  }
  function vehicleCommand(s,t,m,op,n,k){
   const d=condition(m)
@@ -364,8 +401,7 @@ function municipalLife({book,types,graph,network,price,logTx,points,peopleOf,soc
   // collision after a repair, or repair a different state for a stale price.
   if(!Number.isSafeInteger(k)||k!==d.revision)return 'Состояние машины изменилось'
   if(op==='mayorImpact'){
-   if(!Number.isInteger(n)||Math.abs(n)<13||n>141||n< -23||d.wear===100)return 'Проверь скорость удара'
-   dent(m,n);return ''
+   return dent(m,n)?'':'Проверь параметры удара'
   }
   if(!d.wear)return 'Машина уже в порядке'
   if(n==='workshop'){
@@ -374,8 +410,14 @@ function municipalLife({book,types,graph,network,price,logTx,points,peopleOf,soc
    m.bodywork={front:0,rear:0,revision:d.revision+1}
   }else if(n==='tools'){
    if(m.lastFix===(s.epoch||0))return 'Набор инструментов доступен завтра'
-   const front=Math.max(0,d.front-24),rear=Math.max(0,d.rear-Math.max(0,24-d.front))
-   m.bodywork={front,rear,revision:d.revision+1}
+   let budget=24
+   const hits=[]
+   for(const hit of d.hits){
+    const fixed=Math.min(budget,hit.loss)
+    budget-=fixed
+    if(hit.loss>fixed)hits.push({...hit,loss:hit.loss-fixed})
+   }
+   storeHits(m,d,hits)
    m.lastFix=s.epoch||0
   }else return 'Выбери способ ремонта'
   return ''
@@ -497,6 +539,6 @@ function municipalLife({book,types,graph,network,price,logTx,points,peopleOf,soc
   if(!t.properties)return
   for(const i in t.properties)if(trade(t.properties[i].kind))queue(t,a,+i)
  }
- return {goods,retail,pack,wholesale,work,bagLimit,bagSize,buyAt,profile,story,condition,dent,setupTown,motorist,errand,appearance,personal,buy,suggest,capacity,stored,source,ready,command,day,refresh,book}
+ return {goods,retail,pack,wholesale,work,bagLimit,bagSize,buyAt,profile,story,impact,condition,dent,setupTown,motorist,errand,appearance,personal,buy,suggest,capacity,stored,source,ready,command,day,refresh,book}
 }
 if(typeof module!=='undefined')module.exports=municipalLife

@@ -50,7 +50,12 @@ const MayorDesk=(()=>{
  const addr=i=>E.types[cur().lots[i][0]][0]+' № '+(i+1)
  const business=book.business
  let task=null,launch,quick,nav,viewKey,openId,dirtyEdit=false,serial=0,pendingTicket=-1
+ let inspection=null
+ function endInspection(){
+  inspection?.close();inspection=null
+ }
  function shell(title,tab=0,back=null,label=''){
+  endInspection()
   const first=!dlg.open||!dlg.classList.contains('civic')
   // A short trip can end before the periodic fuel report. Settle it when
   // the driver opens the logbook, including arrival and pump actions.
@@ -80,7 +85,7 @@ const MayorDesk=(()=>{
   requestAnimationFrame(()=>{if(stamp===serial&&dlg.classList.contains('civic'))dlg.scrollTop=keep?was:0})
   return content
  }
- function discard(){dlg.classList.remove('civic');dlg.removeAttribute('aria-labelledby');dirtyEdit=false;viewKey='';serial++}
+ function discard(){endInspection();dlg.classList.remove('civic');dlg.removeAttribute('aria-labelledby');dirtyEdit=false;viewKey='';serial++}
  async function post(op,n,k,after){
   if(openId!==id||!dlg.open||pendingTicket===serial)return false
   const token=pendingTicket=serial
@@ -707,7 +712,7 @@ const MayorDesk=(()=>{
   }
  }
  function accident(km){
-  if(Math.abs(km)<13||damage().wear>=100)return false
+  if(!life.impact(km)||damage().wear>=100)return false
   const m=purse()
   if(!m)life.dent(preview,km)
   else{
@@ -715,6 +720,41 @@ const MayorDesk=(()=>{
    flushDamage()
   }
   return true
+ }
+ function inspectHit(hit,label){
+  const b=shell(label,null,car,'Осмотр кузова')
+  const frame=node(b,'cdStage')
+  const canvas=node(frame,'cdPreview','','canvas')
+  canvas.width=handheld?672:960;canvas.height=canvas.width/2;canvas.tabIndex=0
+  canvas.setAttribute('aria-label','Осмотреть кузов. Веди пальцем или нажимай стрелки. Home вернёт к месту удара.')
+  inspection=StreetPlay.inspectCar(canvas,hit)
+  for(const [q,word] of [[-1,'Повернуть влево'],[1,'Повернуть вправо']]){
+   const arrow=pic(frame,'arrow',word,()=>inspection.turn(q*Math.PI/6),'cdSpin')
+   if(q<0)arrow.classList.add('left')
+  }
+  const zoom=tap(frame,'+',()=>{
+   const close=inspection.zoom()
+   zoom.textContent=close?'−':'+'
+   zoom.setAttribute('aria-pressed',String(close))
+   zoom.setAttribute('aria-label',close?'Показать целиком':'Приблизить место удара')
+  },'cdSpin zoom','zoomHit')
+  zoom.setAttribute('aria-label','Приблизить место удара')
+  zoom.setAttribute('aria-pressed','false')
+  tap(b,'К ремонту',car,'cdSoft','backToCar')
+ }
+ function damageMap(status,hits){
+  const h=hits[hits.length-1],left=h.x>0,front=h.z>=0
+  const label=Math.abs(h.x)<475?(front?'Передний бампер':'Задний бампер'):
+   Math.abs(h.z)<492?(left?'Левая дверь':'Правая дверь'):
+   (left?'Левое':'Правое')+(front?' переднее':' заднее')+' крыло'
+  // Top view. The nose points up and local +X is to the driver's left.
+  const dots=hits.map(({x,z,loss},i)=>{
+   const r=(3+Math.sqrt(loss)*.55).toFixed(1),cx=36-22*x/1000,cy=63-48*z/1000
+   return '<g transform="translate('+cx+' '+cy+')" fill="'+(i===hits.length-1?'#ff9967':'#edc073')+'"><circle r="'+(Number(r)+4)+'" opacity=".25"/><circle r="'+r+'" stroke="#ffefcd" stroke-width="1.25"/></g>'
+  }).join('')
+  const svg='<svg viewBox="0 0 72 126" aria-hidden="true"><path d="M32 6L36 2 40 6" fill="none" stroke="#e5eaff" stroke-width="2"/><g stroke="#adbbdf" stroke-linejoin="round" stroke-width="1.5"><rect x="14" y="15" width="44" height="96" rx="11" fill="#52648b"/><path d="M20 39Q36 35 52 39L48 52H24ZM20 92L24 83H48L52 92Q36 96 20 92ZM18 47L22 56V79L18 85ZM54 47L50 56V79L54 85Z" fill="#192139"/><path d="M19 22H29M43 22H53" stroke="#ffe7ae" stroke-width="3"/><path d="M20 105H29M43 105H52" stroke="#ff907e" stroke-width="3"/></g>'+dots+'</svg>'
+  node(status,'cdHit',svg+'<span><small>Последний удар</small><strong>'+label+'</strong>Эквивалент удара · '+Math.abs(h.km)+' км/ч</span>')
+  if(StreetPlay.state?.car)tap(status,'Осмотреть в 3D',()=>inspectHit(h,label),'cdSoft','inspectHit')
  }
  function workshop(b,m){
   const c=damage(),h=100-c.wear
@@ -726,7 +766,8 @@ const MayorDesk=(()=>{
   }
   if(!c.wear)return
   const used=m&&m.lastFix===(s.epoch||0)
-  hint(b,(c.front&&c.rear?'Повреждены оба бампера':c.front?'Удар спереди':'Удар сзади')+' · до '+Math.round((39-.23*c.wear)*3.6)+' км/ч. При аварии деньги не списываются.')
+  if(c.hits.length)damageMap(status,c.hits)
+  hint(b,'Скорость до '+Math.round((39-.23*c.wear)*3.6)+' км/ч. При аварии деньги не списываются.')
   const fix=async mode=>{
    if(!m){preview.bodywork=null;dlg.close();WorldAudio.play('service');return}
    const view=serial
@@ -1090,6 +1131,20 @@ const MayorDesk=(()=>{
   }
   return svg+'</svg>'
  }
+ function screenGuide(){
+  const launched=FullView.app()
+  const apple=/iPhone|iPad|iPod/.test(navigator.platform)||/iPhone|iPad/.test(navigator.userAgent)||navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1
+  const b=shell(launched?'Запуск с иконки':'Без вкладок',null,null,'SELENE')
+  if(launched)hint(b,'Игра уже открыта с экрана «Домой».')
+  else{
+   const steps=apple?['В Safari нажми «Поделиться»','Выбери «На экран Домой»','Включи «Открыть как веб-приложение», если есть, и нажми «Добавить»']:
+    ['Открой меню браузера','Выбери «Установить» или «На главный экран»','Подтверди добавление игры']
+   const row=node(b,'cdInstall')
+   for(const [j,step] of steps.entries())node(row,'','<b>'+(j+1)+'</b><span>'+step+'</span>')
+   hint(b,'Запускай SELENE с иконки. Для игры нужен интернет.')
+  }
+  FullView.transfer(b)
+ }
  function almanac(){
   if(dlg.open||tool||$('#roomPanel')&&!$('#roomPanel').hidden)return
   const l=StreetPlay.state,inTown=currentCell.r>=0,t=inTown&&cur()
@@ -1117,6 +1172,9 @@ const MayorDesk=(()=>{
    },'','ink-'+vm)
    button.setAttribute('aria-pressed',String((document.documentElement.dataset.ink||'dawn')===vm))
   }
+  const screens=node(b,'cdPair')
+  if(!FullView.app()&&(FullView.active()||FullView.available()))tap(screens,FullView.title(),FullView.toggle,'cdSoft','fullscreen')
+  tap(screens,FullView.app()?'Перенос мира':'Запуск с иконки',screenGuide,'cdSoft','install')
   const mix=node(b,'cdMix')
   for(const [k,name] of [['car','Машина'],['feet','Шаги'],['outside','Окружение']]){
    const a=node(mix,'','<span>'+name+'</span><input type="range" min="0" max="100" value="'+StreetMix.read(k)+'"><output>'+StreetMix.read(k)+'%</output>','label')
@@ -1126,7 +1184,7 @@ const MayorDesk=(()=>{
   }
   if(l){
    group(b,'Управление')
-   const keys=handheld?[...(l.driving?[['←  →','Поворот'],['D / R','Смена направления после остановки'],['Педали','Газ и тормоз']]:[['Стик','Слегка — шаг, до края — бег']]),['Свайп','Осмотреться'],['Мини-карта','Масштаб или план этажа'],['Мэр','Личные дела и заказы']]:
+   const keys=handheld?[...(l.driving?[['←  →','Поворот'],['↑','Вперёд'],['↓','Торможение и задний ход после остановки'],['↑ + ↓','Удерживать на месте']]:[['Стик','Слегка — шаг, до края — бег']]),['Свайп','Осмотреться'],['Мини-карта','Масштаб или план этажа'],['Мэр','Личные дела и заказы']]:
     [['WASD',l.driving?'Газ, реверс и руль':'Идти'],['E','Действовать'],['Пробел',l.driving?'Тормозить':'Прыгнуть'],['Shift',l.driving?'Ручной тормоз':'Бежать'],['B','Записная книжка'],['Y','Действие по маршруту'],['M','Мини-карта или план'],['Tab','Захватить или отпустить курсор']]
    if(!handheld&&l.driving)keys.splice(4,0,['N','Окна'],['V','Камера'],['Q','Оглянуться'])
    const area=node(b,'cdControls')
@@ -1516,7 +1574,8 @@ const MayorDesk=(()=>{
   const ro=new ResizeObserver(()=>{if(!canvas.isConnected)ro.disconnect();else draw()})
   ro.observe(canvas)
  }
- return {install,main,almanac,panelData,shopping,nozzle,dispenser,attach,discard,style,property,design,jobs,job,car,ring,register,supply,pipes,hud,pin,trail,routeLine,travelCost,empty,resident,damage,accident,
+ return {install,main,almanac,screenGuide,panelData,shopping,nozzle,dispenser,attach,discard,style,property,design,jobs,job,car,ring,register,supply,pipes,hud,pin,trail,routeLine,travelCost,empty,resident,damage,accident,
+  get bodywork(){return (purse()||preview).bodywork},
   get wear(){const b=(purse()||preview).bodywork;return b?Math.min(100,b.front+b.rear):0},
   get paint(){return paints[purse()?.paint]||null},get dye(){return dyes[purse()?.look]||null},get skin(){return skinTone(purse()?.look??0)},get hair(){return hairTone(purse()?.look??0)},get task(){return resolve()}}
 })()

@@ -79,14 +79,22 @@ const SurfaceKit=(()=>{
  }
  // A nine-panel face with shared tangent normals on the rolled edges.
  // Reserved for close inspection. The city batches keep their unit boxes.
- function roundBox(w,h,d,r){
-  const g=new T.BoxGeometry(w,h,d,3,3,3),p=g.attributes.position,n=g.attributes.normal
+ function roundBox(w,h,d,r,pitch=0){
+  // Extra vertices belong to the flat part of a deformable panel. Keep
+  // the same two outer bevels and normals as the three-segment box.
+  const steps=n=>pitch?Math.max(3,Math.ceil(n/pitch)+2):3
+  const count={x:steps(w),y:steps(h),z:steps(d)}
+  const g=new T.BoxGeometry(w,h,d,count.x,count.y,count.z),p=g.attributes.position,n=g.attributes.normal
   const half=V(w*.5,h*.5,d*.5),v=V(),c=V()
   for(let i=0;i<p.count;i++){
    v.fromBufferAttribute(p,i)
    for(const k of ['x','y','z']){
     c[k]=Math.sign(v[k])*(half[k]-r)
-    if(Math.abs(v[k])<half[k]*.7)v[k]=c[k]
+    if(count[k]===3){
+     if(Math.abs(v[k])<half[k]*.7)v[k]=c[k]
+    }else if(Math.abs(v[k])<half[k]*.99999){
+     v[k]=c[k]=v[k]*(1-r/half[k])*count[k]/(count[k]-2)
+    }
    }
    v.sub(c).normalize();n.setXYZ(i,v.x,v.y,v.z)
    v.multiplyScalar(r).add(c);p.setXYZ(i,v.x,v.y,v.z)
@@ -166,8 +174,12 @@ const SurfaceKit=(()=>{
   for(const q of d.forestTrunks||[])stamp(q.x,q.z,.286,.916,0x3c6047,true)
   envMap.needsUpdate=true
  }
- function paint(m,leather=false){
-  apply(m,leather?'hide':'coat',sh=>{
+ function paint(m,leather=false,damage=false){
+  apply(m,damage?'damaged-coat':leather?'hide':'coat',sh=>{
+   if(damage){
+    sh.vertexShader='attribute float strain;varying float wear;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nwear=strain;')
+    sh.fragmentShader='varying float wear;\n'+sh.fragmentShader
+   }
    Object.assign(sh.uniforms,envUniforms)
    sh.vertexShader='varying vec3 coachUV;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\ncoachUV=position;')
    sh.fragmentShader=envCode+'varying vec3 coachUV;\n'+sh.fragmentShader.replace('#include <color_fragment>',`
@@ -175,6 +187,18 @@ const SurfaceKit=(()=>{
    vec2 trimUV=coachUV.xy+coachUV.z*vec2(.61,-.89);
    vec4 finish=texture2D(filmGrain,trimUV*${leather?'13.':'6.5'})-.5;
    diffuseColor.rgb*=1.+${leather?'.21*finish.r+.33*finish.g':'.056*finish.r+.07*finish.g'};
+   ${damage?`
+   if(wear>.16){
+    // Scraped paint is anchored to the damaged panels. Long chips and
+    // exposed metal follow steep folds without a screen-space pass.
+    vec2 p=vec2(coachUV.x+.71*coachUV.z,coachUV.y+.23*coachUV.z-.13*coachUV.x);
+    vec2 scrape=texture2D(filmGrain,p*vec2(3.2,52.)+finish.ba*.04).rg-.5;
+    float chip=smoothstep(.59,.72,wear*.59+finish.r*.31+scrape.r*1.55+scrape.g*.44);
+    float rub=smoothstep(.18,.64,wear)*smoothstep(.08,.27,scrape.r+finish.r*.27);
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.031,.035,.043),rub*.74);
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.44,.405,.359),chip);
+   }
+   `:''}
    `).replace('#include <normal_fragment_maps>',`
    #include <normal_fragment_maps>
    normal=normalize(normal+vec3(finish.ba,0.)*${leather?'.129':'.032'});

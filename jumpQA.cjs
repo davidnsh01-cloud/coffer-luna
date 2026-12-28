@@ -63,7 +63,7 @@ run(async({page})=>{
    await advance(5)
    const clash=await page.evaluate(()=>{
     const a=document.querySelector('#walkJump').getBoundingClientRect()
-    const items=[...document.querySelectorAll('#walkPad,#walkBrake,#walkAct,#walkMap,#walkQuality,#walkInfo,#walkLeave,#walkReset')]
+    const items=[...document.querySelectorAll('#walkPad,#driveForward,#driveBack,#walkScreen,#walkAct,#walkMap,#walkQuality,#walkInfo,#walkLeave,#walkReset')]
     return !a.height||a.left<0||a.right>innerWidth||a.bottom>innerHeight||items.some(i=>{
      const b=i.getBoundingClientRect()
      return b.width&&a.left<b.right&&a.right>b.left&&a.top<b.bottom&&a.bottom>b.top

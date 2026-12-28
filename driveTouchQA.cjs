@@ -11,7 +11,7 @@ run(async({page,init})=>{
  const move=n=>page.evaluate(n=>{
   for(let i=0;i<n;i++)StreetPlay.step(1/60)
   const l=StreetPlay.state,u=StreetUnits.metres
-  return {walk:l.forward*u,drive:l.driving,speed:l.speed*u,steer:l.steer,reverse:!!l.reverse}
+  return {walk:l.forward*u,drive:l.driving,speed:l.speed*u,steer:l.steer,brake:l.chassis.brake}
  },n)
  const mid=async sel=>{
   const b=await page.locator(sel).boundingBox()
@@ -27,8 +27,13 @@ run(async({page,init})=>{
    const faults=[],driving=StreetPlay.state.driving
    const rect=id=>document.getElementById(id).getBoundingClientRect()
    const all=Array.from(document.querySelectorAll('#streetHud>button,#walkTown,#walkPad,#walkMap,#walkSpeed,#walkInfo')).filter(b=>b.id&&b.getClientRects().length)
-   for(const id of driving?['driveMode','driveGas','walkBrake','driveLeft','driveRight','walkHealth']:['walkPad','walkJump']){
+   for(const id of driving?['walkScreen','driveForward','driveBack','driveLeft','driveRight','walkHealth']:['walkPad','walkJump','walkScreen']){
     if(!all.find(b=>b.id===id))faults.push('hidden '+id)
+   }
+   if(driving){
+    const exit=rect('walkAct'),down=rect('driveBack'),up=rect('driveForward')
+    if(exit.width&&exit.left<innerWidth*.54)faults.push('exit over instruments')
+    if(down.right>=up.left||up.left<innerWidth/2||down.height<55)faults.push('directions')
    }
    if(driving&&(rect('walkPad').width||rect('walkJump').width))faults.push('walking controls in car')
    for(const [i,b] of all.entries()){
@@ -58,7 +63,7 @@ run(async({page,init})=>{
  assert(Math.abs((await move(35)).walk)<.01)
  console.log('Walking m/s',slow.walk,fast.walk)
  assert(slow.walk>.7&&slow.walk<1.4&&fast.walk>4.8)
- const sizes=[[320,568],[360,780],[390,844],[480,320],[568,320],[667,375],[740,360],[812,330],[768,1024],[1024,768],[844,390]]
+ const sizes=[[320,568],[360,780],[390,844],[480,320],[568,320],[667,251],[854,275],[932,430],[667,375],[740,360],[812,330],[768,1024],[1024,768],[844,390]]
  for(const size of sizes)await check(...size)
  assert(!await page.locator('#walkRotate').isVisible())
  await tap('#walkReset');await frame()
@@ -78,20 +83,51 @@ run(async({page,init})=>{
  assert.equal(await feet.inputValue(),'99')
  assert.deepEqual(await page.evaluate(()=>[document.documentElement.dataset.ink,localStorage.getItem('cw-ui-ink'),JSON.parse(localStorage.getItem('cw-street-levels')).feet]),['night','night',99])
  await tap('[data-cd=ink-dawn]');await tap('[data-cd=backToGame]')
- await tap('#driveMode');await frame()
- assert.equal(await page.locator('#driveGas span').textContent(),'Назад')
+ assert.equal(await page.locator('#driveMode,#driveGas,#walkBrake').count(),0)
+ const up=await mid('#driveForward'),down=await mid('#driveBack')
+ async function change(direction,from){
+  await touch('touchStart',direction)
+  const samples=await page.evaluate(from=>{
+   const speeds=[],l=StreetPlay.state
+   for(let i=0;i<140;i++){
+    StreetPlay.step(1/120)
+    speeds.push(l.speed*StreetUnits.metres)
+    if(l.speed*from<0)break
+   }
+   return speeds
+  },from)
+  const zero=samples.filter(v=>v===0)
+  assert(zero.length>=20&&zero.length<26&&samples[0]*from>0&&samples.at(-1)*from<0,JSON.stringify(samples))
+  await move(24);await frame()
+  assert(!await page.locator('#walkAct').isVisible())
+  await touch('touchEnd')
+ }
+ await touch('touchStart',await mid('#driveRight'),up)
+ const launch=await move(25)
+ await touch('touchEnd')
+ assert(launch.speed>.35&&launch.steer<-.02)
+ await change(down,1)
  assert.equal(await page.locator('#walkSpeed b').textContent(),'R')
- await touch('touchStart',await mid('#driveLeft'),await mid('#driveGas'))
+ await change(up,-1)
+ assert.equal(await page.locator('#walkSpeed b').textContent(),'D1')
+ // Lifting the brake at zero cancels the pending reverse. A new tap
+ // when parked goes straight into reverse, without an extra selector.
+ await touch('touchStart',down)
+ await page.evaluate(()=>{for(let i=0;i<90&&StreetPlay.state.speed;i++)StreetPlay.step(1/120)})
+ assert.equal((await move(1)).speed,0)
+ await touch('touchEnd')
+ assert.equal((await move(26)).speed,0)
+ await touch('touchStart',await mid('#driveLeft'),down)
  const reverse=await move(25)
  await touch('touchEnd')
  assert(reverse.speed<-.35&&reverse.steer>.02)
- await tap('#driveMode');assert((await move(1)).reverse,'shifted out of reverse in motion')
- await touch('touchStart',await mid('#walkBrake'));await move(37);await touch('touchEnd')
- assert(Math.abs((await move(1)).speed)<.1)
- await tap('#driveMode');await frame()
- await touch('touchStart',await mid('#driveRight'),await mid('#driveGas'))
+ await touch('touchStart',up,down)
+ const stopped=await move(45)
+ assert(stopped.brake&&stopped.speed===0)
+ await touch('touchEnd')
+ await touch('touchStart',await mid('#driveRight'),up)
  const forward=await move(25)
- assert(!forward.reverse&&forward.speed>.35&&forward.steer<-.02)
+ assert(!forward.brake&&forward.speed>.35&&forward.steer<-.02)
  await frame()
  assert.equal(await page.locator('#walkSpeed b').textContent(),'D1')
  // The HUD frame above also advances acceleration. Measure coasting

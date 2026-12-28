@@ -134,5 +134,5 @@ function terrainContact(d,soilOnly=false){
   for(const tree of at(x,z).trees)if((x-tree.x)**2+(z-tree.z)**2<1.82)return true
   return false
  }
- return {height,strikes,wooded,trunks,base}
+ return {height,strikes,wooded,trunks,base,solids:(x,z)=>at(x,z).solid}
 }

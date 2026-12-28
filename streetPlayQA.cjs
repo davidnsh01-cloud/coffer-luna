@@ -25,10 +25,13 @@ run(async({page})=>{
  const hold=async(code,n)=>{
   if(mobile){
    const drive=await page.evaluate(()=>StreetPlay.state.driving)
-   if(drive&&code==='KeyS')await hit('#driveMode')
-   const box=await page.locator(!drive?'#walkPad':code==='Space'?'#walkBrake':'#driveGas').boundingBox()
-   if(!box)throw Error('Missing '+code)
-   const points=[{x:box.x+box.width/2,y:box.y+box.height*(drive?.5:.245)}]
+   const keys=!drive?['walkPad']:code==='Space'?['driveForward','driveBack']:[code==='KeyS'?'driveBack':'driveForward']
+   const points=[]
+   for(const key of keys){
+    const box=await page.locator('#'+key).boundingBox()
+    if(!box)throw Error('Missing '+code)
+    points.push({x:box.x+box.width/2,y:box.y+box.height*(drive?.5:.245),id:points.length+1})
+   }
    await client.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:points})
    await tick(n)
    await client.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]})

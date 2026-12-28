@@ -11,11 +11,11 @@ function makeStreetCar(){
  const {cabin}=StreetUnits.car
  const body=0x0c6868,trim=0x0a2130,ink=0x152232,dark=0x0d1622,tan=0xbd7450,chrome=0xc5d4d6
  const surfaces=[
-  SurfaceKit.paint(new T.MeshStandardMaterial({vertexColors:true,metalness:.19,roughness:.329})),
+  SurfaceKit.paint(new T.MeshStandardMaterial({vertexColors:true,metalness:.19,roughness:.329}),false,true),
   new T.MeshBasicMaterial({vertexColors:true}),
   SurfaceKit.paint(new T.MeshStandardMaterial({vertexColors:true,metalness:.025,roughness:.73,side:T.DoubleSide}),true)]
  const bands=new Map([[body,0],[0x0d4048,1],[0x478784,2],[0x153c3d,1],[0x2c5355,1],[0x214348,1],[0x447574,2],[0x466867,2],[0x213e51,3],[0x152d42,4],[0x284053,3],[0xd68e65,5],[0xe0a078,5],[0xf1b78e,6],[0xe4a57c,5],[0xd89670,5],[0xe9ab7d,5],[0xc28662,7],[0xe3a277,5],[0x362521,8],[0x2b211e,8],[0x32241e,8]])
- const sections=[],rollers=[],crush=[],rearLights=[]
+ const sections=[],rollers=[],crush=[]
  const store=new Map(),vec=V(),color=new T.Color(),rot=new T.Euler(),matrix=new T.Matrix4(),normals=new T.Matrix3()
  let parent=root
  function part(g,c,x,y,z,rx=0,ry=0,rz=0,m=0){
@@ -41,7 +41,10 @@ function makeStreetCar(){
  }
  const box=(c,x,y,z,w,h,l,rx=0,ry=0,rz=0,m=0)=>{
   const size=Math.min(w,h,l),rounding=c===body?.009:c===tan?.006:.0037
-  const g=size>=.004&&Math.max(w,h,l)>.013?SurfaceKit.roundBox(w,h,l,Math.min(size*.42,rounding)):new T.BoxGeometry(w,h,l)
+  const exterior=parent===door||parent===root&&y<.128&&(Math.abs(z)>.107||Math.abs(x)>.093||l>.255)
+  const pitch=exterior&&Math.max(w,h,l)>.027?(fine?.0105:.015):0
+  const g=size>=.004&&Math.max(w,h,l)>.013?SurfaceKit.roundBox(w,h,l,Math.min(size*.42,rounding),pitch):
+   pitch?new T.BoxGeometry(w,h,l,Math.ceil(w/pitch),Math.ceil(h/pitch),Math.ceil(l/pitch)):new T.BoxGeometry(w,h,l)
   part(g,c,x,y,z,rx,ry,rz,m)
  }
  const windshield=SurfaceKit.glass()
@@ -74,7 +77,12 @@ function makeStreetCar(){
  // Rows run from back to front, each row rolls away at the shoulders.
  function skin(rows,tint){
   const g=new T.BufferGeometry(),pos=[],idx=[],n=fine?28:16
-  for(const [z,height,width,drop] of rows){
+  const grid=[rows[0]]
+  for(let j=1;j<rows.length;j++){
+   const a=rows[j-1],b=rows[j],steps=b[1]>.14?1:Math.ceil((b[0]-a[0])/(fine?.007:.010))
+   for(let i=1;i<=steps;i++)grid.push(a.map((v,k)=>v+(b[k]-v)*i/steps))
+  }
+  for(const [z,height,width,drop] of grid){
    for(let i=0;i<=n;i++){
     const f=2*i/n-1,k=pos.length/3
     pos.push(width*f,height-drop*(.39*f*f+.61*f**6),z)
@@ -87,7 +95,7 @@ function makeStreetCar(){
  // Separate compound curves on the door and fixed quarter panel. Their
  // highlights move with the opening door. The sill, glass and wheel stay put.
  function doorSkin(q,from,to,pivot){
-  const g=new T.BufferGeometry(),pos=[],idx=[],n=fine?17:8
+  const g=new T.BufferGeometry(),pos=[],idx=[],n=fine?22:15
   const rows=[[.049,.104],[.054,.1061],[.063,.10658],[.071,.10694],[.079,.10722],[.09,.10733],[.099,.10711],[.104,.10688],[.109,.10631],[.112,.1043],[.1132,.101]]
   for(const [h,edge] of rows){
    for(let i=0;i<=n;i++){
@@ -210,11 +218,12 @@ function makeStreetCar(){
  sign.fillStyle='#edfaf9';sign.font='bold 22px sans-serif';sign.fillText('S',9,59)
  sign.fillStyle='#172128';sign.font='bold 62px monospace';sign.fillText('SLN 084',47,60)
  const enamel=new T.CanvasTexture(plate);enamel.colorSpace=T.SRGBColorSpace
- const tag=new T.Mesh(new T.PlaneGeometry(.059,.014),new T.MeshStandardMaterial({map:enamel,roughness:.38}))
+ const tag=new T.Mesh(new T.PlaneGeometry(.059,.014,10,3),new T.MeshStandardMaterial({map:enamel,roughness:.38}))
  tag.position.set(0,.071,-.2273);tag.rotation.y=Math.PI;root.add(tag)
- const frontTag=tag.clone()
- frontTag.position.set(0,.055,.229);frontTag.rotation.y=0
+ const frontTag=tag.clone();frontTag.geometry=tag.geometry.clone()
+ frontTag.position.set(0,.055,.229);frontTag.rotation.set(0,0,0)
  root.add(frontTag)
+ crush.push({g:tag.geometry,offset:tag.position,flip:-1},{g:frontTag.geometry,offset:frontTag.position,flip:1})
  box(0x98bcc3,0,.09,-.224,.013,.009,.002)
  box(0x145356,0,.09,-.2255,.008,.006,.002)
  box(ink,0,.124,-.173,.061,.002,.003,.4,0,.08)
@@ -542,7 +551,8 @@ function makeStreetCar(){
   const g=new T.BufferGeometry()
   for(const [k,a] of [['position',b.p],['normal',b.n],['color',b.c]])g.setAttribute(k,new T.Float32BufferAttribute(a,3))
   g.setIndex(b.faces)
-  if(group===root)crush.push({pos:g.attributes.position})
+  if(i===0)g.setAttribute('strain',new T.BufferAttribute(new Uint8Array(g.attributes.position.count),1,true))
+  if(group===root||group===door)crush.push({g,offset:group===door?door.position:V(),flip:1,lit:i===1})
   if(b.ranges.length)sections.push({a:g.attributes.color,ranges:b.ranges})
   const mesh=new T.Mesh(g,surfaces[i])
   mesh.castShadow=mesh.receiveShadow=i!==1
@@ -577,6 +587,7 @@ function makeStreetCar(){
   return mat.uniforms.intensity
  }
  pool(.34,.64,0,0,0x050b13,false)
+ const beam=[1,1]
  const lights=[-1,1].map(q=>pool(.49,1.26,.106*q,.68,0xffe9b5,true))
  // Working instrument needles and an overhead clock, both from the live trip.
  const needles=[]
@@ -593,15 +604,15 @@ function makeStreetCar(){
  mirror.rotation.y=Math.PI;mirror.position.set(0,cabin(.174),.0505);mirror.scale.y=.819;overhead.add(mirror)
  const tailMat=new T.MeshBasicMaterial({color:0xff3621})
  for(const q of [-1,1]){
-  const light=new T.Mesh(new T.BoxGeometry(.04,.004,.001),tailMat)
-  light.position.set(q*.078,.084,-.229);root.add(light);rearLights.push(light)
+  const light=new T.Mesh(new T.BoxGeometry(.04,.004,.001,7,1,1),tailMat)
+  light.position.set(q*.078,.084,-.229);root.add(light);crush.push({g:light.geometry,offset:light.position,flip:1})
  }
  let spin=0,readout='',navTick=null,appearance='',lower=0
  const mixColor=(t,f)=>new T.Color(t).multiplyScalar(f)
- function applyCharacter(){
+ function applyCharacter(force=false){
   const dye=MayorDesk.dye,paint=MayorDesk.paint,skin=MayorDesk.skin,hair=MayorDesk.hair
   const key=String(paint)+dye
-  if(!paint||key===appearance)return
+  if(!paint||!force&&key===appearance)return
   appearance=key
   const palette=[new T.Color(paint),mixColor(paint,.42),mixColor(paint,1.32),new T.Color(dye),mixColor(dye,.46),
    new T.Color(skin),mixColor(skin,1.13),mixColor(skin,.72),new T.Color(hair)]
@@ -625,38 +636,64 @@ function makeStreetCar(){
    set.needsUpdate=true
   }
  }
- // Keep pristine vertices for the nose and tail only. Neither the wheel
- // pivots nor the cabin and its moving parts are deformed by an impact.
- let damageStamp=-1
+ // Use the original mesh on every repair and impact. Move even the small
+ // trim and plates in the same body-space field. Wheels, windows and driver
+ // have their own pivots outside this list. No geometry work while cruising.
+ let lastBody,damageStamp='',oldWear=0,oldPaint
  function shapePanels(){
-  const damage=MayorDesk.wear
-  if(damage===damageStamp)return
-  damageStamp=damage
-  const d=MayorDesk.damage(),front=Math.sqrt(d.front*.01),rear=Math.sqrt(d.rear*.01)
-  for(const panel of crush){
-   const {pos}=panel
-   if(!panel.raw&&!damage)continue
-   if(!panel.raw){
-    panel.raw=[]
-    for(let i=0;i<pos.count;i++){
-     const z=pos.getZ(i)
-     if(Math.abs(z)>.128)panel.raw.push(i,pos.getX(i),pos.getY(i),z)
+  const body=MayorDesk.bodywork
+  if(lastBody===body&&oldPaint===appearance)return
+  lastBody=body
+  // A LAN refresh can replace the object without changing its shape.
+  // Two cars with equal total wear need not have the same damaged wing.
+  const damage=MayorDesk.wear,stamp=damage?JSON.stringify(body):''
+  if(damageStamp===stamp&&oldPaint===appearance)return
+  const reset=oldWear>0
+  damageStamp=stamp;oldWear=damage;oldPaint=appearance
+  if(!damage&&!reset)return
+  for(const part of crush){
+   const {position,normal,color,strain}=part.g.attributes
+   if(strain){strain.array.fill(0);strain.needsUpdate=true}
+   if(!part.raw){
+    part.raw=position.array.slice();part.norm=normal.array.slice()
+    if(color)part.tint=color.array.slice()
+   }else{
+    position.array.set(part.raw);normal.array.set(part.norm)
+    if(color){color.array.set(part.tint);color.needsUpdate=true}
+    position.needsUpdate=normal.needsUpdate=true
+   }
+  }
+  applyCharacter(true)
+  beam[0]=beam[1]=1
+  if(!damage)return
+  const bend=CarImpact.field(form,StreetUnits.metres,MayorDesk.damage().hits),p={}
+  for(const i of [0,1])if(bend(i?.075:-.075,.086,.226,p))beam[i]=Math.max(.16,1-p.rub*1.7)
+  for(const part of crush){
+   const {g,raw,offset,flip,norm}=part,{position,normal,color,strain}=g.attributes
+   let changed=false
+   for(let i=0;i<raw.length;i+=3){
+    const x=raw[i]*flip+offset.x,y=raw[i+1]+offset.y,z=raw[i+2]*flip+offset.z
+    if(!bend(x,y,z,p))continue
+    changed=true
+    position.array[i]+=p.x*flip;position.array[i+1]+=p.y;position.array[i+2]+=p.z*flip
+    if(strain)strain.array[i/3]=Math.round(255*p.rub)
+    if(color){
+     // Compressed metal goes dark in the crease, exposed edges lose paint.
+     const scuff=part.lit?0:Math.max(0,p.rub-.62)*.53
+     const shade=part.lit?Math.max(.055,1-2.35*p.rub):1-.94*p.rub
+     for(let j=i;j<i+3;j++)color.array[j]=color.array[j]*shade+scuff
     }
    }
-   const v=panel.raw
-   for(let j=0;j<v.length;j+=4){
-    const i=v[j],x=v[j+1],y=v[j+2],z=v[j+3]
-    const bend=Math.min(1,(Math.abs(z)-.128)/.098)*(z>0?front:rear)
-    const ridge=Math.sin(82*x+16*z+5*y)
-    const hood=Math.sin((Math.abs(z)-.128)*31)
-    pos.setXYZ(i,x+bend*.0035*ridge,y+bend*(.012*hood+.005*ridge-.006),
-     z-Math.sign(z)*bend*(.028+.009*ridge+.004*Math.sin(201*y)))
+   if(!changed)continue
+   g.computeVertexNormals()
+   // Preserve authored highlights (in particular rounded trim and bevels)
+   // where the collision did not reach the mesh.
+   for(let i=0;i<raw.length;i+=3)if(position.array[i]===raw[i]&&position.array[i+1]===raw[i+1]&&position.array[i+2]===raw[i+2]){
+    normal.array[i]=norm[i];normal.array[i+1]=norm[i+1];normal.array[i+2]=norm[i+2]
    }
-   pos.needsUpdate=true
+   position.needsUpdate=normal.needsUpdate=true
+   if(color)color.needsUpdate=true
   }
-  frontTag.position.set(.003*front,.055-.004*front,.229-.025*front);frontTag.rotation.z=.13*front
-  tag.position.set(-.002*rear,.071-.005*rear,-.2273+.022*rear);tag.rotation.z=-.17*rear
-  for(const lamp of rearLights)lamp.position.z=-.229+.026*rear
  }
  const armAxis=V(0,1,0),toward=V()
  function update(angle,steer,distance,night,driver,speed,yaw,hour,braking,frame,blend,dt=1/60){
@@ -684,7 +721,7 @@ function makeStreetCar(){
    navigation.fillStyle='#aedbcd';navigation.font='600 26px system-ui'
    navigation.textAlign='right';navigation.fillText(frame.label,259,174,117)
    navigation.textAlign='left';navigation.fillStyle='#577079';navigation.fillRect(269,152,2,25)
-   navigation.fillStyle='#ffbf77';navigation.fillText(StreetUnits.gear(speed,frame,trip.reverse),280,174,36)
+   navigation.fillStyle='#ffbf77';navigation.fillText(StreetUnits.gear(speed,frame),280,174,36)
    mini.needsUpdate=true
   }
   const cabin=driver&&!trip.chase&&!trip.lookingBack
@@ -720,7 +757,73 @@ function makeStreetCar(){
    ax.position.y=.04+Math.min(.024,Math.max(-.029,travel))
    contactLevels.setComponent(index,Math.min(.075,Math.max(-.075,travel)))
   }
-  for(const l of lights)l.value=driver?.075*night:0
+  for(let i=0;i<2;i++)lights[i].value=driver?.075*night*beam[i]:0
  }
- return {root,update}
+ function inspect(canvas,hit){
+  applyCharacter();shapePanels()
+  // Copy only transforms. Geometry and paint are the actual street car.
+  // Render into a small texture on demand, using the game's GL context.
+  const model=root.clone(true),stage=new T.Scene(),ctx=canvas.getContext('2d')
+  model.position.set(0,0,0);model.rotation.set(0,0,0);model.visible=true
+  for(const child of model.children)if(child.renderOrder===7)child.visible=false
+  const {width:w,height:h}=canvas
+  const key=new T.DirectionalLight(0xffedd0,2.32),fill=new T.DirectionalLight(0xabcaff,1.87)
+  stage.add(model,key,fill,new T.HemisphereLight(0xecf2ff,0xbca298,1.56))
+  const lens=new T.PerspectiveCamera(29,w/h,.02,3)
+  const start=Math.atan2(.76*hit.x,hit.z)+(Math.abs(hit.x)<110?.29:0)
+  let angle=start,lift=.32,frame,drag,detail=false
+  const target=new T.WebGLRenderTarget(w,h,{samples:renderer.capabilities.isWebGL2?2:0})
+  target.texture.colorSpace=T.SRGBColorSpace
+  const rgba=new Uint8Array(w*h*4),pixels=ctx.createImageData(w,h)
+  function draw(){
+   frame=0
+   if(!canvas.isConnected||!dlg.open||renderer.getContext().isContextLost())return
+   const sn=Math.sin(angle),cs=Math.cos(angle)
+   const distance=detail?.307:.502+Math.abs(cs)*.075+Math.max(0,lift-.33)*.39
+   const r=distance*Math.cos(lift)
+   const x=detail?.059*sn:0,z=detail?.131*cs:0,y=detail?.056:.057
+   lens.position.set(x+sn*r,y+distance*Math.sin(lift),z+cs*r)
+   lens.lookAt(x,y,z)
+   key.position.set(sn*.85-cs*.54,1.26,cs*.85+sn*.54)
+   fill.position.set(cs-sn,.73,-sn-cs)
+   const prev=renderer.getRenderTarget(),bg=renderer.getClearColor(new T.Color()),alpha=renderer.getClearAlpha()
+   try{
+    renderer.setRenderTarget(target);renderer.setClearColor(0,0)
+    renderer.clear();renderer.render(stage,lens)
+    renderer.readRenderTargetPixels(target,0,0,w,h,rgba)
+   }finally{
+    renderer.setRenderTarget(prev);renderer.setClearColor(bg,alpha)
+   }
+   for(let j=0;j<h;j++)pixels.data.set(rgba.subarray(j*w*4,(j+1)*w*4),(h-1-j)*w*4)
+   ctx.putImageData(pixels,0,0)
+  }
+  function change(dx,dy=0){
+   angle+=dx;lift=Math.max(.055,Math.min(.72,lift+dy))
+   if(!frame)frame=requestAnimationFrame(draw)
+  }
+  canvas.onpointerdown=e=>{
+   if(drag)return
+   canvas.setPointerCapture(e.pointerId);drag={id:e.pointerId,x:e.clientX,y:e.clientY}
+  }
+  canvas.onpointermove=e=>{
+   if(drag?.id!==e.pointerId)return
+   change((drag.x-e.clientX)*5/canvas.clientWidth,(e.clientY-drag.y)*1.6/canvas.clientHeight)
+   drag.x=e.clientX;drag.y=e.clientY
+  }
+  canvas.onpointerup=canvas.onlostpointercapture=canvas.onpointercancel=e=>{if(drag?.id===e.pointerId)drag=null}
+  canvas.onkeydown=e=>{
+   if(!['ArrowLeft','ArrowRight','Home'].includes(e.key))return
+   e.preventDefault();e.stopPropagation()
+   if(e.key==='Home')lift=.32
+   change(e.key==='Home'?start-angle:e.key==='ArrowLeft'?-.25:.25)
+  }
+  draw()
+  return {turn:q=>change(q),zoom(){
+   detail=!detail
+   if(detail){angle=start;lift=.28}
+   change(0)
+   return detail
+  },close(){cancelAnimationFrame(frame);target.dispose()}}
+ }
+ return {root,update,inspect}
 }

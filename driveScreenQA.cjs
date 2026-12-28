@@ -27,7 +27,7 @@ run(async({page,init})=>{
  })
  const client=await page.context().newCDPSession(page)
  async function stick(on,drive=false){
-  const pad=await page.locator(drive?'#driveGas':'#walkPad').boundingBox()
+  const pad=await page.locator(drive?'#driveForward':'#walkPad').boundingBox()
   assert(pad)
   const touchPoints=on?[{x:pad.x+pad.width/2,y:pad.y+pad.height*(drive?.5:.245)}]:[]
   await client.send('Input.dispatchTouchEvent',{type:on?'touchStart':'touchEnd',touchPoints})
@@ -63,7 +63,7 @@ run(async({page,init})=>{
    }
    const {x,z}=s.car
    const station=(x-p.mid.x)*p.axis.x+(z-p.mid.z)*p.axis.z
-   if(!$('#walkJump').hidden||$('#walkBrake').dataset.motion!=='Space'||$('#walkSpeed').hidden||$('#walkCam').hidden)throw Error('Wrong input mode after rotation')
+   if(!$('#walkJump').hidden||$('#driveBack').dataset.motion!=='KeyS'||$('#driveForward').dataset.motion!=='KeyW'||$('#walkSpeed').hidden||$('#walkCam').hidden)throw Error('Wrong input mode after rotation')
    const w=innerWidth,h=innerHeight
    const controls=Array.from(document.querySelectorAll('#streetHud>button,#walkTown,#walkMap,#walkSpeed,#walkPad')).filter(e=>e.getClientRects().length)
    const clashes=[]

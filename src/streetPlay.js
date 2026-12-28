@@ -124,9 +124,9 @@ const StreetPlay=(()=>{
     <button id="walkJump" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 11l7-7 7 7M12 4v13M5 21h14"/></svg>Прыжок</button>
     <button id="driveLeft" class="driveKey direction" aria-label="Поворот налево" data-motion="KeyA" hidden><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
     <button id="driveRight" class="driveKey direction" aria-label="Поворот направо" data-motion="KeyD" hidden><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
-    <button id="driveMode" class="driveKey" aria-label="Переключить на задний ход" hidden>D ⇄ R</button>
-    <button id="walkBrake" class="driveKey pedal" data-motion="Space" hidden><svg viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="3"/><path d="M7 10v4m5-4v4m5-4v4"/></svg>Тормоз</button>
-    <button id="driveGas" class="driveKey pedal" data-motion="Pedal" hidden><svg viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M10 6v12m4-12v12"/></svg><span>Газ</span></button>`
+    <button id="driveBack" class="driveKey pedal" aria-label="Тормозить, затем ехать назад" data-motion="KeyS" hidden><svg viewBox="0 0 24 24"><path d="M12 3v17M5 13l7 7 7-7"/></svg></button>
+    <button id="driveForward" class="driveKey pedal" aria-label="Ехать вперёд" data-motion="KeyW" hidden><svg viewBox="0 0 24 24"><path d="M12 21V4M5 11l7-7 7 7"/></svg></button>
+    <button id="walkScreen" aria-label="На весь экран" title="На весь экран"></button>`
   document.body.append(enter,hud)
   Rooms.install({release,refresh,msg,carModel:()=>vehicle.root,skyAt:(eye,day)=>sky.update(eye,day)})
   installStick($('#walkPad'))
@@ -140,13 +140,7 @@ const StreetPlay=(()=>{
   }
   $('#walkLeave').onclick=close;$('#walkReset').onclick=()=>Rooms.active?Rooms.leave():reset();$('#walkCam').onclick=()=>{if(Rooms.active)return Rooms.lift();if(live?.driving)live.chase=!live.chase};$('#walkAct').onclick=action
   $('#walkHealth').onclick=()=>{if(live?.ready)MayorDesk.car()}
-  $('#driveMode').onclick=()=>{
-   if(!live?.driving||live.transition||dlg.open)return
-   if(Math.abs(live.speed)>local(.35)||pressed('Pedal')){msg('Сначала остановись',1.25);return}
-   live.reverse=!live.reverse
-   showRange(live)
-   WorldAudio.play('switch')
-  }
+  FullView.install($('#walkScreen'))
   const jumpButton=$('#walkJump')
   jumpButton.onpointerdown=e=>{e.preventDefault();jump()}
   jumpButton.onclick=e=>{if(!e.detail)jump()}
@@ -292,7 +286,7 @@ const StreetPlay=(()=>{
   Rooms.teardown()
   const b=live.before
   release();live=null;projectWorld();hud.hidden=true;hideRotation()
-  hud.classList.remove('driving','impact')
+  hud.classList.remove('driving','impact','braking')
   for(const b of hud.querySelectorAll('.driveKey,#walkHealth'))b.hidden=true
   scene.remove(rig,sky.dome);scene.fog=b.fog
   document.body.classList.remove('walking')
@@ -474,14 +468,6 @@ const StreetPlay=(()=>{
   DrivePhysics.pause(s);s.rearYaw=null
   WorldAudio.play('cab');s.transition={entering:!s.driving,age:0}
  }
- function showRange(s){
-  const mode=$('#driveMode')
-  mode.textContent=s.reverse?'R ⇄ D':'D ⇄ R'
-  mode.setAttribute('aria-label',s.reverse?'Переключить на передний ход':'Переключить на задний ход')
-  $('#driveGas span').textContent=s.reverse?'Назад':'Газ'
-  hud.classList.toggle('reverse',!!s.reverse)
-  s.hudGear=null
- }
  function refresh(){
   const s=live,drive=s.driving
   map.hidden=$('#walkKeys').hidden=false
@@ -490,8 +476,9 @@ const StreetPlay=(()=>{
   $('#walkKeys').innerHTML=hints.map(([k,t])=>'<span><kbd>'+k+'</kbd> '+t+'</span>').join('')
   $('#walkAct').innerHTML='<span class="kb">E · </span>'+(drive?'Выйти':'За руль')
   $('#walkAct').dataset.prompt=''
-  clearTouches();s.reverse=false;showRange(s)
+  clearTouches();s.hudGear=null
   hud.classList.toggle('driving',drive)
+  hud.classList.remove('braking');s.hudBrake=false
   $('#walkPad').hidden=drive
   for(const b of hud.querySelectorAll('.driveKey'))b.hidden=!drive
   $('#walkHealth').hidden=!drive
@@ -502,16 +489,13 @@ const StreetPlay=(()=>{
  function contactEvent(s,hit){
   const f=s.chassis,other=s.district.barrier.contact
   if((hit!=='solid'&&hit!=='traffic')||other?.person||s.elapsed<(s.nextImpact||0))return false
-  const sign=f.into||1,c=s.car
-  const projected=other?StreetUnits.metres*(Math.sin(c.yaw)*other.vx+Math.cos(c.yaw)*other.vz)*sign:0
-  // A moving car passing a stationary player must not generate a bill.
-  const speed=Math.min(f.impact*1.36,f.impact-(projected||0))
-  const km=Math.min(sign<0?23:140,Math.round(speed*3.6))
+  if(!f.strike)return false
+  const km=Math.abs(f.strike.km)
   if(km<5)return false
   s.nextImpact=s.elapsed+1.24
   WorldAudio.play(km>=56?'wreck':km>=13?'bump':'scrape')
   if(km<13)return false
-  const changed=MayorDesk.accident(sign*km)
+  const changed=MayorDesk.accident(f.strike)
   if(changed){
    s.damage=MayorDesk.wear
    s.hitFlash=s.elapsed+.37
@@ -530,7 +514,7 @@ const StreetPlay=(()=>{
    }
    return
   }
-  const forward=pressed('KeyW','ArrowUp')-pressed('KeyS','ArrowDown')
+  const up=pressed('KeyW','ArrowUp'),down=pressed('KeyS','ArrowDown'),forward=up-down
   const side=pressed('KeyA')-pressed('KeyD'),turn=pressed('ArrowLeft')-pressed('ArrowRight')
   if(!s.driving){
    p.yaw+=turn*h*1.95
@@ -552,8 +536,10 @@ const StreetPlay=(()=>{
    return
   }
   const empty=MayorDesk.empty(),x=c.x,z=c.z
-  const gas=pressed('Pedal')?(s.reverse?-1:1):forward
-  DrivePhysics.step(s,h,empty?0:gas,clamp(side+turn,-1,1),empty?1:pressed('Space'),s.handbrake=pressed('ShiftLeft','ShiftRight'))
+  // An opposing arrow brakes to rest before driving the other way.
+  // Two fingers on the arrows act as a stationary brake, even on a grade.
+  const brake=empty||pressed('Space')||!!(up&&down)
+  DrivePhysics.step(s,h,brake?0:forward,clamp(side+turn,-1,1),brake,s.handbrake=pressed('ShiftLeft','ShiftRight'))
   if(!empty)MayorDesk.travelCost(s,Math.hypot(c.x-x,c.z-z)*StreetUnits.metres)
   const hit=s.chassis.hit
   if(hit&&contactEvent(s,hit))return
@@ -758,7 +744,7 @@ const StreetPlay=(()=>{
    prompt.innerHTML='<span class="kb">E</span>'
    prompt.append(document.createTextNode(text))
   }
-  prompt.hidden=!info.hidden||!!s.jump||!!s.transition||!!s.crossing||!(drive?Math.abs(s.speed)<=local(.69):s.rest||seat||gate||pump||nearby(s))
+  prompt.hidden=!info.hidden||!!s.jump||!!s.transition||!!s.crossing||!(drive?Math.abs(s.speed)<=local(.69)&&!pressed('KeyW','KeyS','ArrowUp','ArrowDown'):s.rest||seat||gate||pump||nearby(s))
   // Keep instruments in step with the mirror without drawing the map
   // or rebuilding text nodes on every frame.
   const time=Math.floor(hour*60)
@@ -767,13 +753,15 @@ const StreetPlay=(()=>{
    s.hudMinute=time
   }
   if(drive){
-   const speed=StreetUnits.speed(s.speed),gear=StreetUnits.gear(s.speed,s.chassis,s.reverse)
+   const speed=StreetUnits.speed(s.speed),gear=StreetUnits.gear(s.speed,s.chassis)
    if(s.hudBody!==s.damage){
     const b=$('#walkHealth')
     s.hudBody=s.damage;b.querySelector('span').textContent=(100-s.damage)+'%'
     b.classList.toggle('damaged',s.damage>0)
     b.setAttribute('aria-label','Кузов '+(100-s.damage)+'%. Состояние и ремонт')
    }
+   const braking=s.chassis.brake
+   if(s.hudBrake!==braking){s.hudBrake=braking;hud.classList.toggle('braking',braking)}
    const rev=Math.round((s.chassis.rpm||832)/92)
    if(s.hudRev!==rev){
     s.hudRev=rev;$('#walkRev i').style.transform='scaleX('+Math.min(1,rev/60)+')'
@@ -957,5 +945,5 @@ const StreetPlay=(()=>{
   }
   aim(s,dt)
  }
- return {install,open,visit,close,unlock,primeRig,eye,localEye,projectWorld,step,reserve,get state(){return live}}
+ return {install,open,visit,close,unlock,primeRig,inspectCar:(canvas,hit)=>vehicle.inspect(canvas,hit),eye,localEye,projectWorld,step,reserve,get state(){return live}}
 })()

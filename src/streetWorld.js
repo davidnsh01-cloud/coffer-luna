@@ -42,7 +42,7 @@ function streetDistrict(d){
  const garden=d.gardens,gardenCount=d.gardenStones?.length,build=d.buildings
  const exits=d.exits.slice(),changed=()=>garden!==d.gardens||gardenCount!==d.gardenStones?.length||build!==d.buildings||range!==d.range?.geometry||woods!==d.woodsGroup||roadMesh!==d.pavement||park!==d.parkSurface||
   exits.length!==d.exits.length||d.exits.some((p,i)=>p!==exits[i])
- const grid=new Map(),roads=[],sites=[],bodies=[],inverse=d.root.matrix.clone().invert()
+ const grid=new Map(),roads=[],sites=[],bodies=[],moving=[],inverse=d.root.matrix.clone().invert()
  const track=(a,b,level,ramp=false)=>{
   const x=b.x-a.x,z=b.z-a.z,len=Math.hypot(x,z)
   if(len<.02)return
@@ -236,7 +236,7 @@ function streetDistrict(d){
    }
  }
  for(const b of wallsBySite)remember(b,b.r+.21)
- for(const b of steps){b.step=true;remember(b,Math.hypot(b.w,b.h)+.059)}
+ for(const b of steps){b.step=true;remember(b,Math.hypot(b.w,b.h)+(b.platform?.21:.059))}
  let storedPoles=0
  function indexPoles(){
   for(const p of poles)remember({x:p.x,z:p.z,radius:p.radius,pole:true},.25)
@@ -262,7 +262,7 @@ function streetDistrict(d){
   return !!terrain.strikes(x,z,r)
  }
  function traffic(){
-  bodies.length=0
+  moving.length=bodies.length=0
   if(d._fx?.roadPts?.length&&(d._fx.roadPts.length+(d.signalLamps?.length||0))!==storedPoles){
    for(const p of d._fx.roadPts)if(!poles.includes(p)){
     poles.push(p);remember({x:p.x,z:p.z,pole:true},.25)
@@ -274,6 +274,7 @@ function streetDistrict(d){
    const dog=p.parkTrip?.dog&&p.dogPosition
    if(dog)bodies.push({x:dog.x,z:dog.z,r:StreetUnits.local(.182),person:true})
   }
+  for(const p of bodies)moving.push(p)
   for(const v of [...(d.fleet?.vehicles||[]),...worldVehicles]){
    const p=v.pose||v.visitPose
    if(!p||v.parked&&!v.visitPose||v.indoor&&!v.visitPose||p.distanceToSquared(target)>6400)continue
@@ -281,6 +282,8 @@ function streetDistrict(d){
    const f=p.f.clone().transformDirection(inverse)
    const radius=(v.w||.16)*.5,span=Math.max(0,(v.l||.44)-radius*1.72)
    const n=Math.max(2,Math.ceil(span/radius)+1)
+   const len=Math.hypot(f.x,f.z)||1,h=(v.l||.44)*.5
+   moving.push({x:q.x,z:q.z,ux:f.x/len,uz:f.z/len,w:radius,h,r:Math.hypot(radius,h),vx:f.x*(v.speed||0),vz:f.z*(v.speed||0)})
    for(let i=0;i<n;i++){
     const t=(i/(n-1)-.5)*span
     bodies.push({x:q.x+t*f.x,z:q.z+t*f.z,r:radius,vx:f.x*(v.speed||0),vz:f.z*(v.speed||0)})
@@ -331,15 +334,39 @@ function streetDistrict(d){
   const c=hitCell(globalPoint(d.c,V(x,0,z)))
   return c!==d.c&&c.r>=0?c:null
  }
+ const collide=CarImpact.hull(form)
+ let lining,wingCount
  function barrier(x,z,yaw,old){
   barrier.contact=null
-  const sn=Math.sin(yaw),cs=Math.cos(yaw),os=old&&Math.sin(old.yaw),oc=old&&Math.cos(old.yaw)
-  for(const t of samples){
+  const sn=Math.sin(yaw),cs=Math.cos(yaw)
+  // All three static bins include the half diagonal of the player's car.
+  // Keep the same narrow collision test for driving and finding parking.
+  const walls=objects.get(Math.floor(x)*65536+Math.floor(z))||empty
+  for(const o of walls){
+   if(o.step&&!o.platform||o.gate&&o.gate.open>=.75)continue
+   const h=collide(o,x,z,sn,cs,old)
+   if(h){barrier.contact=h;return 'solid'}
+  }
+  for(const o of terrain.solids(x,z)){
+   const h=collide(o,x,z,sn,cs,old)
+   if(h){barrier.contact=h;return 'solid'}
+  }
+  if(d.pass){
+   if(!lining||wingCount!==d.pass.wings?.length){
+    lining=MountainRoad.colliders(d.pass);wingCount=d.pass.wings?.length
+   }
+   for(const o of lining){
+    const h=collide(o,x,z,sn,cs,old)
+    if(h){barrier.contact=h;return 'solid'}
+   }
+  }
+  for(const o of moving){
+   const h=collide(o,x,z,sn,cs,old)
+   if(h){barrier.contact=h;return 'traffic'}
+  }
+  if(d.channel||d.lake)for(const t of samples){
    const a=x+t*sn,b=z+t*cs
-   if(walls(a,b,form.w*.476,true))return 'solid'
-   const other=busy(a,b,form.w*.495,old&&{x:old.x+t*os,z:old.z+t*oc})
-   if(other){barrier.contact=other;return 'traffic'}
-   if((d.channel||d.lake)&&waterGap(d,a,b,.19)<.12&&!pavement(a,b,.023))return 'water'
+   if(waterGap(d,a,b,.19)<.12&&!pavement(a,b,.023))return 'water'
   }
   if(!inside(x,z)&&(!old||!neighbour(x,z)))return 'coast'
   return ''

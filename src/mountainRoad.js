@@ -109,6 +109,23 @@ const MountainRoad=(()=>{
   const a=offset(p,x,z)
   return a>p.width-.018-r&&a<p.width+(t<p.lo+.27||t>p.hi-.27?.112:.049)+r
  }
+ // Collision rectangles share the inner surface, portal thickness and wings
+ // of wall(). Bumpers can hit the end face as well as the long side.
+ function colliders(p){
+  const boxes=[],{x:ux,z:uz}=p.axis
+  function part(side,start,end,inner,outer){
+   const t=(start+end)*.5,q=side*(p.width+(inner+outer)*.5)
+   const w=(outer-inner)*.5,h=(end-start)*.5
+   boxes.push({x:p.mid.x+ux*t+uz*q,z:p.mid.z+uz*t-ux*q,ux,uz,w,h,r:Math.hypot(w,h)})
+  }
+  for(const side of [-1,1]){
+   part(side,p.lo,p.hi,-.018,.049)
+   part(side,p.lo,p.lo+.27,.049,.112)
+   part(side,p.hi-.27,p.hi,.049,.112)
+  }
+  for(const q of p.wings||[])part(q.side,q.start,q.end,.006,.07)
+  return boxes
+ }
  function shelter(p,x,z){
   if(!p||offset(p,x,z)>p.width)return 0
   const t=station(p,x,z)
@@ -291,5 +308,5 @@ const MountainRoad=(()=>{
   shell.receiveShadow=true
   group.add(shell,new T.Mesh(geo,new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide})))
  }
- return {survey,approaches,attach,shade,cleared,wall,shelter,weather,bind,prime}
+ return {survey,approaches,attach,shade,cleared,wall,colliders,shelter,weather,bind,prime}
 })()

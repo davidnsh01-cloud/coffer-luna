@@ -7,7 +7,7 @@ const StreetUnits=(()=>{
  const local=length=>length/metres
  const speed=v=>Math.round(Math.abs(v)*metres*3.6)
  const gears=['D1','D2','D3','D4','D5']
- const gear=(v,frame,reverse)=>v<local(-.15)?'R':v>local(.15)?gears[frame.range||0]:reverse?'R':'P'
+ const gear=(v,frame)=>v<local(-.04)?'R':v>local(.04)?gears[frame.range||0]:'P'
  // Roadster mesh is authored in body space. Keep the axles, cabin,
  // headlamps and collision hull in the same coordinate system.
  // Length stays constant. The tyre shoulders and arches (not the
@@ -118,10 +118,13 @@ const DrivePhysics=(()=>{
   const delta=s.steer,sn=Math.sin(delta),cs=Math.cos(delta)
   // Each axle can use only the traction left after braking. The rear
   // handbrake lowers side grip and permits a short, controllable slide.
-  const opposing=throttle*v<-.05
-  if(opposing&&throttle<0)f.reverseDelay=.17
-  else f.reverseDelay=Math.max(0,f.reverseDelay-h)
-  f.brake=brake||hand||opposing
+  // Direction changes go through a short, observable stop. Releasing
+  // the arrow clears the intent, so braking cannot queue a later launch.
+  const opposing=throttle*v<0
+  if(opposing)f.reverseDelay=.185
+  else f.reverseDelay=throttle?Math.max(0,f.reverseDelay-h):0
+  const holding=!!(throttle&&f.reverseDelay>0&&!opposing)
+  f.brake=!!(brake||hand||opposing||holding)
   const frontLoad=max(.54-.011*f.ax,.42,.67)
   const frontMax=g*frontLoad*f.frontMu*(brake?.59:opposing?.81:1)
   const rearMax=g*(1-frontLoad)*f.rearMu*(hand?.21:brake?.57:1)
@@ -138,16 +141,16 @@ const DrivePhysics=(()=>{
   const highway=max((speed-14)/10,0,1)
   const resistance=f.rollDrag+(.0047-.00354*highway)*v*v+f.bog*(speed+.096*v*v)
   const power=throttle>0?6.39/(1+(.053-.016*highway)*speed)*(1-.44*damage):3.36
-  const input=brake||opposing||throttle<0&&f.reverseDelay?0:throttle
+  const input=brake||opposing||holding?0:throttle
   powertrain(f,h,v,input)
   let thrust=input*Math.min(power,traction*g*.87)
-  const decel=brake?g*traction*.99:opposing?g*traction*.82:hand?4.55*traction:0
+  const decel=brake||opposing||holding?g*traction*.99:hand?4.55*traction:0
   const gripLoss=sn*fy1-vy*w
   thrust-=g*Math.sin(max(f.grade-f.levelPitch,-.61,.61))
   let next=v+(thrust-gripLoss)*h
   next=Math.sign(next)*Math.max(0,Math.abs(next)-(resistance+decel)*h)
   if((brake||!input||hand)&&speed<.12&&Math.abs(thrust)<1.42)next=0
-  if(opposing&&v*next<0)next=0
+  if(holding||opposing&&(v*next<=0||Math.abs(next)<.045)||brake&&speed<.045)next=0
   if(f.lock>0&&Math.sign(input)===f.into)next=0
   // Allow coasting down to the damaged limit after a state update.
   const limit=39-23*damage
@@ -183,6 +186,17 @@ const DrivePhysics=(()=>{
     f.collisionSpeed=Math.hypot(next,side)
     f.into=Math.sign(next);f.lock=.117
     f.impact=f.collisionSpeed
+    const contact=d.barrier.contact
+    f.strike=null
+    if(contact&&!contact.person){
+     const impact=typeof module==='undefined'?CarImpact:require('./impact.js')
+     f.strike=impact.event(contact,car,meters,yaw,next,side,omega)
+    }
+    if(f.strike){
+     const kick=Math.min(1,Math.abs(f.strike.km)/72)
+     f.pitchV-=1.43*kick*contact.nz
+     f.rollV+=kick*(contact.nx*1.5+contact.x*.56)
+    }
     f.shock=Math.min(1,speed*.096)
     f.ax=-Math.sign(next)*Math.min(8,speed*1.6)
     next=side=omega=0
@@ -199,8 +213,8 @@ const DrivePhysics=(()=>{
   suspension(f,h)
  }
  function pause(s){
-  if(s.chassis)Object.assign(s.chassis,{lat:0,omega:0,ax:0,ay:0,brake:false,skid:0,lock:0,range:0,load:0,shifting:0,rpm:832})
+  if(s.chassis)Object.assign(s.chassis,{lat:0,omega:0,ax:0,ay:0,brake:false,skid:0,lock:0,reverseDelay:0,range:0,load:0,shifting:0,rpm:832})
  }
- return {step,create,suspension,pause,meters,wheels,grip}
+ return {step,create,suspension,pause,meters,wheels,grip,car}
 })()
 if(typeof module!=='undefined'&&module.exports)module.exports=DrivePhysics

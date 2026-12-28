@@ -8,6 +8,7 @@
 | --- | --- |
 | [index.html](index.html) | Главная страница GitHub Pages. Использует [planet.jpg](planet.jpg) и [selene.svg](selene.svg). |
 | [Selene.html](Selene.html) | Готовая одиночная игра для сайта и автономного запуска. Сборщик создаёт этот файл целиком. |
+| [selene.webmanifest](selene.webmanifest) | Запуск с иконки. Начальная страница `./Selene.html`. Вместе с сайтом публикуются `selene-180.png`, `selene-192.png` и `selene-512.png` из логотипа проекта. |
 | [Coffer-Selene.html](Coffer-Selene.html) | Вход по старой ссылке с переходом к текущей игре. |
 | [server.cjs](server.cjs), [start-lan.cmd](start-lan.cmd) | Отдельный сервер для совместной игры. Запускается на компьютере владельца мира. |
 | [street.html](street.html) | Отдельный уличный прототип. Для обычной прогулки открой город в Selene.html. |
@@ -42,7 +43,8 @@ src/ + economy.js + selene.svg
 | Редактор, планы этажей и интерьеры | [plotBook.js](src/plotBook.js), [roomPlans.js](src/roomPlans.js), [rooms.js](src/rooms.js), [tenant.js](src/tenant.js) |
 | Жители и занятия | [streetPeople.js](src/streetPeople.js), [neighbours.js](src/neighbours.js), [roomHost.js](src/roomHost.js) |
 | Управление от первого лица, границы городов | [streetPlay.js](src/streetPlay.js), [streetWorld.js](src/streetWorld.js), [terrainContact.js](src/terrainContact.js) |
-| Машина, движение, тоннели | [chassis.js](src/chassis.js), [roadster.js](src/roadster.js), [motorCabin.js](src/motorCabin.js), [mountainRoad.js](src/mountainRoad.js) |
+| Разворот экрана, одиночная копия | [fullView.js](src/fullView.js), [mayorDesk.js](src/mayorDesk.js) |
+| Машина, столкновения, тоннели | [chassis.js](src/chassis.js), [impact.js](src/impact.js), [roadster.js](src/roadster.js), [motorCabin.js](src/motorCabin.js), [mountainRoad.js](src/mountainRoad.js) |
 | Железная дорога и авиация | [regional.js](src/regional.js), [railway.js](src/railway.js), [airfield.js](src/airfield.js), [departures.js](src/departures.js) |
 | Вода, берега, растения и снег | [waters.js](src/waters.js), [banks.js](src/banks.js), [botany.js](src/botany.js), [nearNature.js](src/nearNature.js), [winter.js](src/winter.js) |
 | Погода, ночь, видимость и камера | [climate.js](src/climate.js), [nightField.js](src/nightField.js), [sight.js](src/sight.js), [streetLens.js](src/streetLens.js) |
