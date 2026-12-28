@@ -1614,6 +1614,29 @@ dialog.civic .cdTheme button[aria-pressed=true]{background:var(--blue);color:whi
  #streetHud #walkRotate{display:none}
 }
 
+body>dialog.civic:has(.cdShoreCard){width:min(730px,96vw)}
+.cdShoreCard img{display:block;width:100%;max-height:calc(91dvh - 175px);object-fit:contain;border-radius:12px;user-select:auto;-webkit-touch-callout:default}
+.cdShoreBar{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px;margin-top:12px}
+body>dialog.civic .cdShoreBar :is(button,a){border-radius:12px;font-size:13px;line-height:1.25;text-decoration:none;padding:10px 13px;font-weight:650;cursor:pointer;flex:1 0 auto;width:auto;text-align:center}
+body>dialog.civic .cdShoreBar a{background:#9cf1dc;color:#153434}
+@media(max-height:440px) and (min-width:520px){
+ body>dialog.civic:has(.cdShoreCard) .cdHead{padding:7px 14px}
+ body>dialog.civic:has(.cdShoreCard) .cdHead small{display:none}
+ body>dialog.civic:has(.cdShoreCard) .cdBody{padding:9px}
+ .cdShoreCard{display:grid;grid-template-columns:minmax(0,1fr) 145px;gap:10px;align-items:center}
+ .cdShoreCard img{max-height:calc(92dvh - 79px)}
+ .cdShoreBar{flex-direction:column;margin-top:0;align-items:stretch}
+}
+#streetHud #walkRoute.shore{background:#0e343dee;color:#a5fff2;border:1px solid #8cf6e393;font-variant-numeric:tabular-nums}
+#streetHud #walkRoute.shore.near{background:#9af5da;color:#10373b;border-color:#d8fff6}
+/* Rear lens only. The controls and instrument text keep their direction. */
+canvas.seleneRear{transform:scaleX(-1)}
+#streetHud.parking #walkSpeed b,#streetHud.parking #walkSpeed small{color:#9ff6da}
+#streetHud.parking #walkSpeed{border-color:#8fe7d4a0}
+#streetHud.parking.nearby #walkSpeed small{color:#ffdb87}
+#streetHud.parking.closeGap #walkSpeed small{color:#fff;font-weight:800}
+#streetHud.parking.closeGap #walkSpeed{background:#852d3dee;border-color:#ff91a1}
+
 /* Profiles and small text keep the same contrast in either palette. */
 body>header #mode{text-shadow:none}
 body>#clock :is(#dayTour,#watchSky){background:var(--night);color:#fff6e8;border:var(--rim)}
@@ -18044,7 +18067,10 @@ function streetFoley(ctx,master){
   const [t,len]=doorCuts[k]
   return cut(t,len,gain,rate,x,buses.car)
  }
- function play(k){
+ function play(k,impact){
+  // Local +X is the left wing. Use the same strike as the body panels.
+  const side=-(impact?.x||0)*.00076
+  const strength=clip(Math.abs(impact?.km||0)/105,0,1)
   switch(k){
    case 'starter':one('ignition',.32,.078,1,buses.car);break
    case 'cab':
@@ -18054,8 +18080,18 @@ function streetFoley(ctx,master){
     autoCut('shut',.61,-.44,.98)
     tap(106,43,.073,.202,.095,-.28,'sine',buses.car)
     break
-   case 'scrape':autoCut('tap',.29,.08,1.18);break
-   case 'wreck':autoCut('crash',.71,.04,.91);tap(85,29,.12,.46,0,0,'sine',buses.car);break
+   case 'parking':tap(935,890,.046,.082,0,0,'sine',buses.car);break
+   case 'scrape':
+    burst(2350,.075,.265,0,side,'bandpass',1.24,buses.car)
+    burst(780,.058,.33,.03,side,'bandpass',2.6,buses.car)
+    tap(920,541,.011,.29,.01,side,'triangle',buses.car)
+    break
+   case 'wreck':
+    autoCut('crash',.48+.25*strength,side,1.04-.18*strength)
+    tap(85,29,.12,.46,0,side*.57,'sine',buses.car)
+    // A handful of short high-frequency transients after the initial thud.
+    for(let j=0;j<5;j++)burst(3350+(j*937)%1921,.028*strength,.09,.065+.031*j,side*(1-.12*j),'highpass',.85,buses.car)
+    break
    case 'service':autoCut('open',.27,-.2,1.41);one('ignition',.22,.47,1,buses.car);break
    case 'glass':
     burst(768,.056,.479,0,-.56,'bandpass',.81,buses.car)
@@ -18072,7 +18108,10 @@ function streetFoley(ctx,master){
    case 'crate':burst(598,.118,.381);tap(125,62,.081,.235,.034);burst(2214,.069,.112,.128);break
    case 'till':burst(1824,.061,.112);tap(925,919,.031,.16,.018);tap(2577,2511,.013,.31,.022);tap(109,74,.053,.153,.133);break
    case 'radio':burst(1391,.033,.862,0,-.21);tap(821,566,.011,.165,.142);burst(2312,.035,.264,.512);one('shore',.096,.584,1.214);break
-   case 'bump':autoCut('tap',.54,0,.94);tap(126,39,.105,.268,0,0,'sine',buses.car);break
+   case 'bump':
+    autoCut('tap',.33+.4*strength,side,1.08-.21*strength)
+    tap(126,39,.076+.06*strength,.268,0,side*.75,'sine',buses.car)
+    break
    case 'gas':burst(2653,.074,.624);burst(909,.064,.339,.168);tap(433,171,.055,.083,.454);break
    case 'jump':burst(1562,.051,.183,0,0,'bandpass',.81,buses.feet);break
    default:return false
@@ -18279,13 +18318,13 @@ if(!nextBirdMs)nextBirdMs=ms+4000+Math.random()*5000
 if(!nextHornMs)nextHornMs=ms+9000+Math.random()*8000
 if(!weather&&light>.42&&ms>nextBirdMs){chirp();nextBirdMs=ms+7500+Math.random()*8500}
 if(zoom>=145&&light>.25&&ms>nextHornMs){softHorn();nextHornMs=ms+16000+Math.random()*16000}}}
-function play(kind='click'){
+function play(kind='click',impact){
 if(muted||document.hidden)return
 if(!ctx)unlock()
 if(!ctx||!master)return
 try{
 if(ctx.state==='suspended')ctx.resume().catch(()=>{})
-if(foley?.play(kind))return
+if(foley?.play(kind,impact))return
 let now=ctx.currentTime
 const tone=(f0,f1,dur,type='sine',vol=.06,delay=0)=>{
 let o=ctx.createOscillator(),g=ctx.createGain()
@@ -27602,13 +27641,24 @@ vec3 freshWater(vec3 n,float shore,float salt,float pond,vec3 hit) {
  vec3 east=normalize(vec3(-n.z,0.,n.x)+vec3(.000001));
  vec3 north=cross(n,east);
  vec2 slope=surface1.rg+surface2.gr-vec2(1.);
- float caustic=.0;
+ float caustic=.0,crest=.0;
  if(close>.003){
   vec2 current=breezeWater.xy*.162+vec2(.042,.011);
   vec2 fineUV=uv*vec2(127.,235.)+t*current;
   vec3 grain=texture2D(crags,fineUV+slope*.141).rgb;
   vec3 wind=texture2D(crags,(fineUV.yx+vec2(.1,-.031)*t)*vec2(.787,1.551)).rgb;
   slope+=close*(grain.rg+wind.gr-vec2(1.))*(.39+.46*gust+.32*rainWater.y);
+  // Break the flat near shore into crossing capillary waves. Phases
+  // live on the globe rather than in a city UV patch. Fade frequencies
+  // near grazing incidence, before they become narrower than a pixel.
+  float nearEye=(1.-smoothstep(1.7,12.,distanceW))*smoothstep(.028,.19,abs(dot(eye,n)));
+  if(nearEye>.001){
+   vec3 phase=vec3(dot(n,vec3(.88,.39,.29)),dot(n,vec3(-.47,.81,.36)),dot(n,vec3(-.29,-.39,.87)));
+   vec3 wave=sin(phase*vec3(123000.,204000.,303000.)+t*vec3(2.33,-3.14,4.11)+grain.rgb*2.07);
+   vec2 ripple=wave.xy+.41*vec2(wave.z,-wave.z);
+   slope+=nearEye*ripple*(.36+.44*gust);
+   crest=nearEye*pow(max(0.,dot(wave,vec3(.46,.29,.25))),4.);
+  }
   float film=abs(grain.r-.5+.17*(wind.b-.45));
   caustic=(1.-smoothstep(.006,.051,film))*close*shallow*shallow*(.24+.58*wind.g);
  }
@@ -27629,6 +27679,7 @@ vec3 freshWater(vec3 n,float shore,float salt,float pond,vec3 hit) {
  float sparkle=(1.-storm)*sunW*(1.3+1.8*surface1.b)*daylight;
  water+=vec3(.31,.66,.59)*foam*(.18+.28*surface1.b)+vec3(.116,.231,.162)*caustic;
  water*=mix(1.,.767,storm);
+ water+=vec3(.17,.29,.32)*crest;
  water=mix(water,mirror,clamp(fresnel*.846+(.14+.12*pond)*(1.-shallow),0.,.91));
  water+=vec3(.46,.72,.76)*(glitter*(.129+.427*glint)+glint*(.026+.079*surface1.g));
  water+=vec3(1.,.856,.628)*sparkle+vec3(.029,.056,.082)*pow(max(0.,dot(bounce,-solarRay)),97.)*(1.-daylight);
@@ -27658,7 +27709,10 @@ vec3 freshWater(vec3 n,float shore,float salt,float pond,vec3 hit) {
  float rim=distWater+grain;
  float bank=1.-smoothstep(1.019,1.156,rim);
  float wet=1.-smoothstep(.97,1.004,rim);
- vec3 lake=freshWater(upDir,rim,0.,1.,wPos);
+ lakeMask=wet;
+ // Terrain textures use unscaled coordinates. The camera and reflection
+ // ray must both be in the scaled scene, including during a street visit.
+ vec3 lake=freshWater(upDir,rim,0.,1.,wPos*basinScale);
  float pebbles=smoothstep(.67,.95,d.b)*smoothstep(.92,.985,distWater);
  vec3 gravel=mix(vec3(.155,.236,.078),vec3(.57,.464,.244),smoothstep(.24,.8,b.g+.30*cos(angle*3.+phase)));
  gravel=mix(gravel,vec3(.57,.52,.33),pebbles*.6);
@@ -27788,7 +27842,10 @@ vec3 freshWater(vec3 n,float shore,float salt,float pond,vec3 hit) {
   const mat=m.material
   mat.transparent=true;mat.depthWrite=false;m.renderOrder=-3;mat.polygonOffset=true
   mat.polygonOffsetFactor=-1;mat.polygonOffsetUnits=-1;mat.forceSinglePass=true
-  mat.customProgramCacheKey=()=>'selene_river_tide_3'
+  // Under the desktop reflection pass only, leave the RGB blend at
+  // SrcAlpha but attenuate the destination mask by the river coverage.
+  mat.blendSrcAlpha=T.ZeroFactor;mat.blendDstAlpha=T.OneMinusSrcAlphaFactor
+  mat.customProgramCacheKey=()=>'selene_river_tide_4'
   mat.onBeforeCompile=sh=>{
    weather(sh)
    Object.assign(sh.uniforms,{tide,lightSpot,crags:{value:cragMap},solarRay:{value:solarRay}})
@@ -27890,7 +27947,40 @@ diffuseColor.a*=(1.-smoothstep(.258,.444,banks.z))*(1.-smoothstep(mix(1.012,.91,
    }
   }
  }
- return {weather,dunes,shoreGap,beach,fringe,open,approach,stream,library,atLake,atSea}
+ // Draw the shoreline before the streets so the same bridge visibly
+ // crosses it on both displays. Cache by immutable shape, not by town id.
+ const outlines=new WeakMap()
+ function minimap(d,ctx,scale){
+  function fill(shape,trace){
+   if(!shape)return
+   let path=outlines.get(shape)
+   if(!path){
+    path=new Path2D()
+    trace(path);path.closePath()
+    outlines.set(shape,path)
+   }
+   ctx.fillStyle='#186184';ctx.fill(path)
+   ctx.lineWidth=2.7/scale;ctx.strokeStyle='#55b4cc';ctx.stroke(path)
+  }
+  fill(d.lake,path=>{
+   const lake=d.lake,{x,z}=lake.center
+   for(let i=0;i<96;i++){
+    const a=i*Math.PI/48,u=Math.cos(a),v=Math.sin(a)
+    const r=1/lake.distance(x+u,z+v)
+    path.lineTo(x+r*u,z+r*v)
+   }
+  })
+  fill(d.waterSegments,path=>{
+   const points=d.waterLine
+   for(const s of [1,-1])for(let j=0;j<points.length;j++){
+    const i=s>0?j:points.length-1-j
+    const a=points[Math.max(0,i-1)],b=points[Math.min(i+1,points.length-1)]
+    const x=b.x-a.x,z=b.z-a.z,r=s*d.channelWidths[i]/(Math.hypot(x,z)||1)
+    path.lineTo(points[i].x+r*z,points[i].z-r*x)
+   }
+  })
+ }
+ return {minimap,weather,dunes,shoreGap,beach,fringe,open,approach,stream,library,atLake,atSea}
 })()
 // Municipal water access. Survey the actual graded river, lake or coast,
 // then reserve that place before planting. In each local frame +Z is wet.
@@ -28669,6 +28759,87 @@ const Works=(()=>{
  return {start,pick,finish,rail,nearEdge}
 })()
 
+// Laminated glass flexes at the lower seal of a hard-hit end of the body.
+// Draw in the pane's own UVs. Both the driver's view and the workshop see
+// the same fracture. A pristine vehicle owns no overlay or fracture texture.
+function vehicleGlass(pane,end){
+ let layer,canvas,stamp=''
+ function branches(g,x,y,size,salt){
+  let seed=salt|0
+  const random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
+  const points=[],forks=[]
+  const point=(a,r)=>[x+Math.cos(a)*r,y+Math.sin(a)*r*.86]
+  const count=10+Math.floor(6*random())
+  for(let i=0;i<count;i++){
+   let a=(i+.67*random())*Math.PI*2/count
+   const ray=[[x,y]],n=6+Math.floor(9*random())
+   for(let j=1;j<=n;j++){
+    a+=(random()-.5)*.15
+    const r=size*(j/11)**1.48*(1+.14*random())
+    const p=point(a,r)
+    ray.push(p)
+    if(j>2&&j<n&&random()<.24){
+     const b=a+Math.sign(random()-.5)*(.39+.51*random())
+     const run=size*(.07+.27*random())
+     const u=p[0]+Math.cos(b)*run*.54,v=p[1]+Math.sin(b)*run*.54
+     forks.push([p,[u,v],[u+Math.cos(b+.22)*run*.48,v+Math.sin(b+.22)*run*.48]])
+    }
+   }
+   points.push(ray)
+  }
+  // Incomplete angular arcs between neighbouring rays, with more crazing
+  // at the centre. Keep the upper field transparent even on repeated hits.
+  for(let i=0;i<count;i++)for(let j=1;j<=5;j++){
+   if(random()>1-j*.147)continue
+   const a=points[i][j],b=points[(i+1)%count][j+(random()>.69?1:0)]
+   forks.push([a,[(a[0]+b[0])*.5+(random()-.5)*4,(a[1]+b[1])*.5+(random()-.5)*4],b])
+  }
+  function etch(lines,weight){
+   g.beginPath()
+   for(const path of lines){
+    g.moveTo(...path[0])
+    for(let j=1;j<path.length;j++)g.lineTo(...path[j])
+   }
+   g.strokeStyle='rgba(14,30,44,.72)';g.lineWidth=weight*2.2;g.stroke()
+   g.save();g.translate(.52,-.64)
+   g.strokeStyle='rgba(226,247,255,.94)';g.lineWidth=weight;g.stroke()
+   g.restore()
+  }
+  etch(points,1.48);etch(forks,.89)
+ }
+ return hits=>{
+  const blows=hits.filter(h=>h.z*end>770&&Math.abs(h.km)>=53)
+   .sort((a,b)=>b.loss-a.loss).slice(0,3)
+  const key=blows.length?JSON.stringify(blows):''
+  if(key===stamp)return
+  stamp=key
+  if(!key){
+   pane.remove(layer)
+   layer.material.map.dispose();layer.material.dispose()
+   layer=canvas=null
+   return
+  }
+  if(!layer){
+   canvas=document.createElement('canvas')
+   canvas.width=960;canvas.height=416
+   const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace
+   const material=new T.MeshBasicMaterial({map,transparent:true,opacity:.88,depthWrite:false,
+    side:T.DoubleSide,forceSinglePass:true,toneMapped:false})
+   layer=new T.Mesh(pane.geometry,material)
+   layer.name=end>0?'frontFracture':'rearFracture'
+   layer.renderOrder=pane.renderOrder+1;pane.add(layer)
+  }
+  const g=canvas.getContext('2d'),w=canvas.width,h=canvas.height
+  g.clearRect(0,0,w,h)
+  for(const q of blows){
+   const ratio=Math.sqrt(q.loss/q.full),k=Math.min(1,(Math.abs(q.km)-50)/71)
+   const x=w*(.5+q.x*end*.000418)
+   g.globalAlpha=.43+.57*ratio
+   branches(g,x,h*(.837-.12*k),(63+145*k)*ratio,q.x*379+q.z*31+q.km*91)
+  }
+  layer.material.map.needsUpdate=true
+ }
+}
 // A compact four-seater, built in the same local units as the street fleet.
 // Merge static painted parts once. Only the wheels, the door, and steering move.
 function makeStreetCar(){
@@ -28728,9 +28899,10 @@ function makeStreetCar(){
   if(parent===door)pane.position.copy(door.position).negate()
   pane.renderOrder=5;parent.add(pane)
   if(side)rollers.push({pane,coords:g.attributes.position.array.slice()})
+  return pane
  }
- pane([-.101,.111,.101],[.101,.111,.101],[.086,.196,.044],[-.086,.196,.044])
- pane([.091,.11,-.167],[-.091,.11,-.167],[-.079,.193,-.122],[.079,.193,-.122])
+ const frontGlass=vehicleGlass(pane([-.101,.111,.101],[.101,.111,.101],[.086,.196,.044],[-.086,.196,.044]),1)
+ const backGlass=vehicleGlass(pane([.091,.11,-.167],[-.091,.11,-.167],[-.079,.193,-.122],[.079,.193,-.122]),-1)
  for(let i=0;i<7;i++)box(0x544438,0,.123+.0087*i,-.1601+.0047*i,.17-.002*i,.00024,.00031)
  for(const q of [-1,1]){
   barWiper(q)
@@ -29255,11 +29427,13 @@ function makeStreetCar(){
     }`})
   const m=new T.Mesh(new T.PlaneGeometry(w,l,add?1:6,add?1:8),mat)
   m.position.set(x,.003,z);m.rotation.x=-Math.PI/2;m.renderOrder=7;root.add(m)
-  return mat.uniforms.intensity
+  return m
  }
  pool(.34,.64,0,0,0x050b13,false)
  const beam=[1,1]
  const lights=[-1,1].map(q=>pool(.49,1.26,.106*q,.68,0xffe9b5,true))
+ const reversePool=pool(.52,.64,0,-.432,0xfff4d9,true)
+ reversePool.name='reversePool';reversePool.visible=false
  // Working instrument needles and an overhead clock, both from the live trip.
  const needles=[]
  for(const q of [-1,1]){
@@ -29274,9 +29448,12 @@ function makeStreetCar(){
  const mirror=new T.Mesh(new T.PlaneGeometry(.0355,.0088),new T.MeshBasicMaterial({map:texture,side:T.DoubleSide}))
  mirror.rotation.y=Math.PI;mirror.position.set(0,cabin(.174),.0505);mirror.scale.y=.819;overhead.add(mirror)
  const tailMat=new T.MeshBasicMaterial({color:0xff3621})
+ const reverseMat=new T.MeshBasicMaterial({color:0x8e9b9e})
  for(const q of [-1,1]){
   const light=new T.Mesh(new T.BoxGeometry(.04,.004,.001,7,1,1),tailMat)
   light.position.set(q*.078,.084,-.229);root.add(light);crush.push({g:light.geometry,offset:light.position,flip:1})
+  const bulb=new T.Mesh(new T.BoxGeometry(.011,.004,.0014,2,1,1),reverseMat)
+  bulb.position.set(q*.051,.084,-.229);root.add(bulb);crush.push({g:bulb.geometry,offset:bulb.position,flip:1})
  }
  let spin=0,readout='',navTick=null,appearance='',lower=0
  const mixColor=(t,f)=>new T.Color(t).multiplyScalar(f)
@@ -29336,8 +29513,10 @@ function makeStreetCar(){
   }
   applyCharacter(true)
   beam[0]=beam[1]=1
+  const hits=damage?MayorDesk.damage().hits:[]
+  frontGlass(hits);backGlass(hits)
   if(!damage)return
-  const bend=CarImpact.field(form,StreetUnits.metres,MayorDesk.damage().hits),p={}
+  const bend=CarImpact.field(form,StreetUnits.metres,hits),p={}
   for(const i of [0,1])if(bend(i?.075:-.075,.086,.226,p))beam[i]=Math.max(.16,1-p.rub*1.7)
   for(const part of crush){
    const {g,raw,offset,flip,norm}=part,{position,normal,color,strain}=g.attributes
@@ -29428,7 +29607,11 @@ function makeStreetCar(){
    ax.position.y=.04+Math.min(.024,Math.max(-.029,travel))
    contactLevels.setComponent(index,Math.min(.075,Math.max(-.075,travel)))
   }
-  for(let i=0;i<2;i++)lights[i].value=driver?.075*night*beam[i]:0
+  for(let i=0;i<2;i++)lights[i].material.uniforms.intensity.value=driver?.075*night*beam[i]:0
+  const backing=driver&&(trip.parking||speed<StreetUnits.local(-.04))
+  reverseMat.color.setHex(backing?0xfffbe4:0x8e9b9e)
+  reversePool.visible=!!backing&&night>.09
+  reversePool.material.uniforms.intensity.value=backing?.09*night:0
  }
  function inspect(canvas,hit){
   applyCharacter();shapePanels()
@@ -30055,6 +30238,33 @@ const CarImpact=(()=>{
   const q=n=>Math.round(n*1000)||0
   return {km:reverse?-km:km,x:q(hit.x),z:q(hit.z),nx:q(hit.nx),nz:q(hit.nz),width:q(hit.width)}
  }
+ // Collision response of the player's body in its own moving frame (SI).
+ // Traffic is kinematic. Its speed affects crushing, but cannot launch,
+ // tow or turn a parked car. A broadside glance carries on down the wall.
+ function slide(hit,form,metres,inertia,forward,side,omega){
+  const {nx,nz}=hit
+  const along=forward*nx-side*nz,normal=side*nx+forward*nz
+  const arm=(hit.z*form.l*nx-hit.x*form.w*nz)*metres*.5
+  const closing=max(0,normal+omega*arm)
+  const speed=Math.hypot(side,forward)
+  if(speed<.38||abs(nz)>.8||!along)return null
+  // Inelastic normal impulse at the point of contact. The tyre contact
+  // patch damps spin. Shed some tangential motion to sliding friction,
+  // increasing the loss as an oblique hit approaches a head-on crash.
+  const impulse=closing/(1+arm*arm/inertia)
+  const keep=1-smooth((abs(nz)-.46)/.34)
+  const tangent=Math.sign(along)*max(0,abs(along)-.19*impulse)*keep
+  // At road speeds the tyres resist a rapid change of yaw. Cap the
+  // angular impulse rather than adding extra lateral kinetic energy.
+  const spin=clamp(omega-.52*min(1,(16/speed)**1.48)*impulse*arm/inertia,1.78)*keep
+  const out=min(0,normal,-spin*arm)-min(.48,.105*impulse)
+  // No energy may be gained from repeated projections or the other car.
+  const work=Math.hypot(tangent,out)
+  const k=min(1,speed/(work||1),Math.sqrt((speed*speed+inertia*omega*omega)/(work*work+inertia*spin*spin||1)))
+  const v=(tangent*nx+out*nz)*k
+  if(abs(v)<.32||v*forward<=0)return null
+  return {forward:v,side:(out*nx-tangent*nz)*k,omega:spin*k}
+ }
  // A permanent displacement field in metres, sampled by every exterior
  // panel including trim and lights. The passenger cell and wheel anchors
  // stay rigid. Sample only on a new damage revision or a change of paint.
@@ -30115,7 +30325,7 @@ const CarImpact=(()=>{
    return true
   }
  }
- return {hull,event,field}
+ return {hull,event,slide,field}
 })()
 if(typeof module!=='undefined')module.exports=CarImpact
 // Two axle bicycle dynamics. Forward is local +Z, left is local +X.
@@ -30209,6 +30419,47 @@ const DrivePhysics=(()=>{
   f.shock*=Math.exp(-h*6.4)
   f.lock=Math.max(0,f.lock-h)
  }
+ // Refine the first occupied end pose only on a real collision. A normal
+ // 120 Hz step can cover 32.5 cm. Keeping the last clear pose removes
+ // the visible gap between a stopped bumper and a pole at high speed.
+ function sweep(d,c,dx,dz,turn,hit){
+  let lo=0,hi=1,contact=d.barrier.contact
+  const span=Math.hypot(dx,dz)+Math.abs(turn)*car.l*.5
+  for(let i=0;i<6&&span*(hi-lo)>.0006;i++){
+   const t=(lo+hi)*.5,found=d.barrier(c.x+dx*t,c.z+dz*t,c.yaw+turn*t,c)
+   if(found){hi=t;contact=d.barrier.contact;hit=found}
+   else lo=t
+  }
+  return {hit,contact,t:lo,yaw:c.yaw+turn*hi}
+ }
+ // Spend the unused fraction of the tick along the contact surface.
+ // A second wall at a corner still blocks it. Do not replace the primary
+ // contact with a later sample when assigning damage.
+ function followWall(d,q,first,rate,h){
+  const rem=(1-q.t)*h
+  function tryStep(r){
+   const angle=first.yaw+r.omega*rem*.5,s=Math.sin(angle),c=Math.cos(angle)
+   const x=first.x+(s*r.forward+c*r.side)*rem/meters
+   const z=first.z+(c*r.forward-s*r.side)*rem/meters
+   const yaw=first.yaw+r.omega*rem
+   if(!d.barrier(x,z,yaw,first))return {pose:{x,z,yaw},rate:r}
+  }
+  const glide=tryStep(rate)
+  if(glide)return glide
+  // The rear corner can touch while the front is peeling away. Try
+  // the exact world tangent at fixed yaw. If translation is blocked
+  // as well, the body really has to stop.
+  const a=q.yaw-first.yaw,c=Math.cos(a),s=Math.sin(a),n=q.contact
+  const nx=c*n.nx+s*n.nz,nz=c*n.nz-s*n.nx
+  const along=nx*rate.forward-nz*rate.side
+  if(nx*along*rate.forward>0)return tryStep({forward:nx*along,side:-nz*along,omega:0})
+ }
+ function safePose(d,c,f,pose,oldY){
+  sample(d,pose,f)
+  if(Math.abs(f.height-oldY)<=.066&&Math.abs(f.grade)<=.715&&Math.abs(f.bank)<=.78)return true
+  sample(d,c,f)
+  return false
+ }
  // The road speed sets the range. Separate up/down thresholds stop a
  // small crest or a momentary lift from hunting between two gears.
  const up=[8.6,15.6,23.3,31.6],ratio=[516,297,202,151,123]
@@ -30284,45 +30535,62 @@ const DrivePhysics=(()=>{
   const lowSide=rear*lowRate
   let side=vy+h*(lateral-omega*next-g*Math.sin(max(f.bank-f.levelRoll,-.6,.6))*.36)
   side=lowSide+(side-lowSide)*dynamic
-  side=max(side,-speed*.67,speed*.67)
+  // A crash can leave more lateral motion than the steering model can
+  // generate. Let the tyres bleed it off without snapping into the wall.
+  const sideLimit=Math.max(speed*.67,Math.abs(vy))
+  side=max(side,-sideLimit,sideLimit)
   if(Math.abs(next)<.03){side=0;omega=0}
   f.ax+=(max((next-v)/h,-11,8)-f.ax)*(1-Math.exp(-h*13))
   f.ay+=(max(lateral,-11,11)-f.ay)*(1-Math.exp(-h*13))
   const fwd=next*h/meters,across=side*h/meters,angle=c.yaw+omega*h*.5
   const dx=Math.sin(angle)*fwd+Math.cos(angle)*across,dz=Math.cos(angle)*fwd-Math.sin(angle)*across
-  const x=c.x+dx,z=c.z+dz,yaw=c.yaw+omega*h
   const oldY=f.height,oldKind=f.surface
   let hit=''
+  f.gliding=false;f.point=f.contact=f.strike=null
   if(Math.abs(fwd)+Math.abs(across)>1e-9){
-   hit=d.barrier(x,z,yaw,c)
-   if(!hit){
-    const candidate={x,z,yaw}
-    sample(d,candidate,f)
-    if(Math.abs(f.height-oldY)>.066||Math.abs(f.grade)>.715||Math.abs(f.bank)>.78){
-     hit='slope';sample(d,c,f)
+   let pose={x:c.x+dx,z:c.z+dz,yaw:c.yaw+omega*h}
+   hit=d.barrier(pose.x,pose.z,pose.yaw,c)
+   if(!hit&&!safePose(d,c,f,pose,oldY))hit='slope'
+   if(hit){
+    const speedIn=Math.hypot(next,side)
+    f.collisionSpeed=f.impact=speedIn
+    pose=null
+    let response=null
+    if((hit==='solid'||hit==='traffic')&&d.barrier.contact){
+     const q=sweep(d,c,dx,dz,omega*h,hit)
+     hit=q.hit
+     const contact=f.contact=q.contact
+     if(contact&&!contact.person){
+      const impact=typeof module==='undefined'?CarImpact:require('./impact.js')
+      f.strike=impact.event(contact,car,meters,q.yaw,next,side,omega)
+      const first={x:c.x+dx*q.t,z:c.z+dz*q.t,yaw:c.yaw+omega*h*q.t}
+      f.point=first
+      const rate=impact.slide(contact,car,meters,yawInertia,next,side,omega)
+      const glide=rate&&followWall(d,q,first,rate,h)
+      pose=glide?.pose||first
+      response=glide?.rate
+      if(!safePose(d,c,f,pose,oldY)){pose=null;response=null}
+      const kick=Math.min(1,Math.abs(f.strike.km)/72)
+      f.pitchV-=1.43*kick*contact.nz
+      f.rollV+=kick*(contact.nx*1.5+contact.x*.56)
+     }
+     d.barrier.contact=contact
+    }
+    if(response){
+     f.gliding=true
+     f.shock=Math.max(f.shock,Math.min(.52,Math.abs(f.strike.km)/110))
+     next=response.forward;side=response.side;omega=response.omega
+    }else{
+     f.into=Math.sign(next);f.lock=.117
+     f.shock=Math.max(f.shock,Math.min(1,speed*.096))
+     f.ax=-Math.sign(next)*Math.min(8,speed*1.6)
+     next=side=omega=0
     }
    }
-   if(hit){
-    f.collisionSpeed=Math.hypot(next,side)
-    f.into=Math.sign(next);f.lock=.117
-    f.impact=f.collisionSpeed
-    const contact=d.barrier.contact
-    f.strike=null
-    if(contact&&!contact.person){
-     const impact=typeof module==='undefined'?CarImpact:require('./impact.js')
-     f.strike=impact.event(contact,car,meters,yaw,next,side,omega)
-    }
-    if(f.strike){
-     const kick=Math.min(1,Math.abs(f.strike.km)/72)
-     f.pitchV-=1.43*kick*contact.nz
-     f.rollV+=kick*(contact.nx*1.5+contact.x*.56)
-    }
-    f.shock=Math.min(1,speed*.096)
-    f.ax=-Math.sign(next)*Math.min(8,speed*1.6)
-    next=side=omega=0
-   }else{
-    Object.assign(c,{x,z,yaw});s.advance+=fwd
-    const ds=Math.hypot(fwd,across)
+   if(pose){
+    const mx=pose.x-c.x,mz=pose.z-c.z,ds=Math.hypot(mx,mz)
+    s.advance+=hit?mx*Math.sin(angle)+mz*Math.cos(angle):fwd
+    Object.assign(c,pose)
     s.mileage+=ds;f.distance+=ds*meters
     if(oldKind!==f.surface)f.terrainHits++
    }
@@ -30333,7 +30601,7 @@ const DrivePhysics=(()=>{
   suspension(f,h)
  }
  function pause(s){
-  if(s.chassis)Object.assign(s.chassis,{lat:0,omega:0,ax:0,ay:0,brake:false,skid:0,lock:0,reverseDelay:0,range:0,load:0,shifting:0,rpm:832})
+  if(s.chassis)Object.assign(s.chassis,{lat:0,omega:0,ax:0,ay:0,brake:false,skid:0,gliding:false,point:null,contact:null,strike:null,hit:'',lock:0,reverseDelay:0,range:0,load:0,shifting:0,rpm:832})
  }
  return {step,create,suspension,pause,meters,wheels,grip,car}
 })()
@@ -30851,6 +31119,13 @@ function streetDistrict(d){
  // Obstacles and traffic share the enlarged scene. The player still
  // needs the same shoulder clearance in metres to slip past a post.
  const shoulders=StreetUnits.local(.227),margin=StreetUnits.local(.232)
+ // Route planning considers persistent obstacles and allows extra
+ // clearance for turns. Moving residents and cars remain under live control.
+ function walkable(x,z,car){
+  const r=shoulders+.012
+  if(!inside(x,z)||walls(x,z,r)||car&&nearCar(x,z,car,r))return false
+  return pavement(x,z,.026)||waterGap(d,x,z,.18)>.081
+ }
  function foot(x,z,car,old){
   if(!inside(x,z)&&(!old||!neighbour(x,z))||walls(x,z,shoulders)||busy(x,z,margin,old))return false
   if(car&&nearCar(x,z,car,shoulders,old))return false
@@ -31034,8 +31309,436 @@ function streetDistrict(d){
   for(const p of [...roads.map(r=>r.a),V(),...d.lots.map(p=>p.v)])if(foot(p.x,p.z))
    return {car:null,player:{x:p.x,z:p.z,yaw:0,pitch:-.07},span:0}
  }
- return {radius:R,roads,mainCount,sites,fixtures,benches,start,near,floor,tread,traffic,changed,wheel,foot,glide,onCrossing,inside,neighbour,contact,barrier,walls,paved,terrain}
+ return {radius:R,roads,mainCount,sites,fixtures,benches,start,near,floor,tread,traffic,changed,wheel,foot,walkable,pavement,glide,onCrossing,inside,neighbour,contact,barrier,walls,paved,terrain}
 }
+// A single rear lens, with guides in the district's physical coordinates.
+// +X is vehicle left. The live canvas is mirrored in rear view, the HUD
+// remains readable, and neither the simulation nor the inputs are flipped.
+const ParkGuide=(()=>{
+ const reach=4.8,count=20
+ // Predict centre poses from the circular path of the rear axle. Keep the
+ // same wheelbase and rear mass arm as DrivePhysics, including at zero lock.
+ function pose(c,steer,form,travel){
+  const base=form.axle*2,arm=base*.54
+  const k=Math.tan(steer)/base,theta=-travel*k,cs=Math.cos(theta),sn=Math.sin(theta)
+  const a=(Math.abs(k)>1e-6?(1-cs)/k:0)+sn*arm
+  const b=(Math.abs(k)>1e-6?sn/k:-travel)+(cs-1)*arm
+  const s=Math.sin(c.yaw),v=Math.cos(c.yaw)
+  return {x:c.x+v*a+s*b,z:c.z-s*a+v*b,yaw:c.yaw+theta}
+ }
+ // Stop the rails at the first blocked pose of the FULL car, including
+ // the front corner that swings out behind the driver's field of view.
+ function trace(d,c,steer,units){
+  const {car,local}=units,points=[c],prev=d.barrier.contact
+  const at=u=>pose(c,steer,car,local(u))
+  let gap=null,hazard='',edge=false
+  try{
+   for(let i=1;i<=count;i++){
+    let hi=i*reach/count
+    const p=at(hi)
+    // Do not guess obstacles in the next district before it is active.
+    if(!d.inside(p.x,p.z)){edge=true;break}
+    hazard=d.barrier(p.x,p.z,p.yaw,c)
+    if(!hazard){points.push(p);continue}
+    let lo=(i-1)*reach/count
+    for(let n=0;n<4;n++){
+     const mid=(lo+hi)*.5,q=at(mid)
+     if(d.barrier(q.x,q.z,q.yaw,c))hi=mid
+     else lo=mid
+    }
+    gap=lo;points.push(at(lo));break
+   }
+  }finally{d.barrier.contact=prev}
+  return {points,gap,hazard,edge}
+ }
+ function create(parent){
+  const {local,car}=StreetUnits,geo=new T.BufferGeometry()
+  const colors=[0xff5e54,0xffbd51,0x64fbd3].map(x=>new T.Color(x))
+  const lane=()=>new T.BufferAttribute(new Float32Array(18*4*count),3).setUsage(T.DynamicDrawUsage)
+  const pos=lane(),colour=lane()
+  geo.setAttribute('position',pos);geo.setAttribute('color',colour)
+  const mat=new T.MeshBasicMaterial({vertexColors:true,transparent:true,opacity:.93,
+   side:T.DoubleSide,forceSinglePass:true,depthWrite:false,toneMapped:false,polygonOffset:true,polygonOffsetFactor:-1})
+  const guide=new T.Mesh(geo,mat)
+  guide.visible=false;guide.name='rearGuide';guide.frustumCulled=false;guide.renderOrder=14
+  parent.add(guide)
+  const q={}
+  let last=null,alarm=0
+  function clear(){
+   guide.visible=false;last=null;alarm=0
+  }
+  function update(s,c,steer){
+   const d=s.district,t=s.elapsed
+   if(last&&last.d===d&&t-last.t<.09&&Math.abs(steer-last.steer)<.027&&
+    Math.hypot(last.x-c.x,last.z-c.z)<local(.14))return last.gap
+   const {gap,points}=trace(d,c,steer,StreetUnits)
+   last={d,t,x:c.x,z:c.z,steer,gap}
+   let n=0
+   const half=car.w/2,w=local(.036)
+   // Only sample the ground twice per row. Each rail and the range
+   // marks share one cross slope, even on a driveway or bridge.
+   function row(p){
+    const si=Math.sin(p.yaw),co=Math.cos(p.yaw)
+    const x=p.x-car.l*.5*si,z=p.z-car.l*.5*co
+    d.contact(x-half*co,z+half*si,q)
+    const right=q.y+local(.042)
+    d.contact(x+half*co,z-half*si,q)
+    const left=q.y+local(.042)
+    return {x,z,si,co,y:(left+right)*.5,bank:(left-right)/car.w}
+   }
+   function vertex(p,x,dz,color){
+    pos.setXYZ(n,p.x+x*p.co-dz*p.si,p.y+x*p.bank,p.z-x*p.si-dz*p.co)
+    colour.setXYZ(n++,color.r,color.g,color.b)
+   }
+   function strip(p,r,x,y,width,col){
+    vertex(p,x,0,col);vertex(p,y,0,col);vertex(r,y,width,col)
+    vertex(r,y,width,col);vertex(r,x,width,col);vertex(p,x,0,col)
+   }
+   let prev=row(points[0])
+   for(let i=1;i<points.length;i++){
+    const r=row(points[i]),end=gap!=null&&i===points.length-1
+    const col=colors[i<=4?0:i<=10?1:2]
+    for(const side of [-1,1]){
+     strip(prev,r,side*(half-w),side*(half+w),0,col)
+     if(end||i===4||i===10||i===count)strip(r,r,side*half,side*(half-local(end?.49:.28)),2*w,end?colors[0]:col)
+    }
+    prev=r
+   }
+   guide.visible=n>0;geo.setDrawRange(0,n)
+   pos.needsUpdate=colour.needsUpdate=true
+   if(gap!=null&&gap<2.25&&t>=alarm&&s.speed<local(-.025)){
+    WorldAudio.play('parking')
+    alarm=t+Math.max(.14,.34*gap)
+   }
+   return gap
+  }
+  return {clear,update}
+ }
+ return {create,pose,trace}
+})()
+if(typeof module!=='undefined')module.exports=ParkGuide
+// A voluntary, visit-local trip to an accessible stretch of water.
+// No ownership, wallet, quest, cargo or world data changes on selection.
+const ShoreTrip=(()=>{
+ const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z)
+ function town(here){
+  if(here.r>=0&&(here.river||here.hasLake))return here
+  let best=null,cos=-2
+  for(const c of land)if(c.river||c.hasLake){
+   const score=c.v.dot(center)
+   if(score>cos){cos=score;best=c}
+  }
+  return best
+ }
+ function clear(d,a,b,car){
+  const n=Math.ceil(distance(a,b)/.039)
+  for(let i=1;i<=n;i++){
+   const x=a.x+(b.x-a.x)*(i/n),z=a.z+(b.z-a.z)*(i/n)
+   if(!d.walkable(x,z,car))return false
+  }
+  return true
+ }
+ function push(heap,v){
+  let i=heap.length
+  while(i>0){
+   const k=(i-1)>>1
+   if(heap[k].score<=v.score)break
+   heap[i]=heap[k];i=k
+  }
+  heap[i]=v
+ }
+ function pop(heap){
+  const v=heap[0],b=heap.pop()
+  if(heap.length){
+   let i=0
+   while(i*2+1<heap.length){
+    let j=i*2+1
+    if(j+1<heap.length&&heap[j+1].score<heap[j].score)j++
+    if(heap[j].score>=b.score)break
+    heap[i]=heap[j];i=j
+   }
+   heap[i]=b
+  }
+  return v
+ }
+ // Bound both the search and the work per animation frame. The heuristic
+ // uses the real water profile, not the centreline or the town centroid.
+ const directions=[[1,0],[0,1],[-1,0],[0,-1],[1,1],[-1,1],[-1,-1],[1,-1]]
+ function* walk(tile,d,p,car,goal){
+  if(!tile.lake&&!tile.waterSegments?.length)return
+  const step=.134,origin={x:p.x,z:p.z},heap=[],visited=new Map()
+  function put(i,j,from,cost){
+   const key=i*65536+j,old=visited.get(key)
+   if(old&&old.cost<=cost+.00001)return
+   const x=origin.x+i*step,z=origin.z+j*step
+   const v={i,j,x,z,from,cost,key}
+   if(from&&!clear(d,from,v,car))return
+   v.gap=waterGap(tile,x,z,Infinity)
+   // The lake's shore coordinate is normalised by the short radius.
+   // Its gradient on the long axis can be too small for a useful search.
+   const estimate=goal?distance(v,goal):tile.lake&&!tile.waterSegments?.length?
+    distance(v,tile.lake.center):Math.abs(v.gap-.228)
+   v.score=cost+estimate*1.69
+   visited.set(key,v);push(heap,v)
+  }
+  put(0,0,null,0)
+  for(let expanded=0;heap.length&&expanded<6200;){
+   const v=pop(heap)
+   if(visited.get(v.key)!==v)continue
+   if(++expanded%8===0)yield
+   const finish=goal?distance(v,goal)<.24&&clear(d,v,goal,car)
+    :v.gap>=.135&&v.gap<.32&&!d.pavement(v.x,v.z,.03)&&d.walkable(v.x,v.z,car)
+   if(finish){
+    const raw=goal?[goal]:[]
+    for(let u=v;u;u=u.from)raw.push(u)
+    raw.reverse()
+    // Remove grid corners only across a fully traversable segment.
+    const path=[origin]
+    for(let i=0;i<raw.length-1;){
+     let j=Math.min(i+7,raw.length-1)
+     while(j>i+1&&!clear(d,raw[i],raw[j],car))j--
+     path.push({x:raw[j].x,z:raw[j].z})
+     i=j
+     if(path.length%8===0)yield
+    }
+    return path
+   }
+   const paved=d.pavement(v.x,v.z,-.042)
+   for(const [a,b] of directions){
+    const turn=v.from&&(v.i-v.from.i!==a||v.j-v.from.j!==b)
+    put(v.i+a,v.j+b,v,v.cost+step*(a*b?Math.SQRT2:1)*(paved?1.22:1)+(turn?.024:0))
+   }
+  }
+ }
+ function finish(l){
+  l.shore=null;l.hudAt=null;l.mapTime=-1
+ }
+ function replan(l,trip,p){
+  trip.map=l.district
+  trip.drive=l.driving
+  trip.path=null;trip.arrived=trip.lost=false
+  trip.work=l.driving&&trip.goal?null:walk(l.d,l.district,p,l.driving?null:l.car,trip.goal)
+  trip.retry=!!trip.goal
+  trip.solver=null;trip.next=0
+  trip.label='Ищем берег…'
+ }
+ // Pick a pull-over on the approach side. Use the same vehicle envelope
+ // and door clearance as StreetPlay. A free parking space is a suggestion,
+ // never a reservation that would make pedestrians or other cars disappear.
+ function pullOver(l,path){
+  const d=l.district,{car,local}=StreetUnits
+  const prev=d.barrier.contact
+  try{
+   for(let i=path.length-1;i>0;i--){
+    const a=path[i-1],b=path[i],len=distance(a,b)
+    if(len<.04)continue
+    const u=(b.x-a.x)/len,v=(b.z-a.z)/len,yaw=Math.atan2(u,v)
+    const r=d.near((a.x+b.x)/2,(a.z+b.z)/2,yaw)?.r
+    if(!r)continue
+    const side=Math.max(0,r.half-car.w/2-.022)
+    for(let back=0;back<len;back+=.24){
+     const x=b.x-u*back-v*side,z=b.z-v*back+u*side
+     if(distance(b,path.at(-1))+back>2.1)return null
+     if(!d.inside(x,z)||d.onCrossing(x,z)||waterGap(l.d,x,z,.5)<.46||!d.wheel(x,z,yaw))continue
+     const slot={x,z,yaw},door=car.w/2+local(1.03)
+     // Keep a walking margin, and check for a passing person at the door.
+     const open=n=>d.walkable(x+v*n,z-u*n,slot)&&d.foot(x+v*n,z-u*n,slot)
+     if(!open(door)&&!open(-door))continue
+     return {i,slot}
+    }
+   }
+  }finally{d.barrier.contact=prev}
+  return null
+ }
+ function road(l,t,p){
+  t.pull=false
+  t.solver??=MayorDesk.roadGuide(l.district,t.goal)
+  const result=t.solver(p)
+  if(!result){t.path=null;t.label='Дальше пешком';return}
+  const path=result.path
+  // Back the suggested stop away from the water, not onto a bridge.
+  const gap=q=>waterGap(l.d,q.x,q.z,.8)
+  let last=path.at(-1)
+  while(path.length>1&&gap(last)<.76){
+   const prev=path.at(-2),n=Math.ceil(distance(prev,last)/.14)
+   let moved=false
+   for(let i=1;i<n;i++){
+    const q={x:last.x+(prev.x-last.x)*i/n,z:last.z+(prev.z-last.z)*i/n}
+    if(gap(q)>=.76){path[path.length-1]=last=q;moved=true;break}
+   }
+   if(moved)break
+   last=path[path.length-2];path.pop()
+  }
+  const parking=pullOver(l,path)
+  if(parking){
+   path.length=parking.i
+   path.push(parking.slot)
+  }
+  t.path=path
+  t.pull=!!parking
+ }
+ const arrow=['↑','↖','←','↙','↓','↘','→','↗']
+ function update(l){
+  const t=l.shore
+  if(!t)return
+  if(t.id!==l.id){finish(l);return}
+  const p=l.driving?l.car:l.player,d=l.district
+  if(t.map!==d||t.drive!==l.driving)replan(l,t,p)
+  if(t.work){
+   const end=performance.now()+2
+   do{
+    const step=t.work.next()
+    if(!step.done)continue
+    t.work=null
+    if(!step.value){
+     if(t.retry){
+      t.goal=null;replan(l,t,p)
+     }else{t.lost=true;t.label='Нет прохода'}
+     return
+    }
+    t.path=step.value;t.goal=t.path.at(-1);t.next=0
+    break
+   }while(performance.now()<end)
+   if(t.work)return
+  }
+  if(t.lost||t.arrived||l.elapsed<t.next)return
+  t.next=l.elapsed+.16
+  if(l.driving)road(l,t,p)
+  else{
+   if(distance(p,t.goal)<.24&&waterGap(l.d,p.x,p.z,.5)<.47&&!d.pavement(p.x,p.z,-.05)){
+    t.arrived=true;t.label='У воды · Снимок';t.path=null
+    l.mapTime=-1;l.hudAt=null
+    return
+   }
+   const path=t.path
+   // A diagonal of seven grid cells exceeds 1.3 scene units. Always
+   // advance past a reached waypoint, even at the longest diagonal.
+   while(path.length>1&&(distance(p,path[0])<.11||distance(p,path[1])<1.47)&&clear(d,p,path[1],l.car))path.shift()
+   if(distance(p,path[0])>1.64||!clear(d,p,path[0],l.car)){
+    replan(l,t,p);return
+   }
+  }
+  if(!t.path)return
+  let from=p,metres=0,next
+  for(const q of t.path){
+   metres+=distance(from,q)*StreetUnits.metres
+   if(!next&&(!l.driving||distance(p,q)>.76))next=q
+   from=q
+  }
+  t.metres=Math.max(1,Math.round(metres))
+  if(l.driving&&metres<11){
+   // In a few towns the car starts at the bank. Do not put an arrow
+   // toward the road centre or a crossing just to complete a short leg.
+   if(!t.pull)t.path=null
+   t.label=d.onCrossing(p.x,p.z)||waterGap(l.d,p.x,p.z,.5)<.27?'Найди место у края':'Дальше пешком'
+   return
+  }
+  next??=from
+  const angle=Math.atan2(next.x-p.x,next.z-p.z)-p.yaw
+  const turn=arrow[((Math.round(angle*4/Math.PI)%8)+8)%8]
+  if(l.driving&&turn==='↓'){t.label='↶ Цель позади';return}
+  t.label=turn+(l.driving?(t.pull?' Стоянка':' По дороге'):' Берег')+' · '+t.metres+' м'
+ }
+ function draw(t,c,p,scale,pin=false){
+  if(!t.path?.length)return
+  c.save()
+  if(pin){
+   const aim=t.path.at(-1),dx=aim.x-p.x,dz=aim.z-p.z
+   const factor=Math.min(132/Math.max(.001,Math.hypot(dx,dz)),scale)
+   const x=(-Math.cos(p.yaw)*dx+Math.sin(p.yaw)*dz)*factor
+   const y=(-Math.sin(p.yaw)*dx-Math.cos(p.yaw)*dz)*factor
+   c.beginPath();c.arc(x,y,15,0,Math.PI*2)
+   c.fillStyle='#8feff9';c.fill();c.strokeStyle='#102739';c.lineWidth=4;c.stroke()
+   c.fillStyle='#102739';c.font='bold 22px system-ui';c.textAlign='center'
+   c.fillText(t.drive&&t.pull?'P':'≈',x,y+7)
+  }else{
+   c.beginPath();c.moveTo(p.x,p.z)
+   for(const q of t.path)c.lineTo(q.x,q.z)
+   c.lineJoin='round';c.strokeStyle='#0d3147';c.lineWidth=12/scale;c.stroke()
+   c.strokeStyle='#87f3ee';c.lineWidth=7/scale;c.stroke()
+  }
+  c.restore()
+ }
+ // A few low chevrons on the real street. Depth testing hides them behind
+ // cars and buildings. The batch is absent until a trip is requested.
+ let signs
+ function render(parent,l){
+  const t=l?.shore
+  if(!t?.path?.length||l.transition||l.parking||l.lookingBack||Rooms.active){
+   if(signs)signs.visible=false
+   return
+  }
+  if(!signs){
+   const geo=new T.BufferGeometry(),a=new T.BufferAttribute(new Float32Array(5*12*3),3)
+   geo.setAttribute('position',a.setUsage(T.DynamicDrawUsage))
+   const mat=new T.MeshBasicMaterial({color:0x77fff4,transparent:true,opacity:.88,
+    side:T.DoubleSide,forceSinglePass:true,depthWrite:false,toneMapped:false})
+   signs=new T.Mesh(geo,mat);signs.name='shoreTrail';signs.renderOrder=13
+   signs.frustumCulled=false;parent.add(signs)
+  }
+  const attr=signs.geometry.attributes.position,unit=StreetUnits.local(l.driving?.64:.31)
+  let n=0,from=l.driving?l.car:l.player
+  const pitch=StreetUnits.local(l.driving?7:2.7)
+  let run=0,tail=from
+  for(const q of t.path){run+=distance(tail,q);tail=q}
+  // Keep arrows at fixed intervals from the destination instead of
+  // dragging the whole strip along with the player's feet.
+  let skip=run%pitch
+  if(skip<pitch*.6)skip+=pitch
+  for(const q of t.path){
+   const len=distance(from,q)
+   while(skip<len&&n<60){
+    const u=(q.x-from.x)/len,v=(q.z-from.z)/len
+    const x=from.x+u*skip,z=from.z+v*skip
+    const height=l.district.floor(x,z).y+StreetUnits.local(.094)
+    const point=(a,b)=>attr.setXYZ(n++,x+unit*(a*v+b*u),height,z+unit*(b*v-a*u))
+    for(const side of [-1,1]){
+     point(0,.7);point(side,-.18);point(side,-.59)
+     point(0,.7);point(0,.25);point(side,-.59)
+    }
+    skip+=pitch
+   }
+   if(n>=60)break
+   skip-=len;from=q
+  }
+  signs.visible=n>0;signs.geometry.setDrawRange(0,n);attr.needsUpdate=true
+ }
+ // Read just the next completed WebGL frame. No second render, persistent
+ // drawing buffer or file upload. The player chooses whether to download it.
+ let pending
+ function postcard(img,link){
+  const title=nameOf(id),clock=$('#walkTown span').textContent
+  link.download='SELENE-'+id+'-'+clock.replace(':','')+'.png'
+  pending=()=>{
+   if(!img.isConnected||!dlg.open)return
+   const photo=document.createElement('canvas'),scale=Math.min(1,1920/Math.max(cv.width,cv.height))
+   const w=photo.width=Math.round(cv.width*scale),h=photo.height=Math.round(cv.height*scale)
+   const g=photo.getContext('2d'),u=Math.min(w,h)/440
+   g.drawImage(cv,0,0,w,h)
+   const fade=g.createLinearGradient(0,h-135*u,0,h)
+   fade.addColorStop(0,'rgba(6,20,35,0)')
+   fade.addColorStop(1,'rgba(6,20,35,.86)')
+   g.fillStyle=fade;g.fillRect(0,h-135*u,w,135*u)
+   g.translate(25*u,h-23*u);g.scale(u,u)
+   g.fillStyle='#b4f5e5';g.font='bold 13px system-ui'
+   g.fillText('S E L E N E     /     '+clock,0,-38)
+   g.font='600 30px system-ui';g.fillStyle='#fffcf1'
+   g.fillText(title,0,0,w/u-50)
+   photo.toBlob(blob=>{
+    if(!blob||!img.isConnected||!dlg.open)return
+    const url=URL.createObjectURL(blob)
+    img.src=link.href=url;link.hidden=false
+    dlg.addEventListener('close',()=>URL.revokeObjectURL(url),{once:true})
+   },'image/png')
+  }
+  dirty=true;wakeWorld()
+ }
+ function afterFrame(){
+  if(!pending)return
+  const read=pending;pending=null;read()
+ }
+ return {town,walk,clear,finish,update,draw,render,postcard,afterFrame}
+})()
 // World-space sky for the perspective camera. Solar elevation follows the
 // same observer as the clock, shadows and map. No backdrop image or network.
 const airNoiseGLSL=`
@@ -31684,7 +32387,7 @@ const StreetLens=(()=>{
  const projected=new T.Vector3()
  const u={
   sunDisc:{value:new T.Vector4()},
-  wetView:{value:new T.Vector3()},wetUp:{value:new T.Vector3()},
+  wetView:{value:new T.Vector3()},wetUp:{value:new T.Vector3()},waveTime:{value:0},
   frameMap:{value:null},glareMap:{value:null},depthMap:{value:null},
   clipData:{value:new T.Vector4()},pixel:{value:new T.Vector2()},
   lightMix:{value:1},amount:{value:1}
@@ -31723,7 +32426,7 @@ const StreetLens=(()=>{
    uniform vec2 pixel;
    uniform vec4 clipData,sunDisc;
    uniform float lightMix,amount;
-   uniform vec3 wetView,wetUp;
+   uniform vec3 wetView,wetUp;uniform float waveTime;
    float depthAt(vec2 p){
     float z=texture2D(depthMap,p).x;
     return clipData.w>.5?clipData.x*clipData.y/(clipData.y-(clipData.y-clipData.x)*z):
@@ -31753,9 +32456,13 @@ const StreetLens=(()=>{
    }
    // Short screen-space reflection trace on standing water only. A
    // depth discontinuity falls back to the angular skyline on the pavement.
-   vec3 reflection(vec3 source,float depth,float strength){
+   vec3 reflection(vec3 source,float depth,float strength,bool bank){
     vec3 p=vec3((v*2.-1.)*wetView.xy,-1.)*depth;
     vec3 ray=reflect(normalize(p),wetUp);
+    if(bank){
+     float ripple=sin(v.y*570.+v.x*43.+waveTime*2.5)+.5*sin(v.y*998.-v.x*16.-waveTime*4.1);
+     ray=normalize(ray+wetUp*ripple*.008);
+    }
     float horizontal=dot(ray,wetUp);
     if(horizontal<.022||ray.z>-.072)return source;
     float start=max(.044,.011*depth);
@@ -31794,8 +32501,9 @@ const StreetLens=(()=>{
     vec2 depthUV=(floor(v/pixel)+.5)*pixel;
     float z=depthAt(depthUV);
     float mask=0.;
-    if(wetView.z>.5&&src.a<.946&&z>.104&&z<13.)
-     c=reflection(c,z,clamp((1.-src.a)*1.21,0.,1.));
+    bool bank=wetView.z>1.5&&src.a<.15;
+    if(wetView.z>.5&&src.a<.946&&z>.104&&z<(bank?24.:13.))
+     c=reflection(c,z,bank?.78:clamp((1.-src.a)*1.21,0.,1.),bank);
     if(z<clipData.y*.999){
      float m=clipData.z*(clipData.w>.5?z:1.);
      float radius=clipData.w>.5?min(.26,.005+.10*z):.25;
@@ -31915,21 +32623,33 @@ const StreetLens=(()=>{
     if(projected.z<1&&off<1)disc.set(.5+.5*projected.x,.5+.5*projected.y,(1-smooth(.84,1,off))*smooth(.04,.53,day),w/h)
    }
    renderer.setRenderTarget(view)
-   const surface=world===scene&&street&&Climate.state.wet>.045&&current()?.pavement?.material
-   u.wetView.value.set(1/camera.projectionMatrix.elements[0],1/camera.projectionMatrix.elements[5],surface?1:0)
+   const trip=world===scene&&street&&StreetPlay.state
+   const p=trip&&(trip.driving?trip.car:trip.player)
+   const bank=p&&(trip.d?.lake||trip.d?.waterSegments)&&waterGap(trip.d,p.x,p.z,14)<14
+   const surface=trip&&(bank||Climate.state.wet>.045)&&current()?.pavement?.material
+   u.wetView.value.set(1/camera.projectionMatrix.elements[0],1/camera.projectionMatrix.elements[5],surface?(bank?2:1):0)
+   u.waveTime.value=tide.value
    if(surface){
     u.wetUp.value.copy(camera.up).transformDirection(camera.matrixWorldInverse)
-    // All visible tiles share the capture uniform. Blending the mask as
-    // opacity used to erase a wet road on the far side of a boundary.
+    // Roads and lakes write a coverage mask to the existing alpha channel.
+    // The river keeps its soft RGB blend with the surrounding ground.
     const restore=[]
-    for(const d of cache.values())if(d.root.visible&&d.pavement){
-     const mat=d.pavement.material
-     restore.push([mat,mat.blending]);mat.blending=T.NoBlending
+    function mark(mat,mode){
+     restore.push([mat,mat.blending]);mat.blending=mode
+    }
+    for(const d of cache.values())if(d.root.visible){
+     if(d.pavement)mark(d.pavement.material,T.NoBlending)
+     if(bank&&d.lake&&d.range?.material.opacity===1)mark(d.range.material,T.NoBlending)
+     if(bank&&d.mouth)mark(d.mouth.material,T.CustomBlending)
     }
     Climate.props.wetCapture.value=1
     try{paint(world,camera)}
     finally{
-     for(const [mat,blend] of restore)mat.blending=blend
+     // Tiles may share a material. Unwind in reverse paint order.
+     for(let i=restore.length-1;i>=0;i--){
+      const [mat,blend]=restore[i]
+      mat.blending=blend
+     }
      Climate.props.wetCapture.value=0
     }
    }else paint(world,camera)
@@ -32047,13 +32767,73 @@ function tyreTraces(parent){
    gl_FragColor=vec4(tint.rgb,tint.a*soft*soft);
    #include <colorspace_fragment>
   }`)
+ // A single short-lived batch per visit, in the same district frame
+ // as the wheel marks. Only the initial positions and velocities depend
+ // on the impact. Gravity, the first bounce and fading use elapsed time.
+ const capacity=handheld?30:66,bits=[]
+ let streaks,head=0
+ function strike(s,hard){
+  const f=s.chassis,h=f.contact,p=f.point
+  if(!h||!p||h.person)return
+  if(!streaks){
+   const g=new T.BufferGeometry()
+   for(const k of ['position','color'])g.setAttribute(k,new T.BufferAttribute(new Float32Array(capacity*6),3).setUsage(T.DynamicDrawUsage))
+   streaks=new T.LineSegments(g,new T.LineBasicMaterial({vertexColors:true,transparent:true,depthWrite:false}))
+   streaks.name='impactSparks';streaks.frustumCulled=false;streaks.renderOrder=13
+   streaks.visible=false;parent.add(streaks)
+  }
+  const {local,car}=StreetUnits,si=Math.sin(p.yaw),co=Math.cos(p.yaw)
+  const nx=co*h.nx+si*h.nz,nz=co*h.nz-si*h.nx
+  const a=h.x*car.w/2,b=h.z*car.l/2
+  const x=p.x+co*a+si*b,z=p.z+co*b-si*a
+  const ground=f.height+a*Math.sin(f.bank)+b*Math.sin(f.grade)
+  const k=Math.min(1,Math.abs(f.strike.km)/95),count=hard?Math.ceil(capacity*(.39+.61*k)):Math.ceil(capacity*.21)
+  const slide=(Math.sign(s.speed)||1)*h.nx
+  for(let i=0;i<count;i++){
+   const away=.7+random()*(2.4+2*k),along=(random()-.5)*(6+k*9)-slide*(2.8+random()*3.9)
+   const offset=local((random()-.5)*(.09+.9*h.width))
+   // Loose fragments and bright points take distinct trajectories.
+   const hot=!hard||random()<.46
+   bits[head]={born:s.elapsed,life:.19+random()*(hot?.26:.47),hot,
+    x:x-offset*nz-local(.022)*nx,z:z+offset*nx-local(.022)*nz,y:ground,
+    dx:-nx*away-nz*along,dz:-nz*away+nx*along,height:.29+random()*.34,
+    up:random()*(1.18+2.3*k)-.47}
+   head=(head+1)%capacity
+  }
+ }
+ function fragments(now){
+  if(!streaks||!bits.length)return
+  const {position,color}=streaks.geometry.attributes,unit=StreetUnits.local(1)
+  let n=0
+  for(const q of bits){
+   const t=now-q.born
+   if(t>=q.life)continue
+   const fade=Math.min(1,3*(1-t/q.life)),v=q.hot?1:.25
+   for(let j=0;j<2;j++){
+    const u=j?t:Math.max(0,t-(q.hot?.024:.009)*fade)
+    const y=q.height+u*(q.up-4.905*u)
+    const bright=fade*(j?1:.28)
+    position.setXYZ(n,q.x+q.dx*u*unit,q.y+unit*(y>0?y:Math.max(.018,-.22*y-7.7*y*y)),q.z+q.dz*u*unit)
+    if(q.hot)color.setXYZ(n,2.7*bright,.74*bright*bright,.127*bright*bright)
+    else color.setXYZ(n,.68*v*bright,v*bright,1.07*v*bright)
+    n++
+   }
+  }
+  streaks.visible=n>0
+  if(!n){bits.length=head=0;return}
+  streaks.geometry.setDrawRange(0,n)
+  position.needsUpdate=color.needsUpdate=true
+ }
  function reset(){
+  bits.length=head=0
+  if(streaks)streaks.visible=false
   tracks.reset();dust.reset()
   for(const v of start)v.enabled=false
   dst=puff=0;last=-15
  }
  function update(s,day,camera){
   const f=s.chassis
+  fragments(s.elapsed)
   time.value=s.elapsed;light.value=day;scale.value=cv.height*camera.projectionMatrix.elements[5]*.5*StreetUnits.scale
   if(!s.driving||!f||Math.abs(s.advance)<.00005){
    if(s.elapsed-last>11&&last>0)reset()
@@ -32093,7 +32873,7 @@ function tyreTraces(parent){
   }
   tracks.flush();dust.flush()
  }
- return {reset,update}
+ return {reset,update,strike}
 }
 // Fullscreen is a user gesture. A Home Screen launch can instead run the
 // whole world (map and street) without a browser toolbar on iPhone.
@@ -32229,7 +33009,7 @@ const StreetPlay=(()=>{
   let n=0
   for(const k of codes){
    if(keys.has(k))return 1
-   for(const code of touch.values())if(code===k)return 1
+   for(const p of touch.values())if(p.code===k)return 1
    n=Math.max(n,k==='KeyW'?-axis.y:k==='KeyS'?axis.y:k==='KeyA'?-axis.x:k==='KeyD'?axis.x:0)
   }
   if(codes.includes('ShiftLeft')&&axis.id!==null&&!live?.driving){
@@ -32273,7 +33053,7 @@ const StreetPlay=(()=>{
  }
  const carUser={identity:'local-tour',l:form.l,w:form.w,speed:0},walker={pedestrian:true,w:.115/factor,l:.115/factor}
  const heading=y=>V(Math.sin(y),0,Math.cos(y)),left=y=>V(Math.cos(y),0,-Math.sin(y))
- let live,hud,enter,map,ctx,look,handle,rig,vehicle,sky,traces
+ let live,hud,enter,map,ctx,look,handle,rig,vehicle,sky,traces,parking
  const msg=(text,t=2)=>{if(live){live.message=text;live.until=live.elapsed+t}}
  const localEye=()=>live?.ready?camera:null
  const eye=()=>localEye()?lens:null
@@ -32303,6 +33083,43 @@ const StreetPlay=(()=>{
  function clearTouches(){
   touch.clear();handle=null;stopStick()
   for(const b of hud.querySelectorAll('.down'))b.classList.remove('down')
+ }
+ // Each finger owns one pair for its entire gesture. Cache the hit boxes
+ // before pressing so the visual button depression cannot move the boundary.
+ function installPair(first,second){
+  const buttons=[$(first),$(second)]
+  const paint=()=>{
+   for(const b of buttons){
+    let down=false
+    for(const p of touch.values())if(p.code===b.dataset.motion)down=true
+    b.classList.toggle('down',down)
+   }
+  }
+  for(const b of buttons){
+   b.onpointerdown=e=>{
+    if(!live?.ready||!live.driving||live.transition||dlg.open||e.button!==0)return
+    e.preventDefault();b.setPointerCapture(e.pointerId);hideRotation()
+    const rects=buttons.map(v=>v.getBoundingClientRect())
+    touch.set(e.pointerId,{code:b.dataset.motion,rects});paint()
+   }
+   b.onpointermove=e=>{
+    const p=touch.get(e.pointerId)
+    if(!p)return
+    if(!live?.driving||live.transition||dlg.open){clearTouches();return}
+    const [a,z]=p.rects,x=e.clientX,y=e.clientY,pad=a.height*.21
+    let code=''
+    if(x>=a.left-pad&&x<=z.right+pad&&y>=a.top-pad&&y<=a.bottom+pad){
+     // The gap between buttons is neutral. Sliding past either end or
+     // into the camera also releases the input, even under pointer capture.
+     if(x<=a.right)code=buttons[0].dataset.motion
+     if(x>=z.left)code=buttons[1].dataset.motion
+    }
+    if(code!==p.code){p.code=code;paint()}
+   }
+   b.onlostpointercapture=b.onpointercancel=b.onpointerup=e=>{
+    if(touch.delete(e.pointerId))paint()
+   }
+  }
  }
  function install(){
   enter=document.createElement('button');enter.id='streetEnter';enter.hidden=true;enter.title='Выйти на улицу · от первого лица'
@@ -32351,7 +33168,7 @@ const StreetPlay=(()=>{
    if(document.activeElement===map)map.blur()
    map.setAttribute('aria-label',live.wideMap?'Приблизить карту улиц':'Отдалить карту улиц')
   }
-  $('#walkLeave').onclick=close;$('#walkReset').onclick=()=>Rooms.active?Rooms.leave():reset();$('#walkCam').onclick=()=>{if(Rooms.active)return Rooms.lift();if(live?.driving)live.chase=!live.chase};$('#walkAct').onclick=action
+  $('#walkLeave').onclick=close;$('#walkReset').onclick=()=>Rooms.active?Rooms.leave():reset();$('#walkCam').onclick=()=>{if(Rooms.active)return Rooms.lift();toggleCamera()};$('#walkAct').onclick=action
   $('#walkHealth').onclick=()=>{if(live?.ready)MayorDesk.car()}
   FullView.install($('#walkScreen'))
   const jumpButton=$('#walkJump')
@@ -32365,17 +33182,8 @@ const StreetPlay=(()=>{
   }
   hud.oncontextmenu=e=>e.preventDefault()
   hud.onwheel=e=>{if(!e.target.closest('#roomPanel'))e.preventDefault();e.stopPropagation()}
-  for(const b of hud.querySelectorAll('[data-motion]')){
-   b.onpointerdown=e=>{
-    if(!live?.ready||!live.driving||live.transition||dlg.open)return
-    e.preventDefault();b.setPointerCapture(e.pointerId);hideRotation()
-    touch.set(e.pointerId,b.dataset.motion);b.classList.add('down')
-   }
-   b.onlostpointercapture=b.onpointercancel=b.onpointerup=e=>{
-    touch.delete(e.pointerId)
-    if(!Array.from(touch.values()).includes(b.dataset.motion))b.classList.remove('down')
-   }
-  }
+  installPair('#driveLeft','#driveRight')
+  installPair('#driveBack','#driveForward')
   document.addEventListener('pointerlockchange',()=>{
    const locked=document.pointerLockElement===look
    document.body.classList.toggle('mouseHeld',locked)
@@ -32401,8 +33209,14 @@ const StreetPlay=(()=>{
   }
   function turnLook(dx,dy,mult){
    if(Rooms.active){Rooms.aim(dx*mult,dy*mult);return}
+   if(live.parking)return
    if(live.driving){
-    live.glance=clamp(live.glance-dx*mult,-1.63,1.63);live.seatPitch=clamp(live.seatPitch-dy*mult,-.56,.45)
+    const yaw=live.glance-dx*mult
+    if(live.chase){
+     live.glance=delta(0,yaw)
+     live.orbitUntil=live.elapsed+1.5
+    }else live.glance=clamp(yaw,-1.63,1.63)
+    live.seatPitch=clamp(live.seatPitch-dy*mult,-.56,.45)
    }else{
     live.player.yaw-=dx*mult;live.player.pitch=clamp(live.player.pitch-dy*mult,-1.18,1.12)
    }
@@ -32441,7 +33255,7 @@ const StreetPlay=(()=>{
    if(e.code==='KeyM')map.click()
    if(e.code==='KeyG')quality.click()
    if(e.code==='KeyN'&&live?.driving){live.windows=!live.windows;WorldAudio.play('glass')}
-   if(e.code==='KeyV'&&live?.driving)live.chase=!live.chase
+   if(e.code==='KeyV')toggleCamera()
   }
   window.addEventListener('keydown',keyboard,true);window.addEventListener('keyup',keyboard,true)
   window.addEventListener('blur',release)
@@ -32455,7 +33269,30 @@ const StreetPlay=(()=>{
   if(document.pointerLockElement===look)document.exitPointerLock?.()
   if(live)release()
  }
+ // Optional local measurement of *displayed* frame intervals. Keep the
+ // raw timestamps outside the save and separate from the clamped game dt.
+ function measure(){
+  if(!live?.ready||Rooms.active)return
+  if(live.measure?.running){live.measure=null;return}
+  live.measure={running:true,elapsed:0,last:null,frames:[]}
+ }
+ function sampleFrame(ms){
+  const l=live,b=l?.measure
+  if(!b?.running)return
+  if(document.hidden||dlg.open||!l.ready||Rooms.active){b.last=null;return}
+  const previous=b.last
+  b.last=ms
+  if(previous==null||ms<=previous)return
+  const delta=ms-previous
+  b.frames.push(delta);b.elapsed+=delta
+  if(b.elapsed<15000)return
+  const frames=b.frames.sort((a,b)=>a-b)
+  l.measure={running:false,fps:Math.round(1000*frames.length/b.elapsed),
+   p95:Math.round(frames[Math.ceil(.95*frames.length)-1]),slow:frames.filter(v=>v>50).length,
+   samples:frames.length,until:l.elapsed+4}
+ }
  function release(){
+  if(live?.measure?.running)live.measure.last=null
   keys.clear();clearTouches()
   if(live){live.speed=live.forward=live.strafe=0;DrivePhysics.pause(live)}
  }
@@ -32463,17 +33300,24 @@ const StreetPlay=(()=>{
   if(!rig){
    rig=new T.Group();rig.matrixAutoUpdate=false
    vehicle=makeStreetCar();rig.add(vehicle.root)
-   sky=makeStreetSky();traces=tyreTraces(rig)
+   sky=makeStreetSky();traces=tyreTraces(rig);parking=ParkGuide.create(rig)
   }
   return [rig,sky.dome]
  }
- function open(){
-  if(live||currentCell.r<0||!byId.has(id))return
+ function open(){begin()}
+ function shore(c){begin(c)}
+ function begin(destination){
+  if(live||!destination&&(currentCell.r<0||!byId.has(id)))return
   if(tool)endTool()
   if(dlg.open)dlg.close()
   Departures.reset()
   const before={id,normal:center.clone(),right:right.clone(),bearing,goal,zoom,auto,side:side.hidden,fog:scene.fog,openingSelection,dpr:renderer.getPixelRatio()}
+  if(destination&&destination!==currentCell){
+   before.cell=currentCell
+   activate(destination)
+  }
   live={before,id,ready:false,elapsed:0,message:'Выходим на улицу…',until:Infinity,driving:false}
+  if(destination)live.shore={id}
   primeRig()
   flight=zoomAt=null;dayTour=directorSky=directorAnchor=null;directorTilt=0;following=selected=-1;streetCam=false;auto=false
   openingSelection=false;hideMark();setAsideHidden(true)
@@ -32498,7 +33342,7 @@ const StreetPlay=(()=>{
   SurfaceKit.reflectStreet(null)
   Rooms.teardown()
   const b=live.before
-  release();live=null;projectWorld();hud.hidden=true;hideRotation()
+  ShoreTrip.render(rig,null);stopReverse(live);release();live=null;projectWorld();hud.hidden=true;hideRotation()
   hud.classList.remove('driving','impact','braking')
   for(const b of hud.querySelectorAll('.driveKey,#walkHealth'))b.hidden=true
   scene.remove(rig,sky.dome);scene.fog=b.fog
@@ -32506,7 +33350,8 @@ const StreetPlay=(()=>{
   if(!handheld&&renderer.getPixelRatio()!==b.dpr)renderer.setPixelRatio(b.dpr)
   center.copy(b.normal);right.copy(b.right);bearing=lastBearing=b.bearing;previousNormal=center.clone()
   goal=b.goal;zoom=b.zoom;auto=b.auto;openingSelection=b.openingSelection
-  activate(byId.get(b.id));setAsideHidden(b.side);dirty=true;wakeWorld()
+  if(b.cell?.r<0)id=b.id
+  activate(b.cell||byId.get(b.id));setAsideHidden(b.side);dirty=true;wakeWorld()
  }
  function reset(){
   const s=live
@@ -32515,9 +33360,10 @@ const StreetPlay=(()=>{
   Rooms.teardown();s.crossing=null;s.gates=null
   const slot=s.district.start()
   if(!slot){close();note('Здесь нет свободного места для прогулки');return}
-  release()
+  if(s.shore)s.shore={id:s.id}
+  stopReverse(s);release()
   Object.assign(s,slot,{speed:0,steer:0,forward:0,strafe:0,steps:0,glance:0,seatPitch:0,driving:false,
-   chase:false,jump:null,onCar:false,nextImpact:0,hitFlash:0,damage:MayorDesk.wear,landing:0,transition:null,travel:0,mileage:0,until:0,mapTime:-1,ready:true})
+   chase:false,jump:null,onCar:false,nextRub:0,nextImpact:0,hitFlash:0,damage:MayorDesk.wear,landing:0,transition:null,travel:0,mileage:0,until:0,mapTime:-1,ready:true})
   if(s.car&&innerWidth<innerHeight){
    // On narrow screens the nearer bumper takes more space than the far one.
    // Centre the angular extent of the parked car while keeping the same lens.
@@ -32700,14 +33546,22 @@ const StreetPlay=(()=>{
   $('#walkJump').hidden=drive
  }
  function contactEvent(s,hit){
-  const f=s.chassis,other=s.district.barrier.contact
-  if((hit!=='solid'&&hit!=='traffic')||other?.person||s.elapsed<(s.nextImpact||0))return false
-  if(!f.strike)return false
-  const km=Math.abs(f.strike.km)
-  if(km<5)return false
+  const f=s.chassis,h=f.strike
+  if(!h||f.contact?.person||(hit!=='solid'&&hit!=='traffic'))return false
+  const km=Math.abs(h.km)
+  if(s.elapsed<(s.nextImpact||0))return false
+  // A harmless graze cannot shield the car from a subsequent real crash.
+  if(km<13){
+   if((km>=5||f.gliding&&f.collisionSpeed>6)&&s.elapsed>=(s.nextRub||0)){
+    s.nextRub=s.elapsed+.49
+    WorldAudio.play('scrape',h)
+    if(!reducedMotion.matches)traces.strike(s,false)
+   }
+   return false
+  }
   s.nextImpact=s.elapsed+1.24
-  WorldAudio.play(km>=56?'wreck':km>=13?'bump':'scrape')
-  if(km<13)return false
+  WorldAudio.play(km>=56?'wreck':'bump',h)
+  if(!reducedMotion.matches)traces.strike(s,true)
   const changed=MayorDesk.accident(f.strike)
   if(changed){
    s.damage=MayorDesk.wear
@@ -32756,8 +33610,8 @@ const StreetPlay=(()=>{
   if(!empty)MayorDesk.travelCost(s,Math.hypot(c.x-x,c.z-z)*StreetUnits.metres)
   const hit=s.chassis.hit
   if(hit&&contactEvent(s,hit))return
-  if(hit&&s.until<s.elapsed){
-   const text=hit==='traffic'?'Уступи дорогу':hit==='coast'||hit==='water'?'Здесь вода':hit==='slope'?'Слишком крутой склон':'Препятствие · сдай назад'
+  if(hit&&!s.chassis.gliding&&s.until<s.elapsed){
+   const text=hit==='traffic'?'Уступи дорогу':hit==='coast'||hit==='water'?'Здесь вода':hit==='slope'?'Слишком крутой склон':s.chassis.into<0?'Препятствие сзади':'Препятствие впереди'
    msg(text,1.04)
   }
  }
@@ -32783,15 +33637,49 @@ const StreetPlay=(()=>{
   b.roll=a.roll+(f.roll-a.roll)*k;b.steer=a.steer+(s.steer-a.steer)*k
   return b
  }
+ function toggleCamera(){
+  if(!live?.driving||live.transition)return
+  live.chase=!live.chase
+  live.orbitUntil=live.seatPitch=live.glance=0
+  live.rearYaw=live.boom=null
+ }
+ function stopReverse(s){
+  s.parking=false;s.gap=null;s.rearHold=0
+  cv.classList.remove('seleneRear')
+  hud.classList.remove('parking','nearby','closeGap')
+  parking?.clear()
+ }
+ function reverseLens(s,c){
+  // A brake press at positive speed and passive rollback on a slope
+  // must not change the view. Stay in the camera briefly at a stop.
+  const down=pressed('KeyS','ArrowDown'),manual=pressed('KeyQ')
+  const allowed=c&&s.driving&&!s.transition&&!s.chase&&!manual
+  const reversing=down&&(s.speed<local(-.065)||s.chassis?.hit&&s.chassis.into<0&&!s.chassis.brake)
+  if(reversing||s.parking&&(down||s.speed<local(-.04)))s.rearHold=s.elapsed+.55
+  const back=allowed&&(s.parking?s.elapsed<s.rearHold&&s.speed<=0:reversing)
+  if(!back){
+   if(s.parking)stopReverse(s)
+   return
+  }
+  if(!s.parking){
+   s.parking=true;s.glance=s.seatPitch=0
+   hud.classList.add('parking');cv.classList.add('seleneRear')
+  }
+  s.gap=parking.update(s,c,c.steer??s.steer)
+  const close=s.gap!=null&&s.gap<2.25
+  hud.classList.toggle('nearby',close)
+  hud.classList.toggle('closeGap',close&&s.gap<.75)
+ }
  function aim(s,dt){
   const {district,player:p}=s,matrix=s.d.root.matrix,c=renderCar(s)
   const visual=c===s.car?s.chassis:c
   s.drawCar=c
+  reverseLens(s,c)
   const focus=s.driving?c:p
   s.roof=MountainRoad.shelter(s.d.pass,focus.x,focus.z)
   const blend=s.transition?clamp(s.transition.entering?s.transition.age/1.04:1-s.transition.age/1.04,0,1):+s.driving
   const open=smooth(.10,.45,blend)*(1-smooth(.75,1,blend))
-  if(!handle){
+  if(!handle&&!(s.chase&&s.orbitUntil>s.elapsed&&Math.abs(s.speed)<local(1.7))){
    s.glance*=Math.exp(-dt*4.5);s.seatPitch*=Math.exp(-dt*4.5)
   }
   const foot=district.floor(p.x,p.z)
@@ -32820,7 +33708,7 @@ const StreetPlay=(()=>{
   if(c){
    const frame=s.chassis,slope=visual.pitch,ground=V(c.x,visual.y,c.z),along=heading(c.yaw),side=left(c.yaw)
    vehicle.root.position.copy(ground);vehicle.root.rotation.set(-slope,c.yaw,visual.roll,'YXZ')
-   s.lookingBack=!!pressed('KeyQ')
+   s.lookingBack=s.parking||!!pressed('KeyQ')
    if(blend>0){
     const portrait=1-smooth(.64,1.05,innerWidth/innerHeight)
     const seat=V(.042+frame.ay*.00034,form.cabin(.158-.003*portrait),-.036+.014*portrait-frame.ax*.00039+frame.shock*.004).multiply(V(form.cross,form.cross,form.body)).applyQuaternion(vehicle.root.quaternion).add(ground)
@@ -32835,11 +33723,18 @@ const StreetPlay=(()=>{
     const incline=slope-frame.levelPitch
     pitch+=(-.109+incline*.79+s.seatPitch-pitch)*smooth(.35,.9,blend)-.15*Math.sin(pi*blend)
     const reverse=s.driving&&pressed('KeyQ')
-    if((s.chase||reverse)&&s.driving){
+    if(s.parking){
+     // Mount the lens inside the bumper outline. Even when pressed
+     // against a wall the near plane stays on our side of it.
+     yaw=c.yaw+pi
+     eye.copy(ground).add(V(0,local(1.19+.27*portrait),local(.34)-form.l/2).applyQuaternion(vehicle.root.quaternion))
+     pitch=-.41-.84*incline
+     s.rearYaw=s.boom=null
+    }else if((s.chase||reverse)&&s.driving){
      if(s.rearYaw==null)s.rearYaw=c.yaw
      s.rearYaw+=delta(s.rearYaw,c.yaw)*(1-Math.exp(-dt*6.4))
      yaw=s.rearYaw+s.glance+(reverse?pi:0)
-     const ray=heading(yaw),length=1.06+Math.abs(s.speed)*.074
+     const ray=heading(yaw),length=reverse?1.06+Math.abs(s.speed)*.074:.63+.11*portrait+Math.abs(s.speed)*.064
      let span=length
      for(let a=.27;a<length;a+=.074){
       if(district.walls(c.x-a*ray.x,c.z-a*ray.z,.078)){span=Math.max(.20,a-.075);break}
@@ -32847,14 +33742,15 @@ const StreetPlay=(()=>{
      s.boom=Math.min(span,(s.boom??span)+dt*1.92)
      eye.copy(ground).addScaledVector(ray,-s.boom)
      const curve=surface(eye).y-surface(ground).y
-     eye.y=Math.max(eye.y+curve+.302+.208*s.boom-.45*incline*s.boom,district.floor(eye.x,eye.z).y+.22)
+     eye.y=Math.max(eye.y+curve+(reverse?.302:.207)+.208*s.boom-.45*incline*s.boom,district.floor(eye.x,eye.z).y+.22)
      const tunnel=s.d.pass
      if(tunnel&&MountainRoad.shelter(tunnel,eye.x,eye.z)){
       const r=(eye.x-tunnel.mid.x)*tunnel.axis.z-(eye.z-tunnel.mid.z)*tunnel.axis.x
       const roof=tunnel.rise+Math.sqrt(Math.max(0,tunnel.width*tunnel.width-r*r))
       eye.y=Math.min(eye.y,district.floor(eye.x,eye.z).y+roof-.074)
      }
-     pitch=-Math.atan2(eye.y-ground.y-curve-.172,s.boom+.25)+s.seatPitch*.73
+     const lift=reverse?0:.028+.104*(1-smooth(256,448,innerHeight))
+     pitch=-Math.atan2(eye.y-ground.y-curve-(reverse?.172:.133),s.boom+.25)+s.seatPitch*.73-lift
     }else{s.rearYaw=null;s.boom=null}
    }
   }
@@ -32869,7 +33765,7 @@ const StreetPlay=(()=>{
   if(c)vehicle.update(open,visual.steer??s.steer,s.advance,Math.max(1-day,s.roof),blend>.74,s.speed,c.yaw,hour,s.chassis.brake,s.chassis,blend,dt)
   const f=heading(yaw).transformDirection(matrix).projectOnPlane(camera.up).normalize()
   camera.lookAt(target.clone().add(f).addScaledVector(camera.up,Math.tan(pitch)))
-  if(blend&&!s.chase&&!pressed('KeyQ'))camera.rotateZ((s.chassis.levelRoll-visual.roll)*.59*blend)
+  if(blend&&!s.chase&&!s.lookingBack)camera.rotateZ((s.chassis.levelRoll-visual.roll)*.59*blend)
   // Ease the head into a lateral step and soften the pitch on landing.
   // At walking pace, a stationary character keeps the reference lens.
   const running=smooth(2.75,4.96,StreetUnits.metres*Math.hypot(s.forward,s.strafe))
@@ -32879,17 +33775,18 @@ const StreetPlay=(()=>{
   s.lean=steady?0:(s.lean||0)+(turn-(s.lean||0))*follow
   const wide=s.driving?3.35*smooth(4.9,21,speed):2.26*running
   s.fovBoost=steady?0:(s.fovBoost||0)+(wide-(s.fovBoost||0))*follow
-  if(!steady){
+  if(!steady&&!s.parking){
    camera.rotateZ(s.lean+.0027*Math.sin(s.steps)*stride*(1-blend))
    camera.rotateX((.00184*Math.sin(2*s.steps-.65)*stride-cushion*.129)*(1-blend))
   }
-  const ratio=innerWidth/innerHeight,view=(ratio<.94?85:s.driving&&!s.chase?71:65)+s.fovBoost
+  const ratio=innerWidth/innerHeight,view=s.parking?(ratio<.94?100:78):(ratio<.94?85:s.driving&&!s.chase?71:65)+s.fovBoost
   if(camera.aspect!==ratio||camera.fov!==view){
    camera.aspect=ratio;camera.fov=view;camera.updateProjectionMatrix()
   }
   camera.updateMatrixWorld(true)
   SurfaceKit.reflectStreet(s)
   sky.update(camera,day);traces.update(s,day,camera)
+  ShoreTrip.render(rig,s)
  }
  function drawMap(s){
   const c=ctx,p=s.driving?s.car:s.rest?{x:s.rest.b.x,z:s.rest.b.z,yaw:s.player.yaw+s.rest.turn}:s.player
@@ -32897,6 +33794,7 @@ const StreetPlay=(()=>{
   c.setTransform(1,0,0,1,0,0);c.fillStyle='#132a35ec';c.fillRect(0,0,336,336)
   c.translate(168,168);c.scale(scale,scale);c.rotate(pi+p.yaw);c.translate(-p.x,-p.z)
   c.lineCap='round'
+  WaterSkin.minimap(s.d,c,scale)
   for(const b of s.district.sites){
    c.fillStyle=b.park?'#427f62':'#405766'
    c.save();c.translate(b.x,b.z);c.rotate(-Math.atan2(b.ux,b.uz));c.fillRect(-b.r,-b.r,b.r*2,b.r*2);c.restore()
@@ -32983,8 +33881,9 @@ const StreetPlay=(()=>{
     $('#walkSpeed strong').textContent=speed
     s.hudSpeed=speed
    }
-   if(s.hudGear!==gear||s.hudRoad!==s.chassis.label){
-    $('#walkSpeed small').textContent=s.hudRoad=s.chassis.label
+   const label=!s.parking?s.chassis.label:s.gap==null?'Назад':s.gap<.28?'СТОП':(Math.floor(s.gap*10)/10).toFixed(1).replace('.',',')+' м'
+   if(s.hudGear!==gear||s.hudRoad!==label){
+    $('#walkSpeed small').textContent=s.hudRoad=label
     $('#walkSpeed b').textContent=s.hudGear=gear
     s.mapTime=-1
    }
@@ -32992,9 +33891,12 @@ const StreetPlay=(()=>{
   if(s.elapsed-s.mapTime<.083)return
   s.mapTime=s.elapsed;drawMap(s)
   const place=$('#walkPlace'),parkedCar=carHere(s)
-  const detail=drive?s.chase?'Внешняя камера':'За рулём':s.onCar?'На машине':s.rest?'На скамейке':gate?E.types[gate.k][0]+' · № '+(gate.index+1):
+  const detail=drive?s.parking?'Камера заднего вида':s.chase?'Внешняя камера':'За рулём':s.onCar?'На машине':s.rest?'На скамейке':gate?E.types[gate.k][0]+' · № '+(gate.index+1):
    parkedCar?'До машины '+Math.round(StreetUnits.metres*Math.hypot(parkedCar.x-s.player.x,parkedCar.z-s.player.z))+' м':'Пешком'
-  if(place.textContent!==detail)place.textContent=detail
+  const timing=s.measure
+  const caption=timing?.running?'Замер · '+Math.ceil((15000-timing.elapsed)/1000)+' с':
+   timing?.until>s.elapsed?timing.fps+' кадр/с · итоги ↗':detail
+  if(place.textContent!==caption)place.textContent=caption
  }
  function reserve(){
   const s=live
@@ -33117,8 +34019,10 @@ const StreetPlay=(()=>{
    }
    if(!live)return
   }
+  if(s.shore&&!Rooms.active&&!s.transition&&!dlg.open)ShoreTrip.update(s)
   if(s.hudAt==null||s.elapsed-s.hudAt>.15||s.hudAt>s.elapsed){s.hudAt=s.elapsed;MayorDesk.hud(s)}
   if(Rooms.active){
+   if(s.shore)ShoreTrip.render(rig,null)
    s.elapsed+=dt;Rooms.step(s,dt,pressed)
    if(Rooms.active)return
   }
@@ -33158,7 +34062,7 @@ const StreetPlay=(()=>{
   }
   aim(s,dt)
  }
- return {install,open,visit,close,unlock,primeRig,inspectCar:(canvas,hit)=>vehicle.inspect(canvas,hit),eye,localEye,projectWorld,step,reserve,get state(){return live}}
+ return {install,open,shore,measure,sampleFrame,visit,close,unlock,primeRig,inspectCar:(canvas,hit)=>vehicle.inspect(canvas,hit),eye,localEye,projectWorld,step,reserve,get state(){return live}}
 })()
 
 // Details in true metres relative to the operable door. All pieces join
@@ -37695,6 +38599,7 @@ const MayorDesk=(()=>{
   return g.route
  }
  function routeLine(l,c,p,scale){
+  if(l.shore)return ShoreTrip.draw(l.shore,c,p,scale)
   const dest=target(l)
   if(!dest)return
   const line=trail(l,p,dest)
@@ -37713,6 +38618,7 @@ const MayorDesk=(()=>{
   c.restore()
  }
  function pin(l,ctx,p,scale){
+  if(l.shore)return ShoreTrip.draw(l.shore,ctx,p,scale,true)
   const dest=target(l)
   if(!dest)return
   const dx=dest.v.x-p.x,dz=dest.v.z-p.z,r=Math.min(136/Math.max(.001,Math.hypot(dx,dz)),scale)
@@ -37724,6 +38630,28 @@ const MayorDesk=(()=>{
  }
  function navigate(){
   const q=resolve(),l=StreetPlay.state
+  if(l?.shore){
+   const t=l.shore,b=shell(t.arrived?'На берегу':'Прогулка к воде',null)
+   if(t.arrived){
+    const view=node(b,'cdShoreCard')
+    const img=node(view,'','','img')
+    img.alt='Открытка с берега · '+nameOf(l.id)
+    const bar=node(view,'cdShoreBar')
+    const link=node(bar,'cdPrimary','Сохранить PNG','a')
+    link.hidden=true
+    tap(bar,'Другой ракурс',()=>dlg.close(),'cdQuiet','retake')
+    tap(bar,'Завершить',()=>{ShoreTrip.finish(l);dlg.close()},'cdQuiet','routeEnd')
+    ShoreTrip.postcard(img,link)
+   }else{
+    hint(b,t.lost?'Не нашёл свободного прохода. Отойди на открытую улицу и попробуй снова.':
+     l.driving?'Стрелки ведут к дороге у воды. Остановись в свободном месте и выйди из машины. Оставшийся путь пройди пешком.':
+     'Следуй за бирюзовыми стрелками. Метка на мини-карте показывает берег. Если сядешь в машину, маршрут пойдёт по улицам.')
+    if(t.lost)tap(b,'Проложить заново',()=>{l.shore={id:l.id};dlg.close()},'cdPrimary','routeRetry')
+    else tap(b,'Продолжить',()=>dlg.close(),'cdPrimary','routeBack')
+    tap(b,'Убрать маршрут',()=>{ShoreTrip.finish(l);dlg.close()},'cdQuiet','routeEnd')
+   }
+   return
+  }
   if(q&&q.id===id){
    if(q.kind==='fuel')return car()
    if(q.kind==='unload'||q.kind==='pickup'){
@@ -37849,7 +38777,9 @@ const MayorDesk=(()=>{
   let summary=m&&l.driving?Math.max(0,m.fuel-remaining*.0001).toFixed(1)+' л':own()?'Мэр':invitation()
   if(quick.last!==summary){quick.innerHTML=(m&&l.driving?icon('pump'):m&&own()?avatar(m.look):icon('mayor'))+summary;quick.last=summary}
   let label='',active=false
-  if(dest&&!Rooms.active){
+  if(l.shore&&!Rooms.active){
+   label=l.shore.label||'Ищем берег…';active=!!l.shore.arrived
+  }else if(dest&&!Rooms.active){
    const {q}=dest
    active=closeTo(l,q.i)
    label=(q.kind==='unload'?'Разгрузить':q.kind==='pickup'?'Забрать':q.kind==='fuel'?'Заправить':'Цель')+' · № '+(q.i+1)
@@ -37865,6 +38795,7 @@ const MayorDesk=(()=>{
    nav.last=label
   }
   nav.classList.toggle('near',active)
+  nav.classList.toggle('shore',!!l.shore)
  }
  // A small town portrait uses the same local sun and weather as the scene.
  function skyline(){
@@ -37953,10 +38884,21 @@ const MayorDesk=(()=>{
    slider.oninput=()=>{StreetMix.change(k,+slider.value);a.lastElementChild.value=slider.value+'%'}
   }
   if(l){
+   if(!Rooms.active){
+    const test=l.measure
+    if(test&&!test.running){
+     group(b,'Плавность за 15 секунд')
+     facts(b,[['Среднее',test.fps+' кадр/с'],['95% кадров','до '+test.p95+' мс'],['Дольше 50 мс',test.slow+' из '+test.samples]])
+    }
+    tap(b,test?.running?'Остановить замер':test?'Повторить замер · 15 с':'Проверить плавность · 15 с',()=>{
+     StreetPlay.measure();dlg.close()
+    },'cdSoft','frameTime')
+   }
    group(b,'Управление')
-   const keys=handheld?[...(l.driving?[['←  →','Поворот'],['↑','Вперёд'],['↓','Торможение и задний ход после остановки'],['↑ + ↓','Удерживать на месте']]:[['Стик','Слегка — шаг, до края — бег']]),['Свайп','Осмотреться'],['Мини-карта','Масштаб или план этажа'],['Мэр','Личные дела и заказы']]:
+   const keys=handheld?[...(l.driving?[['←  →','Руль'],['↑','Вперёд'],['↓','Тормоз, затем задний ход'],['↑ + ↓','Удерживать на месте'],['Скольжение','Переводи палец на соседнюю стрелку']]:[['Стик','Слегка — шаг, до края — бег']]),['Свайп','Осмотреться'],['Мини-карта','Масштаб или план этажа'],['Мэр','Личные дела и заказы']]:
     [['WASD',l.driving?'Газ, реверс и руль':'Идти'],['E','Действовать'],['Пробел',l.driving?'Тормозить':'Прыгнуть'],['Shift',l.driving?'Ручной тормоз':'Бежать'],['B','Записная книжка'],['Y','Действие по маршруту'],['M','Мини-карта или план'],['Tab','Захватить или отпустить курсор']]
    if(!handheld&&l.driving)keys.splice(4,0,['N','Окна'],['V','Камера'],['Q','Оглянуться'])
+   if(l.driving)keys.push(['Парковка','При движении назад из салона видны траектория и расстояние до препятствия'],['Обзор','Внешнюю камеру можно повернуть вокруг машины'])
    const area=node(b,'cdControls')
    for(const [key,txt] of keys)node(area,'','<kbd>'+key+'</kbd><span>'+txt+'</span>')
    tap(b,'Вернуться',()=>dlg.close(),'cdPrimary','backToGame')
@@ -38344,7 +39286,7 @@ const MayorDesk=(()=>{
   const ro=new ResizeObserver(()=>{if(!canvas.isConnected)ro.disconnect();else draw()})
   ro.observe(canvas)
  }
- return {install,main,almanac,screenGuide,panelData,shopping,nozzle,dispenser,attach,discard,style,property,design,jobs,job,car,ring,register,supply,pipes,hud,pin,trail,routeLine,travelCost,empty,resident,damage,accident,
+ return {install,main,almanac,screenGuide,panelData,shopping,nozzle,dispenser,attach,discard,style,property,design,jobs,job,car,ring,register,supply,pipes,hud,pin,trail,roadGuide,routeLine,travelCost,empty,resident,damage,accident,
   get bodywork(){return (purse()||preview).bodywork},
   get wear(){const b=(purse()||preview).bodywork;return b?Math.min(100,b.front+b.rear):0},
   get paint(){return paints[purse()?.paint]||null},get dye(){return dyes[purse()?.look]||null},get skin(){return skinTone(purse()?.look??0)},get hair(){return hairTone(purse()?.look??0)},get task(){return resolve()}}
@@ -43443,11 +44385,11 @@ StreetAtlas.bind(sh)
 sh.uniforms.stoneMap={value:SurfaceKit.texture()};sh.uniforms.grassTex={value:pastureMap};sh.uniforms.crags={value:cragMap};sh.uniforms.solarRay={value:solarRay}
 sh.uniforms.tide=tide;sh.uniforms.lightSpot=lightSpot
 WaterSkin.weather(sh)
-sh.uniforms.sandNight=glazingNight
+sh.uniforms.sandNight=glazingNight;sh.uniforms.lakeCapture=Climate.props.wetCapture
 sh.uniforms.lakeBox={value:lake?new T.Vector4(lake.center.x,lake.center.z,lake.rx,lake.rz):new T.Vector4(0,0,1,1)}
 sh.uniforms.lakeShape={value:lake?new T.Vector4(lake.axis.x,lake.axis.z,lake.phase,lake.lobes):new T.Vector4()}
-sh.vertexShader='attribute vec3 basinUV;varying vec3 basin;varying vec3 hill,wPos,vNormalW;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nbasin=basinUV;hill=position;\nwPos=(modelMatrix*vec4(position,1.)).xyz/length(modelMatrix[0].xyz);\nvNormalW=normalize(mat3(modelMatrix)*normal);')
-sh.fragmentShader='uniform float tide;uniform vec3 lightSpot;uniform float sandNight;uniform vec4 lakeShape,lakeBox;varying vec3 basin;varying vec3 hill,wPos,vNormalW;uniform sampler2D crags,grassTex,stoneMap;uniform vec3 solarRay;\n'+WaterSkin.library+'\n'+sh.fragmentShader.replace('#include <color_fragment>',`
+sh.vertexShader='attribute vec3 basinUV;varying float basinScale;varying vec3 basin;varying vec3 hill,wPos,vNormalW;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nbasin=basinUV;hill=position;basinScale=length(modelMatrix[0].xyz);\nwPos=(modelMatrix*vec4(position,1.)).xyz/basinScale;\nvNormalW=normalize(mat3(modelMatrix)*normal);')
+sh.fragmentShader='uniform float tide;uniform vec3 lightSpot;uniform float sandNight,lakeCapture;uniform vec4 lakeShape,lakeBox;varying float basinScale;varying vec3 basin;varying vec3 hill,wPos,vNormalW;uniform sampler2D crags,grassTex,stoneMap;uniform vec3 solarRay;\n'+WaterSkin.library+'\n'+sh.fragmentShader.replace('#include <color_fragment>',`
 #include <color_fragment>
 vec3 upDir=normalize(wPos);
 vec3 sNorm=normalize(vNormalW);
@@ -43509,6 +44451,7 @@ if(snowMix>.001){
 }
 // Interpolate sector coordinates across the terrain, keeping banks sharp at street zoom.
 // Dry sand is blended after direct light, against the adjacent ocean.
+float lakeMask=0.;
 if(basin.z>.5){
  vec2 q=hill.xz-lakeBox.xy;
  vec2 p=vec2(dot(q,lakeShape.xy),dot(q,vec2(-lakeShape.y,lakeShape.x)))/lakeBox.zw;
@@ -43516,7 +44459,10 @@ if(basin.z>.5){
  float distWater=length(p)*(1.+(.043+.071*abs(sin(phase)))*sin(lakeShape.w*angle+phase)+.081*cos(2.*angle-phase)+.032*sin(7.*angle+phase));
  ${WaterSkin.atLake}
 }
-`).replace('#include <opaque_fragment>',WaterSkin.beach('basin.z'))}}
+`).replace('#include <opaque_fragment>',WaterSkin.beach('basin.z')).replace('#include <dithering_fragment>',`
+ #include <dithering_fragment>
+ if(lakeCapture>.5&&lakeMask>.001)gl_FragColor.a=1.-lakeMask;
+`)}}
 
 
 let dg=new T.BufferGeometry();dg.setAttribute('position',new T.Float32BufferAttribute(dots,3))
@@ -50283,8 +51229,10 @@ function fieldGuide(){
   const b=btn(dlg,'<b>'+title+' ↗</b><span>'+detail+'</span>',action,'playRoute')
   return b
  }
+ const riverTown=ShoreTrip.town(currentCell)
+ if(riverTown)card('Прогулка к воде · '+nameOf(riverTown.id),'Иди по бирюзовым стрелкам или часть пути проедь на машине. У берега выйди и подойди к воде.',()=>StreetPlay.shore(riverTown)).id='shoreWalk'
  card('Река, озеро и пляж','Выбери воду в поиске. От устья веди карту вглубь суши через границы городов.',find)
- if(currentCell.r>=0)card('На улицу · от первого лица','Подойди к бирюзовой машине. Нажми E или «За руль». Остановись перед выходом. Вернуться можно по кнопке «К карте».',StreetPlay.open)
+ if(currentCell.r>=0)card('На улицу · от первого лица','Подойди к своей машине по метке «P». Нажми E или «За руль». Остановись перед выходом. Вернуться можно по кнопке «К карте».',StreetPlay.open)
  card('Луна и затмения','Выбери орбиту, фазу или затмение. Перетащи ползунок, чтобы рассмотреть момент встречи дисков.',()=>{dayTour=null;Skywatch.open()})
  if(!t){
   card('Стать мэром','Выбери свободный город. Для пляжа нужен берег. В гостевом режиме строительство закрыто.',()=>{dlg.close();openMayor()})
@@ -51750,7 +52698,7 @@ if(dlg.open&&flightPage){WorldAudio.update(zoom,0,false,true);voicePin.hidden=tr
 if(!Rooms.active&&current()?.pendingWires)rebuild()
 advanceSky(dt);idleOrbit(ms,dt);Departures.update(dt);animateCamera(ms,dt)
 Climate.tick(dt,currentCell,currentCell.r>=0?cur():null,localSunHour,zoom)
-StreetPlay.step(dt);StreetPlay.projectWorld();turnMoon(0);displayTime();MayorDesk.panelData(ms);drawAtlas();tide.value=ticker;missionFrame(ms,dt);logEncounters(ms)
+StreetPlay.step(dt);StreetPlay.sampleFrame(ms);StreetPlay.projectWorld();turnMoon(0);displayTime();MayorDesk.panelData(ms);drawAtlas();tide.value=ticker;missionFrame(ms,dt);logEncounters(ms)
 if(dlg?.open&&typeof flightPage!=='undefined'&&flightPage)return
 if(Rooms.active){const daylight=sunlight(center);WorldAudio.update(zoom,daylight,false,true);Rooms.draw(dt,daylight);return}
 if(tool&&(tool.id!==id||currentCell.r<0))endTool()
@@ -51830,7 +52778,7 @@ SnowWorld.update(currentCell.r>=0?current():null,light,zoom,dt)
 // on the first lit frame, even if the camera has remained still.
 if(zoom>=135&&sun.intensity>0&&(dirty||zoom>900||frameTick%(handheld?18:6)===0||!sun.userData.lit))renderer.shadowMap.needsUpdate=true
 sun.userData.lit=sun.intensity>0
-if(!skyVisible())StreetLens.draw(StreetPlay.eye()||cam,light,zoom,dt)
+if(!skyVisible()){StreetLens.draw(StreetPlay.eye()||cam,light,zoom,dt);ShoreTrip.afterFrame()}
 else{
 renderer.autoClear=false
 try{renderer.clearDepth();renderer.render(scene,atlasCam);Flight3D.drawGlass(renderer)}finally{renderer.autoClear=true}

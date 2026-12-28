@@ -36,13 +36,24 @@ vec3 freshWater(vec3 n,float shore,float salt,float pond,vec3 hit) {
  vec3 east=normalize(vec3(-n.z,0.,n.x)+vec3(.000001));
  vec3 north=cross(n,east);
  vec2 slope=surface1.rg+surface2.gr-vec2(1.);
- float caustic=.0;
+ float caustic=.0,crest=.0;
  if(close>.003){
   vec2 current=breezeWater.xy*.162+vec2(.042,.011);
   vec2 fineUV=uv*vec2(127.,235.)+t*current;
   vec3 grain=texture2D(crags,fineUV+slope*.141).rgb;
   vec3 wind=texture2D(crags,(fineUV.yx+vec2(.1,-.031)*t)*vec2(.787,1.551)).rgb;
   slope+=close*(grain.rg+wind.gr-vec2(1.))*(.39+.46*gust+.32*rainWater.y);
+  // Break the flat near shore into crossing capillary waves. Phases
+  // live on the globe rather than in a city UV patch. Fade frequencies
+  // near grazing incidence, before they become narrower than a pixel.
+  float nearEye=(1.-smoothstep(1.7,12.,distanceW))*smoothstep(.028,.19,abs(dot(eye,n)));
+  if(nearEye>.001){
+   vec3 phase=vec3(dot(n,vec3(.88,.39,.29)),dot(n,vec3(-.47,.81,.36)),dot(n,vec3(-.29,-.39,.87)));
+   vec3 wave=sin(phase*vec3(123000.,204000.,303000.)+t*vec3(2.33,-3.14,4.11)+grain.rgb*2.07);
+   vec2 ripple=wave.xy+.41*vec2(wave.z,-wave.z);
+   slope+=nearEye*ripple*(.36+.44*gust);
+   crest=nearEye*pow(max(0.,dot(wave,vec3(.46,.29,.25))),4.);
+  }
   float film=abs(grain.r-.5+.17*(wind.b-.45));
   caustic=(1.-smoothstep(.006,.051,film))*close*shallow*shallow*(.24+.58*wind.g);
  }
@@ -63,6 +74,7 @@ vec3 freshWater(vec3 n,float shore,float salt,float pond,vec3 hit) {
  float sparkle=(1.-storm)*sunW*(1.3+1.8*surface1.b)*daylight;
  water+=vec3(.31,.66,.59)*foam*(.18+.28*surface1.b)+vec3(.116,.231,.162)*caustic;
  water*=mix(1.,.767,storm);
+ water+=vec3(.17,.29,.32)*crest;
  water=mix(water,mirror,clamp(fresnel*.846+(.14+.12*pond)*(1.-shallow),0.,.91));
  water+=vec3(.46,.72,.76)*(glitter*(.129+.427*glint)+glint*(.026+.079*surface1.g));
  water+=vec3(1.,.856,.628)*sparkle+vec3(.029,.056,.082)*pow(max(0.,dot(bounce,-solarRay)),97.)*(1.-daylight);
@@ -92,7 +104,10 @@ vec3 freshWater(vec3 n,float shore,float salt,float pond,vec3 hit) {
  float rim=distWater+grain;
  float bank=1.-smoothstep(1.019,1.156,rim);
  float wet=1.-smoothstep(.97,1.004,rim);
- vec3 lake=freshWater(upDir,rim,0.,1.,wPos);
+ lakeMask=wet;
+ // Terrain textures use unscaled coordinates. The camera and reflection
+ // ray must both be in the scaled scene, including during a street visit.
+ vec3 lake=freshWater(upDir,rim,0.,1.,wPos*basinScale);
  float pebbles=smoothstep(.67,.95,d.b)*smoothstep(.92,.985,distWater);
  vec3 gravel=mix(vec3(.155,.236,.078),vec3(.57,.464,.244),smoothstep(.24,.8,b.g+.30*cos(angle*3.+phase)));
  gravel=mix(gravel,vec3(.57,.52,.33),pebbles*.6);
@@ -222,7 +237,10 @@ vec3 freshWater(vec3 n,float shore,float salt,float pond,vec3 hit) {
   const mat=m.material
   mat.transparent=true;mat.depthWrite=false;m.renderOrder=-3;mat.polygonOffset=true
   mat.polygonOffsetFactor=-1;mat.polygonOffsetUnits=-1;mat.forceSinglePass=true
-  mat.customProgramCacheKey=()=>'selene_river_tide_3'
+  // Under the desktop reflection pass only, leave the RGB blend at
+  // SrcAlpha but attenuate the destination mask by the river coverage.
+  mat.blendSrcAlpha=T.ZeroFactor;mat.blendDstAlpha=T.OneMinusSrcAlphaFactor
+  mat.customProgramCacheKey=()=>'selene_river_tide_4'
   mat.onBeforeCompile=sh=>{
    weather(sh)
    Object.assign(sh.uniforms,{tide,lightSpot,crags:{value:cragMap},solarRay:{value:solarRay}})
@@ -324,5 +342,38 @@ diffuseColor.a*=(1.-smoothstep(.258,.444,banks.z))*(1.-smoothstep(mix(1.012,.91,
    }
   }
  }
- return {weather,dunes,shoreGap,beach,fringe,open,approach,stream,library,atLake,atSea}
+ // Draw the shoreline before the streets so the same bridge visibly
+ // crosses it on both displays. Cache by immutable shape, not by town id.
+ const outlines=new WeakMap()
+ function minimap(d,ctx,scale){
+  function fill(shape,trace){
+   if(!shape)return
+   let path=outlines.get(shape)
+   if(!path){
+    path=new Path2D()
+    trace(path);path.closePath()
+    outlines.set(shape,path)
+   }
+   ctx.fillStyle='#186184';ctx.fill(path)
+   ctx.lineWidth=2.7/scale;ctx.strokeStyle='#55b4cc';ctx.stroke(path)
+  }
+  fill(d.lake,path=>{
+   const lake=d.lake,{x,z}=lake.center
+   for(let i=0;i<96;i++){
+    const a=i*Math.PI/48,u=Math.cos(a),v=Math.sin(a)
+    const r=1/lake.distance(x+u,z+v)
+    path.lineTo(x+r*u,z+r*v)
+   }
+  })
+  fill(d.waterSegments,path=>{
+   const points=d.waterLine
+   for(const s of [1,-1])for(let j=0;j<points.length;j++){
+    const i=s>0?j:points.length-1-j
+    const a=points[Math.max(0,i-1)],b=points[Math.min(i+1,points.length-1)]
+    const x=b.x-a.x,z=b.z-a.z,r=s*d.channelWidths[i]/(Math.hypot(x,z)||1)
+    path.lineTo(points[i].x+r*z,points[i].z-r*x)
+   }
+  })
+ }
+ return {minimap,weather,dunes,shoreGap,beach,fringe,open,approach,stream,library,atLake,atSea}
 })()

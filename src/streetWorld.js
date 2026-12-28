@@ -300,6 +300,13 @@ function streetDistrict(d){
  // Obstacles and traffic share the enlarged scene. The player still
  // needs the same shoulder clearance in metres to slip past a post.
  const shoulders=StreetUnits.local(.227),margin=StreetUnits.local(.232)
+ // Route planning considers persistent obstacles and allows extra
+ // clearance for turns. Moving residents and cars remain under live control.
+ function walkable(x,z,car){
+  const r=shoulders+.012
+  if(!inside(x,z)||walls(x,z,r)||car&&nearCar(x,z,car,r))return false
+  return pavement(x,z,.026)||waterGap(d,x,z,.18)>.081
+ }
  function foot(x,z,car,old){
   if(!inside(x,z)&&(!old||!neighbour(x,z))||walls(x,z,shoulders)||busy(x,z,margin,old))return false
   if(car&&nearCar(x,z,car,shoulders,old))return false
@@ -483,5 +490,5 @@ function streetDistrict(d){
   for(const p of [...roads.map(r=>r.a),V(),...d.lots.map(p=>p.v)])if(foot(p.x,p.z))
    return {car:null,player:{x:p.x,z:p.z,yaw:0,pitch:-.07},span:0}
  }
- return {radius:R,roads,mainCount,sites,fixtures,benches,start,near,floor,tread,traffic,changed,wheel,foot,glide,onCrossing,inside,neighbour,contact,barrier,walls,paved,terrain}
+ return {radius:R,roads,mainCount,sites,fixtures,benches,start,near,floor,tread,traffic,changed,wheel,foot,walkable,pavement,glide,onCrossing,inside,neighbour,contact,barrier,walls,paved,terrain}
 }

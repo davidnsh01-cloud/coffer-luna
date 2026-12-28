@@ -105,6 +105,33 @@ const CarImpact=(()=>{
   const q=n=>Math.round(n*1000)||0
   return {km:reverse?-km:km,x:q(hit.x),z:q(hit.z),nx:q(hit.nx),nz:q(hit.nz),width:q(hit.width)}
  }
+ // Collision response of the player's body in its own moving frame (SI).
+ // Traffic is kinematic. Its speed affects crushing, but cannot launch,
+ // tow or turn a parked car. A broadside glance carries on down the wall.
+ function slide(hit,form,metres,inertia,forward,side,omega){
+  const {nx,nz}=hit
+  const along=forward*nx-side*nz,normal=side*nx+forward*nz
+  const arm=(hit.z*form.l*nx-hit.x*form.w*nz)*metres*.5
+  const closing=max(0,normal+omega*arm)
+  const speed=Math.hypot(side,forward)
+  if(speed<.38||abs(nz)>.8||!along)return null
+  // Inelastic normal impulse at the point of contact. The tyre contact
+  // patch damps spin. Shed some tangential motion to sliding friction,
+  // increasing the loss as an oblique hit approaches a head-on crash.
+  const impulse=closing/(1+arm*arm/inertia)
+  const keep=1-smooth((abs(nz)-.46)/.34)
+  const tangent=Math.sign(along)*max(0,abs(along)-.19*impulse)*keep
+  // At road speeds the tyres resist a rapid change of yaw. Cap the
+  // angular impulse rather than adding extra lateral kinetic energy.
+  const spin=clamp(omega-.52*min(1,(16/speed)**1.48)*impulse*arm/inertia,1.78)*keep
+  const out=min(0,normal,-spin*arm)-min(.48,.105*impulse)
+  // No energy may be gained from repeated projections or the other car.
+  const work=Math.hypot(tangent,out)
+  const k=min(1,speed/(work||1),Math.sqrt((speed*speed+inertia*omega*omega)/(work*work+inertia*spin*spin||1)))
+  const v=(tangent*nx+out*nz)*k
+  if(abs(v)<.32||v*forward<=0)return null
+  return {forward:v,side:(out*nx-tangent*nz)*k,omega:spin*k}
+ }
  // A permanent displacement field in metres, sampled by every exterior
  // panel including trim and lights. The passenger cell and wheel anchors
  // stay rigid. Sample only on a new damage revision or a change of paint.
@@ -165,6 +192,6 @@ const CarImpact=(()=>{
    return true
   }
  }
- return {hull,event,field}
+ return {hull,event,slide,field}
 })()
 if(typeof module!=='undefined')module.exports=CarImpact

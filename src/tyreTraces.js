@@ -66,13 +66,73 @@ function tyreTraces(parent){
    gl_FragColor=vec4(tint.rgb,tint.a*soft*soft);
    #include <colorspace_fragment>
   }`)
+ // A single short-lived batch per visit, in the same district frame
+ // as the wheel marks. Only the initial positions and velocities depend
+ // on the impact. Gravity, the first bounce and fading use elapsed time.
+ const capacity=handheld?30:66,bits=[]
+ let streaks,head=0
+ function strike(s,hard){
+  const f=s.chassis,h=f.contact,p=f.point
+  if(!h||!p||h.person)return
+  if(!streaks){
+   const g=new T.BufferGeometry()
+   for(const k of ['position','color'])g.setAttribute(k,new T.BufferAttribute(new Float32Array(capacity*6),3).setUsage(T.DynamicDrawUsage))
+   streaks=new T.LineSegments(g,new T.LineBasicMaterial({vertexColors:true,transparent:true,depthWrite:false}))
+   streaks.name='impactSparks';streaks.frustumCulled=false;streaks.renderOrder=13
+   streaks.visible=false;parent.add(streaks)
+  }
+  const {local,car}=StreetUnits,si=Math.sin(p.yaw),co=Math.cos(p.yaw)
+  const nx=co*h.nx+si*h.nz,nz=co*h.nz-si*h.nx
+  const a=h.x*car.w/2,b=h.z*car.l/2
+  const x=p.x+co*a+si*b,z=p.z+co*b-si*a
+  const ground=f.height+a*Math.sin(f.bank)+b*Math.sin(f.grade)
+  const k=Math.min(1,Math.abs(f.strike.km)/95),count=hard?Math.ceil(capacity*(.39+.61*k)):Math.ceil(capacity*.21)
+  const slide=(Math.sign(s.speed)||1)*h.nx
+  for(let i=0;i<count;i++){
+   const away=.7+random()*(2.4+2*k),along=(random()-.5)*(6+k*9)-slide*(2.8+random()*3.9)
+   const offset=local((random()-.5)*(.09+.9*h.width))
+   // Loose fragments and bright points take distinct trajectories.
+   const hot=!hard||random()<.46
+   bits[head]={born:s.elapsed,life:.19+random()*(hot?.26:.47),hot,
+    x:x-offset*nz-local(.022)*nx,z:z+offset*nx-local(.022)*nz,y:ground,
+    dx:-nx*away-nz*along,dz:-nz*away+nx*along,height:.29+random()*.34,
+    up:random()*(1.18+2.3*k)-.47}
+   head=(head+1)%capacity
+  }
+ }
+ function fragments(now){
+  if(!streaks||!bits.length)return
+  const {position,color}=streaks.geometry.attributes,unit=StreetUnits.local(1)
+  let n=0
+  for(const q of bits){
+   const t=now-q.born
+   if(t>=q.life)continue
+   const fade=Math.min(1,3*(1-t/q.life)),v=q.hot?1:.25
+   for(let j=0;j<2;j++){
+    const u=j?t:Math.max(0,t-(q.hot?.024:.009)*fade)
+    const y=q.height+u*(q.up-4.905*u)
+    const bright=fade*(j?1:.28)
+    position.setXYZ(n,q.x+q.dx*u*unit,q.y+unit*(y>0?y:Math.max(.018,-.22*y-7.7*y*y)),q.z+q.dz*u*unit)
+    if(q.hot)color.setXYZ(n,2.7*bright,.74*bright*bright,.127*bright*bright)
+    else color.setXYZ(n,.68*v*bright,v*bright,1.07*v*bright)
+    n++
+   }
+  }
+  streaks.visible=n>0
+  if(!n){bits.length=head=0;return}
+  streaks.geometry.setDrawRange(0,n)
+  position.needsUpdate=color.needsUpdate=true
+ }
  function reset(){
+  bits.length=head=0
+  if(streaks)streaks.visible=false
   tracks.reset();dust.reset()
   for(const v of start)v.enabled=false
   dst=puff=0;last=-15
  }
  function update(s,day,camera){
   const f=s.chassis
+  fragments(s.elapsed)
   time.value=s.elapsed;light.value=day;scale.value=cv.height*camera.projectionMatrix.elements[5]*.5*StreetUnits.scale
   if(!s.driving||!f||Math.abs(s.advance)<.00005){
    if(s.elapsed-last>11&&last>0)reset()
@@ -112,5 +172,5 @@ function tyreTraces(parent){
   }
   tracks.flush();dust.flush()
  }
- return {reset,update}
+ return {reset,update,strike}
 }

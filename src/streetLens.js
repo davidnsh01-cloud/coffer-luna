@@ -18,7 +18,7 @@ const StreetLens=(()=>{
  const projected=new T.Vector3()
  const u={
   sunDisc:{value:new T.Vector4()},
-  wetView:{value:new T.Vector3()},wetUp:{value:new T.Vector3()},
+  wetView:{value:new T.Vector3()},wetUp:{value:new T.Vector3()},waveTime:{value:0},
   frameMap:{value:null},glareMap:{value:null},depthMap:{value:null},
   clipData:{value:new T.Vector4()},pixel:{value:new T.Vector2()},
   lightMix:{value:1},amount:{value:1}
@@ -57,7 +57,7 @@ const StreetLens=(()=>{
    uniform vec2 pixel;
    uniform vec4 clipData,sunDisc;
    uniform float lightMix,amount;
-   uniform vec3 wetView,wetUp;
+   uniform vec3 wetView,wetUp;uniform float waveTime;
    float depthAt(vec2 p){
     float z=texture2D(depthMap,p).x;
     return clipData.w>.5?clipData.x*clipData.y/(clipData.y-(clipData.y-clipData.x)*z):
@@ -87,9 +87,13 @@ const StreetLens=(()=>{
    }
    // Short screen-space reflection trace on standing water only. A
    // depth discontinuity falls back to the angular skyline on the pavement.
-   vec3 reflection(vec3 source,float depth,float strength){
+   vec3 reflection(vec3 source,float depth,float strength,bool bank){
     vec3 p=vec3((v*2.-1.)*wetView.xy,-1.)*depth;
     vec3 ray=reflect(normalize(p),wetUp);
+    if(bank){
+     float ripple=sin(v.y*570.+v.x*43.+waveTime*2.5)+.5*sin(v.y*998.-v.x*16.-waveTime*4.1);
+     ray=normalize(ray+wetUp*ripple*.008);
+    }
     float horizontal=dot(ray,wetUp);
     if(horizontal<.022||ray.z>-.072)return source;
     float start=max(.044,.011*depth);
@@ -128,8 +132,9 @@ const StreetLens=(()=>{
     vec2 depthUV=(floor(v/pixel)+.5)*pixel;
     float z=depthAt(depthUV);
     float mask=0.;
-    if(wetView.z>.5&&src.a<.946&&z>.104&&z<13.)
-     c=reflection(c,z,clamp((1.-src.a)*1.21,0.,1.));
+    bool bank=wetView.z>1.5&&src.a<.15;
+    if(wetView.z>.5&&src.a<.946&&z>.104&&z<(bank?24.:13.))
+     c=reflection(c,z,bank?.78:clamp((1.-src.a)*1.21,0.,1.),bank);
     if(z<clipData.y*.999){
      float m=clipData.z*(clipData.w>.5?z:1.);
      float radius=clipData.w>.5?min(.26,.005+.10*z):.25;
@@ -249,21 +254,33 @@ const StreetLens=(()=>{
     if(projected.z<1&&off<1)disc.set(.5+.5*projected.x,.5+.5*projected.y,(1-smooth(.84,1,off))*smooth(.04,.53,day),w/h)
    }
    renderer.setRenderTarget(view)
-   const surface=world===scene&&street&&Climate.state.wet>.045&&current()?.pavement?.material
-   u.wetView.value.set(1/camera.projectionMatrix.elements[0],1/camera.projectionMatrix.elements[5],surface?1:0)
+   const trip=world===scene&&street&&StreetPlay.state
+   const p=trip&&(trip.driving?trip.car:trip.player)
+   const bank=p&&(trip.d?.lake||trip.d?.waterSegments)&&waterGap(trip.d,p.x,p.z,14)<14
+   const surface=trip&&(bank||Climate.state.wet>.045)&&current()?.pavement?.material
+   u.wetView.value.set(1/camera.projectionMatrix.elements[0],1/camera.projectionMatrix.elements[5],surface?(bank?2:1):0)
+   u.waveTime.value=tide.value
    if(surface){
     u.wetUp.value.copy(camera.up).transformDirection(camera.matrixWorldInverse)
-    // All visible tiles share the capture uniform. Blending the mask as
-    // opacity used to erase a wet road on the far side of a boundary.
+    // Roads and lakes write a coverage mask to the existing alpha channel.
+    // The river keeps its soft RGB blend with the surrounding ground.
     const restore=[]
-    for(const d of cache.values())if(d.root.visible&&d.pavement){
-     const mat=d.pavement.material
-     restore.push([mat,mat.blending]);mat.blending=T.NoBlending
+    function mark(mat,mode){
+     restore.push([mat,mat.blending]);mat.blending=mode
+    }
+    for(const d of cache.values())if(d.root.visible){
+     if(d.pavement)mark(d.pavement.material,T.NoBlending)
+     if(bank&&d.lake&&d.range?.material.opacity===1)mark(d.range.material,T.NoBlending)
+     if(bank&&d.mouth)mark(d.mouth.material,T.CustomBlending)
     }
     Climate.props.wetCapture.value=1
     try{paint(world,camera)}
     finally{
-     for(const [mat,blend] of restore)mat.blending=blend
+     // Tiles may share a material. Unwind in reverse paint order.
+     for(let i=restore.length-1;i>=0;i--){
+      const [mat,blend]=restore[i]
+      mat.blending=blend
+     }
      Climate.props.wetCapture.value=0
     }
    }else paint(world,camera)

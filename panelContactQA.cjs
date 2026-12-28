@@ -29,7 +29,19 @@ run(async({page,init})=>{
     }
    }
    const [r,t]=beams.map(o=>o.material.uniforms.intensity.value)
-   return {left,right,tail,dye,scuff,ratio:t/r,hit:MayorDesk.damage().hits.at(-1)}
+   const cracks=car.getObjectByName('frontFracture')
+   let centre=0
+   if(cracks){
+    const canvas=cracks.material.map.image,{width:w,height:h}=canvas
+    const rgba=canvas.getContext('2d').getImageData(0,0,w,h).data
+    let sum=0,total=0
+    for(let i=3;i<rgba.length;i+=4){
+     sum+=rgba[i]*((i>>2)%w);total+=rgba[i]
+    }
+    centre=sum/(w*total)
+    if(!total||cracks.geometry!==cracks.parent.geometry||car.getObjectByName('rearFracture'))throw Error('Glass UVs')
+   }
+   return {left,right,tail,dye,scuff,centre,ratio:t/r,hit:MayorDesk.damage().hits.at(-1)}
   }
   function aim(side){
    const {w,l:length}=StreetUnits.car,offset=side*w*.395
@@ -55,19 +67,24 @@ run(async({page,init})=>{
    StreetPlay.step(1/60)
    // Yield between impacts so the local action queue can finish saving.
    await new Promise(done=>setTimeout(done,80));tickCity(3,35)
+   const sparks=scene.getObjectByName('impactSparks')
+   if(!sparks?.visible||sparks.geometry.drawRange.count>60)throw Error('Missing or unbounded burst')
    samples.push(snapshot())
    const fail=E.act(s,uid,{op:'mayorRepair',n:'workshop',id:me().mayor.home,k:MayorDesk.damage().revision})
    if(fail)throw Error(fail+JSON.stringify({speed,side,where,samples,hit:l.chassis.hit,impact:l.chassis.strike,lock}))
    tickCity(2,35)
    const fixed=snapshot()
-   if(fixed.left||fixed.right||fixed.tail||fixed.dye||fixed.scuff||fixed.ratio!==1)throw Error('Incomplete repair '+JSON.stringify(fixed))
+   if(fixed.left||fixed.right||fixed.tail||fixed.dye||fixed.scuff||fixed.centre||fixed.ratio!==1)throw Error('Incomplete repair '+JSON.stringify(fixed))
   }
+  for(let i=0;i<12;i++)StreetPlay.step(.08)
+  if(scene.getObjectByName('impactSparks').visible)throw Error('Particles outlived the strike')
   if(renderer.getContext().getError())throw Error('WebGL error')
   return samples
  })
  const [low,left,right]=photos
  console.log('Street impacts',JSON.stringify(photos))
  assert(low.left>0&&low.left<left.left)
+ assert(low.centre===0&&left.centre>.64&&right.centre<.36&&right.centre>0)
  assert.equal(left.hit.x,790);assert.equal(right.hit.x,-790)
  assert(left.left>left.right*2&&right.right>right.left*2)
  assert(left.ratio<.65&&right.ratio>1.55)

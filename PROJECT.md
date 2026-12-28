@@ -44,6 +44,8 @@ src/ + economy.js + selene.svg
 | Жители и занятия | [streetPeople.js](src/streetPeople.js), [neighbours.js](src/neighbours.js), [roomHost.js](src/roomHost.js) |
 | Управление от первого лица, границы городов | [streetPlay.js](src/streetPlay.js), [streetWorld.js](src/streetWorld.js), [terrainContact.js](src/terrainContact.js) |
 | Разворот экрана, одиночная копия | [fullView.js](src/fullView.js), [mayorDesk.js](src/mayorDesk.js) |
+| Парковка и стекло | [parkGuide.js](src/parkGuide.js), [vehicleGlass.js](src/vehicleGlass.js) |
+| Прогулка, вода и открытка | [shoreTrip.js](src/shoreTrip.js), [waters.js](src/waters.js), [streetLens.js](src/streetLens.js) |
 | Машина, столкновения, тоннели | [chassis.js](src/chassis.js), [impact.js](src/impact.js), [roadster.js](src/roadster.js), [motorCabin.js](src/motorCabin.js), [mountainRoad.js](src/mountainRoad.js) |
 | Железная дорога и авиация | [regional.js](src/regional.js), [railway.js](src/railway.js), [airfield.js](src/airfield.js), [departures.js](src/departures.js) |
 | Вода, берега, растения и снег | [waters.js](src/waters.js), [banks.js](src/banks.js), [botany.js](src/botany.js), [nearNature.js](src/nearNature.js), [winter.js](src/winter.js) |

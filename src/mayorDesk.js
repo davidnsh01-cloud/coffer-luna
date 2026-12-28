@@ -925,6 +925,7 @@ const MayorDesk=(()=>{
   return g.route
  }
  function routeLine(l,c,p,scale){
+  if(l.shore)return ShoreTrip.draw(l.shore,c,p,scale)
   const dest=target(l)
   if(!dest)return
   const line=trail(l,p,dest)
@@ -943,6 +944,7 @@ const MayorDesk=(()=>{
   c.restore()
  }
  function pin(l,ctx,p,scale){
+  if(l.shore)return ShoreTrip.draw(l.shore,ctx,p,scale,true)
   const dest=target(l)
   if(!dest)return
   const dx=dest.v.x-p.x,dz=dest.v.z-p.z,r=Math.min(136/Math.max(.001,Math.hypot(dx,dz)),scale)
@@ -954,6 +956,28 @@ const MayorDesk=(()=>{
  }
  function navigate(){
   const q=resolve(),l=StreetPlay.state
+  if(l?.shore){
+   const t=l.shore,b=shell(t.arrived?'На берегу':'Прогулка к воде',null)
+   if(t.arrived){
+    const view=node(b,'cdShoreCard')
+    const img=node(view,'','','img')
+    img.alt='Открытка с берега · '+nameOf(l.id)
+    const bar=node(view,'cdShoreBar')
+    const link=node(bar,'cdPrimary','Сохранить PNG','a')
+    link.hidden=true
+    tap(bar,'Другой ракурс',()=>dlg.close(),'cdQuiet','retake')
+    tap(bar,'Завершить',()=>{ShoreTrip.finish(l);dlg.close()},'cdQuiet','routeEnd')
+    ShoreTrip.postcard(img,link)
+   }else{
+    hint(b,t.lost?'Не нашёл свободного прохода. Отойди на открытую улицу и попробуй снова.':
+     l.driving?'Стрелки ведут к дороге у воды. Остановись в свободном месте и выйди из машины. Оставшийся путь пройди пешком.':
+     'Следуй за бирюзовыми стрелками. Метка на мини-карте показывает берег. Если сядешь в машину, маршрут пойдёт по улицам.')
+    if(t.lost)tap(b,'Проложить заново',()=>{l.shore={id:l.id};dlg.close()},'cdPrimary','routeRetry')
+    else tap(b,'Продолжить',()=>dlg.close(),'cdPrimary','routeBack')
+    tap(b,'Убрать маршрут',()=>{ShoreTrip.finish(l);dlg.close()},'cdQuiet','routeEnd')
+   }
+   return
+  }
   if(q&&q.id===id){
    if(q.kind==='fuel')return car()
    if(q.kind==='unload'||q.kind==='pickup'){
@@ -1079,7 +1103,9 @@ const MayorDesk=(()=>{
   let summary=m&&l.driving?Math.max(0,m.fuel-remaining*.0001).toFixed(1)+' л':own()?'Мэр':invitation()
   if(quick.last!==summary){quick.innerHTML=(m&&l.driving?icon('pump'):m&&own()?avatar(m.look):icon('mayor'))+summary;quick.last=summary}
   let label='',active=false
-  if(dest&&!Rooms.active){
+  if(l.shore&&!Rooms.active){
+   label=l.shore.label||'Ищем берег…';active=!!l.shore.arrived
+  }else if(dest&&!Rooms.active){
    const {q}=dest
    active=closeTo(l,q.i)
    label=(q.kind==='unload'?'Разгрузить':q.kind==='pickup'?'Забрать':q.kind==='fuel'?'Заправить':'Цель')+' · № '+(q.i+1)
@@ -1095,6 +1121,7 @@ const MayorDesk=(()=>{
    nav.last=label
   }
   nav.classList.toggle('near',active)
+  nav.classList.toggle('shore',!!l.shore)
  }
  // A small town portrait uses the same local sun and weather as the scene.
  function skyline(){
@@ -1183,10 +1210,21 @@ const MayorDesk=(()=>{
    slider.oninput=()=>{StreetMix.change(k,+slider.value);a.lastElementChild.value=slider.value+'%'}
   }
   if(l){
+   if(!Rooms.active){
+    const test=l.measure
+    if(test&&!test.running){
+     group(b,'Плавность за 15 секунд')
+     facts(b,[['Среднее',test.fps+' кадр/с'],['95% кадров','до '+test.p95+' мс'],['Дольше 50 мс',test.slow+' из '+test.samples]])
+    }
+    tap(b,test?.running?'Остановить замер':test?'Повторить замер · 15 с':'Проверить плавность · 15 с',()=>{
+     StreetPlay.measure();dlg.close()
+    },'cdSoft','frameTime')
+   }
    group(b,'Управление')
-   const keys=handheld?[...(l.driving?[['←  →','Поворот'],['↑','Вперёд'],['↓','Торможение и задний ход после остановки'],['↑ + ↓','Удерживать на месте']]:[['Стик','Слегка — шаг, до края — бег']]),['Свайп','Осмотреться'],['Мини-карта','Масштаб или план этажа'],['Мэр','Личные дела и заказы']]:
+   const keys=handheld?[...(l.driving?[['←  →','Руль'],['↑','Вперёд'],['↓','Тормоз, затем задний ход'],['↑ + ↓','Удерживать на месте'],['Скольжение','Переводи палец на соседнюю стрелку']]:[['Стик','Слегка — шаг, до края — бег']]),['Свайп','Осмотреться'],['Мини-карта','Масштаб или план этажа'],['Мэр','Личные дела и заказы']]:
     [['WASD',l.driving?'Газ, реверс и руль':'Идти'],['E','Действовать'],['Пробел',l.driving?'Тормозить':'Прыгнуть'],['Shift',l.driving?'Ручной тормоз':'Бежать'],['B','Записная книжка'],['Y','Действие по маршруту'],['M','Мини-карта или план'],['Tab','Захватить или отпустить курсор']]
    if(!handheld&&l.driving)keys.splice(4,0,['N','Окна'],['V','Камера'],['Q','Оглянуться'])
+   if(l.driving)keys.push(['Парковка','При движении назад из салона видны траектория и расстояние до препятствия'],['Обзор','Внешнюю камеру можно повернуть вокруг машины'])
    const area=node(b,'cdControls')
    for(const [key,txt] of keys)node(area,'','<kbd>'+key+'</kbd><span>'+txt+'</span>')
    tap(b,'Вернуться',()=>dlg.close(),'cdPrimary','backToGame')
@@ -1574,7 +1612,7 @@ const MayorDesk=(()=>{
   const ro=new ResizeObserver(()=>{if(!canvas.isConnected)ro.disconnect();else draw()})
   ro.observe(canvas)
  }
- return {install,main,almanac,screenGuide,panelData,shopping,nozzle,dispenser,attach,discard,style,property,design,jobs,job,car,ring,register,supply,pipes,hud,pin,trail,routeLine,travelCost,empty,resident,damage,accident,
+ return {install,main,almanac,screenGuide,panelData,shopping,nozzle,dispenser,attach,discard,style,property,design,jobs,job,car,ring,register,supply,pipes,hud,pin,trail,roadGuide,routeLine,travelCost,empty,resident,damage,accident,
   get bodywork(){return (purse()||preview).bodywork},
   get wear(){const b=(purse()||preview).bodywork;return b?Math.min(100,b.front+b.rear):0},
   get paint(){return paints[purse()?.paint]||null},get dye(){return dyes[purse()?.look]||null},get skin(){return skinTone(purse()?.look??0)},get hair(){return hairTone(purse()?.look??0)},get task(){return resolve()}}

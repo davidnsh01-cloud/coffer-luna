@@ -104,8 +104,25 @@ run(async({page,init})=>{
  }
  await touch('touchStart',await mid('#driveRight'),up)
  const launch=await move(25)
- await touch('touchEnd')
  assert(launch.speed>.35&&launch.steer<-.02)
+ const left=await mid('#driveLeft'),right=await mid('#driveRight')
+ const active=()=>page.evaluate(()=>Array.from(document.querySelectorAll('.driveKey.down'),b=>b.id))
+ await touch('touchMove',left,down)
+ // The steering rack has a 2.9 rad/s slew limit even when the thumb
+ // crosses instantly. Allow enough time for both front wheels to turn.
+ const switched=await move(14)
+ assert.deepEqual(await active(),['driveLeft','driveBack'])
+ assert(switched.speed<launch.speed&&switched.steer>0&&switched.brake,JSON.stringify({launch,switched}))
+ await touch('touchMove',[(left[0]+right[0])/2,left[1]],[up[0],up[1]-125])
+ assert.deepEqual(await active(),[])
+ assert(!(await move(1)).brake)
+ // Each finger stays in its original pair, even if the thumbs cross.
+ await touch('touchMove',up,left)
+ assert.deepEqual(await active(),[])
+ await touch('touchMove',right,up)
+ assert.deepEqual(await active(),['driveRight','driveForward'])
+ await move(12);await touch('touchCancel')
+ assert.deepEqual(await active(),[])
  await change(down,1)
  assert.equal(await page.locator('#walkSpeed b').textContent(),'R')
  await change(up,-1)

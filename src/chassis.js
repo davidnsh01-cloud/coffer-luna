@@ -89,6 +89,47 @@ const DrivePhysics=(()=>{
   f.shock*=Math.exp(-h*6.4)
   f.lock=Math.max(0,f.lock-h)
  }
+ // Refine the first occupied end pose only on a real collision. A normal
+ // 120 Hz step can cover 32.5 cm. Keeping the last clear pose removes
+ // the visible gap between a stopped bumper and a pole at high speed.
+ function sweep(d,c,dx,dz,turn,hit){
+  let lo=0,hi=1,contact=d.barrier.contact
+  const span=Math.hypot(dx,dz)+Math.abs(turn)*car.l*.5
+  for(let i=0;i<6&&span*(hi-lo)>.0006;i++){
+   const t=(lo+hi)*.5,found=d.barrier(c.x+dx*t,c.z+dz*t,c.yaw+turn*t,c)
+   if(found){hi=t;contact=d.barrier.contact;hit=found}
+   else lo=t
+  }
+  return {hit,contact,t:lo,yaw:c.yaw+turn*hi}
+ }
+ // Spend the unused fraction of the tick along the contact surface.
+ // A second wall at a corner still blocks it. Do not replace the primary
+ // contact with a later sample when assigning damage.
+ function followWall(d,q,first,rate,h){
+  const rem=(1-q.t)*h
+  function tryStep(r){
+   const angle=first.yaw+r.omega*rem*.5,s=Math.sin(angle),c=Math.cos(angle)
+   const x=first.x+(s*r.forward+c*r.side)*rem/meters
+   const z=first.z+(c*r.forward-s*r.side)*rem/meters
+   const yaw=first.yaw+r.omega*rem
+   if(!d.barrier(x,z,yaw,first))return {pose:{x,z,yaw},rate:r}
+  }
+  const glide=tryStep(rate)
+  if(glide)return glide
+  // The rear corner can touch while the front is peeling away. Try
+  // the exact world tangent at fixed yaw. If translation is blocked
+  // as well, the body really has to stop.
+  const a=q.yaw-first.yaw,c=Math.cos(a),s=Math.sin(a),n=q.contact
+  const nx=c*n.nx+s*n.nz,nz=c*n.nz-s*n.nx
+  const along=nx*rate.forward-nz*rate.side
+  if(nx*along*rate.forward>0)return tryStep({forward:nx*along,side:-nz*along,omega:0})
+ }
+ function safePose(d,c,f,pose,oldY){
+  sample(d,pose,f)
+  if(Math.abs(f.height-oldY)<=.066&&Math.abs(f.grade)<=.715&&Math.abs(f.bank)<=.78)return true
+  sample(d,c,f)
+  return false
+ }
  // The road speed sets the range. Separate up/down thresholds stop a
  // small crest or a momentary lift from hunting between two gears.
  const up=[8.6,15.6,23.3,31.6],ratio=[516,297,202,151,123]
@@ -164,45 +205,62 @@ const DrivePhysics=(()=>{
   const lowSide=rear*lowRate
   let side=vy+h*(lateral-omega*next-g*Math.sin(max(f.bank-f.levelRoll,-.6,.6))*.36)
   side=lowSide+(side-lowSide)*dynamic
-  side=max(side,-speed*.67,speed*.67)
+  // A crash can leave more lateral motion than the steering model can
+  // generate. Let the tyres bleed it off without snapping into the wall.
+  const sideLimit=Math.max(speed*.67,Math.abs(vy))
+  side=max(side,-sideLimit,sideLimit)
   if(Math.abs(next)<.03){side=0;omega=0}
   f.ax+=(max((next-v)/h,-11,8)-f.ax)*(1-Math.exp(-h*13))
   f.ay+=(max(lateral,-11,11)-f.ay)*(1-Math.exp(-h*13))
   const fwd=next*h/meters,across=side*h/meters,angle=c.yaw+omega*h*.5
   const dx=Math.sin(angle)*fwd+Math.cos(angle)*across,dz=Math.cos(angle)*fwd-Math.sin(angle)*across
-  const x=c.x+dx,z=c.z+dz,yaw=c.yaw+omega*h
   const oldY=f.height,oldKind=f.surface
   let hit=''
+  f.gliding=false;f.point=f.contact=f.strike=null
   if(Math.abs(fwd)+Math.abs(across)>1e-9){
-   hit=d.barrier(x,z,yaw,c)
-   if(!hit){
-    const candidate={x,z,yaw}
-    sample(d,candidate,f)
-    if(Math.abs(f.height-oldY)>.066||Math.abs(f.grade)>.715||Math.abs(f.bank)>.78){
-     hit='slope';sample(d,c,f)
+   let pose={x:c.x+dx,z:c.z+dz,yaw:c.yaw+omega*h}
+   hit=d.barrier(pose.x,pose.z,pose.yaw,c)
+   if(!hit&&!safePose(d,c,f,pose,oldY))hit='slope'
+   if(hit){
+    const speedIn=Math.hypot(next,side)
+    f.collisionSpeed=f.impact=speedIn
+    pose=null
+    let response=null
+    if((hit==='solid'||hit==='traffic')&&d.barrier.contact){
+     const q=sweep(d,c,dx,dz,omega*h,hit)
+     hit=q.hit
+     const contact=f.contact=q.contact
+     if(contact&&!contact.person){
+      const impact=typeof module==='undefined'?CarImpact:require('./impact.js')
+      f.strike=impact.event(contact,car,meters,q.yaw,next,side,omega)
+      const first={x:c.x+dx*q.t,z:c.z+dz*q.t,yaw:c.yaw+omega*h*q.t}
+      f.point=first
+      const rate=impact.slide(contact,car,meters,yawInertia,next,side,omega)
+      const glide=rate&&followWall(d,q,first,rate,h)
+      pose=glide?.pose||first
+      response=glide?.rate
+      if(!safePose(d,c,f,pose,oldY)){pose=null;response=null}
+      const kick=Math.min(1,Math.abs(f.strike.km)/72)
+      f.pitchV-=1.43*kick*contact.nz
+      f.rollV+=kick*(contact.nx*1.5+contact.x*.56)
+     }
+     d.barrier.contact=contact
+    }
+    if(response){
+     f.gliding=true
+     f.shock=Math.max(f.shock,Math.min(.52,Math.abs(f.strike.km)/110))
+     next=response.forward;side=response.side;omega=response.omega
+    }else{
+     f.into=Math.sign(next);f.lock=.117
+     f.shock=Math.max(f.shock,Math.min(1,speed*.096))
+     f.ax=-Math.sign(next)*Math.min(8,speed*1.6)
+     next=side=omega=0
     }
    }
-   if(hit){
-    f.collisionSpeed=Math.hypot(next,side)
-    f.into=Math.sign(next);f.lock=.117
-    f.impact=f.collisionSpeed
-    const contact=d.barrier.contact
-    f.strike=null
-    if(contact&&!contact.person){
-     const impact=typeof module==='undefined'?CarImpact:require('./impact.js')
-     f.strike=impact.event(contact,car,meters,yaw,next,side,omega)
-    }
-    if(f.strike){
-     const kick=Math.min(1,Math.abs(f.strike.km)/72)
-     f.pitchV-=1.43*kick*contact.nz
-     f.rollV+=kick*(contact.nx*1.5+contact.x*.56)
-    }
-    f.shock=Math.min(1,speed*.096)
-    f.ax=-Math.sign(next)*Math.min(8,speed*1.6)
-    next=side=omega=0
-   }else{
-    Object.assign(c,{x,z,yaw});s.advance+=fwd
-    const ds=Math.hypot(fwd,across)
+   if(pose){
+    const mx=pose.x-c.x,mz=pose.z-c.z,ds=Math.hypot(mx,mz)
+    s.advance+=hit?mx*Math.sin(angle)+mz*Math.cos(angle):fwd
+    Object.assign(c,pose)
     s.mileage+=ds;f.distance+=ds*meters
     if(oldKind!==f.surface)f.terrainHits++
    }
@@ -213,7 +271,7 @@ const DrivePhysics=(()=>{
   suspension(f,h)
  }
  function pause(s){
-  if(s.chassis)Object.assign(s.chassis,{lat:0,omega:0,ax:0,ay:0,brake:false,skid:0,lock:0,reverseDelay:0,range:0,load:0,shifting:0,rpm:832})
+  if(s.chassis)Object.assign(s.chassis,{lat:0,omega:0,ax:0,ay:0,brake:false,skid:0,gliding:false,point:null,contact:null,strike:null,hit:'',lock:0,reverseDelay:0,range:0,load:0,shifting:0,rpm:832})
  }
  return {step,create,suspension,pause,meters,wheels,grip,car}
 })()

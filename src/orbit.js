@@ -2294,11 +2294,11 @@ StreetAtlas.bind(sh)
 sh.uniforms.stoneMap={value:SurfaceKit.texture()};sh.uniforms.grassTex={value:pastureMap};sh.uniforms.crags={value:cragMap};sh.uniforms.solarRay={value:solarRay}
 sh.uniforms.tide=tide;sh.uniforms.lightSpot=lightSpot
 WaterSkin.weather(sh)
-sh.uniforms.sandNight=glazingNight
+sh.uniforms.sandNight=glazingNight;sh.uniforms.lakeCapture=Climate.props.wetCapture
 sh.uniforms.lakeBox={value:lake?new T.Vector4(lake.center.x,lake.center.z,lake.rx,lake.rz):new T.Vector4(0,0,1,1)}
 sh.uniforms.lakeShape={value:lake?new T.Vector4(lake.axis.x,lake.axis.z,lake.phase,lake.lobes):new T.Vector4()}
-sh.vertexShader='attribute vec3 basinUV;varying vec3 basin;varying vec3 hill,wPos,vNormalW;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nbasin=basinUV;hill=position;\nwPos=(modelMatrix*vec4(position,1.)).xyz/length(modelMatrix[0].xyz);\nvNormalW=normalize(mat3(modelMatrix)*normal);')
-sh.fragmentShader='uniform float tide;uniform vec3 lightSpot;uniform float sandNight;uniform vec4 lakeShape,lakeBox;varying vec3 basin;varying vec3 hill,wPos,vNormalW;uniform sampler2D crags,grassTex,stoneMap;uniform vec3 solarRay;\n'+WaterSkin.library+'\n'+sh.fragmentShader.replace('#include <color_fragment>',`
+sh.vertexShader='attribute vec3 basinUV;varying float basinScale;varying vec3 basin;varying vec3 hill,wPos,vNormalW;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nbasin=basinUV;hill=position;basinScale=length(modelMatrix[0].xyz);\nwPos=(modelMatrix*vec4(position,1.)).xyz/basinScale;\nvNormalW=normalize(mat3(modelMatrix)*normal);')
+sh.fragmentShader='uniform float tide;uniform vec3 lightSpot;uniform float sandNight,lakeCapture;uniform vec4 lakeShape,lakeBox;varying float basinScale;varying vec3 basin;varying vec3 hill,wPos,vNormalW;uniform sampler2D crags,grassTex,stoneMap;uniform vec3 solarRay;\n'+WaterSkin.library+'\n'+sh.fragmentShader.replace('#include <color_fragment>',`
 #include <color_fragment>
 vec3 upDir=normalize(wPos);
 vec3 sNorm=normalize(vNormalW);
@@ -2360,6 +2360,7 @@ if(snowMix>.001){
 }
 // Interpolate sector coordinates across the terrain, keeping banks sharp at street zoom.
 // Dry sand is blended after direct light, against the adjacent ocean.
+float lakeMask=0.;
 if(basin.z>.5){
  vec2 q=hill.xz-lakeBox.xy;
  vec2 p=vec2(dot(q,lakeShape.xy),dot(q,vec2(-lakeShape.y,lakeShape.x)))/lakeBox.zw;
@@ -2367,7 +2368,10 @@ if(basin.z>.5){
  float distWater=length(p)*(1.+(.043+.071*abs(sin(phase)))*sin(lakeShape.w*angle+phase)+.081*cos(2.*angle-phase)+.032*sin(7.*angle+phase));
  ${WaterSkin.atLake}
 }
-`).replace('#include <opaque_fragment>',WaterSkin.beach('basin.z'))}}
+`).replace('#include <opaque_fragment>',WaterSkin.beach('basin.z')).replace('#include <dithering_fragment>',`
+ #include <dithering_fragment>
+ if(lakeCapture>.5&&lakeMask>.001)gl_FragColor.a=1.-lakeMask;
+`)}}
 
 
 let dg=new T.BufferGeometry();dg.setAttribute('position',new T.Float32BufferAttribute(dots,3))
@@ -9134,8 +9138,10 @@ function fieldGuide(){
   const b=btn(dlg,'<b>'+title+' ↗</b><span>'+detail+'</span>',action,'playRoute')
   return b
  }
+ const riverTown=ShoreTrip.town(currentCell)
+ if(riverTown)card('Прогулка к воде · '+nameOf(riverTown.id),'Иди по бирюзовым стрелкам или часть пути проедь на машине. У берега выйди и подойди к воде.',()=>StreetPlay.shore(riverTown)).id='shoreWalk'
  card('Река, озеро и пляж','Выбери воду в поиске. От устья веди карту вглубь суши через границы городов.',find)
- if(currentCell.r>=0)card('На улицу · от первого лица','Подойди к бирюзовой машине. Нажми E или «За руль». Остановись перед выходом. Вернуться можно по кнопке «К карте».',StreetPlay.open)
+ if(currentCell.r>=0)card('На улицу · от первого лица','Подойди к своей машине по метке «P». Нажми E или «За руль». Остановись перед выходом. Вернуться можно по кнопке «К карте».',StreetPlay.open)
  card('Луна и затмения','Выбери орбиту, фазу или затмение. Перетащи ползунок, чтобы рассмотреть момент встречи дисков.',()=>{dayTour=null;Skywatch.open()})
  if(!t){
   card('Стать мэром','Выбери свободный город. Для пляжа нужен берег. В гостевом режиме строительство закрыто.',()=>{dlg.close();openMayor()})
@@ -10601,7 +10607,7 @@ if(dlg.open&&flightPage){WorldAudio.update(zoom,0,false,true);voicePin.hidden=tr
 if(!Rooms.active&&current()?.pendingWires)rebuild()
 advanceSky(dt);idleOrbit(ms,dt);Departures.update(dt);animateCamera(ms,dt)
 Climate.tick(dt,currentCell,currentCell.r>=0?cur():null,localSunHour,zoom)
-StreetPlay.step(dt);StreetPlay.projectWorld();turnMoon(0);displayTime();MayorDesk.panelData(ms);drawAtlas();tide.value=ticker;missionFrame(ms,dt);logEncounters(ms)
+StreetPlay.step(dt);StreetPlay.sampleFrame(ms);StreetPlay.projectWorld();turnMoon(0);displayTime();MayorDesk.panelData(ms);drawAtlas();tide.value=ticker;missionFrame(ms,dt);logEncounters(ms)
 if(dlg?.open&&typeof flightPage!=='undefined'&&flightPage)return
 if(Rooms.active){const daylight=sunlight(center);WorldAudio.update(zoom,daylight,false,true);Rooms.draw(dt,daylight);return}
 if(tool&&(tool.id!==id||currentCell.r<0))endTool()
@@ -10681,7 +10687,7 @@ SnowWorld.update(currentCell.r>=0?current():null,light,zoom,dt)
 // on the first lit frame, even if the camera has remained still.
 if(zoom>=135&&sun.intensity>0&&(dirty||zoom>900||frameTick%(handheld?18:6)===0||!sun.userData.lit))renderer.shadowMap.needsUpdate=true
 sun.userData.lit=sun.intensity>0
-if(!skyVisible())StreetLens.draw(StreetPlay.eye()||cam,light,zoom,dt)
+if(!skyVisible()){StreetLens.draw(StreetPlay.eye()||cam,light,zoom,dt);ShoreTrip.afterFrame()}
 else{
 renderer.autoClear=false
 try{renderer.clearDepth();renderer.render(scene,atlasCam);Flight3D.drawGlass(renderer)}finally{renderer.autoClear=true}

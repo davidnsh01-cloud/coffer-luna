@@ -232,6 +232,29 @@ dialog.civic .cdTheme button[aria-pressed=true]{background:var(--blue);color:whi
  #streetHud #walkRotate{display:none}
 }
 
+body>dialog.civic:has(.cdShoreCard){width:min(730px,96vw)}
+.cdShoreCard img{display:block;width:100%;max-height:calc(91dvh - 175px);object-fit:contain;border-radius:12px;user-select:auto;-webkit-touch-callout:default}
+.cdShoreBar{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px;margin-top:12px}
+body>dialog.civic .cdShoreBar :is(button,a){border-radius:12px;font-size:13px;line-height:1.25;text-decoration:none;padding:10px 13px;font-weight:650;cursor:pointer;flex:1 0 auto;width:auto;text-align:center}
+body>dialog.civic .cdShoreBar a{background:#9cf1dc;color:#153434}
+@media(max-height:440px) and (min-width:520px){
+ body>dialog.civic:has(.cdShoreCard) .cdHead{padding:7px 14px}
+ body>dialog.civic:has(.cdShoreCard) .cdHead small{display:none}
+ body>dialog.civic:has(.cdShoreCard) .cdBody{padding:9px}
+ .cdShoreCard{display:grid;grid-template-columns:minmax(0,1fr) 145px;gap:10px;align-items:center}
+ .cdShoreCard img{max-height:calc(92dvh - 79px)}
+ .cdShoreBar{flex-direction:column;margin-top:0;align-items:stretch}
+}
+#streetHud #walkRoute.shore{background:#0e343dee;color:#a5fff2;border:1px solid #8cf6e393;font-variant-numeric:tabular-nums}
+#streetHud #walkRoute.shore.near{background:#9af5da;color:#10373b;border-color:#d8fff6}
+/* Rear lens only. The controls and instrument text keep their direction. */
+canvas.seleneRear{transform:scaleX(-1)}
+#streetHud.parking #walkSpeed b,#streetHud.parking #walkSpeed small{color:#9ff6da}
+#streetHud.parking #walkSpeed{border-color:#8fe7d4a0}
+#streetHud.parking.nearby #walkSpeed small{color:#ffdb87}
+#streetHud.parking.closeGap #walkSpeed small{color:#fff;font-weight:800}
+#streetHud.parking.closeGap #walkSpeed{background:#852d3dee;border-color:#ff91a1}
+
 /* Profiles and small text keep the same contrast in either palette. */
 body>header #mode{text-shadow:none}
 body>#clock :is(#dayTour,#watchSky){background:var(--night);color:#fff6e8;border:var(--rim)}

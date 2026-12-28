@@ -82,13 +82,13 @@ if(!nextBirdMs)nextBirdMs=ms+4000+Math.random()*5000
 if(!nextHornMs)nextHornMs=ms+9000+Math.random()*8000
 if(!weather&&light>.42&&ms>nextBirdMs){chirp();nextBirdMs=ms+7500+Math.random()*8500}
 if(zoom>=145&&light>.25&&ms>nextHornMs){softHorn();nextHornMs=ms+16000+Math.random()*16000}}}
-function play(kind='click'){
+function play(kind='click',impact){
 if(muted||document.hidden)return
 if(!ctx)unlock()
 if(!ctx||!master)return
 try{
 if(ctx.state==='suspended')ctx.resume().catch(()=>{})
-if(foley?.play(kind))return
+if(foley?.play(kind,impact))return
 let now=ctx.currentTime
 const tone=(f0,f1,dur,type='sine',vol=.06,delay=0)=>{
 let o=ctx.createOscillator(),g=ctx.createGain()

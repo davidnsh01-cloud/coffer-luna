@@ -114,7 +114,10 @@ function streetFoley(ctx,master){
   const [t,len]=doorCuts[k]
   return cut(t,len,gain,rate,x,buses.car)
  }
- function play(k){
+ function play(k,impact){
+  // Local +X is the left wing. Use the same strike as the body panels.
+  const side=-(impact?.x||0)*.00076
+  const strength=clip(Math.abs(impact?.km||0)/105,0,1)
   switch(k){
    case 'starter':one('ignition',.32,.078,1,buses.car);break
    case 'cab':
@@ -124,8 +127,18 @@ function streetFoley(ctx,master){
     autoCut('shut',.61,-.44,.98)
     tap(106,43,.073,.202,.095,-.28,'sine',buses.car)
     break
-   case 'scrape':autoCut('tap',.29,.08,1.18);break
-   case 'wreck':autoCut('crash',.71,.04,.91);tap(85,29,.12,.46,0,0,'sine',buses.car);break
+   case 'parking':tap(935,890,.046,.082,0,0,'sine',buses.car);break
+   case 'scrape':
+    burst(2350,.075,.265,0,side,'bandpass',1.24,buses.car)
+    burst(780,.058,.33,.03,side,'bandpass',2.6,buses.car)
+    tap(920,541,.011,.29,.01,side,'triangle',buses.car)
+    break
+   case 'wreck':
+    autoCut('crash',.48+.25*strength,side,1.04-.18*strength)
+    tap(85,29,.12,.46,0,side*.57,'sine',buses.car)
+    // A handful of short high-frequency transients after the initial thud.
+    for(let j=0;j<5;j++)burst(3350+(j*937)%1921,.028*strength,.09,.065+.031*j,side*(1-.12*j),'highpass',.85,buses.car)
+    break
    case 'service':autoCut('open',.27,-.2,1.41);one('ignition',.22,.47,1,buses.car);break
    case 'glass':
     burst(768,.056,.479,0,-.56,'bandpass',.81,buses.car)
@@ -142,7 +155,10 @@ function streetFoley(ctx,master){
    case 'crate':burst(598,.118,.381);tap(125,62,.081,.235,.034);burst(2214,.069,.112,.128);break
    case 'till':burst(1824,.061,.112);tap(925,919,.031,.16,.018);tap(2577,2511,.013,.31,.022);tap(109,74,.053,.153,.133);break
    case 'radio':burst(1391,.033,.862,0,-.21);tap(821,566,.011,.165,.142);burst(2312,.035,.264,.512);one('shore',.096,.584,1.214);break
-   case 'bump':autoCut('tap',.54,0,.94);tap(126,39,.105,.268,0,0,'sine',buses.car);break
+   case 'bump':
+    autoCut('tap',.33+.4*strength,side,1.08-.21*strength)
+    tap(126,39,.076+.06*strength,.268,0,side*.75,'sine',buses.car)
+    break
    case 'gas':burst(2653,.074,.624);burst(909,.064,.339,.168);tap(433,171,.055,.083,.454);break
    case 'jump':burst(1562,.051,.183,0,0,'bandpass',.81,buses.feet);break
    default:return false

@@ -57,9 +57,10 @@ function makeStreetCar(){
   if(parent===door)pane.position.copy(door.position).negate()
   pane.renderOrder=5;parent.add(pane)
   if(side)rollers.push({pane,coords:g.attributes.position.array.slice()})
+  return pane
  }
- pane([-.101,.111,.101],[.101,.111,.101],[.086,.196,.044],[-.086,.196,.044])
- pane([.091,.11,-.167],[-.091,.11,-.167],[-.079,.193,-.122],[.079,.193,-.122])
+ const frontGlass=vehicleGlass(pane([-.101,.111,.101],[.101,.111,.101],[.086,.196,.044],[-.086,.196,.044]),1)
+ const backGlass=vehicleGlass(pane([.091,.11,-.167],[-.091,.11,-.167],[-.079,.193,-.122],[.079,.193,-.122]),-1)
  for(let i=0;i<7;i++)box(0x544438,0,.123+.0087*i,-.1601+.0047*i,.17-.002*i,.00024,.00031)
  for(const q of [-1,1]){
   barWiper(q)
@@ -584,11 +585,13 @@ function makeStreetCar(){
     }`})
   const m=new T.Mesh(new T.PlaneGeometry(w,l,add?1:6,add?1:8),mat)
   m.position.set(x,.003,z);m.rotation.x=-Math.PI/2;m.renderOrder=7;root.add(m)
-  return mat.uniforms.intensity
+  return m
  }
  pool(.34,.64,0,0,0x050b13,false)
  const beam=[1,1]
  const lights=[-1,1].map(q=>pool(.49,1.26,.106*q,.68,0xffe9b5,true))
+ const reversePool=pool(.52,.64,0,-.432,0xfff4d9,true)
+ reversePool.name='reversePool';reversePool.visible=false
  // Working instrument needles and an overhead clock, both from the live trip.
  const needles=[]
  for(const q of [-1,1]){
@@ -603,9 +606,12 @@ function makeStreetCar(){
  const mirror=new T.Mesh(new T.PlaneGeometry(.0355,.0088),new T.MeshBasicMaterial({map:texture,side:T.DoubleSide}))
  mirror.rotation.y=Math.PI;mirror.position.set(0,cabin(.174),.0505);mirror.scale.y=.819;overhead.add(mirror)
  const tailMat=new T.MeshBasicMaterial({color:0xff3621})
+ const reverseMat=new T.MeshBasicMaterial({color:0x8e9b9e})
  for(const q of [-1,1]){
   const light=new T.Mesh(new T.BoxGeometry(.04,.004,.001,7,1,1),tailMat)
   light.position.set(q*.078,.084,-.229);root.add(light);crush.push({g:light.geometry,offset:light.position,flip:1})
+  const bulb=new T.Mesh(new T.BoxGeometry(.011,.004,.0014,2,1,1),reverseMat)
+  bulb.position.set(q*.051,.084,-.229);root.add(bulb);crush.push({g:bulb.geometry,offset:bulb.position,flip:1})
  }
  let spin=0,readout='',navTick=null,appearance='',lower=0
  const mixColor=(t,f)=>new T.Color(t).multiplyScalar(f)
@@ -665,8 +671,10 @@ function makeStreetCar(){
   }
   applyCharacter(true)
   beam[0]=beam[1]=1
+  const hits=damage?MayorDesk.damage().hits:[]
+  frontGlass(hits);backGlass(hits)
   if(!damage)return
-  const bend=CarImpact.field(form,StreetUnits.metres,MayorDesk.damage().hits),p={}
+  const bend=CarImpact.field(form,StreetUnits.metres,hits),p={}
   for(const i of [0,1])if(bend(i?.075:-.075,.086,.226,p))beam[i]=Math.max(.16,1-p.rub*1.7)
   for(const part of crush){
    const {g,raw,offset,flip,norm}=part,{position,normal,color,strain}=g.attributes
@@ -757,7 +765,11 @@ function makeStreetCar(){
    ax.position.y=.04+Math.min(.024,Math.max(-.029,travel))
    contactLevels.setComponent(index,Math.min(.075,Math.max(-.075,travel)))
   }
-  for(let i=0;i<2;i++)lights[i].value=driver?.075*night*beam[i]:0
+  for(let i=0;i<2;i++)lights[i].material.uniforms.intensity.value=driver?.075*night*beam[i]:0
+  const backing=driver&&(trip.parking||speed<StreetUnits.local(-.04))
+  reverseMat.color.setHex(backing?0xfffbe4:0x8e9b9e)
+  reversePool.visible=!!backing&&night>.09
+  reversePool.material.uniforms.intensity.value=backing?.09*night:0
  }
  function inspect(canvas,hit){
   applyCharacter();shapePanels()

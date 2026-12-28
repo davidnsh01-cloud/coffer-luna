@@ -16,7 +16,7 @@ const StreetPlay=(()=>{
   let n=0
   for(const k of codes){
    if(keys.has(k))return 1
-   for(const code of touch.values())if(code===k)return 1
+   for(const p of touch.values())if(p.code===k)return 1
    n=Math.max(n,k==='KeyW'?-axis.y:k==='KeyS'?axis.y:k==='KeyA'?-axis.x:k==='KeyD'?axis.x:0)
   }
   if(codes.includes('ShiftLeft')&&axis.id!==null&&!live?.driving){
@@ -60,7 +60,7 @@ const StreetPlay=(()=>{
  }
  const carUser={identity:'local-tour',l:form.l,w:form.w,speed:0},walker={pedestrian:true,w:.115/factor,l:.115/factor}
  const heading=y=>V(Math.sin(y),0,Math.cos(y)),left=y=>V(Math.cos(y),0,-Math.sin(y))
- let live,hud,enter,map,ctx,look,handle,rig,vehicle,sky,traces
+ let live,hud,enter,map,ctx,look,handle,rig,vehicle,sky,traces,parking
  const msg=(text,t=2)=>{if(live){live.message=text;live.until=live.elapsed+t}}
  const localEye=()=>live?.ready?camera:null
  const eye=()=>localEye()?lens:null
@@ -90,6 +90,43 @@ const StreetPlay=(()=>{
  function clearTouches(){
   touch.clear();handle=null;stopStick()
   for(const b of hud.querySelectorAll('.down'))b.classList.remove('down')
+ }
+ // Each finger owns one pair for its entire gesture. Cache the hit boxes
+ // before pressing so the visual button depression cannot move the boundary.
+ function installPair(first,second){
+  const buttons=[$(first),$(second)]
+  const paint=()=>{
+   for(const b of buttons){
+    let down=false
+    for(const p of touch.values())if(p.code===b.dataset.motion)down=true
+    b.classList.toggle('down',down)
+   }
+  }
+  for(const b of buttons){
+   b.onpointerdown=e=>{
+    if(!live?.ready||!live.driving||live.transition||dlg.open||e.button!==0)return
+    e.preventDefault();b.setPointerCapture(e.pointerId);hideRotation()
+    const rects=buttons.map(v=>v.getBoundingClientRect())
+    touch.set(e.pointerId,{code:b.dataset.motion,rects});paint()
+   }
+   b.onpointermove=e=>{
+    const p=touch.get(e.pointerId)
+    if(!p)return
+    if(!live?.driving||live.transition||dlg.open){clearTouches();return}
+    const [a,z]=p.rects,x=e.clientX,y=e.clientY,pad=a.height*.21
+    let code=''
+    if(x>=a.left-pad&&x<=z.right+pad&&y>=a.top-pad&&y<=a.bottom+pad){
+     // The gap between buttons is neutral. Sliding past either end or
+     // into the camera also releases the input, even under pointer capture.
+     if(x<=a.right)code=buttons[0].dataset.motion
+     if(x>=z.left)code=buttons[1].dataset.motion
+    }
+    if(code!==p.code){p.code=code;paint()}
+   }
+   b.onlostpointercapture=b.onpointercancel=b.onpointerup=e=>{
+    if(touch.delete(e.pointerId))paint()
+   }
+  }
  }
  function install(){
   enter=document.createElement('button');enter.id='streetEnter';enter.hidden=true;enter.title='Выйти на улицу · от первого лица'
@@ -138,7 +175,7 @@ const StreetPlay=(()=>{
    if(document.activeElement===map)map.blur()
    map.setAttribute('aria-label',live.wideMap?'Приблизить карту улиц':'Отдалить карту улиц')
   }
-  $('#walkLeave').onclick=close;$('#walkReset').onclick=()=>Rooms.active?Rooms.leave():reset();$('#walkCam').onclick=()=>{if(Rooms.active)return Rooms.lift();if(live?.driving)live.chase=!live.chase};$('#walkAct').onclick=action
+  $('#walkLeave').onclick=close;$('#walkReset').onclick=()=>Rooms.active?Rooms.leave():reset();$('#walkCam').onclick=()=>{if(Rooms.active)return Rooms.lift();toggleCamera()};$('#walkAct').onclick=action
   $('#walkHealth').onclick=()=>{if(live?.ready)MayorDesk.car()}
   FullView.install($('#walkScreen'))
   const jumpButton=$('#walkJump')
@@ -152,17 +189,8 @@ const StreetPlay=(()=>{
   }
   hud.oncontextmenu=e=>e.preventDefault()
   hud.onwheel=e=>{if(!e.target.closest('#roomPanel'))e.preventDefault();e.stopPropagation()}
-  for(const b of hud.querySelectorAll('[data-motion]')){
-   b.onpointerdown=e=>{
-    if(!live?.ready||!live.driving||live.transition||dlg.open)return
-    e.preventDefault();b.setPointerCapture(e.pointerId);hideRotation()
-    touch.set(e.pointerId,b.dataset.motion);b.classList.add('down')
-   }
-   b.onlostpointercapture=b.onpointercancel=b.onpointerup=e=>{
-    touch.delete(e.pointerId)
-    if(!Array.from(touch.values()).includes(b.dataset.motion))b.classList.remove('down')
-   }
-  }
+  installPair('#driveLeft','#driveRight')
+  installPair('#driveBack','#driveForward')
   document.addEventListener('pointerlockchange',()=>{
    const locked=document.pointerLockElement===look
    document.body.classList.toggle('mouseHeld',locked)
@@ -188,8 +216,14 @@ const StreetPlay=(()=>{
   }
   function turnLook(dx,dy,mult){
    if(Rooms.active){Rooms.aim(dx*mult,dy*mult);return}
+   if(live.parking)return
    if(live.driving){
-    live.glance=clamp(live.glance-dx*mult,-1.63,1.63);live.seatPitch=clamp(live.seatPitch-dy*mult,-.56,.45)
+    const yaw=live.glance-dx*mult
+    if(live.chase){
+     live.glance=delta(0,yaw)
+     live.orbitUntil=live.elapsed+1.5
+    }else live.glance=clamp(yaw,-1.63,1.63)
+    live.seatPitch=clamp(live.seatPitch-dy*mult,-.56,.45)
    }else{
     live.player.yaw-=dx*mult;live.player.pitch=clamp(live.player.pitch-dy*mult,-1.18,1.12)
    }
@@ -228,7 +262,7 @@ const StreetPlay=(()=>{
    if(e.code==='KeyM')map.click()
    if(e.code==='KeyG')quality.click()
    if(e.code==='KeyN'&&live?.driving){live.windows=!live.windows;WorldAudio.play('glass')}
-   if(e.code==='KeyV'&&live?.driving)live.chase=!live.chase
+   if(e.code==='KeyV')toggleCamera()
   }
   window.addEventListener('keydown',keyboard,true);window.addEventListener('keyup',keyboard,true)
   window.addEventListener('blur',release)
@@ -242,7 +276,30 @@ const StreetPlay=(()=>{
   if(document.pointerLockElement===look)document.exitPointerLock?.()
   if(live)release()
  }
+ // Optional local measurement of *displayed* frame intervals. Keep the
+ // raw timestamps outside the save and separate from the clamped game dt.
+ function measure(){
+  if(!live?.ready||Rooms.active)return
+  if(live.measure?.running){live.measure=null;return}
+  live.measure={running:true,elapsed:0,last:null,frames:[]}
+ }
+ function sampleFrame(ms){
+  const l=live,b=l?.measure
+  if(!b?.running)return
+  if(document.hidden||dlg.open||!l.ready||Rooms.active){b.last=null;return}
+  const previous=b.last
+  b.last=ms
+  if(previous==null||ms<=previous)return
+  const delta=ms-previous
+  b.frames.push(delta);b.elapsed+=delta
+  if(b.elapsed<15000)return
+  const frames=b.frames.sort((a,b)=>a-b)
+  l.measure={running:false,fps:Math.round(1000*frames.length/b.elapsed),
+   p95:Math.round(frames[Math.ceil(.95*frames.length)-1]),slow:frames.filter(v=>v>50).length,
+   samples:frames.length,until:l.elapsed+4}
+ }
  function release(){
+  if(live?.measure?.running)live.measure.last=null
   keys.clear();clearTouches()
   if(live){live.speed=live.forward=live.strafe=0;DrivePhysics.pause(live)}
  }
@@ -250,17 +307,24 @@ const StreetPlay=(()=>{
   if(!rig){
    rig=new T.Group();rig.matrixAutoUpdate=false
    vehicle=makeStreetCar();rig.add(vehicle.root)
-   sky=makeStreetSky();traces=tyreTraces(rig)
+   sky=makeStreetSky();traces=tyreTraces(rig);parking=ParkGuide.create(rig)
   }
   return [rig,sky.dome]
  }
- function open(){
-  if(live||currentCell.r<0||!byId.has(id))return
+ function open(){begin()}
+ function shore(c){begin(c)}
+ function begin(destination){
+  if(live||!destination&&(currentCell.r<0||!byId.has(id)))return
   if(tool)endTool()
   if(dlg.open)dlg.close()
   Departures.reset()
   const before={id,normal:center.clone(),right:right.clone(),bearing,goal,zoom,auto,side:side.hidden,fog:scene.fog,openingSelection,dpr:renderer.getPixelRatio()}
+  if(destination&&destination!==currentCell){
+   before.cell=currentCell
+   activate(destination)
+  }
   live={before,id,ready:false,elapsed:0,message:'Выходим на улицу…',until:Infinity,driving:false}
+  if(destination)live.shore={id}
   primeRig()
   flight=zoomAt=null;dayTour=directorSky=directorAnchor=null;directorTilt=0;following=selected=-1;streetCam=false;auto=false
   openingSelection=false;hideMark();setAsideHidden(true)
@@ -285,7 +349,7 @@ const StreetPlay=(()=>{
   SurfaceKit.reflectStreet(null)
   Rooms.teardown()
   const b=live.before
-  release();live=null;projectWorld();hud.hidden=true;hideRotation()
+  ShoreTrip.render(rig,null);stopReverse(live);release();live=null;projectWorld();hud.hidden=true;hideRotation()
   hud.classList.remove('driving','impact','braking')
   for(const b of hud.querySelectorAll('.driveKey,#walkHealth'))b.hidden=true
   scene.remove(rig,sky.dome);scene.fog=b.fog
@@ -293,7 +357,8 @@ const StreetPlay=(()=>{
   if(!handheld&&renderer.getPixelRatio()!==b.dpr)renderer.setPixelRatio(b.dpr)
   center.copy(b.normal);right.copy(b.right);bearing=lastBearing=b.bearing;previousNormal=center.clone()
   goal=b.goal;zoom=b.zoom;auto=b.auto;openingSelection=b.openingSelection
-  activate(byId.get(b.id));setAsideHidden(b.side);dirty=true;wakeWorld()
+  if(b.cell?.r<0)id=b.id
+  activate(b.cell||byId.get(b.id));setAsideHidden(b.side);dirty=true;wakeWorld()
  }
  function reset(){
   const s=live
@@ -302,9 +367,10 @@ const StreetPlay=(()=>{
   Rooms.teardown();s.crossing=null;s.gates=null
   const slot=s.district.start()
   if(!slot){close();note('Здесь нет свободного места для прогулки');return}
-  release()
+  if(s.shore)s.shore={id:s.id}
+  stopReverse(s);release()
   Object.assign(s,slot,{speed:0,steer:0,forward:0,strafe:0,steps:0,glance:0,seatPitch:0,driving:false,
-   chase:false,jump:null,onCar:false,nextImpact:0,hitFlash:0,damage:MayorDesk.wear,landing:0,transition:null,travel:0,mileage:0,until:0,mapTime:-1,ready:true})
+   chase:false,jump:null,onCar:false,nextRub:0,nextImpact:0,hitFlash:0,damage:MayorDesk.wear,landing:0,transition:null,travel:0,mileage:0,until:0,mapTime:-1,ready:true})
   if(s.car&&innerWidth<innerHeight){
    // On narrow screens the nearer bumper takes more space than the far one.
    // Centre the angular extent of the parked car while keeping the same lens.
@@ -487,14 +553,22 @@ const StreetPlay=(()=>{
   $('#walkJump').hidden=drive
  }
  function contactEvent(s,hit){
-  const f=s.chassis,other=s.district.barrier.contact
-  if((hit!=='solid'&&hit!=='traffic')||other?.person||s.elapsed<(s.nextImpact||0))return false
-  if(!f.strike)return false
-  const km=Math.abs(f.strike.km)
-  if(km<5)return false
+  const f=s.chassis,h=f.strike
+  if(!h||f.contact?.person||(hit!=='solid'&&hit!=='traffic'))return false
+  const km=Math.abs(h.km)
+  if(s.elapsed<(s.nextImpact||0))return false
+  // A harmless graze cannot shield the car from a subsequent real crash.
+  if(km<13){
+   if((km>=5||f.gliding&&f.collisionSpeed>6)&&s.elapsed>=(s.nextRub||0)){
+    s.nextRub=s.elapsed+.49
+    WorldAudio.play('scrape',h)
+    if(!reducedMotion.matches)traces.strike(s,false)
+   }
+   return false
+  }
   s.nextImpact=s.elapsed+1.24
-  WorldAudio.play(km>=56?'wreck':km>=13?'bump':'scrape')
-  if(km<13)return false
+  WorldAudio.play(km>=56?'wreck':'bump',h)
+  if(!reducedMotion.matches)traces.strike(s,true)
   const changed=MayorDesk.accident(f.strike)
   if(changed){
    s.damage=MayorDesk.wear
@@ -543,8 +617,8 @@ const StreetPlay=(()=>{
   if(!empty)MayorDesk.travelCost(s,Math.hypot(c.x-x,c.z-z)*StreetUnits.metres)
   const hit=s.chassis.hit
   if(hit&&contactEvent(s,hit))return
-  if(hit&&s.until<s.elapsed){
-   const text=hit==='traffic'?'Уступи дорогу':hit==='coast'||hit==='water'?'Здесь вода':hit==='slope'?'Слишком крутой склон':'Препятствие · сдай назад'
+  if(hit&&!s.chassis.gliding&&s.until<s.elapsed){
+   const text=hit==='traffic'?'Уступи дорогу':hit==='coast'||hit==='water'?'Здесь вода':hit==='slope'?'Слишком крутой склон':s.chassis.into<0?'Препятствие сзади':'Препятствие впереди'
    msg(text,1.04)
   }
  }
@@ -570,15 +644,49 @@ const StreetPlay=(()=>{
   b.roll=a.roll+(f.roll-a.roll)*k;b.steer=a.steer+(s.steer-a.steer)*k
   return b
  }
+ function toggleCamera(){
+  if(!live?.driving||live.transition)return
+  live.chase=!live.chase
+  live.orbitUntil=live.seatPitch=live.glance=0
+  live.rearYaw=live.boom=null
+ }
+ function stopReverse(s){
+  s.parking=false;s.gap=null;s.rearHold=0
+  cv.classList.remove('seleneRear')
+  hud.classList.remove('parking','nearby','closeGap')
+  parking?.clear()
+ }
+ function reverseLens(s,c){
+  // A brake press at positive speed and passive rollback on a slope
+  // must not change the view. Stay in the camera briefly at a stop.
+  const down=pressed('KeyS','ArrowDown'),manual=pressed('KeyQ')
+  const allowed=c&&s.driving&&!s.transition&&!s.chase&&!manual
+  const reversing=down&&(s.speed<local(-.065)||s.chassis?.hit&&s.chassis.into<0&&!s.chassis.brake)
+  if(reversing||s.parking&&(down||s.speed<local(-.04)))s.rearHold=s.elapsed+.55
+  const back=allowed&&(s.parking?s.elapsed<s.rearHold&&s.speed<=0:reversing)
+  if(!back){
+   if(s.parking)stopReverse(s)
+   return
+  }
+  if(!s.parking){
+   s.parking=true;s.glance=s.seatPitch=0
+   hud.classList.add('parking');cv.classList.add('seleneRear')
+  }
+  s.gap=parking.update(s,c,c.steer??s.steer)
+  const close=s.gap!=null&&s.gap<2.25
+  hud.classList.toggle('nearby',close)
+  hud.classList.toggle('closeGap',close&&s.gap<.75)
+ }
  function aim(s,dt){
   const {district,player:p}=s,matrix=s.d.root.matrix,c=renderCar(s)
   const visual=c===s.car?s.chassis:c
   s.drawCar=c
+  reverseLens(s,c)
   const focus=s.driving?c:p
   s.roof=MountainRoad.shelter(s.d.pass,focus.x,focus.z)
   const blend=s.transition?clamp(s.transition.entering?s.transition.age/1.04:1-s.transition.age/1.04,0,1):+s.driving
   const open=smooth(.10,.45,blend)*(1-smooth(.75,1,blend))
-  if(!handle){
+  if(!handle&&!(s.chase&&s.orbitUntil>s.elapsed&&Math.abs(s.speed)<local(1.7))){
    s.glance*=Math.exp(-dt*4.5);s.seatPitch*=Math.exp(-dt*4.5)
   }
   const foot=district.floor(p.x,p.z)
@@ -607,7 +715,7 @@ const StreetPlay=(()=>{
   if(c){
    const frame=s.chassis,slope=visual.pitch,ground=V(c.x,visual.y,c.z),along=heading(c.yaw),side=left(c.yaw)
    vehicle.root.position.copy(ground);vehicle.root.rotation.set(-slope,c.yaw,visual.roll,'YXZ')
-   s.lookingBack=!!pressed('KeyQ')
+   s.lookingBack=s.parking||!!pressed('KeyQ')
    if(blend>0){
     const portrait=1-smooth(.64,1.05,innerWidth/innerHeight)
     const seat=V(.042+frame.ay*.00034,form.cabin(.158-.003*portrait),-.036+.014*portrait-frame.ax*.00039+frame.shock*.004).multiply(V(form.cross,form.cross,form.body)).applyQuaternion(vehicle.root.quaternion).add(ground)
@@ -622,11 +730,18 @@ const StreetPlay=(()=>{
     const incline=slope-frame.levelPitch
     pitch+=(-.109+incline*.79+s.seatPitch-pitch)*smooth(.35,.9,blend)-.15*Math.sin(pi*blend)
     const reverse=s.driving&&pressed('KeyQ')
-    if((s.chase||reverse)&&s.driving){
+    if(s.parking){
+     // Mount the lens inside the bumper outline. Even when pressed
+     // against a wall the near plane stays on our side of it.
+     yaw=c.yaw+pi
+     eye.copy(ground).add(V(0,local(1.19+.27*portrait),local(.34)-form.l/2).applyQuaternion(vehicle.root.quaternion))
+     pitch=-.41-.84*incline
+     s.rearYaw=s.boom=null
+    }else if((s.chase||reverse)&&s.driving){
      if(s.rearYaw==null)s.rearYaw=c.yaw
      s.rearYaw+=delta(s.rearYaw,c.yaw)*(1-Math.exp(-dt*6.4))
      yaw=s.rearYaw+s.glance+(reverse?pi:0)
-     const ray=heading(yaw),length=1.06+Math.abs(s.speed)*.074
+     const ray=heading(yaw),length=reverse?1.06+Math.abs(s.speed)*.074:.63+.11*portrait+Math.abs(s.speed)*.064
      let span=length
      for(let a=.27;a<length;a+=.074){
       if(district.walls(c.x-a*ray.x,c.z-a*ray.z,.078)){span=Math.max(.20,a-.075);break}
@@ -634,14 +749,15 @@ const StreetPlay=(()=>{
      s.boom=Math.min(span,(s.boom??span)+dt*1.92)
      eye.copy(ground).addScaledVector(ray,-s.boom)
      const curve=surface(eye).y-surface(ground).y
-     eye.y=Math.max(eye.y+curve+.302+.208*s.boom-.45*incline*s.boom,district.floor(eye.x,eye.z).y+.22)
+     eye.y=Math.max(eye.y+curve+(reverse?.302:.207)+.208*s.boom-.45*incline*s.boom,district.floor(eye.x,eye.z).y+.22)
      const tunnel=s.d.pass
      if(tunnel&&MountainRoad.shelter(tunnel,eye.x,eye.z)){
       const r=(eye.x-tunnel.mid.x)*tunnel.axis.z-(eye.z-tunnel.mid.z)*tunnel.axis.x
       const roof=tunnel.rise+Math.sqrt(Math.max(0,tunnel.width*tunnel.width-r*r))
       eye.y=Math.min(eye.y,district.floor(eye.x,eye.z).y+roof-.074)
      }
-     pitch=-Math.atan2(eye.y-ground.y-curve-.172,s.boom+.25)+s.seatPitch*.73
+     const lift=reverse?0:.028+.104*(1-smooth(256,448,innerHeight))
+     pitch=-Math.atan2(eye.y-ground.y-curve-(reverse?.172:.133),s.boom+.25)+s.seatPitch*.73-lift
     }else{s.rearYaw=null;s.boom=null}
    }
   }
@@ -656,7 +772,7 @@ const StreetPlay=(()=>{
   if(c)vehicle.update(open,visual.steer??s.steer,s.advance,Math.max(1-day,s.roof),blend>.74,s.speed,c.yaw,hour,s.chassis.brake,s.chassis,blend,dt)
   const f=heading(yaw).transformDirection(matrix).projectOnPlane(camera.up).normalize()
   camera.lookAt(target.clone().add(f).addScaledVector(camera.up,Math.tan(pitch)))
-  if(blend&&!s.chase&&!pressed('KeyQ'))camera.rotateZ((s.chassis.levelRoll-visual.roll)*.59*blend)
+  if(blend&&!s.chase&&!s.lookingBack)camera.rotateZ((s.chassis.levelRoll-visual.roll)*.59*blend)
   // Ease the head into a lateral step and soften the pitch on landing.
   // At walking pace, a stationary character keeps the reference lens.
   const running=smooth(2.75,4.96,StreetUnits.metres*Math.hypot(s.forward,s.strafe))
@@ -666,17 +782,18 @@ const StreetPlay=(()=>{
   s.lean=steady?0:(s.lean||0)+(turn-(s.lean||0))*follow
   const wide=s.driving?3.35*smooth(4.9,21,speed):2.26*running
   s.fovBoost=steady?0:(s.fovBoost||0)+(wide-(s.fovBoost||0))*follow
-  if(!steady){
+  if(!steady&&!s.parking){
    camera.rotateZ(s.lean+.0027*Math.sin(s.steps)*stride*(1-blend))
    camera.rotateX((.00184*Math.sin(2*s.steps-.65)*stride-cushion*.129)*(1-blend))
   }
-  const ratio=innerWidth/innerHeight,view=(ratio<.94?85:s.driving&&!s.chase?71:65)+s.fovBoost
+  const ratio=innerWidth/innerHeight,view=s.parking?(ratio<.94?100:78):(ratio<.94?85:s.driving&&!s.chase?71:65)+s.fovBoost
   if(camera.aspect!==ratio||camera.fov!==view){
    camera.aspect=ratio;camera.fov=view;camera.updateProjectionMatrix()
   }
   camera.updateMatrixWorld(true)
   SurfaceKit.reflectStreet(s)
   sky.update(camera,day);traces.update(s,day,camera)
+  ShoreTrip.render(rig,s)
  }
  function drawMap(s){
   const c=ctx,p=s.driving?s.car:s.rest?{x:s.rest.b.x,z:s.rest.b.z,yaw:s.player.yaw+s.rest.turn}:s.player
@@ -684,6 +801,7 @@ const StreetPlay=(()=>{
   c.setTransform(1,0,0,1,0,0);c.fillStyle='#132a35ec';c.fillRect(0,0,336,336)
   c.translate(168,168);c.scale(scale,scale);c.rotate(pi+p.yaw);c.translate(-p.x,-p.z)
   c.lineCap='round'
+  WaterSkin.minimap(s.d,c,scale)
   for(const b of s.district.sites){
    c.fillStyle=b.park?'#427f62':'#405766'
    c.save();c.translate(b.x,b.z);c.rotate(-Math.atan2(b.ux,b.uz));c.fillRect(-b.r,-b.r,b.r*2,b.r*2);c.restore()
@@ -770,8 +888,9 @@ const StreetPlay=(()=>{
     $('#walkSpeed strong').textContent=speed
     s.hudSpeed=speed
    }
-   if(s.hudGear!==gear||s.hudRoad!==s.chassis.label){
-    $('#walkSpeed small').textContent=s.hudRoad=s.chassis.label
+   const label=!s.parking?s.chassis.label:s.gap==null?'Назад':s.gap<.28?'СТОП':(Math.floor(s.gap*10)/10).toFixed(1).replace('.',',')+' м'
+   if(s.hudGear!==gear||s.hudRoad!==label){
+    $('#walkSpeed small').textContent=s.hudRoad=label
     $('#walkSpeed b').textContent=s.hudGear=gear
     s.mapTime=-1
    }
@@ -779,9 +898,12 @@ const StreetPlay=(()=>{
   if(s.elapsed-s.mapTime<.083)return
   s.mapTime=s.elapsed;drawMap(s)
   const place=$('#walkPlace'),parkedCar=carHere(s)
-  const detail=drive?s.chase?'Внешняя камера':'За рулём':s.onCar?'На машине':s.rest?'На скамейке':gate?E.types[gate.k][0]+' · № '+(gate.index+1):
+  const detail=drive?s.parking?'Камера заднего вида':s.chase?'Внешняя камера':'За рулём':s.onCar?'На машине':s.rest?'На скамейке':gate?E.types[gate.k][0]+' · № '+(gate.index+1):
    parkedCar?'До машины '+Math.round(StreetUnits.metres*Math.hypot(parkedCar.x-s.player.x,parkedCar.z-s.player.z))+' м':'Пешком'
-  if(place.textContent!==detail)place.textContent=detail
+  const timing=s.measure
+  const caption=timing?.running?'Замер · '+Math.ceil((15000-timing.elapsed)/1000)+' с':
+   timing?.until>s.elapsed?timing.fps+' кадр/с · итоги ↗':detail
+  if(place.textContent!==caption)place.textContent=caption
  }
  function reserve(){
   const s=live
@@ -904,8 +1026,10 @@ const StreetPlay=(()=>{
    }
    if(!live)return
   }
+  if(s.shore&&!Rooms.active&&!s.transition&&!dlg.open)ShoreTrip.update(s)
   if(s.hudAt==null||s.elapsed-s.hudAt>.15||s.hudAt>s.elapsed){s.hudAt=s.elapsed;MayorDesk.hud(s)}
   if(Rooms.active){
+   if(s.shore)ShoreTrip.render(rig,null)
    s.elapsed+=dt;Rooms.step(s,dt,pressed)
    if(Rooms.active)return
   }
@@ -945,5 +1069,5 @@ const StreetPlay=(()=>{
   }
   aim(s,dt)
  }
- return {install,open,visit,close,unlock,primeRig,inspectCar:(canvas,hit)=>vehicle.inspect(canvas,hit),eye,localEye,projectWorld,step,reserve,get state(){return live}}
+ return {install,open,shore,measure,sampleFrame,visit,close,unlock,primeRig,inspectCar:(canvas,hit)=>vehicle.inspect(canvas,hit),eye,localEye,projectWorld,step,reserve,get state(){return live}}
 })()
