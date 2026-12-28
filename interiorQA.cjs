@@ -249,12 +249,30 @@ run(async({page,init})=>{
  assert.equal(await page.evaluate(()=>Rooms.active?.g.index),0)
  await tap('#walkReset');await tick(14,40)
  assert.ok(await page.evaluate(()=>!StreetPlay.state.door&&current().lots[0].leafOpen<.01))
- const visits=await page.evaluate(()=>{
-  const out=[]
+ const {visits,warming}=await page.evaluate(async()=>{
   captureTime(false)
-  // Street meshes are lazy too. Two complete passes warm all addresses
-  // and the street views seen on exit. Track owned objects from pass one.
-  for(let cycle=0;cycle<4;cycle++){
+  // A neighbouring tile may replace its countryRing while we are inside.
+  // Let the background queue finish before measuring the street on exit.
+  // Track every room's own disposals even during the warm-up visits.
+  async function finishExit(){
+   for(let i=0;i<96;i++){
+    streetLinks()
+    processJob()
+    if(activeJob){
+     drain(activeJob.iter);activeJob=null
+    }else if(jobsQueue.length)await new Promise(resolve=>setTimeout(resolve,25))
+    else{
+     tickCity(1,1000/30,0)
+     if(!activeJob&&!jobsQueue.length)return
+    }
+   }
+   throw Error('Street streaming did not finish')
+  }
+  const ranges=()=>Array.from(cache.values(),t=>t.range?.geometry.id).join('/')
+  const visits=[]
+  let warming=0
+  for(let cycle=0;cycle<8;cycle++){
+   const start=ranges()
    const row=[]
    for(const i of [2,12,14,0]){
     StreetPlay.visit(i);tickCity(6,1000/30,0)
@@ -271,18 +289,25 @@ run(async({page,init})=>{
     if(owned.size)throw Error('Missing dispose on '+[...owned].map(o=>o.name||o.type||o.constructor.name).join('/'))
     tickCity(2,1000/30,0)
     if(views.length||kit.scene.children.length||kit.points.length||kit.ticks.length||kit.solid.length)throw Error('retained floor')
+    await finishExit()
     sample.push(renderer.info.memory.geometries,renderer.info.memory.textures)
     row.push(sample)
    }
-   out.push(row)
+   // The warm-up condition depends only on terrain identity, never on
+   // the counters being tested. Require four consecutive comparable
+   // passes and fail if the surrounding districts keep rebuilding.
+   if(start!==ranges()){visits.length=0;warming=cycle+1;continue}
+   visits.push(row)
+   if(visits.length===4)return {visits,warming}
   }
-  return out
+  throw Error('Terrain kept changing during interior memory check')
  })
  const after=await mem()
- console.log('round trips',JSON.stringify({before,visits,after}))
+ console.log('round trips',JSON.stringify({before,warming,visits,after}))
  for(const visitsByPass of visits)assert.deepEqual(visitsByPass.map(q=>q[0]),[24,5,11,1])
  for(let i=2;i<visits.length;i++)for(let j=0;j<visits[i].length;j++){
-  // Compare the same address in consecutive rounds as well as actual disposal.
+  // As before, warm the outdoor view at every address once, then
+  // compare the same address in each consecutive measured round.
   const a=visits[i-1][j],b=visits[i][j]
   assert.ok(b[4]<=a[4]&&b[5]<=a[5],JSON.stringify({a,b}))
  }
