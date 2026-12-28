@@ -24,9 +24,11 @@ run(async({page})=>{
  const client=await page.context().newCDPSession(page)
  const hold=async(code,n)=>{
   if(mobile){
-   const box=await page.locator(code==='Space'?'#walkBrake':'#walkPad').boundingBox()
+   const drive=await page.evaluate(()=>StreetPlay.state.driving)
+   if(drive&&code==='KeyS')await hit('#driveMode')
+   const box=await page.locator(!drive?'#walkPad':code==='Space'?'#walkBrake':'#driveGas').boundingBox()
    if(!box)throw Error('Missing '+code)
-   const points=[{x:box.x+box.width/2,y:box.y+box.height*(code==='KeyW'?.13:code==='KeyS'?.87:.5)}]
+   const points=[{x:box.x+box.width/2,y:box.y+box.height*(drive?.5:.245)}]
    await client.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:points})
    await tick(n)
    await client.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]})

@@ -63,9 +63,9 @@ try{
   // Check onboarding step 1 + sound button + orbital clouds
   const ob1=await page.locator('#onboardCard').innerText()
   assert(ob1.includes('Шаг 1/4'), 'Expected onboarding step 1, got: '+ob1)
-  const sndText0=await page.locator('#soundBtn').innerText()
+  const sndText0=await page.locator('#soundBtn').getAttribute('aria-label')
   await page.click('#soundBtn')
-  const sndText1=await page.locator('#soundBtn').innerText()
+  const sndText1=await page.locator('#soundBtn').getAttribute('aria-label')
   assert.notEqual(sndText0,sndText1)
   await page.click('#soundBtn')
 

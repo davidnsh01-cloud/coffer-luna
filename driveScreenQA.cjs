@@ -1,4 +1,4 @@
-// Hold the steering pad across a mountain road. Rotate the viewport,
+// Hold the accelerator across a mountain road. Rotate the viewport,
 // change quality mid-drive and make sure the asphalt and touch controls
 // survive the drawing-buffer changes. No saved profile or physical phone.
 const run=require('./transitHarness.cjs'),assert=require('node:assert/strict')
@@ -18,7 +18,7 @@ run(async({page,init})=>{
    }
    if(width===320&&height===186){
     if(x===280&&y===174)instruments.gear=String(value)
-    if(y===174&&String(value).length>1)instruments.surface=String(value)
+    if(x===259&&y===174)instruments.surface=String(value)
    }
    return text.call(this,value,x,y,...args)
   }
@@ -26,10 +26,10 @@ run(async({page,init})=>{
   document.body.classList.remove('filming')
  })
  const client=await page.context().newCDPSession(page)
- async function stick(on){
-  const pad=await page.locator('#walkPad').boundingBox()
+ async function stick(on,drive=false){
+  const pad=await page.locator(drive?'#driveGas':'#walkPad').boundingBox()
   assert(pad)
-  const touchPoints=on?[{x:pad.x+pad.width/2,y:pad.y+pad.height*.13}]:[]
+  const touchPoints=on?[{x:pad.x+pad.width/2,y:pad.y+pad.height*(drive?.5:.245)}]:[]
   await client.send('Input.dispatchTouchEvent',{type:on?'touchStart':'touchEnd',touchPoints})
  }
  await stick(true);await page.evaluate(()=>tickCity(12,100));await stick(false);await page.evaluate(()=>tickCity(1,50))
@@ -39,7 +39,7 @@ run(async({page,init})=>{
   const s=StreetPlay.state,p=s.d.pass
   if(!s.driving||s.transition)throw Error('Failed touch boarding')
   // Move the newly boarded vehicle to the approach just once. From
-  // here the throttle is operated entirely through the visible stick.
+  // here the throttle is operated entirely through the accelerator.
   const q=p.mid.clone().addScaledVector(p.axis,p.lo-.6)
   const car={x:q.x-p.axis.z*.14,z:q.z+p.axis.x*.14,yaw:Math.atan2(p.axis.x,p.axis.z)}
   Object.assign(s,{car,driving:true,chase:false,speed:1.18,glance:0,steer:0,seatPitch:0,carry:0,boom:null,rearYaw:null})
@@ -85,11 +85,11 @@ run(async({page,init})=>{
   await page.setViewportSize({width,height})
   await page.waitForFunction(([w,h])=>innerWidth===w&&innerHeight===h,[width,height])
   if(switching)await page.locator('#walkQuality').tap()
-  await stick(true)
+  await stick(true,true)
   let row=await page.evaluate(n=>progressCheck(n),n)
   if(i===tests.length-1)for(let k=0;k<170&&row.delta<row.len+.12;k++)row=await page.evaluate(()=>progressCheck(1))
   assert(row.dpr===3&&row.worst<1e-6&&Math.abs(row.size[0]-width*row.scale)<1.01&&Math.abs(row.size[1]-height*row.scale)<1.01)
-  await stick(false)
+  await stick(false,true)
   results.push(row)
   if(out)await page.screenshot({path:out+'/drive-rotation-'+i+'.jpg',quality:90,scale:'css'})
  }

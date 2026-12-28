@@ -9,7 +9,7 @@ run(async({page,init})=>{
  await page.evaluate(()=>{
   const draw=CanvasRenderingContext2D.prototype.fillText
   CanvasRenderingContext2D.prototype.fillText=function(label,x,y,limit){
-   if(this.canvas.width===320&&this.canvas.height===186&&y===174&&label.length>1){
+   if(this.canvas.width===320&&this.canvas.height===186&&x===259&&y===174){
     const size=Math.min(limit||320,this.measureText(label).width)
     const left=this.textAlign==='right'?x-size:this.textAlign==='center'?x-size/2:x
     window.panelRange={label,left,right:left+size,top:y-23,bottom:y}

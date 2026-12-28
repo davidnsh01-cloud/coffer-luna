@@ -175,13 +175,23 @@ function streetDistrict(d){
   const v=Math.max(0,Math.abs(dx*b.ux+dz*b.uz)-b.h)
   return u*u+v*v<=r*r
  }
- function nearCar(x,z,c,r){
+ function nearCar(x,z,c,r,old){
   const sn=Math.sin(c.yaw),cs=Math.cos(c.yaw),a=x-c.x,b=z-c.z
   // Round the four bumper corners, leaving space to walk around the nose.
   const fillet=.024
   const u=Math.max(0,Math.abs(a*cs-b*sn)-form.w*.5+fillet)
   const v=Math.max(0,Math.abs(a*sn+b*cs)-form.l*.5+fillet)
-  return u*u+v*v<(r+fillet)**2
+  const d2=u*u+v*v
+  if(d2>=(r+fillet)**2)return false
+  // A vertical landing can leave just the shoulder overlapping the
+  // parking envelope. Allow strictly outward strides until fully clear.
+  if(old&&d2>=fillet**2){
+   const dx=old.x-c.x,dz=old.z-c.z
+   const across=Math.max(0,Math.abs(dx*cs-dz*sn)-form.w*.5+fillet)
+   const along=Math.max(0,Math.abs(dx*sn+dz*cs)-form.l*.5+fillet)
+   if(d2>across*across+along*along)return false
+  }
+  return true
  }
  const poles=[...(d._fx?.roadPts||[]),...(d.signalLamps||[]).map(s=>s.base)]
  for(const o of d.gridArt?.visible||[])if(!o.buried){
@@ -273,14 +283,14 @@ function streetDistrict(d){
    const n=Math.max(2,Math.ceil(span/radius)+1)
    for(let i=0;i<n;i++){
     const t=(i/(n-1)-.5)*span
-    bodies.push({x:q.x+t*f.x,z:q.z+t*f.z,r:radius})
+    bodies.push({x:q.x+t*f.x,z:q.z+t*f.z,r:radius,vx:f.x*(v.speed||0),vz:f.z*(v.speed||0)})
    }
   }
  }
  function busy(x,z,r,old){
   for(const b of bodies){
    const sq=(x-b.x)**2+(z-b.z)**2
-   if(sq<(r+b.r)**2&&(!old||sq<(old.x-b.x)**2+(old.z-b.z)**2))return true
+   if(sq<(r+b.r)**2&&(!old||sq<(old.x-b.x)**2+(old.z-b.z)**2))return b
   }
   return false
  }
@@ -289,7 +299,7 @@ function streetDistrict(d){
  const shoulders=StreetUnits.local(.227),margin=StreetUnits.local(.232)
  function foot(x,z,car,old){
   if(!inside(x,z)&&(!old||!neighbour(x,z))||walls(x,z,shoulders)||busy(x,z,margin,old))return false
-  if(car&&nearCar(x,z,car,shoulders))return false
+  if(car&&nearCar(x,z,car,shoulders,old))return false
   return pavement(x,z,.14)||waterGap(d,x,z,.18)>.048
  }
  // Resolve in the surface's tangent frame. Axis-only sliding can pin the
@@ -322,11 +332,13 @@ function streetDistrict(d){
   return c!==d.c&&c.r>=0?c:null
  }
  function barrier(x,z,yaw,old){
+  barrier.contact=null
   const sn=Math.sin(yaw),cs=Math.cos(yaw),os=old&&Math.sin(old.yaw),oc=old&&Math.cos(old.yaw)
   for(const t of samples){
    const a=x+t*sn,b=z+t*cs
    if(walls(a,b,form.w*.476,true))return 'solid'
-   if(busy(a,b,form.w*.495,old&&{x:old.x+t*os,z:old.z+t*oc}))return 'traffic'
+   const other=busy(a,b,form.w*.495,old&&{x:old.x+t*os,z:old.z+t*oc})
+   if(other){barrier.contact=other;return 'traffic'}
    if((d.channel||d.lake)&&waterGap(d,a,b,.19)<.12&&!pavement(a,b,.023))return 'water'
   }
   if(!inside(x,z)&&(!old||!neighbour(x,z)))return 'coast'

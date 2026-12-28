@@ -6,6 +6,8 @@ const StreetUnits=(()=>{
  const scale=1.5,metres=7.5*scale
  const local=length=>length/metres
  const speed=v=>Math.round(Math.abs(v)*metres*3.6)
+ const gears=['D1','D2','D3','D4','D5']
+ const gear=(v,frame,reverse)=>v<local(-.15)?'R':v>local(.15)?gears[frame.range||0]:reverse?'R':'P'
  // Roadster mesh is authored in body space. Keep the axles, cabin,
  // headlamps and collision hull in the same coordinate system.
  // Length stays constant. The tyre shoulders and arches (not the
@@ -20,7 +22,7 @@ const StreetUnits=(()=>{
  // A lower roof is shared by the side glass, the panels and driver's eye.
  const cabin=y=>y-.181*Math.max(0,y-.111)
  const car=Object.freeze({body,cross,radius,cabin,w:.2368*cross,l:.466*body,axle:.147*body,track:.097*cross})
- return Object.freeze({scale,metres,local,speed,car,eye,signal,levels})
+ return Object.freeze({scale,metres,local,speed,gear,car,eye,signal,levels})
 })()
 const DrivePhysics=(()=>{
  const {car,metres:meters}=StreetUnits,base=2*car.axle*meters,front=base*.46,rear=base-front,g=9.81
@@ -87,6 +89,25 @@ const DrivePhysics=(()=>{
   f.shock*=Math.exp(-h*6.4)
   f.lock=Math.max(0,f.lock-h)
  }
+ // The road speed sets the range. Separate up/down thresholds stop a
+ // small crest or a momentary lift from hunting between two gears.
+ const up=[8.6,15.6,23.3,31.6],ratio=[516,297,202,151,123]
+ function powertrain(f,h,v,input){
+  const speed=Math.abs(v)
+  let n=f.range||0
+  f.shifting=Math.max(0,(f.shifting||0)-h)
+  if(v<0)n=0
+  else if(!f.shifting){
+   if(speed>up[n])n++
+   else if(n&&speed<up[n-1]*.77)n--
+  }
+  if(n!==(f.range||0))f.shifting=.245
+  f.range=n
+  const opening=Math.abs(input)*(f.shifting>0?.24:1)
+  f.load=(f.load||0)+(opening-(f.load||0))*(1-Math.exp(-h*11))
+  const revs=max(Math.max(832+644*f.load,speed*ratio[n]+246*f.load),810,5650)
+  f.rpm=(f.rpm||832)+(revs-(f.rpm||832))*(1-Math.exp(-h*13))
+ }
  function step(s,h,throttle,turn,brake,hand){
   const d=s.district,c=s.car,f=s.chassis
   let v=s.speed*meters,vy=f.lat,w=f.omega
@@ -110,9 +131,15 @@ const DrivePhysics=(()=>{
   const fy1=-frontMax*Math.tanh(sa*53/frontMax)
   const fy2=-rearMax*Math.tanh(sb*62/rearMax)
   const traction=(f.frontMu+f.rearMu)*.5
-  const resistance=f.rollDrag+.0047*v*v+f.bog*(speed+.096*v*v)
-  const power=throttle>0?6.39/(1+.053*speed):3.36
+  // Partial damage limits performance but always leaves a way home.
+  const damage=max((s.damage||0)/100,0,1)
+  // Preserve the short-throw city response. Taller ratios progressively
+  // reduce drivetrain drag above 50 km/h, where the old car ran out of push.
+  const highway=max((speed-14)/10,0,1)
+  const resistance=f.rollDrag+(.0047-.00354*highway)*v*v+f.bog*(speed+.096*v*v)
+  const power=throttle>0?6.39/(1+(.053-.016*highway)*speed)*(1-.44*damage):3.36
   const input=brake||opposing||throttle<0&&f.reverseDelay?0:throttle
+  powertrain(f,h,v,input)
   let thrust=input*Math.min(power,traction*g*.87)
   const decel=brake?g*traction*.99:opposing?g*traction*.82:hand?4.55*traction:0
   const gripLoss=sn*fy1-vy*w
@@ -122,7 +149,9 @@ const DrivePhysics=(()=>{
   if((brake||!input||hand)&&speed<.12&&Math.abs(thrust)<1.42)next=0
   if(opposing&&v*next<0)next=0
   if(f.lock>0&&Math.sign(input)===f.into)next=0
-  next=max(next,-6.3,26)
+  // Allow coasting down to the damaged limit after a state update.
+  const limit=39-23*damage
+  next=max(next,-6.3,Math.max(limit,v-4.8*h))
   const lateral=fy1*cs+fy2
   const dynamic=max((speed-1.3)/2.65,0,1)
   const lowRate=next*Math.tan(delta)/base
@@ -151,8 +180,9 @@ const DrivePhysics=(()=>{
     }
    }
    if(hit){
+    f.collisionSpeed=Math.hypot(next,side)
     f.into=Math.sign(next);f.lock=.117
-    f.impact=speed
+    f.impact=f.collisionSpeed
     f.shock=Math.min(1,speed*.096)
     f.ax=-Math.sign(next)*Math.min(8,speed*1.6)
     next=side=omega=0
@@ -169,7 +199,7 @@ const DrivePhysics=(()=>{
   suspension(f,h)
  }
  function pause(s){
-  if(s.chassis)Object.assign(s.chassis,{lat:0,omega:0,ax:0,ay:0,brake:false,skid:0,lock:0})
+  if(s.chassis)Object.assign(s.chassis,{lat:0,omega:0,ax:0,ay:0,brake:false,skid:0,lock:0,range:0,load:0,shifting:0,rpm:832})
  }
  return {step,create,suspension,pause,meters,wheels,grip}
 })()

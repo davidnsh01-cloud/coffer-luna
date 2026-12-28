@@ -1,3 +1,22 @@
+// Listening preferences live on this device, separate from city saves.
+const StreetMix=(()=>{
+ const values={car:85,feet:82,outside:80},key='cw-street-levels'
+ const nodes={}
+ function change(k,n,save=true){
+  if(!Object.hasOwn(values,k)||!Number.isFinite(n))return
+  values[k]=Math.max(0,Math.min(100,Math.round(n)))
+  if(nodes[k])nodes[k].gain.setTargetAtTime(values[k]/100,nodes[k].context.currentTime,.026)
+  if(save)try{localStorage.setItem(key,JSON.stringify(values))}catch{}
+ }
+ try{for(const [k,v] of Object.entries(JSON.parse(localStorage.getItem(key)||'{}')))change(k,v,false)}catch{}
+ function connect(ctx,out){
+  for(const k of Object.keys(values)){
+   const node=ctx.createGain();node.gain.value=values[k]/100;node.connect(out);nodes[k]=node
+  }
+  return nodes
+ }
+ return {connect,change,read:k=>values[k]}
+})()
 // One listener, independent of the size of the simulated population.
 // The recording bank is in the standalone file, and is decoded only
 // after the first user gesture. One nearby passing car gets a voice.
@@ -7,16 +26,25 @@ function streetFoley(ctx,master){
  const n=noise.getChannelData(0)
  for(let i=0;i<n.length;i++)n[i]=Math.random()*2-1
  let progress=0,lastTime=-2,lastStep=-1,stepNo=0,nextWalk=0,jumped=false,previous=null
- let impact=0,traffic=null,passRange=0,nextGrit=0,roomCue=0,nextBee=0
+ let traffic=null,passRange=0,nextGrit=0,roomCue=0,nextBee=0
  const events={step:0,land:0}
  const state={events,channels,samples}
+ const buses=StreetMix.connect(ctx,master)
+ const outside=new Set(['grove','drizzle','wind','shore','pass','wheels','room'])
+ // Short, filtered early reflection. One shared send regardless of speed,
+ // lane count or population. No feedback tail after leaving a tunnel.
+ const echo=ctx.createDelay(.12),wall=ctx.createBiquadFilter(),wetSend=ctx.createGain()
+ echo.delayTime.value=.066;wall.type='lowpass';wall.frequency.value=1860
+ wetSend.gain.value=0
+ for(const bus of [buses.feet,buses.car])bus.connect(echo)
+ echo.connect(wall);wall.connect(wetSend);wetSend.connect(master)
  for(const key in bank){
   const s=atob(bank[key]),data=new Uint8Array(s.length)
   for(let i=0;i<s.length;i++)data[i]=s.charCodeAt(i)
   ctx.decodeAudioData(data.buffer).then(b=>{samples[key]=b}).catch(()=>{})
  }
- function bind(gain,p){
-  if(p){gain.connect(p);p.connect(master)}else gain.connect(master)
+ function bind(gain,p,out=master){
+  if(p){gain.connect(p);p.connect(out)}else gain.connect(out)
  }
  function pan(where){
   if(!ctx.createStereoPanner)return null
@@ -35,7 +63,7 @@ function streetFoley(ctx,master){
    const g=ctx.createGain(),eq=ctx.createBiquadFilter(),p=pan(where),node=ctx.createBufferSource()
    eq.type=type;eq.frequency.value=frequency;eq.Q.value=.666
    g.gain.value=0;node.buffer=source;node.loop=true;node.playbackRate.value=rate
-   node.connect(eq);eq.connect(g);bind(g,p);node.start(0,Math.random()*source.duration)
+   node.connect(eq);eq.connect(g);bind(g,p,outside.has(key)?buses.outside:buses.car);node.start(0,Math.random()*source.duration)
    ch={g,p,eq,node};channels.set(key,ch)
   }
   set(ch.g.gain,vol,lag);set(ch.eq.frequency,frequency);set(ch.node.playbackRate,rate,.119)
@@ -53,32 +81,57 @@ function streetFoley(ctx,master){
    channels.delete(key)
   }
  }
- function burst(hz,vol,length,delay=0,x=0,mode='bandpass',q=.81){
+ function burst(hz,vol,length,delay=0,x=0,mode='bandpass',q=.81,out=master){
   const t=ctx.currentTime+delay,b=ctx.createBufferSource(),f=ctx.createBiquadFilter(),g=ctx.createGain()
   b.buffer=noise;f.type=mode;f.frequency.value=hz;f.Q.value=q
   g.gain.setValueAtTime(.00001,t);g.gain.linearRampToValueAtTime(vol,t+Math.min(.014,length*.13))
   g.gain.exponentialRampToValueAtTime(.00001,t+length)
-  b.connect(f);f.connect(g);bind(g,pan(x));b.start(t,Math.random()*.55);b.stop(t+length+.002)
+  b.connect(f);f.connect(g);bind(g,pan(x),out);b.start(t,Math.random()*.55);b.stop(t+length+.002)
  }
- function tap(hz,end,vol,length,delay=0,x=0,kind='sine'){
+ function tap(hz,end,vol,length,delay=0,x=0,kind='sine',out=master){
   const t=ctx.currentTime+delay,o=ctx.createOscillator(),g=ctx.createGain()
   o.type=kind;o.frequency.setValueAtTime(hz,t);o.frequency.exponentialRampToValueAtTime(end,t+length)
   g.gain.setValueAtTime(.00001,t);g.gain.linearRampToValueAtTime(vol,t+.004)
   g.gain.exponentialRampToValueAtTime(.00001,t+length)
-  o.connect(g);bind(g,pan(x));o.start(t);o.stop(t+length+.001)
+  o.connect(g);bind(g,pan(x),out);o.start(t);o.stop(t+length+.001)
  }
- function one(name,vol,delay=0,rate=1){
+ function one(name,vol,delay=0,rate=1,out=master){
   if(!samples[name])return
   const b=ctx.createBufferSource(),g=ctx.createGain()
-  b.buffer=samples[name];g.gain.value=vol;b.playbackRate.value=rate;b.connect(g);g.connect(master)
+  b.buffer=samples[name];g.gain.value=vol;b.playbackRate.value=rate;b.connect(g);g.connect(out)
   b.start(ctx.currentTime+delay)
+ }
+ // Sprite offsets in seconds. The six pairs are cut from distinct takes.
+ const doorCuts={open:[6.318,.681],shut:[7.099,.579],tap:[7.778,.816],crash:[8.694,1.446]}
+ function cut(start,length,gain,rate,x,out,delay=0){
+  if(!samples.streets)return false
+  const b=ctx.createBufferSource(),g=ctx.createGain(),time=ctx.currentTime+delay
+  b.buffer=samples.streets;b.playbackRate.value=rate
+  g.gain.value=gain;b.connect(g);bind(g,pan(x),out)
+  b.start(time,start,length);return true
+ }
+ function autoCut(k,gain,x,rate=1){
+  const [t,len]=doorCuts[k]
+  return cut(t,len,gain,rate,x,buses.car)
  }
  function play(k){
   switch(k){
-   case 'starter':one('ignition',.37);break
-   case 'cab':burst(540,.13,.116,0,.49);tap(700,232,.038,.093,0,.45);burst(232,.152,.45,.071,.56);break
-   case 'latch':tap(139,44,.117,.31);burst(277,.24,.213,.009,-.61);burst(1245,.08,.071,.052,-.52);break
-   case 'glass':burst(768,.056,.479);tap(272,381,.012,.624,0,-.62,'triangle');burst(431,.089,.088,.552);break
+   case 'starter':one('ignition',.32,.078,1,buses.car);break
+   case 'cab':
+    if(!autoCut('open',.49,-.47,1.04))burst(600,.14,.105,0,-.46,'bandpass',.81,buses.car)
+    break
+   case 'latch':
+    autoCut('shut',.61,-.44,.98)
+    tap(106,43,.073,.202,.095,-.28,'sine',buses.car)
+    break
+   case 'scrape':autoCut('tap',.29,.08,1.18);break
+   case 'wreck':autoCut('crash',.71,.04,.91);tap(85,29,.12,.46,0,0,'sine',buses.car);break
+   case 'service':autoCut('open',.27,-.2,1.41);one('ignition',.22,.47,1,buses.car);break
+   case 'glass':
+    burst(768,.056,.479,0,-.56,'bandpass',.81,buses.car)
+    tap(272,381,.012,.624,0,-.62,'triangle',buses.car)
+    burst(431,.089,.088,.552,-.56,'bandpass',.81,buses.car)
+    break
    case 'door':tap(348,102,.072,.166);burst(2447,.089,.097,.028,.31);burst(469,.084,.23,.107);tap(738,481,.006,.26,.109,-.34);break
    case 'sit':burst(1368,.047,.31);tap(187,75,.023,.202,.083);break
    case 'switch':burst(3641,.097,.046);tap(670,192,.036,.053,.029);break
@@ -89,31 +142,28 @@ function streetFoley(ctx,master){
    case 'crate':burst(598,.118,.381);tap(125,62,.081,.235,.034);burst(2214,.069,.112,.128);break
    case 'till':burst(1824,.061,.112);tap(925,919,.031,.16,.018);tap(2577,2511,.013,.31,.022);tap(109,74,.053,.153,.133);break
    case 'radio':burst(1391,.033,.862,0,-.21);tap(821,566,.011,.165,.142);burst(2312,.035,.264,.512);one('shore',.096,.584,1.214);break
-   case 'bump':burst(419,.212,.302);tap(126,39,.127,.268);break
+   case 'bump':autoCut('tap',.54,0,.94);tap(126,39,.105,.268,0,0,'sine',buses.car);break
    case 'gas':burst(2653,.074,.624);burst(909,.064,.339,.168);tap(433,171,.055,.083,.454);break
-   case 'jump':burst(1562,.075,.183);tap(116,191,.021,.103);break
+   case 'jump':burst(1562,.051,.183,0,0,'bandpass',.81,buses.feet);break
    default:return false
   }
   events[k]=(events[k]||0)+1
   return true
  }
  function shoe(surface,gain,wet,hard){
-  const x=(stepNo++%2?1:-1)*.177,v=gain*(.89+.21*Math.random()),w=.9+.22*Math.random()
-  const crunch=['grass','forest','sand','dirt','snow'].includes(surface)
-  const inside=surface==='plank'||surface==='tile'
-  const dry=surface==='snow',wood=surface==='plank'
-  tap((wood?186:hard?116:146)*w,hard?39:59,(crunch?.036:.058)*v,wood?.222:.144,0,x)
-  burst((crunch?944:wood?708:1397)*w,(crunch?.065:.097)*v,.12,0,x)
-  burst((dry?3332:crunch?2796:1774)*w,(crunch?.077:.043)*v,crunch?.268:.174,.038,x)
-  if(inside){
-   tap(wood?232:497,wood?156:442,.017*v,.097,.027,-x)
-   burst(870,.025*v,.171,.076,-x)
-  }else if(dry||surface==='forest'||surface==='dirt'){
-   for(let i=0;i<3;i++)burst(1404+Math.random()*2300,v*.049,.077,.025+i*.024,x,'bandpass',1.86)
-  }else if(wet>.22){
-   burst(3238,wet*.079*v,.336,.012,-x)
-   tap(787,1464,.009*wet,.076,.062,x)
-  }
+  const x=(stepNo%2?1:-1)*.15,v=gain*(.94+.11*Math.random())
+  const n=(stepNo++ + Math.floor(Math.random()*3)*2)%6
+  const soft=['grass','forest','sand','dirt','snow'].includes(surface)
+  const wood=surface==='plank',snow=surface==='snow',tile=surface==='tile',metal=surface==='metal'
+  const pitch=(.95+.11*Math.random())*(hard?.87:wood?.96:tile?1.13:1)
+  const bus=buses.feet
+  const main=cut(.462*n,.362,(soft?.125:metal?.24:.335)*v,pitch,x,bus)
+  if(soft)cut(2.772+.591*n,.491,(snow?.302:surface==='dirt'?.132:.216)*v,pitch*(snow?.82:1.11),x,bus)
+  if(hard||wood||!main)tap(wood?178:119,hard?41:74,v*.057,.161,.048,x,'sine',bus)
+  if(metal){tap(237,110,.052*v,.25,.057,x,'triangle',bus);tap(468,352,.018*v,.19,.066,-x,'sine',bus)}
+  if(tile||wood)cut(.462*n,.362,.046*v,pitch,-x,bus,.065)
+  if(snow||surface==='dirt'||wet>.16&&!wood&&!tile)
+   burst(snow?2926:2345,v*(snow?.084:.085*wet+.027),.231,.064,x,'bandpass',1.23,bus)
   events[hard?'land':'step']++;state.surface=surface
  }
  function walker(s,r,wet){
@@ -127,7 +177,7 @@ function streetFoley(ctx,master){
   if(air||dist<lastStep||dlg.open){lastStep=dist;return}
   const running=!r&&StreetUnits.metres*Math.hypot(s.forward,s.strafe)>3
   if(thump||ms>=nextWalk&&dist-lastStep>=(running?1.16:r?.695:.792)){
-   const kind=r?[1,9,13,33,39].includes(r.k)?'plank':'tile':s.district.contact(s.player.x,s.player.z).kind
+   const kind=s.onCar&&!r?'metal':r?[1,9,13,33,39].includes(r.k)?'plank':'tile':s.district.contact(s.player.x,s.player.z).kind
    shoe(kind,thump?1.58:running?1.18:r?.69:.88,wet,thump)
    lastStep=dist;nextWalk=ms+.125
   }
@@ -136,20 +186,20 @@ function streetFoley(ctx,master){
   const f=s.chassis
   if(!f||!s.driving||s.transition)return
   const speed=Math.abs(s.speed)*StreetUnits.metres,gravel=!['road','curb'].includes(f.surface)
-  const open=s.windows||s.chase,accel=clip(Math.abs(f.ax||0)*.19)
-  const motor=MayorDesk.empty()?0:1
-  const gear=speed<7?1:speed<13?.557:speed<21?.357:.258
-  const rpm=830+speed*gear*337+accel*431
-  const pitch=clip(rpm/1150,.687,3.65)
-  state.rpm=motor*rpm
-  bed('motor',samples.motor,motor*(.228+accel*.113+Math.min(.16,speed*.011)),pitch,1891,0,'lowpass',.116)
-  bed('induction',noise,motor*(.007+.047*accel),1,167*pitch,0,'bandpass')
+  const open=s.windows||s.chase,accel=clip(f.load||0)
+  const motor=MayorDesk.empty()?0:1,rpm=f.rpm||832
+  const load=accel*clip((rpm-1070)/1840)
+  state.rpm=motor*rpm;state.gear=f.range+1||1
+  const cab=open?1.19:1
+  bed('motor',samples.motor,motor*(.245-.116*load),clip(rpm/1150,.69,3.63),open?3000:1420,0,'lowpass',.063)
+  bed('crank',samples.coast,motor*(.126+.058*accel),clip(rpm/1430,.68,3.46),928,0,'lowpass',.074)
+  bed('pull',samples.throttle,motor*cab*(.285*load+.026*clip(speed/14)),clip(rpm/3510,.54,1.64),open?5160:2340,.032,'lowpass',.058)
+  bed('induction',noise,motor*(.005+.037*load),1,122+rpm*.128,0,'bandpass')
   bed('rolling',noise,clip(speed/10)*(.056+.074*wet+(gravel?.076:0)),1,gravel?371:740+speed*15,.061,'bandpass')
   if(wet>.05)bed('spray',noise,.043*clip(speed/6)*wet,1,3187,-.113,'bandpass')
   if(f.skid>.02)bed('slip',noise,Math.min(.138,f.skid*.143),1,882+speed*37,0,'bandpass',.046)
-  if(f.hit&&f.impact>1.1&&ctx.currentTime>impact){play('bump');impact=ctx.currentTime+.72}
   if(gravel&&ctx.currentTime>nextGrit&&speed>1.86){
-   burst(790+900*Math.random(),.044,.072,0,Math.random()-.5)
+   burst(790+900*Math.random(),.044,.072,0,Math.random()-.5,'bandpass',.81,buses.car)
    nextGrit=ctx.currentTime+.109+Math.random()*.263
   }
   if(open)bed('air',noise,clip(speed/13)*.103,1,280+speed*28)
@@ -177,6 +227,8 @@ function streetFoley(ctx,master){
   if(!muted&&s?.ready)walker(s,r,Climate.state.wet)
   if(!muted&&now>=lastTime&&now-lastTime<.053)return
   lastTime=now;progress++;state.rpm=0
+  state.tunnel=muted||r||!s?.ready?0:clip(s.roof||0)
+  set(wetSend.gain,state.tunnel*(s?.driving&&!s.windows&&!s.chase?.149:.307),.14)
   if(muted||!s?.ready||!s.player||!s.district){previous=null;sweep();return}
   const d=s.d,p=s.driving&&s.car?s.car:s.player
   const {wind,rain,wet}=Climate.state

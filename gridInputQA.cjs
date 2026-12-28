@@ -95,7 +95,8 @@ run(async({page,init,save})=>{
   await page.evaluate(()=>{const s=StreetPlay.state;s.player.x=s.car.x+Math.cos(s.car.yaw)*.201;s.player.z=s.car.z-Math.sin(s.car.yaw)*.201;tickCity(2)})
   await tap(221,324);await frame(28)
   assert(await page.evaluate(()=>!!StreetPlay.state.driving))
-  await touch('touchStart',[x+r*.54,y-r*.67]);await frame(8)
+  const center=async sel=>{const b=await page.locator(sel).boundingBox();return [b.x+b.width/2,b.y+b.height/2]}
+  await touch('touchStart',await center('#driveRight'),await center('#driveGas'));await frame(8)
   const car=await metrics()
   assert(car[4]<-.022&&car[3]>0)
   await touch('touchEnd');await shot('car')

@@ -19,10 +19,15 @@ const StreetPlay=(()=>{
    for(const code of touch.values())if(code===k)return 1
    n=Math.max(n,k==='KeyW'?-axis.y:k==='KeyS'?axis.y:k==='KeyA'?-axis.x:k==='KeyD'?axis.x:0)
   }
+  if(codes.includes('ShiftLeft')&&axis.id!==null&&!live?.driving){
+   const reach=Math.max(0,-axis.y)
+   n=Math.max(n,smooth(.54,.94,reach))
+  }
   return n
  }
  function stopStick(){
   axis.x=axis.y=0;axis.id=null
+  hud?.classList.remove('sprinting')
   const pad=$('#walkPad')
   if(pad){pad.classList.remove('active');pad.firstElementChild.style.transform=''}
  }
@@ -33,19 +38,25 @@ const StreetPlay=(()=>{
    const dist=Math.hypot(x,y),range=Math.min(1,dist)
    const gain=Math.pow(Math.max(0,(range-.115)/.885),1.12)/Math.max(.001,dist)
    axis.x=x*gain;axis.y=y*gain
+   hud.classList.toggle('sprinting',axis.y<-.79)
+   if(range>.45)hideRotation()
    const f=axis.r/Math.max(1,dist)
    pad.firstElementChild.style.transform='translate3d('+x*f+'px,'+y*f+'px,0)'
    e.preventDefault()
   }
   pad.onpointerdown=e=>{
-   if(axis.id!==null||!live?.ready)return
+   if(axis.id!==null||!live?.ready||live.driving||live.transition||dlg.open)return
    const box=pad.getBoundingClientRect()
    Object.assign(axis,{id:e.pointerId,cx:box.left+box.width/2,cy:box.top+box.height/2,r:box.width*.342})
    pad.classList.add('active');pad.setPointerCapture(e.pointerId);move(e)
   }
   pad.onpointermove=move
   pad.onpointerup=pad.onlostpointercapture=pad.onpointercancel=e=>{if(e.pointerId===axis.id)stopStick()}
-  window.addEventListener('resize',stopStick)
+  window.addEventListener('resize',()=>{
+   if(!live)return
+   clearTouches()
+   if(innerWidth>innerHeight)hideRotation()
+  })
  }
  const carUser={identity:'local-tour',l:form.l,w:form.w,speed:0},walker={pedestrian:true,w:.115/factor,l:.115/factor}
  const heading=y=>V(Math.sin(y),0,Math.cos(y)),left=y=>V(Math.cos(y),0,-Math.sin(y))
@@ -72,6 +83,14 @@ const StreetPlay=(()=>{
   }
   lens.updateMatrixWorld(true)
  }
+ function hideRotation(){
+  const tip=$('#walkRotate')
+  if(tip&&!tip.hidden)tip.hidden=true
+ }
+ function clearTouches(){
+  touch.clear();handle=null;stopStick()
+  for(const b of hud.querySelectorAll('.down'))b.classList.remove('down')
+ }
  function install(){
   enter=document.createElement('button');enter.id='streetEnter';enter.hidden=true;enter.title='Выйти на улицу · от первого лица'
   enter.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="14" cy="4" r="2"/><path d="M6 12l2-4 5-1 3 5h4M13 7l-2 7 5 3 2 5M11 14l-3 6-4 1"/></svg>На улицу <span>α</span>'
@@ -79,11 +98,19 @@ const StreetPlay=(()=>{
   hud=document.createElement('div');hud.id='streetHud';hud.hidden=true
   hud.innerHTML=`
    <div id="streetLook"></div>
-   <div id="walkTown"><i>SELENE</i><b></b><span></span><small id="walkPlace"></small></div>
+   <div id="walkTown"><i>SELENE</i><b></b><span></span><small id="walkPlace"></small><svg class="tune" viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke-width="1.7" stroke-linecap="round"><path d="M2 6h3m5 0h8M2 14h8m5 0h3"/><circle cx="7.5" cy="6" r="2.35"/><circle cx="12.5" cy="14" r="2.35"/></svg></div>
    <button id="walkLeave">К карте <span class="kb">Esc</span></button>
    <button id="walkReset" title="Вернуться к машине">К старту <span class="kb">R</span></button>
    <canvas id="walkMap" width="336" height="336" role="button" tabindex="0" aria-label="Масштаб карты улиц" title="Масштаб карты · M"></canvas>
-   <div id="walkSpeed" hidden><b>D</b><strong>0</strong> км/ч<small></small></div>
+   <div id="walkSpeed" hidden>
+    <b>D</b><strong>0</strong><span>км/ч</span><small></small>
+    <div id="walkRev" aria-hidden="true"><i></i></div>
+   </div>
+   <button id="walkHealth" title="Кузов и ремонт" hidden><svg viewBox="0 0 24 24"><path d="M3 11l3-7h12l3 7v7H3ZM3 11h18M6 14h2m8 0h2M6 18v2m12-2v2"/></svg><span></span></button>
+   <div id="walkRotate" hidden role="status">
+    <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M6 13A10 10 0 0 1 16 3l-3 4m3-4-5-1m16 17a10 10 0 0 1-10 10l3-4m-3 4 5 1"/><rect x="6" y="10" width="20" height="12" rx="2.5"/><path d="M22 15v2"/></svg>
+    <div><b>Поверни телефон</b><span>Горизонтально удобнее играть</span></div>
+   </div>
    <button id="walkQuality" title="Переключить графику">Графика <b></b><span class="kb">G</span></button>
    <button id="walkCam" hidden>Камера <span class="kb">V</span></button>
    <button id="roomLight" hidden>Свет</button>
@@ -94,8 +121,12 @@ const StreetPlay=(()=>{
    <div id="walkInfo" role="status"></div>
    <button id="walkAct" hidden></button>
    <div id="walkPad" role="group" aria-label="Стик движения" title="Потяни для движения"><i></i></div>
-   <button id="walkJump" hidden>Прыжок</button>
-   <button id="walkBrake" data-motion="ShiftLeft">Бежать</button>`
+    <button id="walkJump" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 11l7-7 7 7M12 4v13M5 21h14"/></svg>Прыжок</button>
+    <button id="driveLeft" class="driveKey direction" aria-label="Поворот налево" data-motion="KeyA" hidden><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <button id="driveRight" class="driveKey direction" aria-label="Поворот направо" data-motion="KeyD" hidden><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+    <button id="driveMode" class="driveKey" aria-label="Переключить на задний ход" hidden>D ⇄ R</button>
+    <button id="walkBrake" class="driveKey pedal" data-motion="Space" hidden><svg viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="3"/><path d="M7 10v4m5-4v4m5-4v4"/></svg>Тормоз</button>
+    <button id="driveGas" class="driveKey pedal" data-motion="Pedal" hidden><svg viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M10 6v12m4-12v12"/></svg><span>Газ</span></button>`
   document.body.append(enter,hud)
   Rooms.install({release,refresh,msg,carModel:()=>vehicle.root,skyAt:(eye,day)=>sky.update(eye,day)})
   installStick($('#walkPad'))
@@ -108,6 +139,14 @@ const StreetPlay=(()=>{
    map.setAttribute('aria-label',live.wideMap?'Приблизить карту улиц':'Отдалить карту улиц')
   }
   $('#walkLeave').onclick=close;$('#walkReset').onclick=()=>Rooms.active?Rooms.leave():reset();$('#walkCam').onclick=()=>{if(Rooms.active)return Rooms.lift();if(live?.driving)live.chase=!live.chase};$('#walkAct').onclick=action
+  $('#walkHealth').onclick=()=>{if(live?.ready)MayorDesk.car()}
+  $('#driveMode').onclick=()=>{
+   if(!live?.driving||live.transition||dlg.open)return
+   if(Math.abs(live.speed)>local(.35)||pressed('Pedal')){msg('Сначала остановись',1.25);return}
+   live.reverse=!live.reverse
+   showRange(live)
+   WorldAudio.play('switch')
+  }
   const jumpButton=$('#walkJump')
   jumpButton.onpointerdown=e=>{e.preventDefault();jump()}
   jumpButton.onclick=e=>{if(!e.detail)jump()}
@@ -121,10 +160,14 @@ const StreetPlay=(()=>{
   hud.onwheel=e=>{if(!e.target.closest('#roomPanel'))e.preventDefault();e.stopPropagation()}
   for(const b of hud.querySelectorAll('[data-motion]')){
    b.onpointerdown=e=>{
-    e.preventDefault();b.setPointerCapture(e.pointerId)
+    if(!live?.ready||!live.driving||live.transition||dlg.open)return
+    e.preventDefault();b.setPointerCapture(e.pointerId);hideRotation()
     touch.set(e.pointerId,b.dataset.motion);b.classList.add('down')
    }
-   b.onlostpointercapture=b.onpointercancel=b.onpointerup=e=>{touch.delete(e.pointerId);b.classList.remove('down')}
+   b.onlostpointercapture=b.onpointercancel=b.onpointerup=e=>{
+    touch.delete(e.pointerId)
+    if(!Array.from(touch.values()).includes(b.dataset.motion))b.classList.remove('down')
+   }
   }
   document.addEventListener('pointerlockchange',()=>{
    const locked=document.pointerLockElement===look
@@ -206,8 +249,7 @@ const StreetPlay=(()=>{
   if(live)release()
  }
  function release(){
-  keys.clear();touch.clear();handle=null;stopStick()
-  for(const b of hud.querySelectorAll('.down'))b.classList.remove('down')
+  keys.clear();clearTouches()
   if(live){live.speed=live.forward=live.strafe=0;DrivePhysics.pause(live)}
  }
  function primeRig(){
@@ -231,6 +273,7 @@ const StreetPlay=(()=>{
   center.copy(currentCell.v);zoom=goal=1580;dirty=true;wakeWorld()
   document.body.classList.add('walking');hud.hidden=false;enter.hidden=true
   $('#walkQuality b').textContent=StreetLens.label
+  $('#walkRotate').hidden=!matchMedia('(pointer:coarse) and (orientation:portrait)').matches
   $('#walkTown b').textContent=nameOf(id)
   $('#walkTown span').textContent='';$('#walkPlace').textContent='';$('#walkInfo').textContent=live.message;$('#walkInfo').hidden=false
   $('#walkKeys').hidden=$('#walkAct').hidden=$('#walkSpeed').hidden=$('#walkCam').hidden=$('#walkJump').hidden=map.hidden=true
@@ -248,7 +291,9 @@ const StreetPlay=(()=>{
   SurfaceKit.reflectStreet(null)
   Rooms.teardown()
   const b=live.before
-  release();live=null;projectWorld();hud.hidden=true
+  release();live=null;projectWorld();hud.hidden=true;hideRotation()
+  hud.classList.remove('driving','impact')
+  for(const b of hud.querySelectorAll('.driveKey,#walkHealth'))b.hidden=true
   scene.remove(rig,sky.dome);scene.fog=b.fog
   document.body.classList.remove('walking')
   if(!handheld&&renderer.getPixelRatio()!==b.dpr)renderer.setPixelRatio(b.dpr)
@@ -265,7 +310,7 @@ const StreetPlay=(()=>{
   if(!slot){close();note('Здесь нет свободного места для прогулки');return}
   release()
   Object.assign(s,slot,{speed:0,steer:0,forward:0,strafe:0,steps:0,glance:0,seatPitch:0,driving:false,
-   chase:false,jump:null,landing:0,transition:null,travel:0,mileage:0,until:0,mapTime:-1,ready:true})
+   chase:false,jump:null,onCar:false,nextImpact:0,hitFlash:0,damage:MayorDesk.wear,landing:0,transition:null,travel:0,mileage:0,until:0,mapTime:-1,ready:true})
   if(s.car&&innerWidth<innerHeight){
    // On narrow screens the nearer bumper takes more space than the far one.
    // Centre the angular extent of the parked car while keeping the same lens.
@@ -290,6 +335,40 @@ const StreetPlay=(()=>{
  }
  // Always resolve take-off and landing on actual walkable ground. A held
  // key cannot repeatedly jump. Gravity and launch speed are specified in SI.
+ // The walkable surface follows the parked body's local axes, the tyre
+ // plane and the model's actual roof line. Reuse the ground solver for
+ // everything else, even during a jump.
+ function deck(s,x,z,pad=0){
+  const c=s.car,f=s.chassis
+  if(!c||!f||s.driving||s.transition)return null
+  const sn=Math.sin(c.yaw),cs=Math.cos(c.yaw),dx=x-c.x,dz=z-c.z
+  const across=dx*cs-dz*sn,along=dx*sn+dz*cs
+  if(Math.abs(across)>form.w*.5+pad||Math.abs(along)>form.l*.5+pad)return null
+  const v=along/form.body
+  const cabin=smooth(-.172,-.114,v)*(1-smooth(.045,.11,v))
+  const top=form.cabin(.109+.099*cabin)*form.cross
+  return f.y+top*Math.cos(f.pitch)*Math.cos(f.roll)+along*Math.sin(f.pitch)+across*Math.sin(f.roll)
+ }
+ function moveWalker(s,p,x,z,h){
+  const car=carHere(s),was=s.onCar,at=was?deck(s,p.x,p.z,local(.08)):null
+  const head=s.jump?.y??at
+  const top=car&&head!=null?deck(s,x,z,local(.24)):null
+  // Keep the shoulder collider until the player's soles clear the car.
+  const off=s.jump?.leaving
+  if(off&&deck(s,p.x,p.z,local(.245))==null)s.jump.leaving=false
+  const clear=was||s.jump&&(s.jump.leaving&&deck(s,x,z,local(.07))==null||top==null&&s.car||top!=null&&head>=top-local(.02))
+  s.district.glide(p,x,z,clear?null:car)
+  const roof=car&&(clear||s.jump)?deck(s,p.x,p.z,local(.075)):null
+  if(was&&roof==null){s.onCar=false;s.jump={y:at??s.walkY,vy:0,leaving:true}}
+  if(!s.jump)return
+  const j=s.jump,g=local(9.81),ground=s.district.floor(p.x,p.z).y
+  const land=roof!=null&&j.y>=roof-local(.025)
+  const floor=land?roof:ground
+  j.y+=h*(j.vy-.5*g*h);j.vy-=g*h
+  if(j.y<=floor&&j.vy<=0){
+   s.jump=null;s.onCar=land;s.walkY=floor;s.landing=.204
+  }
+ }
  function jump(){
   if(Rooms.active)return Rooms.jump()
   if(live?.rest){stand(live);return}
@@ -297,7 +376,9 @@ const StreetPlay=(()=>{
   if(s?.crossing)return
   if(!s?.ready||s.driving||s.jump||s.transition||s.landing>.13||dlg.open)return
   const p=s.player
-  WorldAudio.play('jump');s.jump={y:s.district.floor(p.x,p.z).y,vy:local(3.42)}
+  const platform=s.onCar?deck(s,p.x,p.z,local(.08)):null
+  WorldAudio.play('jump');s.jump={y:platform??s.district.floor(p.x,p.z).y,vy:local(6.02)}
+  s.onCar=false
   s.landing=0
  }
  // The standing point stays on clear ground. Blend the viewpoint onto
@@ -389,9 +470,17 @@ const StreetPlay=(()=>{
    if(!exit){msg('Нужен свободный край дороги');return}
    s.player=exit
   }
-  s.walkY=null;s.glance=s.seatPitch=s.steer=s.speed=s.forward=s.strafe=0;s.chase=false;s.until=0
+  s.onCar=false;s.walkY=null;s.glance=s.seatPitch=s.steer=s.speed=s.forward=s.strafe=0;s.chase=false;s.until=0
   DrivePhysics.pause(s);s.rearYaw=null
   WorldAudio.play('cab');s.transition={entering:!s.driving,age:0}
+ }
+ function showRange(s){
+  const mode=$('#driveMode')
+  mode.textContent=s.reverse?'R ⇄ D':'D ⇄ R'
+  mode.setAttribute('aria-label',s.reverse?'Переключить на передний ход':'Переключить на задний ход')
+  $('#driveGas span').textContent=s.reverse?'Назад':'Газ'
+  hud.classList.toggle('reverse',!!s.reverse)
+  s.hudGear=null
  }
  function refresh(){
   const s=live,drive=s.driving
@@ -401,11 +490,35 @@ const StreetPlay=(()=>{
   $('#walkKeys').innerHTML=hints.map(([k,t])=>'<span><kbd>'+k+'</kbd> '+t+'</span>').join('')
   $('#walkAct').innerHTML='<span class="kb">E · </span>'+(drive?'Выйти':'За руль')
   $('#walkAct').dataset.prompt=''
-  $('#walkPad').setAttribute('aria-label',drive?'Стик руля и газа':'Стик движения')
-  $('#walkBrake').textContent=drive?'Тормоз':'Бежать'
-  $('#walkBrake').dataset.motion=drive?'Space':'ShiftLeft'
+  clearTouches();s.reverse=false;showRange(s)
+  hud.classList.toggle('driving',drive)
+  $('#walkPad').hidden=drive
+  for(const b of hud.querySelectorAll('.driveKey'))b.hidden=!drive
+  $('#walkHealth').hidden=!drive
+  s.hudBody=null
   $('#walkSpeed').hidden=$('#walkCam').hidden=!drive
   $('#walkJump').hidden=drive
+ }
+ function contactEvent(s,hit){
+  const f=s.chassis,other=s.district.barrier.contact
+  if((hit!=='solid'&&hit!=='traffic')||other?.person||s.elapsed<(s.nextImpact||0))return false
+  const sign=f.into||1,c=s.car
+  const projected=other?StreetUnits.metres*(Math.sin(c.yaw)*other.vx+Math.cos(c.yaw)*other.vz)*sign:0
+  // A moving car passing a stationary player must not generate a bill.
+  const speed=Math.min(f.impact*1.36,f.impact-(projected||0))
+  const km=Math.min(sign<0?23:140,Math.round(speed*3.6))
+  if(km<5)return false
+  s.nextImpact=s.elapsed+1.24
+  WorldAudio.play(km>=56?'wreck':km>=13?'bump':'scrape')
+  if(km<13)return false
+  const changed=MayorDesk.accident(sign*km)
+  if(changed){
+   s.damage=MayorDesk.wear
+   s.hitFlash=s.elapsed+.37
+   msg('Удар · '+km+' км/ч · '+(s.damage?'Кузов '+(100-s.damage)+'%':'Проверь кузов'),2.2)
+   return true
+  }
+  return false
  }
  function move(s,h){
   const p=s.player,c=s.car,t=s.transition
@@ -425,30 +538,25 @@ const StreetPlay=(()=>{
     if(s.elapsed-s.rest.start>.32&&Math.hypot(forward,side)>.12)stand(s)
     return
    }
-   const gain=local(pressed('ShiftLeft','ShiftRight')?4.965:2.565)/Math.max(1,Math.hypot(forward,side))
+   const gain=local(2.565+2.4*pressed('ShiftLeft','ShiftRight'))/Math.max(1,Math.hypot(forward,side))
    const response=1-Math.exp(-h*(s.jump?2.9:15))
    s.forward+=(forward*gain-s.forward)*response
    s.strafe+=(side*gain-s.strafe)*response
    const sn=Math.sin(p.yaw),cs=Math.cos(p.yaw),x=p.x+h*(s.forward*sn+s.strafe*cs),z=p.z+h*(s.forward*cs-s.strafe*sn)
    const x0=p.x,z0=p.z
-   s.district.glide(p,x,z,carHere(s))
+   moveWalker(s,p,x,z,h)
    const amount=Math.hypot(p.x-x0,p.z-z0)
    s.travel+=amount
    s.landing=Math.max(0,s.landing-h)
-   if(s.jump){
-    const j=s.jump,g=local(9.81),floor=s.district.floor(p.x,p.z).y
-    j.y+=h*(j.vy-.5*g*h)
-    j.vy-=g*h
-    if(j.y<=floor&&j.vy<=0){
-     s.jump=null;s.walkY=floor;s.landing=.204
-    }
-   }else s.steps+=amount*StreetUnits.metres*2
+   if(!s.jump)s.steps+=amount*StreetUnits.metres*2
    return
   }
   const empty=MayorDesk.empty(),x=c.x,z=c.z
-  DrivePhysics.step(s,h,empty?0:forward,clamp(side+turn,-1,1),empty?1:pressed('Space'),s.handbrake=pressed('ShiftLeft','ShiftRight'))
+  const gas=pressed('Pedal')?(s.reverse?-1:1):forward
+  DrivePhysics.step(s,h,empty?0:gas,clamp(side+turn,-1,1),empty?1:pressed('Space'),s.handbrake=pressed('ShiftLeft','ShiftRight'))
   if(!empty)MayorDesk.travelCost(s,Math.hypot(c.x-x,c.z-z)*StreetUnits.metres)
   const hit=s.chassis.hit
+  if(hit&&contactEvent(s,hit))return
   if(hit&&s.until<s.elapsed){
    const text=hit==='traffic'?'Уступи дорогу':hit==='coast'||hit==='water'?'Здесь вода':hit==='slope'?'Слишком крутой склон':'Препятствие · сдай назад'
    msg(text,1.04)
@@ -488,6 +596,7 @@ const StreetPlay=(()=>{
    s.glance*=Math.exp(-dt*4.5);s.seatPitch*=Math.exp(-dt*4.5)
   }
   const foot=district.floor(p.x,p.z)
+  if(s.onCar)foot.y=deck(s,p.x,p.z,local(.08))??foot.y
   s.walkY=s.walkY==null?foot.y:s.walkY+(foot.y-s.walkY)*(1-Math.exp(-dt*13))
   let eye=foot,yaw=p.yaw,pitch=p.pitch
   const steady=reducedMotion.matches||StreetLens.lite
@@ -636,6 +745,9 @@ const StreetPlay=(()=>{
  }
  function display(s,hour){
   const drive=s.driving,prompt=$('#walkAct'),info=$('#walkInfo')
+  if(s.elapsed>6.4||s.driving||s.transition||s.jump||s.travel>.05)hideRotation()
+  const flash=s.elapsed<s.hitFlash
+  if(s.flashing!==flash){s.flashing=flash;hud.classList.toggle('impact',flash)}
   info.hidden=s.elapsed>=s.until
   if(!info.hidden&&info.textContent!==s.message)info.textContent=s.message
   if(s.rest&&seatTaken(s.rest.b,solarHour(s.d.c.v)))stand(s)
@@ -655,7 +767,17 @@ const StreetPlay=(()=>{
    s.hudMinute=time
   }
   if(drive){
-   const speed=StreetUnits.speed(s.speed),gear=s.speed<local(-.15)?'R':s.speed>local(.15)?'D':'P'
+   const speed=StreetUnits.speed(s.speed),gear=StreetUnits.gear(s.speed,s.chassis,s.reverse)
+   if(s.hudBody!==s.damage){
+    const b=$('#walkHealth')
+    s.hudBody=s.damage;b.querySelector('span').textContent=(100-s.damage)+'%'
+    b.classList.toggle('damaged',s.damage>0)
+    b.setAttribute('aria-label','Кузов '+(100-s.damage)+'%. Состояние и ремонт')
+   }
+   const rev=Math.round((s.chassis.rpm||832)/92)
+   if(s.hudRev!==rev){
+    s.hudRev=rev;$('#walkRev i').style.transform='scaleX('+Math.min(1,rev/60)+')'
+   }
    if(s.hudSpeed!==speed){
     $('#walkSpeed strong').textContent=speed
     s.hudSpeed=speed
@@ -669,7 +791,7 @@ const StreetPlay=(()=>{
   if(s.elapsed-s.mapTime<.083)return
   s.mapTime=s.elapsed;drawMap(s)
   const place=$('#walkPlace'),parkedCar=carHere(s)
-  const detail=drive?s.chase?'Внешняя камера':'За рулём':s.rest?'На скамейке':gate?E.types[gate.k][0]+' · № '+(gate.index+1):
+  const detail=drive?s.chase?'Внешняя камера':'За рулём':s.onCar?'На машине':s.rest?'На скамейке':gate?E.types[gate.k][0]+' · № '+(gate.index+1):
    parkedCar?'До машины '+Math.round(StreetUnits.metres*Math.hypot(parkedCar.x-s.player.x,parkedCar.z-s.player.z))+' м':'Пешком'
   if(place.textContent!==detail)place.textContent=detail
  }
@@ -747,7 +869,7 @@ const StreetPlay=(()=>{
   if(s.driving){
    const f=s.chassis
    for(const k of ['lat','omega','ax','ay','distance','terrainHits','reverseDelay',
-    'brake','pitchV','rollV','heaveV','shock','skid','lock','into','impact'])f[k]=old[k]
+    'brake','pitchV','rollV','heaveV','shock','skid','lock','into','impact','load','range','shifting','rpm'])f[k]=old[k]
    f.y+=old.y-old.height;f.pitch+=old.pitch-old.grade;f.roll+=old.roll-old.bank
    if(prior?.source===p){
     prior.pitch+=f.levelPitch-old.levelPitch
@@ -787,7 +909,7 @@ const StreetPlay=(()=>{
    if(!rig.parent)scene.add(rig,sky.dome)
    scene.fog=sky.fog
    s.district.traffic()
-   if(!resume||!s.driving&&!s.district.foot(s.player.x,s.player.z,s.car)||s.car&&!s.district.wheel(s.car.x,s.car.z,s.car.yaw))reset()
+   if(!resume||!s.driving&&!s.district.foot(s.player.x,s.player.z,s.onCar||s.jump?null:s.car)||s.car&&!s.district.wheel(s.car.x,s.car.z,s.car.yaw))reset()
    else{
     if(!s.driving||!s.chassis)s.chassis=s.car?DrivePhysics.create(s.district,s.car):null
     s.beamAt=null;s.mapTime=-1;s.ready=true
@@ -814,7 +936,7 @@ const StreetPlay=(()=>{
    }
    s.mapTime=-1
   }
-  s.elapsed+=dt;s.advance=0
+  s.elapsed+=dt;s.advance=0;s.damage=MayorDesk.wear
   s.district.traffic()
   if(!s.ready)return
   if(Rooms.advance(s,dt)){

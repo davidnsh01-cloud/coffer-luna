@@ -61,7 +61,7 @@ run(async({page,init})=>{
  await page.evaluate(()=>tickCity(7))
  for(const size of sizes){
   await resize(size)
-  await targets(size,'walk',['#walkPad','#walkJump','#walkLeave','#walkBrake'])
+  await targets(size,'walk',['#walkPad','#walkJump','#walkLeave','#walkQuality'])
  }
  assert.deepEqual(errors,[])
 },{game,mobile:true}).catch(e=>{console.error(e);process.exitCode=1})

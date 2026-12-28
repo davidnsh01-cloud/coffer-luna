@@ -70,4 +70,16 @@ const sender=player=>async(...args)=>{
  assert.deepEqual(loaded.s.players[host].mayor,after.s.players[host].mayor)
  assert.deepEqual(loaded.s.towns[town].properties[j].receipts,after.s.towns[town].properties[j].receipts)
  console.log('PASS simultaneous payment requests, foreign station and visitor fuel persist through restart')
+ const original=loaded.s.players[host].mayor.wallet
+ const hit=await me('mayorImpact',78,0)
+ const estimate=E.life.condition(hit.s.players[host].mayor)
+ assert(estimate.wear>0&&estimate.cost<=12)
+ assert((await cmd('b','mayorRepair','tools',1,city)).error)
+ await stop();await start()
+ assert.deepEqual(E.life.condition((await guest()).s.players[host].mayor),estimate)
+ const both=await Promise.all([cmd('a','mayorRepair','workshop',1),cmd('a','mayorRepair','workshop',1)])
+ assert.equal(both.filter(x=>!x.error).length,1)
+ const m=(await guest()).s.players[host].mayor
+ assert.equal(m.wallet,original-estimate.cost);assert.equal(E.life.condition(m).wear,0)
+ console.log('PASS collision, restart, concurrent repair and guest isolation')
 })().catch(e=>{console.error(e);process.exitCode=1}).finally(stop)

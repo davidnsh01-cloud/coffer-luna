@@ -457,7 +457,7 @@ const Rooms=(()=>{
    r.sitting=null
   }
   p.yaw+=turn*dt*1.92
-  const gain=(press('ShiftLeft','ShiftRight')?3.49:1.883)/Math.max(1,Math.hypot(forward,side))
+  const gain=(1.883+1.607*press('ShiftLeft','ShiftRight'))/Math.max(1,Math.hypot(forward,side))
   const response=1-Math.exp(-dt*14)
   p.forward+=(gain*forward-p.forward)*response
   p.strafe+=(gain*side-p.strafe)*response

@@ -344,9 +344,46 @@ function municipalLife({book,types,graph,network,price,logTx,points,peopleOf,soc
    if(f.auto)for(const order of q)if(checkout(t,a,i,f,m,order.key,true,travel))break
   }
  }
+ // One car belongs to the player across every town. Old saves have no
+ // bodywork entry and stay pristine until the first substantial impact.
+ function condition(m){
+  const b=m?.bodywork,front=b?.front||0,rear=b?.rear||0
+  const wear=Math.min(100,front+rear)
+  return {front,rear,wear,revision:b?.revision||0,cost:Math.ceil(.12*wear)}
+ }
+ function dent(m,speed){
+  const d=condition(m),km=Math.abs(speed)-12
+  if(km<=0||d.wear===100)return 0
+  const wear=Math.min(100-d.wear,Math.max(1,Math.round(km*.27+km*km*.0037)))
+  m.bodywork={front:d.front+(speed>0?wear:0),rear:d.rear+(speed<0?wear:0),revision:d.revision+1}
+  return wear
+ }
+ function vehicleCommand(s,t,m,op,n,k){
+  const d=condition(m)
+  // A replay of a network message cannot charge twice, apply an old
+  // collision after a repair, or repair a different state for a stale price.
+  if(!Number.isSafeInteger(k)||k!==d.revision)return 'Состояние машины изменилось'
+  if(op==='mayorImpact'){
+   if(!Number.isInteger(n)||Math.abs(n)<13||n>141||n< -23||d.wear===100)return 'Проверь скорость удара'
+   dent(m,n);return ''
+  }
+  if(!d.wear)return 'Машина уже в порядке'
+  if(n==='workshop'){
+   if(m.wallet<d.cost)return 'Не хватает личных денег на ремонт'
+   journal(m,t,-d.cost,'Ремонт машины')
+   m.bodywork={front:0,rear:0,revision:d.revision+1}
+  }else if(n==='tools'){
+   if(m.lastFix===(s.epoch||0))return 'Набор инструментов доступен завтра'
+   const front=Math.max(0,d.front-24),rear=Math.max(0,d.rear-Math.max(0,24-d.front))
+   m.bodywork={front,rear,revision:d.revision+1}
+   m.lastFix=s.epoch||0
+  }else return 'Выбери способ ремонта'
+  return ''
+ }
  function command(s,u,p,t,a,op,n,k){
   setupTown(t)
   const m=profile(p,u),item=owned(t,n,u)?t.properties[n]:null,kind=t.lots[Number.isInteger(n)?n:-1]?.[0]
+  if(op==='mayorImpact'||op==='mayorRepair')return vehicleCommand(s,t,m,op,n,k)
   if(op==='mayorShare')return share(t,m,n,k)
   if(op==='mayorStyle'){
    if(!Number.isInteger(n)||n<0||n>=8||!Number.isInteger(k)||k<0||k>=6)return 'Выбери образ и цвет машины'
@@ -460,6 +497,6 @@ function municipalLife({book,types,graph,network,price,logTx,points,peopleOf,soc
   if(!t.properties)return
   for(const i in t.properties)if(trade(t.properties[i].kind))queue(t,a,+i)
  }
- return {goods,retail,pack,wholesale,work,bagLimit,bagSize,buyAt,profile,story,setupTown,motorist,errand,appearance,personal,buy,suggest,capacity,stored,source,ready,command,day,refresh,book}
+ return {goods,retail,pack,wholesale,work,bagLimit,bagSize,buyAt,profile,story,condition,dent,setupTown,motorist,errand,appearance,personal,buy,suggest,capacity,stored,source,ready,command,day,refresh,book}
 }
 if(typeof module!=='undefined')module.exports=municipalLife

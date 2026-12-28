@@ -2,6 +2,8 @@
 // A route is only a local hint. Paid cargo is part of the saved world.
 const MayorDesk=(()=>{
  const life=E.life,book=life.book
+ const inkKey='cw-ui-ink'
+ try{if(localStorage.getItem(inkKey)==='night')document.documentElement.dataset.ink='night'}catch{}
  const purse=()=>me()?.mayor,owner=i=>cur().properties?.[i]?.owner===uid,here=i=>Rooms.active?.g.index===i&&Rooms.active.id===id
  const money=n=>Number(n||0).toLocaleString('ru')+' ◈',sign=n=>(n>0?'+':'')+money(n)
  const esc=s=>String(s).replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]))
@@ -669,11 +671,91 @@ const MayorDesk=(()=>{
  function closeTo(l,i){
   return !!l?.ready&&l.id===id&&!!l.car&&Math.abs(l.speed||0)<StreetUnits.local(.65)&&distance(l,i,true)<(cur().lots[i]?.[0]===34?12:28)&&(l.driving||here(i)||distance(l,i)<24)
  }
+ // The physical encounter is captured at 120 Hz. Only send one signed
+ // impact for that encounter, including when a fuel report is in flight.
+ const dents=[]
+ let reporting=false
+ const preview={}
+ const damage=()=>life.condition(purse()||preview)
+ async function flushDamage(){
+  if(reporting)return
+  reporting=true
+  try{
+   while(dents.length){
+    if(lock){await new Promise(resolve=>setTimeout(resolve,35));continue}
+    const q=dents[0],m=purse()
+    if(!m||q.uid!==uid||m.home!==q.home||damage().wear>=100){dents.shift();continue}
+    // Keep the same revision even after a lost response. A retry must
+    // never apply an impact to a newly repaired car.
+    q.rev??=damage().revision
+    const ok=await send({id:q.home,op:'mayorImpact',n:q.km,k:q.rev})
+    if(!ok&&online&&!q.retried&&damage().revision===q.rev){
+     q.retried=true
+     await new Promise(resolve=>setTimeout(resolve,300))
+     continue
+    }
+    dents.shift()
+   }
+  }finally{
+   reporting=false
+   // The driver can open the workshop before the LAN response arrives.
+   if(dlg.open&&openId===id&&dlg.querySelector('.cdBodywork[data-waiting]')){
+    const warning=dlg.querySelector('.warning')
+    car()
+    if(warning)dlg.prepend(warning)
+   }
+  }
+ }
+ function accident(km){
+  if(Math.abs(km)<13||damage().wear>=100)return false
+  const m=purse()
+  if(!m)life.dent(preview,km)
+  else{
+   dents.push({uid,home:m.home,km})
+   flushDamage()
+  }
+  return true
+ }
+ function workshop(b,m){
+  const c=damage(),h=100-c.wear
+  const status=node(b,'cdBodywork','<div>'+icon('car')+'<strong>Кузов</strong><b>'+h+'%</b></div><meter min="0" low="36" high="69" optimum="100" max="100" value="'+h+'"></meter>')
+  if(reporting||dents.length){
+   status.dataset.waiting=''
+   hint(b,'Сверяем с сервером…')
+   return
+  }
+  if(!c.wear)return
+  const used=m&&m.lastFix===(s.epoch||0)
+  hint(b,(c.front&&c.rear?'Повреждены оба бампера':c.front?'Удар спереди':'Удар сзади')+' · до '+Math.round((39-.23*c.wear)*3.6)+' км/ч. При аварии деньги не списываются.')
+  const fix=async mode=>{
+   if(!m){preview.bodywork=null;dlg.close();WorldAudio.play('service');return}
+   const view=serial
+   if(!dlg.open||pendingTicket===view)return
+   pendingTicket=view
+   try{
+    while(lock&&view===serial&&dlg.open)await new Promise(resolve=>setTimeout(resolve,40))
+    if(view!==serial||!dlg.open)return
+    if(await send({op:'mayorRepair',id:m.home,n:mode,k:c.revision})){
+     WorldAudio.play('service')
+     if(dlg.open&&serial===view)car()
+    }
+   }finally{if(pendingTicket===view)pendingTicket=null}
+  }
+  if(!m){tap(b,'Восстановить машину',()=>fix('free'),'cdPrimary','free');return}
+  const cost=c.cost
+  tap(b,'Ремонт из кошелька · '+cost+' ◈',()=>fix('workshop'),'cdPrimary','repair').disabled=m.wallet<cost
+  tap(b,used?'Инструменты будут завтра':'Починить самому · +'+Math.min(24,c.wear)+'% бесплатно',()=>fix('tools'),'cdSoft','tools').disabled=!!used
+ }
  function car(){
-  if(!purse())return accept()
+  if(!purse()){
+   if(!damage().wear)return accept()
+   const box=shell('Моя машина',null,null,'Пробная поездка')
+   workshop(box,null);return
+  }
   const b=shell('Моя машина',null,main),m=purse(),t=cur(),l=StreetPlay.state,a=E.stats(t,s)
   facts(b,[['Бак',m.fuel.toFixed(2)+' л'],['Пробег',((m.odometer||0)/1000).toFixed(2)+' км']])
   node(b,'cdGauge','<i style="width:'+m.fuel/45*100+'%"></i>')
+  workshop(b,m)
   if(m.cargo||task?.kind==='pickup')delivery(b)
   if(!l)tap(b,'Выйти к машине',()=>{dlg.close();StreetPlay.open()},'cdPrimary','drive')
   else hint(b,l.driving?'Припаркуйся у колонки для заправки.':l.car?'На мини-карте машина отмечена буквой P. Подойди к двери и нажми «За руль».':'Машина осталась в другом городе.')
@@ -1026,9 +1108,25 @@ const MayorDesk=(()=>{
    audio.setAttribute('aria-pressed',String(!WorldAudio.isMuted()))
   }
   paint()
+  const themes=node(b,'cdTheme','<span>Тема</span>')
+  for(const [vm,label] of [['dawn','Фарфор'],['night','Сумерки']]){
+   const button=tap(themes,label,()=>{
+    document.documentElement.dataset.ink=vm
+    try{localStorage.setItem(inkKey,vm)}catch{}
+    for(const el of themes.querySelectorAll('button'))el.setAttribute('aria-pressed',String(button===el))
+   },'','ink-'+vm)
+   button.setAttribute('aria-pressed',String((document.documentElement.dataset.ink||'dawn')===vm))
+  }
+  const mix=node(b,'cdMix')
+  for(const [k,name] of [['car','Машина'],['feet','Шаги'],['outside','Окружение']]){
+   const a=node(mix,'','<span>'+name+'</span><input type="range" min="0" max="100" value="'+StreetMix.read(k)+'"><output>'+StreetMix.read(k)+'%</output>','label')
+   const slider=a.querySelector('input')
+   slider.setAttribute('aria-label',name)
+   slider.oninput=()=>{StreetMix.change(k,+slider.value);a.lastElementChild.value=slider.value+'%'}
+  }
   if(l){
    group(b,'Управление')
-   const keys=handheld?[['Стик','Идти или рулить'],['Свайп','Осмотреться'],['Мини-карта','Масштаб или план этажа'],['Мэр','Личные дела и заказы']]:
+   const keys=handheld?[...(l.driving?[['←  →','Поворот'],['D / R','Смена направления после остановки'],['Педали','Газ и тормоз']]:[['Стик','Слегка — шаг, до края — бег']]),['Свайп','Осмотреться'],['Мини-карта','Масштаб или план этажа'],['Мэр','Личные дела и заказы']]:
     [['WASD',l.driving?'Газ, реверс и руль':'Идти'],['E','Действовать'],['Пробел',l.driving?'Тормозить':'Прыгнуть'],['Shift',l.driving?'Ручной тормоз':'Бежать'],['B','Записная книжка'],['Y','Действие по маршруту'],['M','Мини-карта или план'],['Tab','Захватить или отпустить курсор']]
    if(!handheld&&l.driving)keys.splice(4,0,['N','Окна'],['V','Камера'],['Q','Оглянуться'])
    const area=node(b,'cdControls')
@@ -1418,6 +1516,7 @@ const MayorDesk=(()=>{
   const ro=new ResizeObserver(()=>{if(!canvas.isConnected)ro.disconnect();else draw()})
   ro.observe(canvas)
  }
- return {install,main,almanac,panelData,shopping,nozzle,dispenser,attach,discard,style,property,design,jobs,job,car,ring,register,supply,pipes,hud,pin,trail,routeLine,travelCost,empty,resident,
+ return {install,main,almanac,panelData,shopping,nozzle,dispenser,attach,discard,style,property,design,jobs,job,car,ring,register,supply,pipes,hud,pin,trail,routeLine,travelCost,empty,resident,damage,accident,
+  get wear(){const b=(purse()||preview).bodywork;return b?Math.min(100,b.front+b.rear):0},
   get paint(){return paints[purse()?.paint]||null},get dye(){return dyes[purse()?.look]||null},get skin(){return skinTone(purse()?.look??0)},get hair(){return hairTone(purse()?.look??0)},get task(){return resolve()}}
 })()

@@ -15,7 +15,7 @@ function makeStreetCar(){
   new T.MeshBasicMaterial({vertexColors:true}),
   SurfaceKit.paint(new T.MeshStandardMaterial({vertexColors:true,metalness:.025,roughness:.73,side:T.DoubleSide}),true)]
  const bands=new Map([[body,0],[0x0d4048,1],[0x478784,2],[0x153c3d,1],[0x2c5355,1],[0x214348,1],[0x447574,2],[0x466867,2],[0x213e51,3],[0x152d42,4],[0x284053,3],[0xd68e65,5],[0xe0a078,5],[0xf1b78e,6],[0xe4a57c,5],[0xd89670,5],[0xe9ab7d,5],[0xc28662,7],[0xe3a277,5],[0x362521,8],[0x2b211e,8],[0x32241e,8]])
- const sections=[],rollers=[]
+ const sections=[],rollers=[],crush=[],rearLights=[]
  const store=new Map(),vec=V(),color=new T.Color(),rot=new T.Euler(),matrix=new T.Matrix4(),normals=new T.Matrix3()
  let parent=root
  function part(g,c,x,y,z,rx=0,ry=0,rz=0,m=0){
@@ -437,7 +437,7 @@ function makeStreetCar(){
    painter.fillRect(-2,-115,i%5?3:5,i%5?8:19)
    painter.restore()
    painter.font='bold 23px sans-serif'
-   if(i%5===0)painter.fillText(String(i/5*(q<0?10:1)),Math.sin(a)*79,-Math.cos(a)*79)
+   if(i%5===0)painter.fillText(String(i/5*(q<0?20:1)),Math.sin(a)*79,-Math.cos(a)*79)
   }
   painter.restore()
  }
@@ -542,6 +542,7 @@ function makeStreetCar(){
   const g=new T.BufferGeometry()
   for(const [k,a] of [['position',b.p],['normal',b.n],['color',b.c]])g.setAttribute(k,new T.Float32BufferAttribute(a,3))
   g.setIndex(b.faces)
+  if(group===root)crush.push({pos:g.attributes.position})
   if(b.ranges.length)sections.push({a:g.attributes.color,ranges:b.ranges})
   const mesh=new T.Mesh(g,surfaces[i])
   mesh.castShadow=mesh.receiveShadow=i!==1
@@ -593,7 +594,7 @@ function makeStreetCar(){
  const tailMat=new T.MeshBasicMaterial({color:0xff3621})
  for(const q of [-1,1]){
   const light=new T.Mesh(new T.BoxGeometry(.04,.004,.001),tailMat)
-  light.position.set(q*.078,.084,-.229);root.add(light)
+  light.position.set(q*.078,.084,-.229);root.add(light);rearLights.push(light)
  }
  let spin=0,readout='',navTick=null,appearance='',lower=0
  const mixColor=(t,f)=>new T.Color(t).multiplyScalar(f)
@@ -624,6 +625,39 @@ function makeStreetCar(){
    set.needsUpdate=true
   }
  }
+ // Keep pristine vertices for the nose and tail only. Neither the wheel
+ // pivots nor the cabin and its moving parts are deformed by an impact.
+ let damageStamp=-1
+ function shapePanels(){
+  const damage=MayorDesk.wear
+  if(damage===damageStamp)return
+  damageStamp=damage
+  const d=MayorDesk.damage(),front=Math.sqrt(d.front*.01),rear=Math.sqrt(d.rear*.01)
+  for(const panel of crush){
+   const {pos}=panel
+   if(!panel.raw&&!damage)continue
+   if(!panel.raw){
+    panel.raw=[]
+    for(let i=0;i<pos.count;i++){
+     const z=pos.getZ(i)
+     if(Math.abs(z)>.128)panel.raw.push(i,pos.getX(i),pos.getY(i),z)
+    }
+   }
+   const v=panel.raw
+   for(let j=0;j<v.length;j+=4){
+    const i=v[j],x=v[j+1],y=v[j+2],z=v[j+3]
+    const bend=Math.min(1,(Math.abs(z)-.128)/.098)*(z>0?front:rear)
+    const ridge=Math.sin(82*x+16*z+5*y)
+    const hood=Math.sin((Math.abs(z)-.128)*31)
+    pos.setXYZ(i,x+bend*.0035*ridge,y+bend*(.012*hood+.005*ridge-.006),
+     z-Math.sign(z)*bend*(.028+.009*ridge+.004*Math.sin(201*y)))
+   }
+   pos.needsUpdate=true
+  }
+  frontTag.position.set(.003*front,.055-.004*front,.229-.025*front);frontTag.rotation.z=.13*front
+  tag.position.set(-.002*rear,.071-.005*rear,-.2273+.022*rear);tag.rotation.z=-.17*rear
+  for(const lamp of rearLights)lamp.position.z=-.229+.026*rear
+ }
  const armAxis=V(0,1,0),toward=V()
  function update(angle,steer,distance,night,driver,speed,yaw,hour,braking,frame,blend,dt=1/60){
   const km=StreetUnits.speed(speed)
@@ -634,12 +668,12 @@ function makeStreetCar(){
    ctx.fillStyle='#0e1b22';ctx.fillRect(0,0,288,72)
    ctx.textBaseline='middle';ctx.fillStyle='#bce8e3';ctx.font='500 37px monospace'
    ctx.fillText(clock,14,39);ctx.fillStyle='#577079';ctx.fillRect(139,15,2,42)
-   ctx.fillStyle='#fff5d1';ctx.font='bold 43px monospace';ctx.fillText(String(km).padStart(2,'0'),156,38)
+   ctx.fillStyle='#fff5d1';ctx.font=km>=100?'bold 33px monospace':'bold 43px monospace';ctx.fillText(String(km).padStart(2,'0'),156,38)
    ctx.fillStyle='#afd6cc';ctx.font='500 21px sans-serif';ctx.fillText('км/ч',218,42)
    texture.needsUpdate=true
   }
   const trip=StreetPlay.state
-  applyCharacter();roll(trip?.windows,dt)
+  applyCharacter();shapePanels();roll(trip?.windows,dt)
   if(driver&&navTick!==trip.mapTime){
    navTick=trip.mapTime
    navigation.fillStyle='#182c34';navigation.fillRect(0,0,320,186)
@@ -650,7 +684,7 @@ function makeStreetCar(){
    navigation.fillStyle='#aedbcd';navigation.font='600 26px system-ui'
    navigation.textAlign='right';navigation.fillText(frame.label,259,174,117)
    navigation.textAlign='left';navigation.fillStyle='#577079';navigation.fillRect(269,152,2,25)
-   navigation.fillStyle='#ffbf77';navigation.fillText(speed<StreetUnits.local(-.15)?'R':speed>StreetUnits.local(.15)?'D':'P',280,174)
+   navigation.fillStyle='#ffbf77';navigation.fillText(StreetUnits.gear(speed,frame,trip.reverse),280,174,36)
    mini.needsUpdate=true
   }
   const cabin=driver&&!trip.chase&&!trip.lookingBack
@@ -658,8 +692,8 @@ function makeStreetCar(){
   const narrow=cabin&&innerWidth/innerHeight<.73
   overhead.position.set(narrow?.042:0,narrow?.0065:0,0)
   windshield.uniforms.inside.value=cabin?1:0
-  needles[0].rotation.z=-2.12+Math.min(1,km/80)*4.24
-  needles[1].rotation.z=-1.68+Math.abs(speed)*.96+Math.max(0,frame.ax)*.075
+  needles[0].rotation.z=-2.12+Math.min(1,km/160)*4.24
+  needles[1].rotation.z=-2.12+Math.min(1,(MayorDesk.empty()?0:(frame.rpm||832))/8000)*4.24
   tailMat.color.setHex(braking?0xffb097:night>.5?0xff6247:0xb71a12)
   door.rotation.y=-angle*1.18
   // Camera looks down +Z. Local +X is the driver's left, so the

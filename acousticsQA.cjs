@@ -28,7 +28,7 @@ run(async({page,init})=>{
   return {events,through,rpm,surface,peak:Math.max(...levels.map(Math.abs)),tracks:Object.fromEntries(Array.from(channels,([name,t])=>[name,t.vol]))}
  },duration)
  await page.evaluate(()=>tickCity(6))
- await page.waitForFunction(()=>Object.keys(WorldAudio.state?.samples||{}).length===5,null,{polling:80,timeout:10000})
+ await page.waitForFunction(()=>['grove','drizzle','shore','ignition','motor','streets','coast','throttle'].every(k=>WorldAudio.state?.samples[k]),null,{polling:80,timeout:10000})
  const start=await tick(2)
  await page.keyboard.down('w')
  const steps=await tick(10)
