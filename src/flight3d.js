@@ -145,7 +145,7 @@ let launchSky=null,skyStars=null,planetMesh=null,atmoMesh=null,planetBodyKind=''
 let terrainGroup=null,terrainMesh=null,padGroup=null,cloudGroup=null,terrainBodyKind=''
 let shipFrame=null,shipGroup=null,shipSig='',shipMeta=null
 let debrisMap=new Map(),puffs=[],lastDebrisCount=0,lastDebrisTime=-1,exhaustAcc=0
-let camYaw=.32,camPitch=.16,camDist=34,camDistCur=34,portRange=86,lastW=0,lastH=0,lastDpr=0
+let camYaw=.32,camPitch=.16,camDist=34,camDistCur=34,portView=.34,portRange=86,lastW=0,lastH=0,lastDpr=0
 let planetTextures={},terrainTextures={},glowTex=null,smokeTex=null,cloudTex=null,earthCloudTex=null,metalTex=null,metalDarkTex=null,concreteTex=null
 const MAP_SCALE=1e-5,MAX_TRAJ_PTS=220
 let mapScene=null,mapCam=null,mapStars=null,mapEarth=null,mapMoon=null,mapMoonSoi=null,mapMoonOrbit=null
@@ -163,7 +163,7 @@ const _vU=new T.Vector3(),_vN=new T.Vector3(),_vE=new T.Vector3(),_vRefZ=new T.V
 const _vThr=new T.Vector3(),_vVel=new T.Vector3(),_mBasis=new T.Matrix4()
 const _qFrame=new T.Quaternion(),_qFrameInv=new T.Quaternion(),_qCraft=new T.Quaternion(),_qLocal=new T.Quaternion()
 const _qHome=new T.Quaternion(),_qPlanetSpin=new T.Quaternion(),_ePlanet=new T.Euler(0,0,0,'XYZ'),_vUpY=new T.Vector3(0,1,0),_vHome=new T.Vector3(),_vSunLocal=new T.Vector3()
-let homeCellId=null,homeLocalR=1,homeAnchor=null,terrainSite='',portCamera=false,freeCamera=false
+let homeCellId=null,homeLocalR=1,homeAnchor=null,terrainSite='',portCamera=false,freeCamera=false,nozzleView=false
 const warmSun=new T.Color(0xffc080),highSun=new T.Color(0xfff6e0),blueDusk=new T.Color(0x0b1731)
 
 function getGlowTex(){
@@ -262,7 +262,7 @@ function plume(color,opacity,vacuum=false){
    void main(){
     float u=mix(st.y,1.-st.y,flip);
     float limb=smoothstep(.02,.762,abs(dot(normalize(facing),normalize(pos))));
-    float glow=pow(1.-smoothstep(.013,1.,u),1.6);
+    float glow=pow(max(0.,1.-smoothstep(.013,1.,u)),1.6);
     float jets=.86+.14*sin(u*31.+2.*sin(st.x*18.84956));
     gl_FragColor=vec4(ink,alpha*limb*glow*jets);
     #include <colorspace_fragment>
@@ -310,7 +310,7 @@ let pal=kind==='mars'?[[162,74,42],[204,108,68],[122,52,28]]:
   kind==='moon'?[[120,126,136],[152,158,168],[88,94,104]]:
   kind==='venus'?[[188,144,68],[224,178,94],[150,112,52]]:
   kind==='rock'?[[134,124,114],[164,152,140],[98,90,84]]:
-  [[96,144,82],[124,166,98],[70,114,66]]
+  [[129,145,130],[150,157,132],[95,120,113]]
 for(let j=0;j<256;j++)for(let i=0;i<256;i++){
 let u=i/256,v=j/256
 let n=per(u,v,8,3)*.45+per(u,v,16,7)*.3+per(u,v,32,11)*.16+per(u,v,64,19)*.09
@@ -348,7 +348,7 @@ function warmSkins(){
        c.width=bmp.width;c.height=bmp.height;c.getContext('2d').drawImage(bmp,0,0)
        const tex=new T.CanvasTexture(c)
        tex.colorSpace=T.SRGBColorSpace;tex.wrapS=T.RepeatWrapping
-       tex.userData.rocky=['rock','mars','moon'].includes(kind)
+       tex.userData.rocky=['rock','mars','moon'].includes(kind);tex.userData.lunar=kind==='moon'
        planetTextures[kind]=tex
       }
      }finally{bmp.close();next()}
@@ -417,7 +417,51 @@ let k=Math.floor(t),f=t-k,ice=kind==='mars'?cl((polar+.2*a-.83)*14,0,1):0
 for(let j=0;j<3;j++)d[i+j]=((1-f)*colors[k][j]+f*colors[k+1][j])*(1-ice)+ice*(240+j*6)
 d[i+3]=255}
 g.putImageData(out,0,0)
-if(!gas)for(let i=0;i<(kind==='mars'?85:460);i++){
+// Lunara. Old lava plains cross the noisy highlands. Make a height
+// field for each impact, then light the crater walls at a grazing angle.
+// Longitude wraps and the stamps shrink with latitude on the sphere.
+if(kind==='moon'){
+ const inv=1/512,cos=Math.cos,sin=Math.sin,pi=Math.PI
+ const shade=new Float32Array(1024*512)
+ for(let y=0;y<512;y++)for(let x=0;x<1024;x++){
+  const i=y*1024+x
+  const warp=sample(x*2,y*2),broad=sample(x+Math.round(warp*27),y)
+  const detail=sample(x*5,y*5),grain=sample(x*12,y*12)
+  const plains=cl((-.014-broad+.024*detail)*9,0,1)
+  shade[i]=174+19*broad+39*warp+34*detail+23*grain+16*(rand()-.5)-56*plains
+ }
+ for(let k=0;k<7800;k++){
+  const large=k<60,cy=Math.round(256+Math.asin(1-2*rand())*154)
+  const cx=rand()*1024,r=large?7+rand()**2*20:.58+rand()**7*5.3
+  const s=Math.max(.18,sin(pi*cy*inv)),rim=large?.076:.14
+  const bright=.42+rand()*.72,extent=large&&k%7===0?2.74:1.36
+  const phase=rand()*pi*2
+  for(let y=Math.max(0,Math.floor(cy-r*extent));y<=Math.min(511,cy+r*extent);y++){
+   const v=(y-cy)/r
+   for(let ix=Math.floor(cx-r*extent/s);ix<=cx+r*extent/s;ix++){
+    const u=(ix-cx)*s/r,x=ix&1023,b=y*1024+x
+    const dist=Math.sqrt(u*u+v*v),d=dist*(1+sample(x*9,y*9)*.17)
+    if(d>extent)continue
+    const sunward=(u*.88-v*.47)/(dist+.001)
+    const slope=cl(1-Math.abs(d-.735)/.225,0,1)
+    const crown=Math.max(0,1-Math.abs(1-d)/rim)
+    const outer=cl(1-Math.abs(1.1-d)/.21,0,1)
+    let l=(sunward*62-13)*slope+crown*26+(5-sunward*21)*outer-(d<.82?14:0)
+    if(large&&d<.21)l+=(.21-d)*137
+    if(extent>2&&d>1){
+     const a=Math.atan2(v,u)
+     l+=Math.pow(Math.max(0,cos(18*a+phase)),9)*(1+sin(a*59))*(extent-d)*10
+    }
+    shade[b]+=l*bright
+   }
+  }
+ }
+ for(let i=0;i<shade.length;i++){
+  const u=4*i,l=shade[i]
+  d[u]=l*1.008;d[u+1]=l;d[u+2]=l*.98+6
+ }
+ g.putImageData(out,0,0)
+}else if(!gas)for(let i=0;i<(kind==='mars'?85:460);i++){
 let r=1+Math.pow(rand(),5)*19,x=rand()*1024,y=30+rand()*452
 for(let u of [x,x-1024,x+1024]){
 if(u+r<0||u-r>1024)continue
@@ -426,7 +470,7 @@ let grad=g.createRadialGradient(u,y,0,u,y,r)
 g.fillStyle=grad;g.fillRect(u-r,y-r,r*2,r*2)}}
 if(worker)return g.canvas.transferToImageBitmap()
 let tex=new T.CanvasTexture(g.canvas);tex.colorSpace=T.SRGBColorSpace;tex.wrapS=T.RepeatWrapping
-tex.userData.rocky=!gas
+tex.userData.rocky=!gas;tex.userData.lunar=kind==='moon'
 return tex}
 function worldModel(tex){
 let rocky=tex.userData.rocky
@@ -438,6 +482,10 @@ let x=pos.getX(i),y=pos.getY(i),z=pos.getZ(i)
 let h=.004*Math.sin(x*17+y*11)*Math.cos(z*23-y*18)+.002*Math.sin(z*53+x*39)
 pos.setXYZ(i,x*(1+h),y*(1+h),z*(1+h))}
 geo.computeVertexNormals()}
+if(tex.userData.lunar){
+ const material=new T.MeshStandardMaterial({map:tex,color:0xe8e5e3,roughness:1,bumpMap:tex,bumpScale:.0024,emissiveMap:tex,emissive:0x23283a})
+ return new T.Mesh(geo,material)
+}
 return new T.Mesh(geo,new T.MeshStandardMaterial({map:tex,roughness:.93,emissiveMap:tex,emissive:0x464964,...(rocky?{bumpMap:tex,bumpScale:.003,flatShading:true}:{})}))}
 function solarModel(radius){
 let mat=new T.ShaderMaterial({uniforms:{phase:{value:0}},vertexShader:`
@@ -846,136 +894,11 @@ if(obj.material){let mats=Array.isArray(obj.material)?obj.material:[obj.material
 
 function disposeGroupGeos(g){
 if(!g)return
-g.traverse(obj=>{if(obj.geometry)try{obj.geometry.dispose()}catch{}})}
+g.traverse(obj=>{if(obj.material?.userData?.rocketTransient)obj.material.dispose();if(obj.geometry&&!obj.isSprite)try{obj.geometry.dispose()}catch{}})}
 
 function buildRocketGroup(parts,opts={}){
-let P=E.partById||{},CELL=E.CELL_M||.85,M=getMats(),gTex=getGlowTex()
-let getGz=(it,d)=>it.length>=4&&it[3]!=null?it[3]:-(d.w*.5)
-let minX=1e9,maxX=-1e9,minY=1e9,maxY=-1e9,minZ=1e9,maxZ=-1e9,chutePt=null
-for(let it of parts){let d=P[it[0]];if(!d)continue;let gz=getGz(it,d);minX=Math.min(minX,it[1]);maxX=Math.max(maxX,it[1]+d.w);minY=Math.min(minY,it[2]);maxY=Math.max(maxY,it[2]+d.h);minZ=Math.min(minZ,gz);maxZ=Math.max(maxZ,gz+d.w);if(it[0]==='chute')chutePt=it}
-if(!isFinite(minX))return null
-let cx=opts.pivotX!=null?opts.pivotX:(minX+maxX)*.5,cy=opts.pivotY!=null?opts.pivotY:(minY+maxY)*.5,cz=opts.pivotZ!=null?opts.pivotZ:(minZ+maxZ)*.5
-let grp=new T.Group(),engines=[],legs=[]
-let to3d=(gx,gy,gz,w,h)=>[(gx+w*.5-cx)*CELL,-(gy+h*.5-cy)*CELL,(gz+w*.5-cz)*CELL]
-let addPartNode=(idx,px,py,pz)=>{let pn=new T.Group();pn.position.set(px,py,pz);pn.userData.partIdx=idx;grp.add(pn);return pn}
-
-for(let idx=0;idx<parts.length;idx++){
-let item=parts[idx],id=item[0],gx=item[1],gy=item[2],def=P[id];if(!def)continue
-let gz=getGz(item,def),w=def.w*CELL,h=def.h*CELL,r=w*.5,[px,py,pz]=to3d(gx,gy,gz,def.w,def.h)
-let pn=addPartNode(idx,px,py,pz)
-if(id==='pod'){
-let body=new T.Mesh(new T.CylinderGeometry(r*.38,r*.98,h*.84,20),M.pod);body.position.set(0,h*.08,0);pn.add(body)
-let cap=new T.Mesh(new T.CylinderGeometry(r*.24,r*.38,h*.1,16),M.metal);cap.position.set(0,h*.48,0);pn.add(cap)
-let hs=new T.Mesh(new T.CylinderGeometry(r,r*.96,h*.16,20),M.nozzle);hs.position.set(0,-h*.42,0);pn.add(hs)
-let win=new T.Mesh(new T.BoxGeometry(w*.28,h*.22,r*.2),M.glass);win.position.set(0,h*.1,r*.66);pn.add(win)
-}else if(id==='chute'){
-let body=new T.Mesh(new T.CylinderGeometry(r*.36,r*.84,h*.8,16),M.metal);body.position.set(0,h*.1,0);pn.add(body)
-let rim=new T.Mesh(new T.CylinderGeometry(r*.86,r*.86,h*.2,16),M.nozzle);rim.position.set(0,-h*.4,0);pn.add(rim)
-}else if(id==='cone'){
-let cone=new T.Mesh(new T.ConeGeometry(r*.98,h,20),M.metal);pn.add(cone)
-let rim=new T.Mesh(new T.CylinderGeometry(r*1.01,r*1.01,h*.14,20),M.metalDark);rim.position.set(0,-h*.43,0);pn.add(rim)
-}else if(def.cat==='tanks'){
-if(!M.livery){
-let c=document.createElement('canvas');c.width=1024;c.height=512
-let ctx=c.getContext('2d');ctx.drawImage(M.metal.map.image,0,0,1024,512)
-ctx.fillStyle='#163345';ctx.fillRect(0,60,1024,36);ctx.fillRect(0,445,1024,13)
-ctx.fillStyle='#00a58c';ctx.fillRect(0,96,1024,11)
-for(let i=0;i<16;i++){ctx.fillStyle=i%2?'#253442':'#f2f5fc';ctx.fillRect(64*i,385,64,58)}
-ctx.fillStyle='#173349';ctx.textAlign='center';ctx.font='bold 46px Arial'
-for(let x of [0,256,512,768])ctx.fillText('SELENE',x,198)
-let map=new T.CanvasTexture(c);map.colorSpace=T.SRGBColorSpace
-M.livery=new T.MeshStandardMaterial({map,roughness:.38,metalness:.24})}
-let tank=new T.Mesh(new T.CylinderGeometry(r*.98,r*.98,h,28),M.livery);pn.add(tank)
-for(let x of [-1,1]){let line=new T.Mesh(new T.CylinderGeometry(.042,.042,h,6),M.metalDark);line.position.x=x*r;pn.add(line)}
-for(let off of [-h*.48,h*.48]){let ring=new T.Mesh(new T.CylinderGeometry(r*1.01,r*1.01,Math.max(.08,CELL*.12),22),M.metalDark);ring.position.set(0,off,0);pn.add(ring)}
-if(id==='t_hd'||id==='t_xl'){let band=new T.Mesh(new T.CylinderGeometry(r*1.01,r*1.01,h*.1,22),M.nozzle);band.position.set(0,h*.36,0);pn.add(band)}
-}else if(id==='sep_2'||id==='sep_4'){
-let ring=new T.Mesh(new T.CylinderGeometry(r*1.02,r*1.02,h,22),M.shroud);pn.add(ring)
-let band=new T.Mesh(new T.CylinderGeometry(r*1.04,r*1.04,h*.22,22),M.nozzle);pn.add(band)
-}else if(id==='sep_r'){
-if(Math.abs(pz)>Math.abs(px))pn.rotation.y=pz>=0?-Math.PI*.5:Math.PI*.5
-let clampM=new T.Mesh(new T.BoxGeometry(w*1.12,h*.2,CELL*.42),M.nozzle);clampM.position.set(0,h*.28,0);pn.add(clampM)
-let clampB=clampM.clone();clampB.position.set(0,-h*.28,0);pn.add(clampB)
-let bar=new T.Mesh(new T.BoxGeometry(w*.72,h*.28,CELL*.36),M.amber);pn.add(bar)
-}else if(id==='legs'){
-let outYaw=Math.hypot(px,pz)>.01?Math.atan2(-pz,px):((gx+def.w*.5-cx)<0?Math.PI:0)
-pn.rotation.y=outYaw
-for(let sign of [-1,1]){
-let bracket=new T.Mesh(new T.BoxGeometry(w*.47,h*.105,w*.29),M.amber)
-bracket.position.set(-w*.32,h*.29*sign,0);pn.add(bracket)}
-let hinge=new T.Group();hinge.position.set(-w*.22,-h*.42,0)
-let legBox=new T.Mesh(new T.BoxGeometry(w*.34,h*.88,w*.34),M.metalDark);pn.add(legBox)
-// Fold against the tank, then swing out and down. The centre of each
-// pad ends one half-thickness above the same local floor as the terrain.
-const padH=CELL*.12,down=cl((maxY-gy-def.h*.92)*CELL+.45-padH*.5,h*.52,h*1.6)
-const reach=h*.89,span=Math.hypot(reach,down),open=-Math.atan2(reach,-down)
-const beam=new T.Group()
-hinge.add(beam)
-const strut=new T.Mesh(new T.CylinderGeometry(CELL*.062,CELL*.085,1,9),M.metal)
-strut.position.y=.5;beam.add(strut)
-const sleeve=new T.Mesh(new T.CylinderGeometry(CELL*.102,CELL*.11,.48,10),M.shroud)
-sleeve.position.y=.24;beam.add(sleeve)
-const band=new T.Mesh(new T.CylinderGeometry(CELL*.11,CELL*.11,.055,10),M.amber)
-band.position.y=.466;beam.add(band)
-beam.scale.y=h*.85
-const foot=new T.Mesh(new T.CylinderGeometry(CELL*.22,CELL*.36,padH,12),M.nozzle)
-foot.name='Landing foot';foot.position.y=h*.85;hinge.add(foot)
-pn.add(hinge);legs.push({pivot:hinge,beam,foot,span,open,h})
-}else if(id==='drill_s'||id==='drill_l'){
-let boxM=new T.Mesh(new T.CylinderGeometry(r*.92,r*.92,h*.74,16),M.metalDark);boxM.position.set(0,h*.12,0);pn.add(boxM)
-let stripe=new T.Mesh(new T.CylinderGeometry(r*.95,r*.95,h*.2,16),id==='drill_l'?M.drillOff:M.drillOn);stripe.position.set(0,h*.22,0);pn.add(stripe)
-let adapter=new T.Mesh(new T.CylinderGeometry(r*.92,r*.82,h*.27,24),M.shroud)
-adapter.position.y=-h*.37;pn.add(adapter)
-for(let j=0;j<8;j++){
-let rib=new T.Mesh(new T.BoxGeometry(.062,h*.26,.062),M.amber)
-rib.position.set(Math.cos(j*Math.PI/4)*r*.88,-h*.37,Math.sin(j*Math.PI/4)*r*.88);pn.add(rib)}
-let aug=new T.Mesh(new T.ConeGeometry(CELL*.28,h*.45,10),M.metal);aug.rotation.x=Math.PI;aug.position.set(0,-h*.45,0);pn.add(aug)
-}else if(def.cat==='engines'){
-let topY=h*.35,pivot=new T.Group();pivot.position.set(0,topY,0)
-let collar=new T.Mesh(new T.CylinderGeometry(r*.72,r*.78,h*.22,16),M.metalDark);collar.position.set(0,-h*.1,0);pivot.add(collar)
-let makeBell=(bx,bw)=>{
-let bGeo=new T.CylinderGeometry(bw*.26,bw*.48,h*.78,16,1,false)
-let bell=new T.Mesh(bGeo,M.nozzle);bell.position.set(bx,-h*.54,0);pivot.add(bell);let lip=new T.Mesh(new T.CylinderGeometry(bw*.479,bw*.49,h*.045,16),M.amber);lip.position.set(bx,-h*.91,0);pivot.add(lip)
-let fg=new T.Group()
-let throat=new T.Mesh(new T.CircleGeometry(bw*.42,14),M.throat);throat.rotation.x=Math.PI*.5;throat.position.set(0,-h*.02,0);fg.add(throat)
-let sheath=new T.Mesh(new T.ConeGeometry(bw*.58,h*3.6,14,1,true),M.flameOut);sheath.rotation.x=Math.PI;sheath.position.set(0,-h*1.8,0);fg.add(sheath)
-let mid=new T.Mesh(new T.ConeGeometry(bw*.36,h*2.5,12,1,true),M.flameMid);mid.rotation.x=Math.PI;mid.position.set(0,-h*1.25,0);fg.add(mid)
-let core=new T.Mesh(new T.ConeGeometry(bw*.28,h*1.92,16,1,true),M.flameCore);core.rotation.x=Math.PI;core.position.set(0,-h*.96,0);fg.add(core)
-let vacCone=new T.Mesh(new T.CylinderGeometry(bw*.424,bw*1.28,h*5.62,28,1,true),M.flameVac);vacCone.position.set(0,-h*2.81,0);vacCone.visible=false;fg.add(vacCone)
-let diamonds=[]
-if(gTex){
-for(let di of [0,1,2]){
-let dm=new T.Sprite(new T.SpriteMaterial({map:gTex,color:0xffe5aa,blending:T.AdditiveBlending,transparent:true,opacity:.88-di*.22,depthWrite:false}))
-dm.position.set(0,-h*(.68+di*.72),0);let s=bw*(1.15-di*.22);dm.scale.set(s,s*1.25,1);fg.add(dm);diamonds.push(dm)}}
-fg.position.set(bx,-h*.92,0);fg.visible=false;pivot.add(fg)
-return {fg,sheath,mid,core,vacCone,diamonds}}
-let flames=id==='e_heavy'?[makeBell(-w*.22,w*.44),makeBell(w*.22,w*.44)]:[makeBell(0,w*(id==='e_tiny'?.56:.76))]
-pn.add(pivot);engines.push({pivot,flames,key:id+':'+gx+':'+gy+':'+gz})}
-pn.traverse(o=>{o.userData.partIdx=idx})}
-
-for(let sep of parts){
-if(sep[0]!=='sep_2'&&sep[0]!=='sep_4')continue
-let sDef=P[sep[0]],sx1=sep[1],sx2=sx1+sDef.w,sy1=sep[2],sz1=getGz(sep,sDef),sz2=sz1+sDef.w,eng=null
-for(let p of parts){let ed=P[p[0]];if(!ed||ed.cat!=='engines')continue;let pz1=getGz(p,ed);if(p[2]+ed.h===sy1&&Math.min(p[1]+ed.w,sx2)>Math.max(p[1],sx1)&&Math.min(pz1+ed.w,sz2)>Math.max(pz1,sz1)){eng=p;break}}
-if(!eng)continue
-let shH=(sy1-eng[2])*CELL,[px,py,pz]=to3d(sx1,eng[2],sz1,sDef.w,sy1-eng[2])
-let sleeve=new T.Mesh(new T.CylinderGeometry(sDef.w*CELL*.5*1.015,sDef.w*CELL*.5*1.015,shH,22),M.shroud)
-sleeve.position.set(px,py,pz);grp.add(sleeve)}
-
-let chuteGrp=new T.Group(),chZ=chutePt?(getGz(chutePt,P[chutePt[0]]||{w:2})+1-cz)*CELL:0
-let chY=(cy-(chutePt?chutePt[2]:minY))*CELL
-chuteGrp.position.set(chutePt?(chutePt[1]+1-cx)*CELL:0,chY,chZ);chuteGrp.visible=false
-let dome=new T.Mesh(new T.SphereGeometry(3.2,16,10,0,tau,0,Math.PI*.52),M.chuteRed)
-dome.position.y=7;chuteGrp.add(dome)
-let band=new T.Mesh(new T.SphereGeometry(3.22,16,8,0,tau,0,Math.PI*.24),M.chuteWhite);band.position.y=7;chuteGrp.add(band)
-for(let [lx,lz] of [[-2.5,0],[2.5,0],[0,-2.5],[0,2.5]]){
-let lg=new T.BufferGeometry().setFromPoints([new T.Vector3(0,0,0),new T.Vector3(lx*1.28,7,lz*1.28)])
-chuteGrp.add(new T.Line(lg,M.cord))}
-grp.add(chuteGrp)
-
-let plasmaCone=new T.Mesh(new T.ConeGeometry(Math.max(maxX-minX,maxZ-minZ)*CELL*.95,(maxY-minY)*CELL*.7,18,1,true),M.plasma)
-plasmaCone.rotation.x=Math.PI;plasmaCone.position.set(0,-(maxY-cy)*CELL+.8,0);grp.add(plasmaCone)
-return {grp,engines,legs,chuteGrp,plasmaCone,cx,cy,baseCy:cy,minY,maxY}}
+ return RocketArt.build(parts,opts,getMats(),getGlowTex())
+}
 
 function terElevAt(x,z,kind){
 let r=Math.hypot(x,z),f=cl((r-210)/360,0,1)
@@ -1025,8 +948,8 @@ let tex=makeLandscapeTex(bKind)
 // 14 km curved radial Polar Terrain Dome (dense detail at pad, rolling mountains to horizon)
 const plain=bKind==='earth',RINGS=plain?84:handheld?96:134,SEGS=plain?112:handheld?160:232,R_MAX=14000
 let vCnt=1+RINGS*SEGS,posArr=new Float32Array(vCnt*3),colArr=new Float32Array(vCnt*3),uvArr=new Float32Array(vCnt*2),idx=[]
-let cLow=new T.Color(bKind==='mars'?0xb55a36:bKind==='moon'?0xd1ced0:bKind==='venus'?0xcba058:bKind==='rock'?0x8b8178:0xa6cf8e)
-let cMid=new T.Color(bKind==='mars'?0x8c3c20:bKind==='moon'?0x97979f:bKind==='venus'?0x9f763c:bKind==='rock'?0x6b635b:0x63945d)
+let cLow=new T.Color(bKind==='mars'?0xb55a36:bKind==='moon'?0xd1ced0:bKind==='venus'?0xcba058:bKind==='rock'?0x8b8178:0xa8bc90)
+let cMid=new T.Color(bKind==='mars'?0x8c3c20:bKind==='moon'?0x97979f:bKind==='venus'?0x9f763c:bKind==='rock'?0x6b635b:0x688b6a)
 let cRock=new T.Color(bKind==='mars'?0x622918:bKind==='moon'?0x50555e:0x8a929a)
 let cSnow=new T.Color(0xeef5ff),cTmp=new T.Color()
 const foot=-.45
@@ -1044,7 +967,7 @@ uvArr[v*2]=x/tile;uvArr[v*2+1]=z/tile
 if(bKind==='earth'){
 if(elev>245)cTmp.copy(cRock).lerp(cSnow,cl((elev-245)/95,0,1))
 else if(elev>125)cTmp.copy(cMid).lerp(cRock,cl((elev-125)/120,0,1))
-else cTmp.copy(cLow).lerp(cMid,cl((elev-10)/115,0,1))
+else cTmp.copy(cLow).lerp(cMid,cl((elev-10)/115+.45+.27*Math.cos(.021*x+.007*z)+.17*Math.sin(.031*z-.005*x),0,1))
 }else{
 cTmp.copy(cLow).lerp(elev>140?cRock:cMid,cl(Math.abs(elev)/180,0,1))}
 colArr[v*3]=cTmp.r;colArr[v*3+1]=cTmp.g;colArr[v*3+2]=cTmp.b
@@ -1135,17 +1058,19 @@ trench.position.set(0,-.06,0);padGroup.add(trench)
 // Umbilical launch tower + access bridge + top beacon
 let beacons=[]
 for(let seg=0;seg<6;seg++){
-let sec=new T.Mesh(new T.BoxGeometry(1.5,5.4,1.5),seg%2?twMatWht:twMatRed)
+let sec=new T.Mesh(new T.BoxGeometry(2.1,5.4,2.1),seg%2?twMatWht:twMatRed)
 sec.position.set(-11,2.7+seg*5.4,0);padGroup.add(sec)}
-let truss=new T.Mesh(new T.BoxGeometry(4.2,32.6,4.2),new T.MeshStandardMaterial({color:0x667485,wireframe:true}))
-truss.position.set(-11,16.3,0);truss.geometry.dispose();truss.material.dispose()
-let arm=new T.Mesh(new T.BoxGeometry(8.5,.75,1.2),twMatWht);arm.position.set(-6,18,0);padGroup.add(arm)
+let arm=new T.Mesh(new T.BoxGeometry(7,.75,1.2),twMatWht);arm.position.set(-6,18,0);padGroup.add(arm)
 let swing=new T.Mesh(new T.BoxGeometry(6.8,.55,.9),twMatRed);swing.position.set(-6.5,11,0);padGroup.add(swing)
+const arms=new T.Group()
+arms.position.x=-10
+for(const o of [arm,swing]){o.position.x+=10;arms.add(o)}
+padGroup.add(arms);padGroup.userData.arms=arms
 let topBc=new T.Mesh(new T.SphereGeometry(.42,8,8),beaconMat);topBc.position.set(-11,33.1,0);padGroup.add(topBc);beacons.push(topBc)
 
 // 4 corner lightning protection masts with glowing aviation beacons
-for(let mx of [-26,26])for(let mz of [-26,26]){
-let mast=new T.Mesh(new T.CylinderGeometry(.22,.55,42,8),twMatWht);mast.position.set(mx,20.8,mz);padGroup.add(mast)
+for(let mx of [-31,31])for(let mz of [-30,26]){
+let mast=new T.Mesh(new T.CylinderGeometry(.104,.21,42,8),twMatWht);mast.position.set(mx,20.8,mz);padGroup.add(mast)
 let bc=new T.Mesh(new T.SphereGeometry(.38,8,8),beaconMat);bc.position.set(mx,42,mz);padGroup.add(bc);beacons.push(bc)}
 
 // VAB High-Bay at end of crawlerway
@@ -1165,16 +1090,46 @@ let win=new T.Mesh(new T.BoxGeometry(16,2.2,14.3),glassMat);win.position.set(52,
 let dome=new T.Mesh(new T.SphereGeometry(5.8,18,12),tankMat);dome.position.set(34,5.4,-54);padGroup.add(dome)
 
 // Grounded pine tree clusters on rolling terrain outside the cosmodrome perimeter
-let trunkMat=new T.MeshStandardMaterial({color:0x4b3526,roughness:.95})
-let leafMat=new T.MeshStandardMaterial({color:0x2d5e34,roughness:.9})
-let hVal=(x,y,s)=>{let n=Math.sin(x*12.9898+y*78.233+s)*43758.5453;return n-Math.floor(n)}
-for(let ti=0;ti<52;ti++){
-let ang=hVal(ti,1,5)*tau,rad=118+hVal(ti,2,9)*460,tx=Math.cos(ang)*rad,tz=Math.sin(ang)*rad
-if((tx>22&&Math.abs(tz)<56)||(tx>-20&&Math.abs(tz+118)<32))continue
-let ty=terElevAt(tx,tz,'earth').y,scT=.85+hVal(ti,3,13)*.75
-let tr=new T.Mesh(new T.CylinderGeometry(.35*scT,.5*scT,3.4*scT,6),trunkMat);tr.position.set(tx,ty+1.7*scT,tz);padGroup.add(tr)
-let cn1=new T.Mesh(new T.ConeGeometry(3.2*scT,7.5*scT,7),leafMat);cn1.position.set(tx,ty+6.2*scT,tz);padGroup.add(cn1)
-let cn2=new T.Mesh(new T.ConeGeometry(2.3*scT,6.0*scT,7),leafMat);cn2.position.set(tx,ty+9.8*scT,tz);padGroup.add(cn2)}
+// A small set of interlocking, asymmetric boughs. One crown draw covers
+// the forest beyond the perimeter and stays out of the runway corridor.
+const forestCount=handheld?1350:2700,stems=[],needles=[]
+const hashes=(i,k)=>{const f=Math.sin(i*12.919+k*412.67)*13112.43;return f-Math.floor(f)}
+const matrix=new T.Object3D(),palette=[]
+for(let i=0;i<forestCount;i++){
+ const c=i%139,a=hashes(c,1)*tau,r=168+hashes(c,2)*900
+ const spread=14+hashes(c,6)*98
+ const x=Math.cos(a)*r+spread*(hashes(i,7)-.5),z=Math.sin(a)*r+spread*(hashes(i,8)-.5)
+ if(x>14&&x<391&&z>-153&&z<58||Math.abs(x)<112&&Math.abs(z)<112)continue
+ const y=terElevAt(x,z,'earth').y-.66
+ const size=6.8+hashes(i,3)*12.5
+ matrix.position.set(x,y,z)
+ matrix.rotation.set(.013,hashes(i,5)*tau,.07*(hashes(i,4)-.5))
+ matrix.scale.set(size*(.78+hashes(i,18)*.46),size,size);matrix.updateMatrix()
+ needles.push(matrix.matrix.clone())
+ if(r<454)stems.push(matrix.matrix.clone())
+ palette.push(new T.Color(0x1e3937).lerp(new T.Color(0x53734d),hashes(c,23)*.98).multiplyScalar(.59+hashes(i,58)*.63))
+}
+const trunk=new T.CylinderGeometry(.012,.023,.43,6).translate(0,.195,0)
+const trunks=new T.InstancedMesh(trunk,new T.MeshLambertMaterial({color:0x443b36}),stems.length)
+stems.forEach((m,i)=>trunks.setMatrixAt(i,m));padGroup.add(trunks)
+const verts=[],colors=[]
+const leaf=(a,b,c,l)=>{for(const v of [a,b,c]){verts.push(...v);colors.push(l,l,l*.94)}}
+for(let layer=0;layer<5;layer++){
+ const y=.15+layer*.147,r=.21-layer*.032
+ const tip=[0,Math.min(1,y+.43),0],stop=(layer<3?10:8),base=[]
+ for(let j=0;j<stop;j++){
+  const a=(j+layer*.84)*tau/stop,rad=r*(j%2?.73:1.08)
+  base.push([Math.cos(a)*rad,y+hashes(j,layer+1)*.084,Math.sin(a)*rad])
+ }
+ for(let j=0;j<stop;j++)leaf(base[j],tip,base[(j+1)%stop],.79+layer*.081+hashes(j,layer+14)*.18)
+}
+const crown=new T.BufferGeometry()
+crown.setAttribute('position',new T.Float32BufferAttribute(verts,3))
+crown.setAttribute('color',new T.Float32BufferAttribute(colors,3))
+crown.computeVertexNormals()
+const canopy=new T.InstancedMesh(crown,new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide}),needles.length)
+needles.forEach((m,i)=>{canopy.setMatrixAt(i,m);canopy.setColorAt(i,palette[i])})
+padGroup.add(canopy)
 // Batch repeated structural members and paint by material.
 let batches=new Map()
 function beam(mat,x,y,z,w,h,d,roll=0,yaw=0){
@@ -1195,14 +1150,30 @@ beam(steelDark,0,.075,i-11.5,8.9,.055,.18)}
 for(let i=0;i<13;i++)beam(twMatWht,side*20,-.105,3*i-18,.22,.05,1.8)
 for(let i=0;i<9;i++)beam(glassMat,152+5*i,31,19.1*side,4,1.6,.4)
 if(side===1)for(let i=0;i<16;i++)beam(steelDark,149.34,2*i+1,0,.18,.085,20)
-for(let y of [11.6,18.7])beam(hazMat,-7,y,side*.55,7.5,.1,.1)
-for(let i=0;i<8;i++)beam(hazMat,-10+i,18.52,side*.55,.08,.65,.08)}
+for(let y of [11.6,18.7]){
+ function tie(x,j,w,h){
+  const obj=new T.Mesh(new T.BoxGeometry(w,h,.086),hazMat)
+  obj.position.set(x,j,side*.55);arms.add(obj)
+ }
+ tie(4,y,6.8,.1)
+ for(let i=0;i<7;i++)tie(1+i,y-.21,.08,.54)
+}
+for(let i=0;i<6;i++){
+ const y=i*5.4+5.1
+ beam(hazMat,-11,y,side*2.21,4.52,.097,.075)
+ for(let j=0;j<5;j++)beam(twMatWht,-13+j,y-.36,side*2.21,.056,.76,.056)
+}}
 // Pad service rails, floodlights and equipment cabinets.
+const lights=new T.MeshStandardMaterial({color:0xfaf8fb,emissive:0xffeba7,emissiveIntensity:0})
+const bloom=new T.SpriteMaterial({map:getGlowTex(),color:0xfffce6,transparent:true,blending:T.AdditiveBlending,depthWrite:false})
+padGroup.userData.flood={lights,bloom}
 for(let side of [-1,1]){
 for(let z of [-15,15]){
 beam(steelDark,side*13,2.35,z,.18,4.7,.18)
 beam(steelDark,side*13,4.76,z,1.62,.48,.28)
-for(let j=-1;j<=1;j++)beam(twMatWht,side*13+j*.48,4.78,z-Math.sign(z)*.18,.36,.33,.11)
+for(let j=-1;j<=1;j++)beam(lights,side*13+j*.48,4.78,z-Math.sign(z)*.18,.36,.33,.11)
+const glow=new T.Sprite(bloom);glow.position.set(side*13,4.78,z-Math.sign(z)*.43)
+glow.scale.set(6.3,4.2,1);padGroup.add(glow)
 beam(twMatRed,side*13,.62,z,.73,1.24,.73)}
 for(let j=0;j<=9;j++)beam(hazMat,side*8,.41,j*1.3+2,.075,.86,.075)
 beam(twMatWht,side*8,.84,7.85,.09,.09,11.8)
@@ -1216,12 +1187,11 @@ for(let i=0;i<16;i++)beam(steelDark,-48+i*2.5,.25,-30,.3,1,2.3)
 for(let [mat,list] of batches){
 let mesh=new T.InstancedMesh(new T.BoxGeometry(1,1,1),mat,list.length)
 list.forEach((m,i)=>mesh.setMatrixAt(i,m));padGroup.add(mesh)}
-for(let mat of [trunkMat,leafMat]){
-let trees=padGroup.children.filter(obj=>obj.material===mat)
-let mesh=new T.InstancedMesh(mat===leafMat?new T.ConeGeometry(1,1,7):new T.CylinderGeometry(.7,1,1,6),mat,trees.length)
-trees.forEach((tree,i)=>{
-let p=tree.geometry.parameters,r=p.radius||p.radiusBottom;tree.scale.set(r,p.height,r);tree.updateMatrix();mesh.setMatrixAt(i,tree.matrix)
-tree.removeFromParent();tree.geometry.dispose()});padGroup.add(mesh)}
+padGroup.traverse(o=>{
+ if(!o.isMesh||o===canopy||o===trunks)return
+ o.receiveShadow=true
+ if(o.material!==hazMat&&o.material!==beaconMat&&o!==apron&&o!==runway)o.castShadow=true
+})
 padGroup.userData.beacons=beacons
 terrainGroup.add(padGroup)}
 
@@ -1237,6 +1207,124 @@ terrainGroup.add(cloudGroup)
 }else{padGroup=null;cloudGroup=null}
 terrainBodyKind=kind}
 
+// The photographic backdrop is already embedded for the solar chart.
+// Project it on the celestial sphere with a mirrored seam. Pinpoint stars
+// are separate so flight still has a sky before the image has decoded.
+let starCloud=null,companion=null,portrait=false,padKey=null,padRim=null
+const skyBearing=new T.Quaternion().setFromEuler(new T.Euler(.32,-.86,.56))
+function nightVault(){
+ const geo=new T.BufferGeometry(),count=3850
+ const vertices=new Float32Array(count*3),colors=new Float32Array(count*3)
+ let seed=9728
+ const next=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)>>>0)/4294967296
+ for(let i=0;i<count;i++){
+  const u=next()*2-1,th=next()*tau,sr=Math.sqrt(1-u*u),r=125000
+  vertices[i*3]=r*sr*Math.cos(th);vertices[i*3+1]=r*u;vertices[i*3+2]=r*sr*Math.sin(th)
+  const c=.032+.83*next()**8,a=next()
+  colors[i*3]=c*(.65+.35*a);colors[i*3+1]=c*.86;colors[i*3+2]=c*(1-.46*a*a)
+ }
+ geo.setAttribute('position',new T.BufferAttribute(vertices,3))
+ geo.setAttribute('color',new T.BufferAttribute(colors,3))
+ skyStars=new T.Points(geo,new T.PointsMaterial({vertexColors:true,size:190,sizeAttenuation:true,transparent:true,blending:T.AdditiveBlending,fog:false,depthWrite:false}))
+ skyStars.renderOrder=-29
+ scene.add(skyStars)
+}
+function drawSky(m){
+ skyStars.quaternion.copy(_qFrameInv)
+ const img=document.getElementById('sky')
+ if(!starCloud&&img?.complete&&img.naturalWidth){
+  // The DOM image is scaled to the phone's viewport. Upload a texture
+  // of known intrinsic size, independent of CSS and screen orientation.
+  const source=document.createElement('canvas')
+  source.width=source.height=handheld?1024:1536
+  const ctx=source.getContext('2d')
+  ctx.drawImage(img,0,0,source.width,source.height)
+  // The atlas is square. Darken its polar caps before projection.
+  const cap=ctx.createLinearGradient(0,0,0,source.height)
+  for(const [t,a] of [[0,1],[.065,.97],[.18,.18],[.26,0],[.74,0],[.82,.18],[.935,.97],[1,1]])cap.addColorStop(t,'rgba(0,0,0,'+a+')')
+  ctx.fillStyle=cap;ctx.fillRect(0,0,source.width,source.height)
+  const map=new T.CanvasTexture(source)
+  map.colorSpace=T.SRGBColorSpace;map.wrapS=T.MirroredRepeatWrapping
+  map.repeat.set(2,1);map.needsUpdate=true
+  const mat=new T.MeshBasicMaterial({map,side:T.BackSide,transparent:true,depthWrite:false,fog:false,blending:T.AdditiveBlending})
+  starCloud=new T.Mesh(new T.SphereGeometry(182000,56,28),mat)
+  starCloud.renderOrder=-30
+  scene.add(starCloud)
+ }
+ if(starCloud){
+  starCloud.material.opacity=.56*skyStars.material.opacity*smooth(0,1,skyStars.material.opacity)
+  starCloud.visible=starCloud.material.opacity>.002
+  starCloud.quaternion.copy(_qFrameInv).multiply(skyBearing)
+ }
+ const luna=m.body==='moon'
+ if(!luna&&(m.body!=='earth'||m.height<15000)){
+  if(companion)companion.visible=false
+  return
+ }
+ // Express line of sight and angular size in the same local frame as the
+ // ship. Distance is compressed outside the active sphere of influence.
+ if(!companion){
+  if(luna)companion=makeHome()
+  else{
+   companion=new T.Group()
+   const world=worldModel(makePlanetTex('moon'))
+   world.rotation.z=Math.PI*.5;companion.add(world)
+  }
+  scene.add(companion)
+ }
+ const moon=E.lunarBody(m.time),sign=luna?-1:1
+ const p=companion.position.set(sign*moon.x-m.x,sign*moon.y-m.y,-(m.z||0))
+ const range=p.length(),size=(luna?E.EARTH:E.MOON).r/range
+ p.applyQuaternion(_qFrameInv).setLength(94000)
+ companion.scale.setScalar(94000*size)
+ companion.visible=true
+ if(luna){
+  const u=companion.userData.uniforms
+  u.sunDir.value.copy(solarRay);u.lightSpot.value.copy(solarRay)
+  companion.userData.flight.value=1
+  companion.quaternion.setFromAxisAngle(_vRefZ,-surfaceSpin(m)).multiply(_qHome).premultiply(_qFrameInv)
+ }else companion.quaternion.setFromAxisAngle(_vRefZ,moon.angle).premultiply(_qFrameInv)
+}
+function makeHome(){return buildSeleneGlobeGroup({natural:true,reliefScale:.004,nightFloor:.04,fadeMap:1})}
+function canPose(m){
+ if(!m||m.body!=='moon'||!['landed','drill','loaded'].includes(m.phase))return false
+ const l=E.lunarBody(m.time)
+ return -(m.x*(l.x+m.x)+m.y*(l.y+m.y)+(m.z||0)**2)>0
+}
+function frameHome(){portrait=!portrait;nozzleView=freeCamera=false;focusY=null;return portrait}
+function engineView(enabled){
+ if(enabled!=null){portrait=freeCamera=false;nozzleView=!!enabled;focusY=null}
+ return nozzleView
+}
+function inspectEngines(m,belowCom,w,h,cell,alt){
+ const current=m.stages[m.stageIdx],stage=current?.parallel?m.stages[m.stageIdx+1]:current
+ const part=stage?.parts?.find(p=>Space.PART_BY_ID[p[0]]?.thrust)
+ if(!part||m.capsule||!['out','back'].includes(m.phase)){engineView(false);return}
+ const d=Space.PART_BY_ID[part[0]],jet=(d.solid?1.15:d.h)*cell
+ const y=(m.comY-part[2]-d.h)*cell+jet*.19
+ // Bolt the camera to the airframe, not to a swivelling bell. The
+ // projected offset of a rim now measures the real actuator travel.
+ const range=Math.max(3.05,jet*2.2,d.w*cell*1.33/Math.min(1,w/h))
+ const target=_autoAt.set(0,y,0).applyQuaternion(_qLocal)
+ cam.position.set(.19*range,-.178*range,.966*range).applyQuaternion(_qLocal).add(target)
+ cam.position.y=Math.max(cam.position.y,.68-alt-belowCom)
+ cam.up.set(0,1,0).applyQuaternion(_qLocal)
+ cam.lookAt(target)
+}
+function groundPhoto(span,belowCom,radius,w,h,clean,progress){
+ const p=companion.position
+ const alt=Math.asin(cl(p.y/p.length(),0,1))
+ const pitch=Math.max(.19,alt*.5-.017)
+ const half=cl(Math.max(.58,alt-pitch+.246),.55,.99)
+ const az=Math.atan2(-p.x,-p.z)+Math.min(.34,w/h*.44)*(1-.87*smooth(0,1,progress))
+ const range=Math.max((span-1)*1.18,radius*1.42/(Math.tan(half)*w/h))
+ const ux=Math.sin(az),uz=Math.cos(az),y=1.08-belowCom
+ cam.position.set(ux*range,y,uz*range)
+ cam.lookAt(0,y+range*Math.tan(pitch),0)
+ cam.fov=(half*360/Math.PI)*(clean?1:w/h<.84?1.23:1.12)
+ cam.updateProjectionMatrix()
+}
+
 function init(canvas){
 if(!canvas||renderer)return
 try{renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:'high-performance'})}catch{return}
@@ -1245,13 +1333,10 @@ fog=new T.FogExp2(0x74aee8,.00009)
 sun=new T.DirectionalLight(0xfff3ce,2.0);sun.position.set(160,180,200);scene.add(sun)
 amb=new T.HemisphereLight(0xfbfdff,0x7d92b8,1.45);scene.add(amb)
 engLight=new T.PointLight(0xff9c42,0,120);scene.add(engLight)
-let sg=new T.BufferGeometry(),pts=new Float32Array(1200*3)
-for(let i=0;i<1200;i++){
-let u=Math.random()*2-1,th=Math.random()*tau,sr=Math.sqrt(1-u*u),R=120000
-pts[i*3]=R*sr*Math.cos(th);pts[i*3+1]=R*u;pts[i*3+2]=R*sr*Math.sin(th)}
-sg.setAttribute('position',new T.BufferAttribute(pts,3))
-skyStars=new T.Points(sg,new T.PointsMaterial({color:0xf2f7ff,size:240,sizeAttenuation:true,transparent:true,opacity:1}))
-scene.add(skyStars)
+padKey=new T.PointLight(0xffe5be,0,78,2)
+padRim=new T.PointLight(0xb6dfff,0,68,2)
+scene.add(padKey,padRim)
+nightVault()
 launchSky=makeStreetSky();scene.add(launchSky.dome)
 shipFrame=new T.Group();scene.add(shipFrame)
 puffs=[]
@@ -1284,16 +1369,24 @@ homeLocalR=maxR}
 function ensurePlanet(kind,launchId){
 if(kind==='earth')updateHomeQuat(launchId)
 if(planetMesh&&planetBodyKind===kind)return
-if(planetMesh){disposeObjTree(planetMesh);scene.remove(planetMesh);planetMesh=null}
+const exchange=kind==='earth'&&planetBodyKind==='moon'||kind==='moon'&&planetBodyKind==='earth'
+if(exchange){
+ const old=planetMesh
+ planetMesh=companion;companion=old
+ if(planetMesh)planetMesh.visible=true
+}else{
+ if(companion){disposeObjTree(companion);scene.remove(companion);companion=null}
+ if(planetMesh){disposeObjTree(planetMesh);scene.remove(planetMesh);planetMesh=null}
+}
 if(atmoMesh){disposeObjTree(atmoMesh);scene.remove(atmoMesh);atmoMesh=null}
 let bDef=E.bodyOf?E.bodyOf(kind):E.EARTH
 let texKind=bDef.kind||kind
 if(kind==='earth'){
-planetMesh=buildSeleneGlobeGroup({natural:true,reliefScale:.004,nightFloor:.04,fadeMap:1})
+planetMesh??=makeHome()
 computeHomeLocalR(planetMesh.userData?.geo)
 planetMesh.quaternion.copy(_qHome)
-scene.add(planetMesh)
-}else{
+if(!planetMesh.parent)scene.add(planetMesh)
+}else if(!planetMesh){
 let grp=new T.Group()
 if(kind==='sun'){
 grp.add(solarModel(1))
@@ -1310,18 +1403,38 @@ planetBodyKind=kind}
 
 function spawnPuff(x,y,z,vx,vy,vz,col,s0,life,grow=2.8,op0=.42){
 let p=puffs.find(v=>v.life<=0);if(!p)return
-p.life=p.max=life;p.s0=s0;p.vx=vx;p.vy=vy;p.vz=vz;p.grow=grow;p.op0=op0
-p.m.position.set(x,y,z);p.m.material.color.setHex(col);p.m.visible=true;p.m.scale.setScalar(s0)}
+p.anchor=null;p.life=p.max=life;p.s0=s0;p.vx=vx;p.vy=vy;p.vz=vz;p.grow=grow;p.op0=op0
+p.m.position.set(x,y,z);p.m.material.color.setHex(col);p.m.visible=true;p.m.scale.setScalar(s0);return p}
 
-function orbit(dx,dy){freeCamera=true;camYaw+=dx*.008;camPitch=cl(camPitch+dy*.007,-1.1,1.2)}
-function zoomBy(f){freeCamera=true;camDist=cl(camDist/f,12,260)}
+const _autoAxis=new T.Vector3(),_autoAt=new T.Vector3(),_trackedAxis=new T.Vector3()
+const _poseFrom=new T.Quaternion(),_poseTo=new T.Quaternion()
+let focusY=null,lastTime=-1,padInsets=0
+function resetCamera(){nozzleView=portrait=freeCamera=portCamera=false;focusY=null;lastTime=-1}
+function orbit(dx,dy){nozzleView=portrait=false;freeCamera=true;camYaw+=dx*.008;camPitch=cl(camPitch+dy*.007,-1.1,1.2)}
+function zoomBy(f){nozzleView=portrait=false;freeCamera=true;camDist=cl(camDist/f,3.25,360)}
 
 function render(m,canvas,dt=.033){
 // Sub-frame motion for the external camera. Physics, telemetry, commands
 // and saves always keep the last complete guidance step.
+let subFrame=0
+if(m.phase==='drill'&&m.bank>0){
+ // The auger and the surface camera move continuously between 10 Hz
+ // mining ticks. The first sample establishes the exact site rate.
+ const d=Math.min(m.bank,.1),perSecond=m.age>0?m.progress/m.age:1/(m.ore?14:9)
+ m={...m,age:m.age+d,time:m.time+d,progress:cl((m.age+d)*perSecond,0,1)}
+}
 if(m.auto&&m.bank>0&&m.warp===1&&m.sub!=='pad'&&(m.phase==='out'||m.phase==='back')){
  const d=Math.min(m.bank,.05),x=m.x+m.vx*d,y=m.y+m.vy*d,z=(m.z||0)+(m.vz||0)*d
+ subFrame=d
  m={...m,x,y,z,time:m.time+d,height:Math.max(0,m.height+Math.hypot(x,y,z)-Math.hypot(m.x,m.y,m.z||0))}
+}
+const pose=m.previousPose
+if(pose?.step>0&&pose.stage===m.stageIdx&&m.q&&m.warp===1&&['out','back'].includes(m.phase)){
+ // The integrator can step more slowly than a phone display. Follow
+ // the short arc between samples, including a wrap through ±pi.
+ const f=cl((m.bank||0)/pose.step,0,1)
+ m={...m,q:_poseFrom.fromArray(pose.q).slerp(_poseTo.fromArray(m.q),f).toArray(),
+  gimbal:pose.yaw+(m.gimbal-pose.yaw)*f,gimbalPitch:pose.pitch+(m.gimbalPitch-pose.pitch)*f}
 }
 if(renderer&&canvas&&renderer.domElement!==canvas)dispose()
 if(!renderer&&canvas)init(canvas)
@@ -1337,6 +1450,7 @@ let b=E.bodyOf?E.bodyOf(m.body):(m.body==='moon'?E.MOON:E.EARTH),CELL=E.CELL_M||
 let alt=Math.max(0,m.height||0),radAng=Math.atan2(m.y,m.x)
 const port=LaunchGround.resolve(scene,m,alt)
 const earth=m.body==='earth'
+const transfer=Space.lunarTransfer(m),roll=transfer?.roll||0
 if(earth)updateHomeQuat(m.homeId)
 const day=earth?sunlight(_vHome):1
 let atmoFrac=b.atm>0?cl(1-alt/b.atm,0,1):0
@@ -1346,14 +1460,19 @@ if(earth){
  sun.position.copy(solarRay).applyQuaternion(_qHome).multiplyScalar(380)
  sun.color.copy(warmSun).lerp(highSun,day)
  sun.intensity=2.42*(1-atmoFrac*(1-day))
- amb.intensity=.22+1.57*day
+ amb.intensity=.42+1.37*day+.8*(1-day)*smooth(2800,16700,alt)
+ if(transfer){
+  const f=transfer.blend
+  sun.position.lerp(_autoAt.set(160,180,200).applyAxisAngle(_vRefZ,roll),f)
+  sun.intensity+=(2-sun.intensity)*f;amb.intensity+=(1.45-amb.intensity)*f
+ }
 }else{
  sun.position.set(160,180,200);sun.color.copy(highSun);sun.intensity=2;amb.intensity=1.45
 }
 if(m.body==='moon'&&alt<7400){
  const low=1-smooth(1700,7400,alt)
  sun.position.set(160-348*low,180-78*low,200-108*low)
- sun.intensity+=low*1.53;amb.intensity-=low*.86
+ sun.intensity+=low*1.44;amb.intensity-=low*.54
 }
 if(m.body==='mars')_bgWork.lerp(_bgMars,atmoFrac*.72)
 else if(!earth&&b.atm>0&&b.color)_bgWork.lerp(new T.Color(b.color),atmoFrac*.55)
@@ -1365,11 +1484,12 @@ fog.color.copy(_bgWork);fog.density=(m.body==='mars'?.0001:.000085)*cl(1-alt/680
 
 let visParts=[...(m.payloadParts||[]),...m.stages.slice(m.stageIdx).flatMap(st=>st.parts||[])]
 if(!visParts.length){let d=E.design(m.cfg);visParts=[...d.payloadParts,...d.stages.slice(m.stageIdx).flatMap(st=>st.parts||[])]}
-let sig=visParts.map(p=>p.join(',')).join('|')
+let sig=visParts.map(p=>p.join(',')).join('|')+'|'+!!m.fairingOpen
 if(sig!==shipSig){
 if(shipGroup){disposeGroupGeos(shipGroup);shipFrame.remove(shipGroup)}
-shipMeta=buildRocketGroup(visParts,{})
+shipMeta=buildRocketGroup(visParts,{fairingOpen:!!m.fairingOpen})
 shipGroup=shipMeta?.grp||new T.Group();shipFrame.add(shipGroup);shipSig=sig}
+if(!shipMeta)return false
 if(shipMeta&&shipGroup){
 let comOff=((m.comY??shipMeta.baseCy)-shipMeta.baseCy)*CELL
 shipGroup.position.y=comOff}
@@ -1381,19 +1501,22 @@ if(curSt?.boosters>0&&nextSt)for(let it of (nextSt.parts||[]))burnKeys.add(pKey(
 let vac=m.body==='moon'||alt>(m.body==='mars'?9000:16000),burn=m.burn||0,nowMs=window.cineMS??performance.now()
 if(shipMeta){
 for(let eg of shipMeta.engines){
-eg.pivot.rotation.z=m.gimbal||0
-eg.pivot.rotation.x=m.gimbalPitch||0
-let active=burn>.01&&burnKeys.has(eg.key)
+const online=burnKeys.has(eg.key)
+RocketArt.steer(eg,online?(m.gimbal||0):0,online?(m.gimbalPitch||0):0)
+const engine=curSt?.parallel?(curSt.parts.some(p=>pKey(p)===eg.key)?m.boostBurn:m.mainBurn):burn
+let active=online&&(engine??burn)>.002
 for(let fl of eg.flames){
 fl.fg.visible=active
 if(active){
 let flk=.94+.09*Math.sin(nowMs*.045)+.05*Math.cos(nowMs*.11)
-let thr=cl(burn,0,1),lat=vac?1.45:1
+let thr=cl(engine??burn,0,1)
 fl.sheath.visible=!vac;fl.mid.visible=!vac;fl.vacCone.visible=vac
-fl.fg.scale.set(lat*(.75+.35*thr),flk*(.55+.65*thr),lat*(.75+.35*thr))
+const jetWidth=.77+.23*Math.sqrt(thr)
+fl.fg.scale.set(jetWidth,flk*(.038+1.16*Math.sqrt(thr)),jetWidth)
+fl.core.scale.x=fl.core.scale.z=vac?1.29:1
 for(let di=0;di<fl.diamonds.length;di++){
 let d=fl.diamonds[di];d.visible=!vac
-if(!vac){let pulse=1+.14*Math.sin(nowMs*.06-di*1.4);d.material.opacity=cl((.85-di*.2)*thr,0,1);d.scale.setScalar(.8*pulse*(.65+.45*thr))}}}}}
+if(!vac){let pulse=1+.14*Math.sin(nowMs*.06-di*1.4);d.material.opacity=cl((.85-di*.2)*thr,0,1);d.scale.setScalar(fl.b*2.45*pulse*(.65+.45*thr))}}}}}
 for(let lg of shipMeta.legs){
 const seated=m.phase==='landed'||m.phase==='drill'||m.phase==='loaded'
 const angle=m.legsOpen?lg.open:0
@@ -1401,8 +1524,16 @@ lg.pivot.rotation.z+=(angle-lg.pivot.rotation.z)*(seated?1:Math.min(1,dt*8))
 const unfolding=lg.pivot.rotation.z/lg.open
 lg.beam.scale.y=lg.foot.position.y=lg.h*.85+(lg.span-lg.h*.85)*unfolding
 lg.foot.rotation.z=-lg.pivot.rotation.z}
+for(const {bit,reach} of shipMeta.drills){
+ bit.visible=m.phase==='drill'
+ if(bit.visible){
+  bit.scale.y=reach*smooth(0,.136,m.progress)*(1-smooth(.87,1,m.progress))
+  bit.rotation.y=m.age*11
+ }
+}
 shipMeta.chuteGrp.visible=(m.chute||0)>=2
-if(shipMeta.chuteGrp.visible){let cs=m.chute>=3?1.25:.6;shipMeta.chuteGrp.scale.setScalar(cs)}
+if(shipMeta.chuteGrp.visible){let cs=m.chute>=3?1:.51;shipMeta.chuteGrp.scale.setScalar(cs)
+shipMeta.chuteGrp.rotation.z=Math.sin(m.time*1.46)*.028}
 let showPlasma=(m.speed||0)>650&&(m.heat||0)>.18
 shipMeta.plasmaCone.visible=showPlasma
 shipMeta.plasmaCone.material.opacity=showPlasma?cl(((m.heat||0)-.18)*.85,0,.72):0}
@@ -1419,10 +1550,10 @@ _qFrameInv.copy(_qFrame).invert()
 if(m.q)_qCraft.set(m.q[0],m.q[1],m.q[2],m.q[3]);else _qCraft.setFromAxisAngle(_vRefZ,(m.angle||Math.PI*.5)-Math.PI*.5)
 _qLocal.copy(_qFrameInv).multiply(_qCraft)
 shipFrame.quaternion.copy(_qLocal)
-engLight.intensity=burn*2.8;engLight.position.set(0,-4,3)
+engLight.intensity=burn*16;engLight.position.set(0,-Math.max(1,((shipMeta?.maxY||0)-(m.comY||0))*CELL-.12),2).applyQuaternion(_qLocal)
 
 // Keep the real curved Selene / Moon / Mars sphere continuously visible from 0 m up to deep space
-ensurePlanet(m.body,m.homeId)
+ensurePlanet(m.body,m.homeId);drawSky(m)
 let belowCom=shipMeta?Math.max(1,(shipMeta.maxY-(m.comY??shipMeta.baseCy))*CELL):4
 let useDome=!b.gas&&!b.star
 if(planetMesh){
@@ -1449,7 +1580,8 @@ u.sunDir.value.copy(solarRay);u.lightSpot.value.copy(solarRay)
 u.tide.value+=dt*.75
 u.fadeMap.value=1}
 }else{
-planetMesh.rotation.y=radAng}
+if(m.body==='moon')planetMesh.quaternion.setFromAxisAngle(_vRefZ,E.lunarBody(m.time).angle).premultiply(_qFrameInv)
+else planetMesh.rotation.y=radAng}
 if(planetMesh.userData?.flight)planetMesh.userData.flight.value=smooth(3130,7900,alt)
 if(planetMesh.userData?.clouds)planetMesh.userData.clouds.rotation.y=m.time*.000013
 if(atmoMesh){atmoMesh.scale.setScalar(rVis+(b.atm||0)*sc);atmoMesh.position.copy(planetMesh.position)}}}
@@ -1483,12 +1615,27 @@ if(mat.transparent!==needTrans){mat.transparent=needTrans;mat.depthWrite=!needTr
 mat.opacity=terFade}
 if(padGroup){
 padGroup.visible=!port&&alt<4200&&Math.hypot(hDist,zDist)<1200
+if(padGroup.userData?.arms){
+ const turn=smooth(.01,28,alt)*1.42
+ padGroup.userData.arms.rotation.y=turn
+}
+if(padGroup.userData.flood){
+ const {lights,bloom}=padGroup.userData.flood
+ bloom.opacity=(1-day)*.84;lights.emissiveIntensity=1.7*(1-day)
+}
 if(padGroup.userData?.beacons?.length){
 let blink=.55+.45*Math.sin(nowMs*.006)
 for(let bc of padGroup.userData.beacons)bc.visible=blink>.45}}}}
 
+// Two pooled light sources, irrespective of the number of lamps.
+const power=earth&&m.phase==='out'&&(!!port||padGroup?.visible)?(1-day)*(1-smooth(30,66,alt)):0
+padKey.intensity=power*1450;padRim.intensity=power*2250
+if(power){
+ padKey.position.set(13,6-alt-belowCom,15)
+ padRim.position.set(-13,19-alt-belowCom,-11)
+}
 if(port)LaunchGround.show(port,m,terrainGroup,day,dt)
-const nearPad=!!port&&day>.1&&alt<790
+const nearPad=(!!port||padGroup?.visible)&&day>.1&&alt<(port?790:320)
 const surfaceShadow=!earth&&useDome&&alt<85
 if(nearPad||surfaceShadow){
  const r=surfaceShadow?Math.round(27+alt*.75):Math.round(108+alt*.41),light=sun.shadow
@@ -1502,33 +1649,50 @@ if(nearPad||surfaceShadow){
  sun.position.add(sun.target.position)
 }else{sun.target.position.set(0,0,0);sun.target.updateMatrixWorld()}
 renderer.shadowMap.enabled=sun.castShadow=nearPad||surfaceShadow
-if(shipGroup&&shipGroup.userData.surfaceShadow!==surfaceShadow){
- shipGroup.userData.surfaceShadow=surfaceShadow
- shipGroup.traverse(o=>{if(o.isMesh&&!o.material.transparent)o.castShadow=surfaceShadow})
+if(shipGroup&&shipGroup.userData.surfaceShadow!==(surfaceShadow||nearPad)){
+ shipGroup.userData.surfaceShadow=surfaceShadow||nearPad
+ shipGroup.traverse(o=>{if(o.isMesh&&!o.material.transparent)o.castShadow=surfaceShadow||nearPad})
 }
 renderer.shadowMap.type=T.PCFShadowMap
 // Pooled debris in local horizon space
 for(let [idx,db] of (m.debris||[]).entries()){
 let dEnt=debrisMap.get(idx)
-let dbSig=db.parts.map(p=>p.join(',')).join('|')
+let dbSig=db.parts.map(p=>p.join(',')).join('|')+'|'+[db.half,db.cap,db.fairingOpen,db.nozzle].join('/')
 if(!dEnt||dEnt.sig!==dbSig){
 if(dEnt){disposeGroupGeos(dEnt.grp);scene.remove(dEnt.grp)}
-let bm=buildRocketGroup(db.parts,{})
+let bm=buildRocketGroup(db.parts,{debris:true,nozzle:db.nozzle,half:db.half,cap:db.cap,shoulder:db.shoulder,fairingOpen:db.fairingOpen})
 dEnt={sig:dbSig,grp:bm?.grp||new T.Group()};scene.add(dEnt.grp);debrisMap.set(idx,dEnt)}
-let dxW=db.x-m.x,dyW=db.y-m.y,dzW=(db.z||0)-mz
+let dxW=db.x+db.vx*subFrame-m.x,dyW=db.y+db.vy*subFrame-m.y,dzW=(db.z||0)+(db.vz||0)*subFrame-mz
 let px=dxW*_vE.x+dyW*_vE.y+dzW*_vE.z,py=dxW*_vU.x+dyW*_vU.y+dzW*_vU.z,pz=dxW*_vN.x+dyW*_vN.y+dzW*_vN.z
-dEnt.grp.visible=true;dEnt.grp.position.set(px,py,pz);dEnt.grp.rotation.z=db.angle-radAng}
+dEnt.grp.visible=true;dEnt.grp.position.set(px,py,pz)
+if(db.q){
+ dEnt.grp.quaternion.fromArray(db.q).premultiply(_qFrameInv)
+ const turn=db.omega*(db.age+subFrame)
+ if(db.rollAxis===0)dEnt.grp.rotateX(turn)
+ else dEnt.grp.rotateZ(turn)
+}else dEnt.grp.rotation.z=db.angle-radAng}
 for(let [k,v] of debrisMap.entries()){if(k>=(m.debris?.length||0)){disposeGroupGeos(v.grp);scene.remove(v.grp);debrisMap.delete(k)}}
 
-// Soft sprite smoke: launchpad steam, exhaust contrail, staging burst, RCS puffs
+// Do not carry a local exhaust cloud through a time jump or to
+// another sphere of influence during fast coast.
+if(lastTime>=0&&Math.abs(m.time-lastTime)>3){
+ for(const p of puffs){p.life=0;p.m.visible=false}
+ lastDebrisCount=m.debris?.length||0
+}
 exhaustAcc+=dt
-_vThr.set(0,-1,0).applyQuaternion(_qLocal).normalize()
+const gy=m.gimbal||0,gp=m.gimbalPitch||0
+_vThr.set(Math.sin(gy),-Math.cos(gy)*Math.cos(gp),-Math.cos(gy)*Math.sin(gp)).applyQuaternion(_qLocal).normalize()
 _vVel.set(m.vx*_vE.x+m.vy*_vE.y+mvz*_vE.z,m.vx*_vU.x+m.vy*_vU.y+mvz*_vU.z,m.vx*_vN.x+m.vy*_vN.y+mvz*_vN.z)
-if(burn>.08&&alt<220&&exhaustAcc>.028){
+if(burn>.08&&alt<43&&exhaustAcc>.028){
 let col=m.body==='mars'?0xd47652:m.body==='moon'?0x989fa8:0xf0f5fb
-spawnPuff((Math.random()-.5)*3.5,-belowCom+.6,(Math.random()-.5)*3.5,(Math.random()-.5)*22,1.5+Math.random()*5,(Math.random()-.5)*22,col,2.6+Math.random()*2.2,1.05,3.4,.44)
+const strength=1-smooth(3,43,alt)
+for(let j=0;j<(earth?4:2);j++){
+ const a=(Math.random()+j)*Math.PI*.5,speed=(earth?13:6)+Math.random()*9
+ const puff=spawnPuff(Math.sin(a)*1.3,-belowCom-alt+.38,Math.cos(a)*1.3,Math.sin(a)*speed,1.45+Math.random()*3,Math.cos(a)*speed,col,earth?3+Math.random()*2.8:1.3+Math.random()*2.3,earth?1.82:1.18,earth?3.54:3.1,strength*(earth?.68:.32))
+ if(puff)puff.anchor=alt+belowCom
+}
 exhaustAcc=0
-}else if(burn>.15&&alt>=220&&alt<18000&&!vac&&exhaustAcc>.045){
+}else if(burn>.15&&alt>=43&&alt<18000&&!vac&&exhaustAcc>.045){
 let exX=_vThr.x*(belowCom+2.2),exY=_vThr.y*(belowCom+2.2),exZ=_vThr.z*(belowCom+2.2)
 spawnPuff(exX,exY,exZ,_vThr.x*32-_vVel.x*.25+(Math.random()-.5)*4,_vThr.y*32-_vVel.y*.25+(Math.random()-.5)*4,_vThr.z*32-_vVel.z*.25+(Math.random()-.5)*4,0xf5f8fc,1.4,.95,2.6,.3)
 exhaustAcc=0}
@@ -1536,53 +1700,157 @@ if(!m.auto&&m.sub!=='pad'&&((m.turn||0)||(m.pitchIn||0)||(m.rollIn||0))&&Math.ra
 spawnPuff((Math.random()-.5)*2,2.5,(Math.random()-.5)*2,(Math.random()-.5)*8,(Math.random()-.5)*4,(Math.random()-.5)*8,0xdff2ff,.45,.32,2.2,.25)}
 
 let dc=m.debris?.length||0
-if(dc>lastDebrisCount&&Math.abs(m.time-lastDebrisTime)>.2){
+if(dc>lastDebrisCount&&Math.abs(m.time-lastDebrisTime)>.2&&m.debris?.at(-1)?.age<.48){
 for(let i=0;i<10;i++)spawnPuff((Math.random()-.5)*2.5,0,(Math.random()-.5)*2.5,(Math.random()-.5)*14,(Math.random()-.5)*14,(Math.random()-.5)*14,0xf0f6ff,1.5,.7,2.8,.48)
 lastDebrisTime=m.time}
 lastDebrisCount=dc
 for(let p of puffs){
 if(p.life<=0){p.m.visible=false;continue}
+if(p.anchor!=null){p.m.position.y+=p.anchor-alt-belowCom;p.anchor=alt+belowCom}
 p.life-=dt;p.m.position.x+=p.vx*dt;p.m.position.y+=p.vy*dt;p.m.position.z+=p.vz*dt
 let k=1-p.life/p.max
 p.m.scale.setScalar(p.s0*(1+k*p.grow));p.m.material.opacity=Math.max(0,(p.life/p.max)*p.op0)}
 
-// Start on the outward side of the pad, then tip down towards the
-// actual neighbourhood. Any user input relinquishes automatic framing.
+// Fit both end planes in the camera frustum. A vertical craft, a craft
+// lying on the horizon and an open parachute occupy very different spans
+// on a narrow screen. Aim at the centre of the surviving *geometry*.
+// Flight dynamics continue to use the instantaneous centre of mass.
+const active=['out','back'].includes(m.phase),chute=(m.chute||0)>=2
+const canopy=chute?shipMeta.chuteGrp.scale.y:0
+const span=(shipMeta.maxY-shipMeta.minY)*CELL
+const upright=shipFrame.quaternion
+const aim=_autoAxis.set(0,1,0).applyQuaternion(upright)
+const flare=chute?canopy*15.93:0
+const L=(span+flare)*.5
+const radius=Math.max(shipMeta.radius||1,m.legsOpen?3.05:0,canopy*(shipMeta.multi?8.27:5.99))
+const target=shipMeta.baseCy-flare*.5/CELL
+const follow=focusY==null||!active||m.sub==='pad'||Math.abs(m.time-lastTime)>20
+const released=m.milestones?.landerSeparation
+const separation=released!=null&&m.phase==='out'?m.time-released:100
+const ease=follow?1:1-Math.exp(-dt*(separation<4?.08+1.91*smooth(.24,2.6,separation):6))
+focusY=follow?target:focusY+(target-focusY)*ease
+const focusOffset=((m.comY??shipMeta.baseCy)-focusY)*CELL
+const narrow=w/h<.84
+const clean=typeof cleanFlight!=='undefined'&&cleanFlight
+const controlled=active&&!m.auto&&!m.capsule
+const climbing=earth&&m.phase==='out'&&alt<21000
+// The manual controls disappear when AUTO is pressed. Keep one framing
+// rectangle for both modes through vertical flight, including the pad.
+// Otherwise the rocket moves down by half the height of the controls.
+const liftoff=earth&&m.phase==='out'&&!chute?1-smooth(24500,57000,alt):0
+const verticalHold=climbing&&!chute?smooth(.63,.976,aim.y)*(1-smooth(1550,10500,alt)):0
+const topPad=narrow?Math.min(h*.17,136):Math.min(h*.095,56)
+const lowPad=narrow?Math.min(h*.245,191):Math.min(h*.19,132)
+const hudTop=narrow?Math.min(h*.21,154):0
+const hudBottom=!active?(narrow?Math.min(190,h*.29):72):
+ controlled?Math.min(h*.33,narrow?264:153):narrow?86:28
+// H hides the panel immediately. Defer the extra zoom until the stack
+// tilts, so the bells cannot slide down during a vertical climb.
+const insets=clean?0:1
+if(follow||!climbing)padInsets=insets
+const bars=insets+(padInsets-insets)*(climbing?1-smooth(1450,8200,alt):0)
+const top=bars*(hudTop+(topPad-hudTop)*verticalHold)
+const bottom=bars*(hudBottom+(lowPad-hudBottom)*verticalHold)
+if(portrait&&!canPose(m))portrait=false
+if(!portrait&&cam.fov!==48){cam.fov=48;cam.updateProjectionMatrix()}
+const neutral=(bottom-top)*.5
+let dh=neutral
 if(!freeCamera){
- if(port&&alt<3200){
-  const span=shipMeta?(shipMeta.maxY-shipMeta.minY)*CELL:30
-  const away=smooth(156,1700,alt),lift=smooth(3,240,alt)
-  const toTown=wrapPi(port.bearing-port.view+.13)
-  const clear=port.half*1.52
-  camYaw=port.view+toTown*smooth(0,1,Math.log(Math.max(1,alt/clear))/Math.log(379/clear))+.28*away
-  camPitch=.222+.36*smooth(9,194,alt)+.581*smooth(178,1270,alt)
-  portRange=camDist=cl(Math.max(span*1.81+6,port.half*2.18)+23*lift+46*away,42,230)
-  if(!portCamera){portCamera=true;camDistCur=camDist}
- }else if(!earth&&useDome&&alt<4900){
-  const wide=smooth(20,4900,alt)
-  const span=shipMeta?(shipMeta.maxY-shipMeta.minY)*CELL:7
-  camPitch=.153+.385*smooth(2,260,alt)-.32*wide
-  camDist=cl(3.28*span+1.4,21,80)*(1-wide)+46*wide
-  if(m.phase==='landed'||m.phase==='loaded'||m.phase==='drill')camDistCur=camDist
- }else if(portCamera&&earth&&alt>=3200){
-  // Use height rather than wall time. A player speeding up the ascent
-  // sees the same arc over the horizon as one flying at real time.
-  const v=smooth(0,1,Math.log(Math.max(1,alt/3200))/Math.log(5.6))
-  camPitch=1.163-.946*v
-  camDist=portRange+(46-portRange)*v
- }else if(portCamera){
-  const k=Math.min(1,dt*.73);camPitch+=k*(.217-camPitch);camDist+=k*(46-camDist)
+ let az=.34,elevation=.16,range=0
+ const horizon=Math.acos(cl(b.r/Math.max(1,b.r+alt),0,1))
+ if(climbing){
+  // Track the stack from below. Looking back down at the launch site
+  // during liftoff makes the tree line climb faster than the rocket.
+  // Let it sink out of frame before rounding the hull for the turn.
+  // One continuous pitch curve. Near the tower, h grows roughly as
+  // t². A rational falloff eases into tracking without a second surge.
+  const risen=Math.max(0,alt-.5)
+  const padWeight=142/(142+risen)*(1-smooth(870,2400,alt))
+  const turn=smooth(900,8800,alt),limb=smooth(9100,21000,alt)
+  const low=((port ? .198 : .16)+.318)*padWeight-.318
+  elevation=low+(cl(horizon-.142,.23,1.34)-low)*limb
+  if(port){
+   portCamera=true
+   portRange=Math.max(port.half*2.16,span*1.46)
+   portView=port.view
+  }
+  if(portCamera)az=portView+wrapPi(.34-portView)*turn
+  az+=.14*smooth(8000,110000,alt)*limb
+  range=(portCamera?portRange:span*1.46)*(1-turn)
+ }else if(alt<4500&&(!earth||m.phase==='back')){
+  const wide=smooth(90,4500,alt)
+  az=.39+.26*wide
+  elevation=.155+.33*smooth(4,470,alt)-.28*wide
+  range=chute?0:span*(1.85+wide*.36)
+ }else{
+  const t=smooth(8000,110000,alt)
+  az=.34+.14*t
+  // Keep the orbiting craft clear of the limb. Align the leading
+  // sightline with the Moon before the local coordinate change.
+  elevation=cl(horizon-.142,.23,1.34)
+  const lunar=m.body==='moon'&&m.phase==='out'
+  if(transfer||lunar){
+   const range=transfer?.range||b.r+alt,f=transfer?.blend??1
+   const limb=Math.acos(cl(Space.MOON.r/range,0,1))
+   elevation+=(cl(limb-.272,.216,1.24)-elevation)*f
+   az+=(.16+.2*smooth(9000,195000,range-Space.MOON.r)-az)*f
+  }
  }
-}
-// Smooth camera distance interpolation + ultra-subtle bounded liftoff micro-rumble (zero violent shake)
-camDistCur+=(camDist-camDistCur)*Math.min(1,dt*10)
-let rumble=(burn*atmoFrac*.025+(m.heat||0)*.03)
-let sx=rumble*Math.sin(nowMs*.047),sy=rumble*Math.cos(nowMs*.061)
-cam.position.set(Math.sin(camYaw)*Math.cos(camPitch)*camDistCur+sx,Math.sin(camPitch)*camDistCur+sy,Math.cos(camYaw)*Math.cos(camPitch)*camDistCur)
-cam.lookAt(0,0,0)
+ const k=follow?1:1-Math.exp(-dt*(alt<3200?6:2.4))
+ camYaw+=wrapPi(az-camYaw)*k;camPitch+=(elevation-camPitch)*k
+ const yawS=Math.sin(camYaw),yawC=Math.cos(camYaw),upS=Math.sin(camPitch),upC=Math.cos(camPitch)
+ const viewAxis=_trackedAxis.copy(aim).applyAxisAngle(_vRefZ,-roll)
+ const horizontal=viewAxis.x*yawC-viewAxis.z*yawS
+ const forward=viewAxis.x*yawS+viewAxis.z*yawC
+ const vertical=viewAxis.y*upC-forward*upS,depth=upC*forward+viewAxis.y*upS
+ const tan=Math.tan(cam.fov*Math.PI/360)
+ const safeW=tan*w/h*(.865+bars*((narrow?.799:.91)-.865))
+ const safeH=tan*Math.max(.32,(h-top-bottom)/h)*(.82+.04*bars)
+ const ahead=Math.abs(depth)
+ const half=L+Math.abs(target-focusY)*CELL
+ const room=(projection,view)=>half*(Math.abs(projection)/view+ahead)
+   +radius*Math.sqrt(Math.max(0,1+1/(view*view)-Math.pow(Math.abs(projection)/view-ahead,2)))
+ const pad=chute?1:m.legsOpen?1.14:1
+ const fit=Math.max(room(horizontal,safeW),room(vertical,safeH))
+ let distance=Math.max(range,fit*pad,active?span*1.24:span*1.65)
+ if(verticalHold>0){
+  // Perspective shortens the nose-to-centre distance as the tracking
+  // camera looks up. Compensate the projected tip, not just the pivot.
+  // L cos(p) / (d - L sin(p)) is its height on the unit projection plane.
+  const steady=cl(Math.max(portCamera?portRange:0,span*1.46,
+   L*(1/safeH+.23)+radius*.67,L*.35+radius*Math.hypot(1,1/safeW)),6.25,360)
+  distance+=(steady-distance)*verticalHold
+  const startPitch=portCamera ? .198 : .16
+  const rise=cl((startPitch-camPitch)/(startPitch+.318),0,1)
+  const correction=h/(2*tan)*L*(1/steady-upC/(steady-L*upS))
+  dh+=verticalHold*(correction+(rise-.5)*.092*(h-top-bottom))
+ }
+ // Keep the gained screen height through the gravity turn. Returning
+ // to a centred shot while still vertical reads as another descent.
+ if(liftoff>verticalHold&&alt>1000){
+  const level=.099*h+bars*((lowPad-topPad)*.5+.095*(h-topPad-lowPad)-.099*h)
+  dh+=(liftoff-verticalHold)*smooth(1000,1550,alt)*(level-neutral)
+ }
+ camDist=cl(distance,6.25,360)
+ // A stage moving towards the camera must not be cropped while the
+ // camera catches up. Ease in after separation and out of close-up.
+ camDistCur=follow?camDist:Math.max(fit*.94,camDistCur+(camDist-camDistCur)*ease)
+}else camDistCur+=(camDist-camDistCur)*Math.min(1,dt*10)
+if(freeCamera&&cam.view?.fullWidth===w&&cam.view.fullHeight===h)dh=cam.view.offsetY
+if(cam.view?.fullWidth!==w||cam.view?.fullHeight!==h||cam.view?.offsetY!==dh)cam.setViewOffset(w,h,0,dh,w,h)
+lastTime=m.time
+const rumble=burn*atmoFrac*.019+(m.heat||0)*.024
+const sx=rumble*Math.sin(nowMs*.047),sy=rumble*Math.cos(nowMs*.061)
+const at=_autoAt.copy(aim).multiplyScalar(focusOffset)
+cam.position.set(Math.sin(camYaw)*Math.cos(camPitch)*camDistCur+sx,Math.sin(camPitch)*camDistCur+sy,Math.cos(camYaw)*Math.cos(camPitch)*camDistCur).applyAxisAngle(_vRefZ,roll).add(at)
+cam.up.set(-Math.sin(roll),Math.cos(roll),0)
+if(alt<220)cam.position.y=Math.max(cam.position.y,-alt-belowCom+1.1)
+cam.lookAt(at)
+if(nozzleView)inspectEngines(m,belowCom,w,h,CELL,alt)
+if(portrait&&companion)groundPhoto(span,belowCom,radius,w,h,clean,m.progress||0)
 // Increase precision on the far terrain as the launch pad recedes.
 // Return to a short near plane for the VAB and close manual camera.
-const nearClip=earth&&alt>95&&camDistCur>28?Math.min(9,camDistCur*.154):.25
+const nearClip=!nozzleView&&earth&&alt>95&&camDistCur>28?Math.min(9,camDistCur*.154):.25
 if(Math.abs(nearClip-cam.near)>.05){cam.near=nearClip;cam.updateProjectionMatrix()}
 launchSky.dome.visible=earth&&alt<21000
 if(launchSky.dome.visible){
@@ -1958,7 +2226,11 @@ return {labels,shipScr}}
 
 function dispose(){
 if(launchSky){disposeObjTree(launchSky.dome);launchSky=null}
-LaunchGround.release();portCamera=freeCamera=false;homeAnchor=null;terrainSite='';camYaw=.32;camPitch=.16;camDist=camDistCur=34
+if(starCloud){starCloud.material.map.dispose();disposeObjTree(starCloud);starCloud=null}
+if(skyStars){disposeObjTree(skyStars);skyStars=null}
+if(companion){disposeObjTree(companion);companion=null}
+padKey=padRim=null
+LaunchGround.release();resetCamera();homeAnchor=null;terrainSite='';camYaw=.32;camPitch=.16;camDist=camDistCur=34
 if(terrainGroup){disposeGroupGeos(terrainGroup);terrainGroup=null}
 if(shipGroup){disposeGroupGeos(shipGroup);shipGroup=null}
 if(planetMesh){disposeObjTree(planetMesh);planetMesh=null}
@@ -2064,246 +2336,5 @@ try{
 return [...mapBodies.values()].map(e=>[e.def,e.mesh]).concat([[E.MOON,mapMoon],[E.SUN,new T.Object3D()]]).map(([b,m])=>{
 let p=m.position.clone().project(mapCam)
 return {b,x:(p.x+1)*innerWidth/2,y:(1-p.y)*innerHeight/2,r:(sizes.get(b.id)||b.r*MAP_SCALE)*innerHeight*mapCam.projectionMatrix.elements[5]/(-2*m.position.clone().applyMatrix4(mapCam.matrixWorldInverse).z),depth:p.z}})}
-return {warmSkins,observe,solarModel,drawGlass,resetOrbit,overview,init,render,renderMap,orbit,zoomBy,mapOrbit,mapZoomBy,setMapFocus,buildRocketGroup,dispose}
-})()
-
-const Vab3D=(()=>{
-const T=THREE,tau=Math.PI*2,cl=(v,a,b)=>Math.max(a,Math.min(b,v)),snapHalf=v=>Math.round(v*2)*.5
-let renderer=null,scene=null,cam=null,hangar=null,gridV=null,gridV2=null,centerLine=null,pedestal=null
-let rocketGroup=null,rocketSig='',ghostGroup=null,ghostSig='',boxGroup=null,boxSig='',comMarker=null,cotMarker=null
-let camYaw=.36,camPitch=.14,camDist=24,camDistCur=24,targetY=-5,targetYCur=-5
-let lastW=0,lastH=0,lastDpr=0,floorTex=null
-const raycaster=new T.Raycaster(),ndc=new T.Vector2(),planeZ=new T.Plane(new T.Vector3(0,0,1),0),planeX=new T.Plane(new T.Vector3(1,0,0),0),hitPt=new T.Vector3(),nrmMat=new T.Matrix3(),wNrm=new T.Vector3()
-
-function makeHangarFloorTex(){
-if(floorTex)return floorTex
-if(typeof document==='undefined')return null
-let c=document.createElement('canvas');c.width=512;c.height=512
-let g=c.getContext('2d')
-g.fillStyle='#1b2535';g.fillRect(0,0,512,512)
-g.strokeStyle='rgba(140,180,225,.14)';g.lineWidth=2
-for(let i=0;i<=512;i+=64){g.beginPath();g.moveTo(i,0);g.lineTo(i,512);g.moveTo(0,i);g.lineTo(512,i);g.stroke()}
-g.strokeStyle='rgba(246,196,74,.22)';g.lineWidth=4
-g.strokeRect(8,8,496,496)
-floorTex=new T.CanvasTexture(c);floorTex.wrapS=T.RepeatWrapping;floorTex.wrapT=T.RepeatWrapping;floorTex.repeat.set(8,8);floorTex.colorSpace=T.SRGBColorSpace
-return floorTex}
-
-function disposeObj(g){
-if(!g)return
-g.traverse(o=>{if(o.geometry)try{o.geometry.dispose()}catch{}})}
-
-function init(canvas){
-if(!canvas||renderer)return
-try{renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:'high-performance'})}catch{return}
-scene=new T.Scene();scene.background=new T.Color(0x0f1929);scene.fog=new T.FogExp2(0x0f1929,.007)
-cam=new T.PerspectiveCamera(42,1,.2,400)
-let hemi=new T.HemisphereLight(0xbbe0ff,0x1c2838,1.25);scene.add(hemi)
-let key=new T.DirectionalLight(0xfff4e0,2.1);key.position.set(18,26,24);scene.add(key)
-let rim=new T.DirectionalLight(0x6ebaff,.85);rim.position.set(-20,10,-16);scene.add(rim)
-
-hangar=new T.Group();scene.add(hangar)
-let fTex=makeHangarFloorTex()
-let floor=new T.Mesh(new T.PlaneGeometry(140,140),new T.MeshStandardMaterial({map:fTex,color:fTex?0xffffff:0x1b2535,roughness:.88,metalness:.1}))
-floor.rotation.x=-Math.PI*.5;hangar.add(floor)
-let ring=new T.Mesh(new T.RingGeometry(4.8,5.5,40),new T.MeshBasicMaterial({color:0xf4b942,side:T.DoubleSide,transparent:true,opacity:.65}))
-ring.rotation.x=-Math.PI*.5;ring.position.y=.03;hangar.add(ring)
-pedestal=new T.Mesh(new T.CylinderGeometry(4.6,5.1,.7,32),new T.MeshStandardMaterial({color:0x324256,roughness:.7,metalness:.3}))
-pedestal.position.y=.35;hangar.add(pedestal)
-
-let colMat=new T.MeshStandardMaterial({color:0x233146,roughness:.7,metalness:.35})
-let beamMat=new T.MeshStandardMaterial({color:0x3c4d66,roughness:.55,metalness:.45})
-for(let sx of [-24,24])for(let sz of [-24,-8,8,24]){
-let col=new T.Mesh(new T.BoxGeometry(1.4,48,1.4),colMat);col.position.set(sx,24,sz);hangar.add(col)}
-for(let sz of [-22,-4,14]){
-let bm=new T.Mesh(new T.BoxGeometry(50,1.1,1.1),beamMat);bm.position.set(0,38,sz);hangar.add(bm)}
-
-let strips=new T.InstancedMesh(new T.BoxGeometry(1,1,1),new T.MeshBasicMaterial({color:0xa4e8fa}),32)
-for(let i=0;i<32;i++){
-let p=new T.Object3D();p.position.set(i%2?23.25:-23.25,4+Math.floor(i/8)*7,-24+16*(Math.floor(i/2)%4));p.scale.set(.12,4,.3);p.updateMatrix();strips.setMatrixAt(i,p.matrix)}
-hangar.add(strips)
-let CELL=E.CELL_M||.85
-gridV=new T.GridHelper(24*CELL,24,0x64b5f6,0x4c82b8)
-gridV.rotation.x=Math.PI*.5
-gridV.material.transparent=true;gridV.material.opacity=.14
-scene.add(gridV)
-gridV2=new T.GridHelper(24*CELL,24,0x64b5f6,0x4c82b8)
-gridV2.rotation.z=Math.PI*.5
-gridV2.material.transparent=true;gridV2.material.opacity=.1
-scene.add(gridV2)
-let clGeo=new T.BufferGeometry().setFromPoints([new T.Vector3(0,-40,0),new T.Vector3(0,40,0)])
-centerLine=new T.Line(clGeo,new T.LineBasicMaterial({color:0x62e5b4,transparent:true,opacity:.48}))
-scene.add(centerLine)
-
-boxGroup=new T.Group();scene.add(boxGroup)
-comMarker=new T.Group()
-let cmSph=new T.Mesh(new T.SphereGeometry(.46,16,12),new T.MeshBasicMaterial({color:0xffd24a,depthTest:false}))
-cmSph.renderOrder=999;comMarker.add(cmSph);comMarker.visible=false;scene.add(comMarker)
-cotMarker=new T.Group()
-let ctCone=new T.Mesh(new T.ConeGeometry(.38,.95,12),new T.MeshBasicMaterial({color:0xf25cff,depthTest:false}))
-ctCone.rotation.x=Math.PI;ctCone.position.y=-.5;ctCone.renderOrder=999;cotMarker.add(ctCone);cotMarker.visible=false;scene.add(cotMarker)}
-
-function orbit(dx,dy){camYaw+=dx*.008;camPitch=cl(camPitch+dy*.007,-.55,.95)}
-function zoomBy(f){camDist=cl(camDist/f,9,68)}
-function panBy(dy){targetY=cl(targetY+dy*.04,-32,12)}
-
-function resetView(bp){
-let P=E.partById||{},CELL=E.CELL_M||.85,minY=1e9,maxY=-1e9
-for(let it of bp||[]){let d=P[it[0]];if(!d)continue;minY=Math.min(minY,it[2]);maxY=Math.max(maxY,it[2]+d.h)}
-if(!isFinite(minY)){minY=-2;maxY=14}
-targetY=targetYCur=-((minY+maxY)*.5)*CELL
-camDist=camDistCur=cl((maxY-minY)*CELL*1.55+6,14,44)
-camYaw=.34;camPitch=.14}
-
-function syncCamera(w,h,leftOffPx){
-let dpr=Math.min(typeof devicePixelRatio!=='undefined'?devicePixelRatio:1,typeof mobileDpr==="number"&&navigator.maxTouchPoints>0?Math.min(1.5,mobileDpr):1.5)
-if(w!==lastW||h!==lastH||dpr!==lastDpr){
-lastW=w;lastH=h;lastDpr=dpr
-renderer.setPixelRatio(dpr);renderer.setSize(w,h,false)}
-cam.aspect=w/h
-if(leftOffPx>0)cam.setViewOffset(w,h,-leftOffPx*.5,0,w,h)
-else cam.clearViewOffset()
-cam.updateProjectionMatrix()
-cam.position.set(Math.sin(camYaw)*Math.cos(camPitch)*camDistCur,targetYCur+Math.sin(camPitch)*camDistCur,Math.cos(camYaw)*Math.cos(camPitch)*camDistCur)
-cam.lookAt(0,targetYCur,0)}
-
-function findPartIdx(obj){
-let cur=obj
-while(cur){if(cur.userData&&cur.userData.partIdx!=null)return cur.userData.partIdx;cur=cur.parent}
-return -1}
-
-function raycastFrom(clientX,clientY,canvas){
-if(!cam||!canvas)return null
-let r=canvas.getBoundingClientRect()
-if(r.width<20||r.height<20)return null
-let inside=clientX>=r.left&&clientX<=r.right&&clientY>=r.top&&clientY<=r.bottom
-ndc.set(((clientX-r.left)/r.width)*2-1,-((clientY-r.top)/r.height)*2+1)
-raycaster.setFromCamera(ndc,cam)
-return {inside}}
-
-function screenToGrid(clientX,clientY,canvas,partId,bp){
-let P=E.partById||{},CELL=E.CELL_M||.85,def=P[partId]||{w:2,h:2}
-let rc=raycastFrom(clientX,clientY,canvas)
-if(!rc)return {gx:0,gy:0,gz:-def.w*.5,inside:false}
-// 1. Try true 3D surface raycast onto placed rocket meshes (attach to ANY side ±X, ±Y, ±Z)
-if(rocketGroup&&bp?.length){
-let hits=raycaster.intersectObjects(rocketGroup.children,true)
-for(let h of hits){
-let idx=findPartIdx(h.object)
-if(idx<0||idx>=bp.length)continue
-let p=bp[idx],pd=P[p[0]];if(!pd)continue
-let px=p[1],py=p[2],pz=p.length>=4&&p[3]!=null?p[3]:-pd.w*.5
-wNrm.set(0,0,1)
-if(h.face){nrmMat.getNormalMatrix(h.object.matrixWorld);wNrm.copy(h.face.normal).applyMatrix3(nrmMat).normalize()}
-let ax=Math.abs(wNrm.x),ay=Math.abs(wNrm.y),az=Math.abs(wNrm.z)
-let gx,gy,gz
-if(ay>=ax&&ay>=az&&ay>.58){
-// Top (+Y) or bottom (-Y) face -> align flush axially and center on X/Z
-gx=px+(pd.w-def.w)*.5
-gz=pz+(pd.w-def.w)*.5
-gy=wNrm.y>0?py-def.h:py+pd.h
-}else if(ax>=az){
-// Left/Right side face (±X) -> flush on X, snap Y to hit height, center on parent Z
-gx=wNrm.x>=0?px+pd.w:px-def.w
-gy=Math.round(-h.point.y/CELL-def.h*.5)
-gz=pz+(pd.w-def.w)*.5
-}else{
-// Front/Back side face (±Z) -> flush on Z, snap Y to hit height, center on parent X
-gz=wNrm.z>=0?pz+pd.w:pz-def.w
-gy=Math.round(-h.point.y/CELL-def.h*.5)
-gx=px+(pd.w-def.w)*.5}
-return {gx:cl(snapHalf(gx),-10,10-def.w),gy:cl(Math.round(gy),-10,28-def.h),gz:cl(snapHalf(gz),-10,10-def.w),inside:rc.inside}}}
-// 2. Fallback to principal vertical build plane facing the camera (Z=0 or X=0)
-let useZ=Math.abs(Math.cos(camYaw))>=Math.abs(Math.sin(camYaw))
-let pl=useZ?planeZ:planeX
-if(Math.abs(useZ?raycaster.ray.direction.z:raycaster.ray.direction.x)<.05)return {gx:0,gy:0,gz:-def.w*.5,inside:false}
-let res=raycaster.ray.intersectPlane(pl,hitPt)
-if(!res)return {gx:0,gy:0,gz:-def.w*.5,inside:false}
-let gy=Math.round(-hitPt.y/CELL-def.h*.5)
-let gx=useZ?Math.round(hitPt.x/CELL-def.w*.5):-def.w*.5
-let gz=useZ?-def.w*.5:Math.round(hitPt.z/CELL-def.w*.5)
-return {gx:cl(snapHalf(gx),-10,10-def.w),gy:cl(gy,-10,28-def.h),gz:cl(snapHalf(gz),-10,10-def.w),inside:rc.inside}}
-
-function hitPart(clientX,clientY,canvas,bp){
-if(!rocketGroup||!bp?.length)return -1
-let rc=raycastFrom(clientX,clientY,canvas)
-if(!rc)return -1
-let hits=raycaster.intersectObjects(rocketGroup.children,true)
-for(let h of hits){let idx=findPartIdx(h.object);if(idx>=0&&idx<bp.length)return idx}
-return -1}
-
-function render(canvas,st,dt=.033){
-if(renderer&&canvas&&renderer.domElement!==canvas)dispose()
-if(!renderer&&canvas)init(canvas)
-if(!renderer||!canvas)return false
-let rect=canvas.getBoundingClientRect(),w=Math.max(240,Math.round(rect.width)),h=Math.max(200,Math.round(rect.height))
-camDistCur+=(camDist-camDistCur)*Math.min(1,dt*14)
-targetYCur+=(targetY-targetYCur)*Math.min(1,dt*14)
-syncCamera(w,h,st.leftOff||0)
-
-let P=E.partById||{},CELL=E.CELL_M||.85,bp=st.bp||[]
-let maxPartY=12
-for(let it of bp){let d=P[it[0]];if(d)maxPartY=Math.max(maxPartY,it[2]+d.h)}
-if(hangar)hangar.position.y=-(maxPartY+.8)*CELL
-let gyGrid=Math.round(-targetYCur/(CELL*2))*(CELL*2)-((maxPartY+12)*.01)
-if(gridV)gridV.position.set(0,gyGrid,0)
-if(gridV2)gridV2.position.set(0,gyGrid,0)
-
-let sig=bp.map(p=>p.join(',')).join('|')
-if(sig!==rocketSig){
-if(rocketGroup){disposeObj(rocketGroup);scene.remove(rocketGroup)}
-let built=Flight3D.buildRocketGroup(bp,{pivotX:0,pivotY:0,pivotZ:0})
-rocketGroup=built?.grp||new T.Group();scene.add(rocketGroup);rocketSig=sig;boxSig=''}
-
-// Selection & invalid wireframe boxes (cached)
-let badList=[],sel=st.selectedIdx
-for(let i=0;i<bp.length;i++)if(st.discSet?.has(i)||st.ovSet?.has(i))badList.push(i)
-let bSig=sel+'|'+badList.join(',')
-if(bSig!==boxSig){
-disposeObj(boxGroup);while(boxGroup.children.length)boxGroup.remove(boxGroup.children[0])
-for(let i=0;i<bp.length;i++){
-let isBad=st.discSet?.has(i)||st.ovSet?.has(i),isSel=i===sel
-if(!isBad&&!isSel)continue
-let item=bp[i],d=P[item[0]];if(!d)continue
-let gz=item.length>=4&&item[3]!=null?item[3]:-d.w*.5
-let bx=new T.BoxGeometry(d.w*CELL+.1,d.h*CELL+.1,d.w*CELL+.1)
-let edges=new T.EdgesGeometry(bx);bx.dispose()
-let line=new T.LineSegments(edges,new T.LineBasicMaterial({color:isBad?0xff5c5c:0x62e5b4}))
-line.position.set((item[1]+d.w*.5)*CELL,-(item[2]+d.h*.5)*CELL,(gz+d.w*.5)*CELL)
-boxGroup.add(line)}
-boxSig=bSig}
-
-// Translucent 3D placement ghost supporting 1x / 2x / 4x radial placements
-let hv=st.hover,hvList=hv?.list||[]
-let hSig=hv?`${hv.id}:${hv.bad?1:0}:${hvList.length}`:''
-if(hSig!==ghostSig){
-if(ghostGroup){disposeObj(ghostGroup);scene.remove(ghostGroup);ghostGroup=null}
-if(hv&&P[hv.id]&&hvList.length){
-ghostGroup=new T.Group()
-let d=P[hv.id],gMat=new T.MeshBasicMaterial({color:hv.bad?0xff6565:0x62e5b4,transparent:true,opacity:.45,depthWrite:false})
-for(let item of hvList){
-let b=Flight3D.buildRocketGroup([[hv.id,0,0,-d.w*.5]],{pivotX:0,pivotY:0,pivotZ:0})
-if(!b?.grp)continue
-b.grp.traverse(o=>{if(o.isMesh)o.material=gMat})
-b.grp.position.set(item[1]*CELL,-item[2]*CELL,(item[3]+d.w*.5)*CELL);ghostGroup.add(b.grp)}
-scene.add(ghostGroup)}
-ghostSig=hSig
-}else if(ghostGroup&&hv&&hvList.length){
-let d=P[hv.id]
-for(let k=0;k<hvList.length&&k<ghostGroup.children.length;k++){
-let item=hvList[k];ghostGroup.children[k].position.set(item[1]*CELL,-item[2]*CELL,(item[3]+d.w*.5)*CELL)}}
-
-if(comMarker){comMarker.visible=!!st.showCoM&&st.comY!=null;if(comMarker.visible)comMarker.position.set(0,-st.comY*CELL,1.2)}
-if(cotMarker){cotMarker.visible=!!st.showCoM&&st.thrustY!=null;if(cotMarker.visible)cotMarker.position.set(0,-st.thrustY*CELL,1.2)}
-
-renderer.render(scene,cam);return true}
-
-function dispose(){
-if(rocketGroup){disposeObj(rocketGroup);rocketGroup=null}
-if(ghostGroup){disposeObj(ghostGroup);ghostGroup=null}
-if(boxGroup){disposeObj(boxGroup);boxGroup=null}
-if(hangar){disposeObj(hangar);hangar=null}
-if(renderer){try{renderer.dispose()}catch{};renderer=null}
-scene=null;cam=null;gridV=null;gridV2=null;centerLine=null;pedestal=null;comMarker=null;cotMarker=null;rocketSig='';ghostSig='';boxSig='';lastW=lastH=lastDpr=0}
-
-return {init,render,orbit,zoomBy,panBy,resetView,screenToGrid,hitPart,dispose}
+return {resetCamera,frameHome,canPose,engineView,warmSkins,observe,solarModel,drawGlass,resetOrbit,overview,init,render,renderMap,orbit,zoomBy,mapOrbit,mapZoomBy,setMapFocus,buildRocketGroup,dispose}
 })()

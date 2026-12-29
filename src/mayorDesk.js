@@ -47,7 +47,7 @@ const MayorDesk=(()=>{
  const hint=(el,info)=>node(el,'cdHint',info,'p')
  const line=(el,key,label,info,fn,tail='',id='')=>tap(el,icon(key)+'<span><strong>'+label+'</strong><small>'+info+'</small></span>'+(tail?'<b>'+tail+'</b>':'')+icon('arrow'),fn,'cdLine',id)
  const facts=(el,list)=>node(el,'cdFacts',list.map(([a,b])=>'<div><small>'+a+'</small><b>'+b+'</b></div>').join(''))
- const addr=i=>E.types[cur().lots[i][0]][0]+' № '+(i+1)
+ const addr=(i,t=cur())=>E.types[t.lots[i][0]][0]+' № '+(i+1)
  const business=book.business
  let task=null,launch,quick,nav,viewKey,openId,dirtyEdit=false,serial=0,pendingTicket=-1
  let inspection=null
@@ -190,7 +190,7 @@ const MayorDesk=(()=>{
   }
   if(life.bagSize(m))line(b,'bag','Угостить соседей','Продукты из лавки',()=>gifts(),life.bagSize(m)+' / '+life.bagLimit,'bag')
   group(b,'Сегодня')
-  if(StreetPlay.state?.ready&&!Rooms.active)line(b,'pin','Навигатор','Рядом, работа, отдых и мои адреса',places,'Y','places')
+  if(StreetPlay.state?.ready&&!Rooms.active)line(b,'pin','Навигатор','Улицы и поездки в другие города',places,'Y','places')
   line(b,'job','Найти работу',m.worked===(s.epoch||0)?'Смена оплачена · новая завтра':'Выбери место и выполни заказ',jobs,'','jobs')
   const shops=Object.entries(t.properties||{}).filter(([,f])=>f.owner===uid&&business(f.kind))
   if(shops.length){
@@ -902,7 +902,7 @@ const MayorDesk=(()=>{
   group(b,'Заправить бак')
   for(const [n,f] of Object.entries(t.properties||{}))if(f.kind===34&&f.owner===uid){
    const i=+n,r=closeTo(l,i)&&life.ready(t,a,i)&&f.stock[3]>=5
-   if(r)tap(b,addr(i)+' · 5 л за 2 ◈',()=>post('mayorFuel',i,null,()=>{if(task?.kind==='fuel'&&task.i===i)cancelTask();car()}),'cdPrimary','fill')
+   if(r)tap(b,addr(i)+' · 5 л за 2 ◈',()=>post('mayorFuel',i,null,()=>{if(task?.id===id&&task.kind==='fuel'&&task.i===i)cancelTask();car()}),'cdPrimary','fill')
    else line(b,'pump',addr(i),f.stock[3]+' л · '+(!life.ready(t,a,i)?'Не работает':f.stock[3]<5?'Нужна поставка':'Доедь до колонки'),()=>f.stock[3]<5?property(i):route(i,'fuel'))
   }
   tap(b,m.wallet<7&&m.fuel<=1?'Запросить аварийный литр':'Канистра · 5 л за 7 ◈',async()=>{if(own())return post('mayorFuel',-1,null,car);const view=serial;if(await send({op:'mayorFuel',n:-1,id:me().ids[0]})&&dlg.open&&view===serial)car()},'cdSoft','can').disabled=m.fuel>40
@@ -925,6 +925,9 @@ const MayorDesk=(()=>{
   const q=purse()?.cargo
   if(q)return {id:q.id,i:q.to,kind:'unload',g:q.g,to:q.to}
   if(task&&task.id===id&&!cur().lots[task.i]?.[0])task=null
+  if(task?.site&&townOf(task.id).lots[task.i]?.[0]!==task.site){
+   cancelTask();note('Здание изменилось · выбери новый адрес')
+  }
   return task
  }
  function delivery(b){
@@ -933,7 +936,7 @@ const MayorDesk=(()=>{
   const {i,g,to,kind}=dest,pick=kind==='pickup'
   group(b,pick?'Самовывоз':'В багажнике')
   if(id!==dest.id){
-   line(b,'pin',nameOf(dest.id),life.goods[g]+' · № '+(i+1),()=>{dlg.close();if(l)StreetPlay.close();travel(dest.id,320)})
+   line(b,'pin',nameOf(dest.id),life.goods[g]+' · № '+(i+1),()=>{if(l)return tripCard(l,dest);dlg.close();travel(dest.id,320)})
    return
   }
   if(!owner(to)){task=null;return}
@@ -964,7 +967,9 @@ const MayorDesk=(()=>{
  }
  function target(l){
   const q=resolve()
-  if(!q||q.id!==l.id||!l.d)return
+  if(!q||!l.d||!l.district)return
+  if(q.id!==l.id)return Intercity.leg(l,q)
+  l.itinerary=null
   let v=l.d.lots[q.i]?.v
   if(!v)return
   if(cur().lots[q.i]?.[0]===34){
@@ -976,7 +981,7 @@ const MayorDesk=(()=>{
  // Keep only connected road centre lines. Extra fillets and exits in the
  // collision grid must not act as shortcuts through a bend or a back yard.
  function roadGuide(district,goal){
-  const edges=district.roads.slice(0,district.mainCount),graph=new Map()
+  const edges=district.roads.slice(0,district.mainCount).concat(district.tails||[]),graph=new Map()
   function point(p){
    if(!graph.has(p))graph.set(p,{p,arcs:[],len:Infinity,via:null,pending:false})
    return graph.get(p)
@@ -1029,8 +1034,9 @@ const MayorDesk=(()=>{
   if(!dest||!l.ready||!l.district)return null
   const {q,v}=dest
   let g=l.guide
-  if(!g||g.district!==l.district||g.index!==q.i){
-   g=l.guide={district:l.district,index:q.i,solve:roadGuide(l.district,v)}
+  if(!v)return null
+  if(!g||g.district!==l.district||g.index!==q.i||g.goal!==v){
+   g=l.guide={district:l.district,index:q.i,goal:v,solve:roadGuide(l.district,v)}
   }
   if(g.x!==p.x||g.z!==p.z){
    g.route=g.solve(p);g.x=p.x;g.z=p.z
@@ -1045,23 +1051,137 @@ const MayorDesk=(()=>{
   }
   const dest=target(l)
   if(!dest){l.guidance=null;return}
-  const {q}=dest,range=cur().lots[q.i]?.[0]===34?12:28
-  const inRange=q.kind!=='pin'&&(l.driving?distance(l,q.i,true)<range:closeTo(l,q.i))
+  const {q,trip}=dest,range=!trip&&cur().lots[q.i]?.[0]===34?12:28
+  const inRange=!trip&&q.kind!=='pin'&&(l.driving?distance(l,q.i,true)<range:closeTo(l,q.i))
   Wayfinder.advance(l,dest,()=>trail(l,l.car,dest),range,inRange)
  }
  function cancelTask(){
   task=null
   const l=StreetPlay.state
-  if(l){l.guidance=null;l.guide=null;l.hudAt=null;l.mapTime=-1}
+  if(l){l.guidance=null;l.guide=null;l.itinerary=null;l.hudAt=null;l.mapTime=-1}
  }
- function places(){
+ function cities(term='',mine=false){
+  const l=StreetPlay.state
+  if(!l?.ready)return
+  const b=shell('Другой город',null,()=>places(),'Навигатор')
+  const input=node(b,'cdFind','','input')
+  input.type='search';input.placeholder='Название города или его номер'
+  input.setAttribute('aria-label','Поиск города');input.value=term
+  const tags=node(b,'cdWays'),list=node(b,'cdPlaces')
+  const all=tap(tags,'Все города',()=>{mine=false;show()},'','allCities')
+  const owned=tap(tags,'Под управлением',()=>{mine=true;show()},'','myCities')
+  owned.hidden=!me()?.ids?.some(n=>n!==l.id)
+  if(owned.hidden)tags.hidden=true
+  function show(limit=10){
+   const query=input.value.trim()
+   all.setAttribute('aria-pressed',String(!mine))
+   owned.setAttribute('aria-pressed',String(mine))
+   list.replaceChildren()
+   const {count,list:rows}=Intercity.cities(l.d.c,query,limit,mine)
+   if(!count){hint(list,'Нет совпадений. Введи часть названия или номер города.');return}
+   group(list,(query?'Найдено · '+count:'Ближайшие города')+' · по прямой')
+   for(const {c,metres} of rows){
+    const road=l.d.exits[l.d.c.near.indexOf(c)]
+    const detail=nation(c.r)+' · № '+c.id+(road?.length>1?' · прямой выезд':'')
+    line(list,road?.length>1?'car':'pin',esc(nameOf(c.id)),detail,
+     ()=>places(c.id,()=>cities(query,mine)),Intercity.length(metres),'city'+c.id)
+   }
+   if(rows.length<count)tap(list,'Ещё города',()=>show(limit+12),'cdSoft','moreCities')
+  }
+  input.oninput=()=>show();show()
+ }
+ function itinerary(b,plan){
+  if(!plan){
+   hint(b,'Нет сквозной автодороги. Проверь выезды или выбери город на этом материке.')
+   return
+  }
+  const {ids}=plan,view=node(b,'cdItinerary')
+  const back=node(view,'cdMapPlot','','canvas')
+  back.width=840;back.height=224
+  back.setAttribute('aria-hidden','true')
+  const c=back.getContext('2d')
+  const first=byId.get(ids[0]),last=byId.get(ids.at(-1)),path=ids.map(i=>byId.get(i))
+  // Flatten the corridor in a frame aligned with the trip. Keep north
+  // out of this schematic so that a north-south trip remains legible.
+  const u=last.v.clone().sub(first.v).normalize(),w=first.v.clone().cross(u).normalize()
+  const xyz=a=>[a.v.dot(u),a.v.dot(w)]
+  const pts=path.map(xyz),xs=pts.map(v=>v[0]),ys=pts.map(v=>v[1])
+  const x0=Math.min(...xs),y0=Math.min(...ys),h=Math.max(...ys)-y0
+  const k=734/Math.max(.00001,Math.max(...xs)-x0),f=Math.min(k,134/Math.max(h,.00001))
+  const xy=o=>{const [x,y]=xyz(o);return [53+(x-x0)*k,112+(y-y0-h*.5)*f]}
+  const stroke=(colour,width)=>{c.strokeStyle=colour;c.lineWidth=width;c.stroke()}
+  c.lineJoin='round';c.lineCap='round'
+  c.beginPath()
+  const seen=new Set(path)
+  for(const a of path)for(const b of a.near){
+   if(!a.roadLinks.has(b.id))continue
+   c.moveTo(...xy(a));c.lineTo(...xy(b))
+   if(!seen.has(b)){
+    seen.add(b)
+    for(const n of b.near)if(b.roadLinks.has(n.id)){c.moveTo(...xy(b));c.lineTo(...xy(n))}
+   }
+  }
+  stroke('#b1c1f133',3)
+  c.beginPath()
+  for(const a of path)c.lineTo(...xy(a))
+  stroke('#141e36',18);stroke('#ffce82',9)
+  for(const a of path){
+   const end=a===first||a===last
+   if(!end&&ids.length>28)continue
+   c.beginPath();c.arc(...xy(a),end?15:8,0,Math.PI*2)
+   c.fillStyle=a===first?'#8fddf1':a===last?'#ffce82':'#161f35';c.fill()
+   stroke(end?'#fff5db':'#ffce82',end?5:4)
+  }
+  const distance=Intercity.length(plan.metres)
+  node(view,'cdTripSpan','<span>Между центрами</span><strong>≈ '+distance+'</strong>')
+  const part=node(b,'cdStops')
+  const stop=(n,label)=>node(part,'','<i></i><span>'+esc(nameOf(n))+'</span><small>'+label+'</small>')
+  stop(ids[0],'Сейчас')
+  if(ids.length>2)stop(ids[1],'Дальше')
+  if(ids.length>3){
+   const more=tap(part,'Ещё по пути · '+(ids.length-3),()=>{
+    const row=node(part,'cdMoreStops',ids.slice(2,-1).map(i=>esc(nameOf(i))).join(' → '))
+    more.replaceWith(row)
+   },'cdQuiet','allStops')
+  }
+  stop(ids.at(-1),'Цель')
+ }
+ function depart(l,q,back){
+  const b=shell('Поездка',null,back,nameOf(q.id))
+  const t=townOf(q.id),plan=Intercity.plan(l,q.id)
+  node(b,'cdWelcome',icon(symbol(q.site))+'<div><h3>'+esc(addr(q.i,t))+'</h3><p>'+esc(nameOf(q.id))+'</p></div>')
+  if(plan)tap(b,icon('car')+(l.driving?'Начать поездку':'К машине'),()=>{
+   if(townOf(q.id).lots[q.i]?.[0]!==q.site){note('Этот адрес изменился');back();return}
+   route(q.i,q.kind,{id:q.id,site:q.site})
+  },'cdPrimary','startTrip')
+  itinerary(b,plan)
+  if(!plan)tap(b,'Сменить город',()=>cities(),'cdSoft','cities')
+ }
+ function tripCard(l,q){
+  const t=townOf(q.id),k=t.lots[q.i]?.[0],trip=Intercity.leg(l,q).trip
+  const b=shell('Маршрут',null,null,nameOf(q.id))
+  const paid=q.kind==='unload'
+  const detail=paid?'Груз · '+life.goods[q.g]:q.kind==='pickup'?'К поставщику':nameOf(q.id)
+  node(b,'cdWelcome',icon(k?symbol(k):'pin')+'<div><h3>'+esc(k?addr(q.i,t):'Адрес закрыт')+'</h3><p>'+esc(detail)+'</p></div>')
+  itinerary(b,trip.v?trip:null)
+  tap(b,'Продолжить путь',()=>dlg.close(),'cdPrimary','resumeRoute')
+  if(paid){hint(b,'Оплаченный груз остаётся в машине до разгрузки.');return}
+  const options=node(b,'cdPair')
+  tap(options,'Другое место',()=>places(),'cdSoft','places')
+  tap(options,'Убрать метку',()=>{cancelTask();dlg.close()},'cdSoft','finishRoute')
+ }
+ function places(city=id,back=null){
   const l=StreetPlay.state
   if(!l?.ready||Rooms.active||l.transition)return
-  const t=cur(),a=E.stats(t,s),routeJob=resolve(),b=shell('Навигатор',null)
+  // Button handlers can pass a click event instead of an address.
+  if(!Number.isSafeInteger(city))city=l.id
+  const away=city!==l.id,t=away?townOf(city):cur(),a=E.stats(t,s),routeJob=resolve()
+  const b=shell(away?nameOf(city):'Навигатор',null,away?back:null,away?'Выбери адрес':nameOf(id))
   if(routeJob&&['pickup','unload'].includes(routeJob.kind)){
    delivery(b)
    if(routeJob.kind==='unload'){hint(b,'Сначала отвези оплаченный груз. Он останется в багажнике даже при выходе из игры.');return}
   }
+  if(!away)line(b,'car','Другой город','Поиск по всей планете',()=>cities(),'','cities')
   const tags=node(b,'cdWays')
   const input=node(b,'cdFind','','input')
   input.type='search';input.placeholder='Название или номер участка'
@@ -1070,19 +1190,19 @@ const MayorDesk=(()=>{
   const stops=[]
   for(let i=0;i<t.lots.length;i++){
    const k=t.lots[i][0]
-   if(!k||!l.d.lots[i]?.v)continue
-   const mine=owner(i),play=isPark(k),job=life.work[k],f=t.properties?.[i]
+   if(!k||!away&&!l.d.lots[i]?.v)continue
+   const mine=t.properties?.[i]?.owner===uid,play=isPark(k),job=life.work[k],f=t.properties?.[i]
    // Council previews render starter roads before a player adopts the town.
    // Their empty gate table means access is assumed. Only -1 is a cut road.
    const connected=a.gates[i]!==-1,electric=a.electric.served[i]!==false
    let detail=play?'Прогулка':!connected?'Нет подъезда':!electric?'Нет света':job?job[0]:mine?'Мой адрес':k===1?'Жильё':k===3?'Электроэнергия':'Уровень '+t.lots[i][1]
    if(k===34&&f&&connected&&electric)detail=f.stock[3]+' л · '+(f.stock[3]>=5?'У колонки':'Ждут топливо')
    const iconKey=play?'sun':symbol(k)
-   const info={i,k,mine,play,job,detail,iconKey,name:addr(i),direct:Math.round(distance(l,i))}
+   const info={i,k,mine,play,job,detail,iconKey,name:addr(i,t),direct:away?0:Math.round(distance(l,i))}
    stops.push(info)
   }
   stops.sort((x,y)=>x.direct-y.direct||x.i-y.i)
-  const filters=[['Рядом',()=>true],['Работа',x=>x.job],['Отдых',x=>x.play||x.k===5],['Мои',x=>x.mine]]
+  const filters=[[away?'Все':'Рядом',()=>true],['Работа',x=>x.job],['Отдых',x=>x.play||x.k===5],['Мои',x=>x.mine]]
   const choices=[]
   let groupIndex=0
   const show=()=>{
@@ -1091,11 +1211,13 @@ const MayorDesk=(()=>{
    list.replaceChildren()
    const matches=stops.filter(x=>filters[groupIndex][1](x)&&(!term||(/^\d+$/.test(term)?String(x.i+1)===term:x.name.toLocaleLowerCase('ru').includes(term))))
    if(!matches.length){hint(list,'Здесь нет такого адреса. Измени поиск или категорию.');return}
-   group(list,'По прямой · '+matches.length)
+   group(list,(away?'Адреса':'По прямой')+' · '+matches.length)
    let offset=0
    function more(){
     for(const x of matches.slice(offset,offset+12)){
-     line(list,x.iconKey,x.name,x.detail,()=>route(x.i,x.k===34&&purse()&&t.properties?.[x.i]?'fuel':'pin'),x.direct+' м','go'+x.i)
+     const kind=x.k===34&&purse()&&t.properties?.[x.i]?'fuel':'pin'
+     const choose=()=>away?depart(l,{id:city,i:x.i,kind,site:x.k},()=>places(city,back)):route(x.i,kind)
+     line(list,x.iconKey,x.name,x.detail,choose,away?'':x.direct+' м','go'+x.i)
     }
     offset+=12
     if(offset<matches.length){
@@ -1129,7 +1251,7 @@ const MayorDesk=(()=>{
  function routeLine(l,c,p,scale){
   if(l.shore)return ShoreTrip.draw(l.shore,c,p,scale)
   const dest=target(l)
-  if(!dest)return
+  if(!dest?.v)return
   const g=l.guidance
   const path=l.driving&&!g?.approach?trail(l,p,dest)?.path:g?.path
   if(!path?.length||g?.active)return
@@ -1141,6 +1263,7 @@ const MayorDesk=(()=>{
   const start=l.driving&&!g?.approach?path[0]:p
   c.moveTo(start.x,start.z)
   for(const q of path)c.lineTo(q.x,q.z)
+  if(dest.trip&&l.driving&&Math.hypot(p.x-dest.v.x,p.z-dest.v.z)<22)Intercity.continuation(l,dest.trip,c)
   c.lineJoin='round';paint('#523e23',10);paint('#ffd47a',6)
   c.setLineDash([4/scale,7/scale])
   c.beginPath();c.moveTo(p.x,p.z);c.lineTo(path[0].x,path[0].z)
@@ -1151,7 +1274,7 @@ const MayorDesk=(()=>{
  function pin(l,ctx,p,scale){
   if(l.shore)return ShoreTrip.draw(l.shore,ctx,p,scale,true)
   const dest=target(l)
-  if(!dest)return
+  if(!dest?.v)return
   if(l.guidance?.board)return
   const v=l.guidance?.marker||dest.v
   const dx=v.x-p.x,dz=v.z-p.z,r=Math.min(136/Math.max(.001,Math.hypot(dx,dz)),scale)
@@ -1185,6 +1308,7 @@ const MayorDesk=(()=>{
    }
    return
   }
+  if(q&&q.id!==id&&l)return tripCard(l,q)
   if(q&&q.id===id){
    if(q.kind==='fuel'&&closeTo(l,q.i))return owner(q.i)?car():shopping(q.i)
    if(q.kind==='unload'||q.kind==='pickup'){
@@ -1285,7 +1409,7 @@ const MayorDesk=(()=>{
    if(!valid())return
    if(!paid){dispenser(handle,self,'Платёж не прошёл. Проверь заказ.');return}
    WorldAudio.play('till')
-   if(self&&task?.kind==='fuel'&&task.i===i)task=null
+   if(self&&task?.id===id&&task.kind==='fuel'&&task.i===i)cancelTask()
    const done=self?'В баке '+purse().fuel.toFixed(2)+' л':'Чек закрыт · '+sign(purse().wallet-before)
    dispenser(handle,self,done)
   }
@@ -1316,12 +1440,17 @@ const MayorDesk=(()=>{
    const here=g&&g.index===q.i&&g.drive===l.driving&&g.kind===q.kind
    active=!!(here&&g.active)
    const toCar=here&&g.board
-   const name=addr(q.i)
+   const name=dest.trip?(nameOf(q.id)+' · № '+(q.i+1)):addr(q.i)
    const where=q.kind==='pin'&&name.length<=16?name:title+' № '+(q.i+1)
    detail=(toCar?'К машине':where)+(here&&g.metres?' · '+g.metres+' м':'')
    label=active&&!toCar&&q.kind!=='pin'?title:here?g.title:'Ищу путь…'
    glyph=here&&g.key||'straight'
    if(active&&!toCar&&q.kind!=='pin')detail=name
+   if(dest.trip&&!toCar){
+    const trip=dest.trip
+    detail=trip.next==null?nameOf(q.id):(here&&g.metres!=null?Intercity.length(g.metres)+' · ':'')+nameOf(trip.next)
+    if(l.elapsed-trip.changed<2.7&&here&&g.key==='straight')label='Новый маршрут'
+   }
   }else if(station>=0&&!Rooms.active){label='Заправиться';active=true}
   if(m&&l.driving&&empty()){label='Бак пуст · канистра';active=true;glyph=detail=''}
   nav.hidden=!label
@@ -1447,7 +1576,7 @@ const MayorDesk=(()=>{
    node(b,'cdWeather',skyline()+'<div><b>'+Climate.title+'</b><span>День '+t.day+'</span></div>')
    facts(b,[['Ветер',w.wind>.7?'Сильный':w.wind>.36?'Умеренный':'Слабый'],['Дорога',w.snow>.1?'Снег':w.wet>.61?'Лужи':w.wet>.22?'Влажная':'Сухая'],['Обзор',w.mist>.42?'Туман':w.mist>.18?'Дымка':'Ясно']])
   }
-  if(l?.ready&&!Rooms.active)line(b,'pin','Навигатор','Выбери место для прогулки или поездки',places,'Y','places')
+  if(l?.ready&&!Rooms.active)line(b,'pin','Навигатор','Адреса здесь и в других городах',places,'Y','places')
   const deck=node(b,'cdDesk'),options=node(deck,'cdOptions')
   const row=node(options,'cdPair')
   const audio=tap(row,'',()=>{WorldAudio.toggleMute();paint();sync()},'cdSoft','volume')

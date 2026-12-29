@@ -43,27 +43,6 @@ dialog[open]:has(#spaceDeck)>.row{display:none}
 #sfsStage{position:relative;flex:1 1 auto;min-height:0;width:100%;height:100%;overflow:hidden;background:#0c1a30;touch-action:none}
 #vabCanvas,#vab3dCanvas,#flightCanvas,#flight3dCanvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
 #vab3dCanvas[hidden],#flight3dCanvas[hidden]{display:none!important}
-#sfsTopOverlay{position:absolute;z-index:6;top:calc(10px + env(safe-area-inset-top));left:10px;right:10px;display:flex;align-items:center;justify-content:space-between;gap:8px;pointer-events:none}
-#sfsTopOverlay>*{pointer-events:auto}
-#sfsDrawer{position:absolute;z-index:5;top:calc(54px + env(safe-area-inset-top));bottom:calc(10px + env(safe-area-inset-bottom));left:10px;width:min(252px,74vw);background:#0b1629eb;backdrop-filter:blur(14px);border:1px solid #8acbff30;border-radius:14px;padding:8px;display:flex;flex-direction:column;gap:8px;transform:translateX(calc(-100% - 24px));transition:transform .22s cubic-bezier(.22,1,.36,1),opacity .18s;box-shadow:0 12px 36px #040b1880}
-#sfsDrawer.open{transform:translateX(0)}
-@media(max-width:859px){#sfsDrawer.dragging{transform:translateX(calc(-100% - 24px));opacity:.15;pointer-events:none}}
-#sfsCats{display:flex;gap:4px;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
-#sfsCats .catBtn{flex:1 0 auto;padding:6px 8px;font-size:11px;border-radius:8px;background:#13243d;border:1px solid #6ec8ff22;color:#b7d1e6;white-space:nowrap}
-#sfsCats .catBtn.on{background:#1b455b;border-color:#62e5b4;color:#e4fff5;font-weight:700}
-#sfsPartList{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;-webkit-overflow-scrolling:touch;display:flex;flex-direction:column;gap:6px;scrollbar-width:thin;padding-right:2px}
-.partCard{display:flex;align-items:center;gap:9px;padding:7px 8px;background:#13233b;border:1px solid #6ec8ff22;border-radius:10px;cursor:grab;user-select:none;text-align:left;color:#cfe2f2;width:100%}
-.partCard:hover{border-color:#74cfff88;background:#182d4a}
-.partCard.sel{border-color:#62e5b4;background:#18334e;box-shadow:0 0 0 1px #62e5b444 inset}
-.partCard canvas{position:static;inset:auto;width:36px;height:36px;flex:0 0 auto;border-radius:6px;background:#0a1526}
-.partInfo{min-width:0;flex:1 1 auto;font-size:11px;line-height:1.3;color:#97b6ce}
-.partInfo strong{display:flex;justify-content:space-between;gap:4px;font-size:12px;color:#edf7ff;margin-bottom:2px}
-#sfsPresetPop{position:absolute;z-index:7;top:calc(54px + env(safe-area-inset-top));left:10px;width:min(284px,86vw);max-height:72dvh;overflow-y:auto;overscroll-behavior:contain;background:#0c192ef5;backdrop-filter:blur(14px);border:1px solid #8acbff38;border-radius:14px;padding:10px;display:flex;flex-direction:column;gap:6px;box-shadow:0 14px 36px #030916aa}
-#sfsPresetPop button{width:100%;justify-content:space-between;text-align:left;padding:8px 10px;font-size:12px}
-#sfsVabBL{position:absolute;z-index:4;left:10px;bottom:calc(12px + env(safe-area-inset-bottom));display:flex;gap:6px;transition:left .22s}
-@media(min-width:860px){#sfsDrawer.open~#sfsVabBL{left:274px}}
-#sfsVabBR{position:absolute;z-index:4;right:10px;bottom:calc(12px + env(safe-area-inset-bottom));text-align:right;pointer-events:none;font-size:12px;line-height:1.4;color:#eaf4ff;background:#091527c2;border:1px solid #8acbff26;border-radius:11px;padding:7px 11px;font-variant-numeric:tabular-nums;max-width:68vw}
-#sfsTrash{position:absolute;z-index:6;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#5a1826e8;border:1px solid #ff7c8c88;color:#ffd9df;padding:9px 16px;border-radius:12px;font-size:12px;font-weight:700;pointer-events:none;white-space:nowrap}
 @media(min-width:981px){#mobile{top:72px;left:2.4%}aside{top:calc(50% + 26px);max-height:calc(100dvh - 210px)}}
 #flightStage{position:relative;flex:1 1 auto;min-height:0;background:#040915;border:1px solid #6ec2f038;border-radius:14px;overflow:hidden}
 .hudOverlay{position:absolute;z-index:3;pointer-events:none;display:flex;gap:8px;align-items:center}
@@ -342,9 +321,6 @@ nav,aside,#onboardCard{backdrop-filter:none}
 #thrTrack{height:100px;width:36px}#sfsTopLeftBtns time{display:none}
 #sfsMapFocus{max-width:60vw}
 }
-#quickDock:not([hidden]){position:absolute;z-index:5;left:50%;transform:translateX(-50%);bottom:calc(94px + env(safe-area-inset-bottom));display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:5px;padding:6px 9px;max-width:96%;width:max-content;background:#0b172df2;border:1px solid #92c8de55;border-radius:15px;font-size:12px;color:#a4ead4}
-#quickDock span{max-width:104px;line-height:1.25}
-@media(max-height:480px){#quickDock:not([hidden]){bottom:8px}}
 body>aside:has(#mayor){opacity:1!important;width:min(388px,94vw);max-height:calc(100dvh - 220px);overflow:auto;background:linear-gradient(155deg,#18263b,#0c1323 65%);scrollbar-width:thin;overscroll-behavior:contain}
 body>aside:has(#mayor):not([hidden]){animation:mayorIn .25s ease-out}
 @keyframes mayorIn{from{opacity:0;translate:-32px 0}}
@@ -670,10 +646,10 @@ const title=i=>nameOf(i)+' · '+nation(rOf(i))
 /*MODELS*//*BOTANY*//*VERANDAS*//*SWATCHES*/
 /*SURFACES*//*FINISHES*//*DISTRICT*//*WORKSHOPS*//*UTILITIES*//*RESOURCES*//*CITYTRANSIT*//*LANDMARKS*//*PARKS*//*PARKLAND*//*GROUNDS*//*CONSTABULARY*//*MAINSTREET*//*FACTORIES*//*ACOUSTICS*//*AUDIO*//*CLIMATE*//*NIGHTFIELD*//*STREETLAMPS*//*ATMOSPHERE*//*MOTORCABIN*//*ACCESS*//*STREETMOTION*//*FOOTWAYS*//*THRESHOLDS*//*QUARTER*//*CAMPUS*//*HOMES*//*FRONTAGE*//*INSTITUTIONS*//*YARDS*//*REGIONAL*//*RAILWAY*//*APRON*//*AIRFIELD*//*DEPARTURES*//*SIGHT*//*WATERS*//*BANKS*//*PASTURE*//*SOLAR*/
 /*WORKS*/
-/*VEHICLEGLASS*//*STREETCAR*//*TYRES*//*MOUNTAINROAD*//*IMPACT*//*CHASSIS*//*ENTRANCES*//*STREETWORLD*//*PARKGUIDE*//*SHORETRIP*//*WAYFINDER*//*STREETSKY*//*NEARNATURE*//*LENS*//*TYRETRACES*//*FULLVIEW*//*STREETPLAY*/
+/*VEHICLEGLASS*//*STREETCAR*//*TYRES*//*MOUNTAINROAD*//*IMPACT*//*CHASSIS*//*ENTRANCES*//*STREETWORLD*//*PARKGUIDE*//*SHORETRIP*//*INTERCITY*//*WAYFINDER*//*STREETSKY*//*NEARNATURE*//*LENS*//*TYRETRACES*//*FULLVIEW*//*STREETPLAY*/
 /*FASCIA*//*ROOMKIT*//*FURNITURE*//*ROOMWORK*//*ROOMHOST*//*TENANT*//*SERVICEROOMS*//*ROOMPLANS*//*ROOMS*//*MAYORDESK*/
 /*PORTRAITART*//*PORTRAITS*/
 /*GRIDDEN*//*GRIDART*//*SKYWATCH*/
-/*RESIDENTS*//*WINTER*//*ORBIT*//*PORTVIEW*//*FLIGHT3D*//*FLIGHT*//*STUDIO*//*COLONY*//*ONBOARD*//*DAWN*/
+/*RESIDENTS*//*WINTER*//*ORBIT*//*PORTVIEW*//*ROCKETART*//*FLIGHT3D*//*ASSEMBLY*//*HANGAR*//*WORKSHOP*//*FLIGHT*//*STUDIO*//*COLONY*//*ONBOARD*//*DAWN*/
 onresize=resize;start()
 </script></html>

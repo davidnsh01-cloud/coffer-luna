@@ -14,10 +14,12 @@ assert.equal(legacy.towns[0].treasury.debt,10)
  const p=await b.newPage({viewport:{width:1100,height:780},hasTouch:true})
  const errors=[]
  p.on('pageerror',e=>{errors.push(e.message);console.log(e.stack.slice(0,300))})
- for(const width of [390,1100]){
-  await p.setViewportSize({width,height:width===390?844:780})
+ for(const [width,height] of [[320,568],[390,844],[568,320],[844,390],[1100,780]]){
+  await p.setViewportSize({width,height})
   await p.goto(pathToFileURL('index.html').href)
   assert(await p.evaluate(()=>document.body.scrollWidth<=innerWidth&&document.querySelector('.sky').naturalWidth>0))
+  const hangar=await p.locator('a[href="Selene.html?hangar=1"]').boundingBox()
+  assert(hangar&&hangar.x>=0&&hangar.x+hangar.width<=width&&hangar.height>=44&&hangar.y+hangar.height<=height)
   if(process.env.PREVIEW)await p.screenshot({path:'../home'+width+'.png',fullPage:true})
  }
  await p.click('a[href="Selene.html"]')

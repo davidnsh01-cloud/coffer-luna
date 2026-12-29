@@ -1,0 +1,85 @@
+// From an empty capsule to the pad. Use the same touch/click targets as
+// a player. Physics and all catalogue fits are covered in assemblyQA.
+const run=require('./transitHarness.cjs'),assert=require('node:assert/strict')
+const fs=require('node:fs'),path=require('node:path')
+const [mode='mobile',out,game='Selene.html']=process.argv.slice(2)
+const mobile=mode==='mobile'
+run(async({page,init})=>{
+ const use=loc=>loc.first()[mobile?'tap':'click']({timeout:20000})
+ const hit=selector=>use(page.locator(selector))
+ const part=key=>hit('#sfsPartList [data-part="'+key+'"]')
+ const shot=async label=>{
+  if(!out)return
+  fs.mkdirSync(out,{recursive:true})
+  await page.screenshot({path:path.join(out,mode+'-hall-'+label+'.jpg'),quality:90})
+ }
+ const draw=()=>page.evaluate(()=>{for(let i=0;i<7;i++)flightPage.renderVab(.1)})
+ const counts=()=>page.evaluate(()=>vabCfg.bp.map(p=>p[0]))
+ await init(10026,true,12)
+ const cash=await page.evaluate(()=>{document.body.classList.remove('filming');spaceProgram(true);tickCity(2);return cur().cash})
+ await hit('#sfsCutBtn')
+ await draw();await shot('inside')
+ await hit('#sfsPresetBtn');await hit('#bayLesson')
+ assert.deepEqual(await counts(),['pod'])
+ await hit('#bayFitStep')
+ await hit('#dockUndo')
+ assert.deepEqual(await counts(),['pod'])
+ await hit('#dockRedo')
+ assert.deepEqual(await counts(),['pod','chute_xl'])
+ for(let i=0;i<19&&await page.locator('#bayFitStep').count();i++){
+  await hit('#bayFitStep')
+  if(i===5){await draw();await shot('lesson')}
+ }
+ assert.deepEqual(await page.evaluate(()=>[vabCfg.bp.length,E.design(vabCfg).valid,document.querySelector('#sfsLaunchBtn').disabled]),[23,true,false])
+ if(mobile)await hit('#bayDataBtn')
+ await hit('#baySim')
+ await page.locator('#bayPrediction').filter({hasText:'Экипаж вернётся'}).waitFor({timeout:30000})
+ assert.match(await page.locator('#bayPrediction').innerText(),/Руда × 6/)
+ assert.deepEqual(await page.evaluate(()=>[cur().cash,vabCfg.bp.length,testFlightTown.mission]),[cash,23,null])
+ await shot('estimate')
+ await hit('#baySim')
+ await hit('#baySim')
+ await hit('#sfsTargetBtn')
+ assert.equal(await page.locator('#bayPrediction').isVisible(),false)
+ assert.match(await page.locator('#bayStatus').innerText(),/Охрия/)
+ await hit('#sfsTargetBtn')
+ if(mobile)await hit('#closeReview')
+ await hit('#sfsPresetBtn');await hit('#baySave')
+ await hit('#sfsPresetBtn');await use(page.locator('#sfsPresetPop button').filter({hasText:'Очистить'}))
+ for(const [key,slot] of [['chute','Above'],['shield','Below'],['t_md','Below'],['legs','Side'],['e_tiny','Below'],['t_hd','Below'],['e_heavy','Below']]){
+  if(mobile)await hit('#sfsDrawerBtn')
+  await part(key)
+  await hit('#dock'+slot)
+ }
+ const ids=await counts()
+ assert.equal(ids.filter(k=>k==='legs').length,4)
+ assert(ids.includes('ad_24')&&ids.includes('sep_2'))
+ assert(await page.evaluate(()=>E.design(vabCfg).valid))
+ await hit('#sfsVab3dBtn');await draw()
+ assert(await page.locator('#vabCanvas').isVisible())
+ await shot('stack')
+ await hit('#sfsVab3dBtn')
+ await hit('#sfsPresetBtn');await hit('#bayLoad');await draw()
+ assert.equal((await counts()).length,23)
+ if(mobile){
+  await page.setViewportSize({width:844,height:390});await page.waitForTimeout(260)
+  await hit('#bayDataBtn');await shot('flight-plan');await hit('#closeReview')
+ }
+ await shot('ready')
+ await hit('#shotBtn');await draw()
+ assert(!await page.locator('#bayBar').isVisible())
+ await hit('#vab3dCanvas')
+ assert(await page.locator('#bayBar').isVisible())
+ await hit('#sfsLaunchBtn');await hit('#autoBtn')
+ const first=await page.evaluate(()=>{
+  tickCity(2)
+  const m=activeMission()
+  for(let i=0;i<700&&m.stageIdx===0;i++)Space.runFlights({towns:[testFlightTown]},.25)
+  tickCity(1)
+  return [m.stageIdx,m.fairingOpen,m.phase,cur().cash,m.debris.length]
+ })
+ assert.deepEqual(first.slice(0,4),[1,true,'out',cash])
+ assert(first[4]>=2)
+ await shot('boosters')
+ console.log('Assembled, saved, restored, launched and separated',mode,first)
+},{width:mobile?390:1280,height:mobile?844:800,mobile,game}).catch(e=>{console.error(e);process.exitCode=1})

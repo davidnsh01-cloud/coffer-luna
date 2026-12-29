@@ -29,70 +29,99 @@ function marsBody(t=0){return planetPos('mars',t)}
 const bodyOf=name=>BODY_BY_ID[name]||EARTH
 const targetBody=(name,t)=>name==='moon'?lunarBody(t):planetPos(name,t)
 
+// One grid unit is CELL_M metres. A port is a diameter in grid units,
+// independent from the bounding box (nose, adapter, skirt, folded leg).
+// This catalogue is shared by the client, solo physics and LAN authority.
 const SFS_PARTS=[
-{id:'pod',cat:'base',name:'Капсула «Селена»',w:2,h:2,dry:1.5,fuel:0,cost:10,desc:'Командный модуль с экипажем'},
-{id:'chute',cat:'base',name:'Парашют ПС-1',w:2,h:1,dry:.2,fuel:0,cost:6,isChute:true,desc:'Раскрывается на возвращении к Земле'},
-{id:'drill_s',cat:'base',name:'Бур «Геолог-6»',w:2,h:1,dry:.4,fuel:0,cost:18,capacity:6,isDrill:true,desc:'Лунный бур · отсек 6 ед. руды'},
-{id:'drill_l',cat:'base',name:'Бур «Титан-20»',w:2,h:2,dry:1.2,fuel:0,cost:80,capacity:20,isDrill:true,desc:'Тяжёлый бур · отсек 20 ед. руды'},
-{id:'legs',cat:'base',name:'Опора посадки',w:1,h:2,dry:.25,fuel:0,cost:5,isLegs:true,desc:'Смягчает посадку на Луну (до 15 м/с)'},
+ ['pod','base','Капсула «Селена»',2,2,1.5,0,10,{top:.8,crew:2},'Два места · узел спасения сверху'],
+ ['chute','base','Парашют ПС-1',2,1,.2,0,6,{top:0,bottom:.8,isChute:true,canopy:930},'Вытяжной и основной купол'],
+ ['chute_xl','base','Парашют «Трио»',2,1,.32,0,11,{top:0,bottom:.8,isChute:true,canopy:1340},'Три купола для тяжёлого груза'],
+ ['shield','base','Тепловой щит ТЗ-2',2,1,.26,0,5,{isShield:true,ablation:1},'Защита дна и отстрел служебного блока'],
+ ['shield_plus','base','Щит «Базальт»',2,1,.41,0,12,{isShield:true,ablation:1.8},'Усиленная теплозащита для быстрого входа'],
+ ['legs','base','Опора посадки',1,2,.25,0,3,{isLegs:true,radial:true},'Раскладная стойка для мягкой посадки'],
+ ['drill_s','base','Бур «Геолог-6»',2,1,.4,0,18,{capacity:6,isDrill:true},'Грузовой отсек на 6 ед. руды'],
+ ['drill_l','base','Бур «Титан-20»',2,2,1.2,0,80,{capacity:20,isDrill:true},'Добыча до 20 ед. за экспедицию'],
 
-{id:'t_short',cat:'tanks',name:'Бак «Кольцо»',w:4,h:1,dry:.92,fuel:7,cost:17,desc:'Плоский бак для широкой ступени с низким центром масс'},
-{id:'t_trim',cat:'tanks',name:'Бак Т-2',w:2,h:1,dry:.3,fuel:2,cost:7,desc:'Короткий бак для точной подгонки массы'},
-{id:'t_sm',cat:'tanks',name:'Бак Т-4 (4.5 т)',w:2,h:2,dry:.55,fuel:4.5,cost:10,desc:'Компактный бак посадочного модуля'},
-{id:'t_md',cat:'tanks',name:'Бак Т-8 (8.5 т)',w:2,h:3,dry:1.0,fuel:8.5,cost:18,desc:'Средний лунно-орбитальный бак'},
-{id:'t_lg',cat:'tanks',name:'Бак Т-14 (14 т)',w:2,h:4,dry:1.6,fuel:14,cost:22,desc:'Длинный бак второй ступени / ускорителя'},
-{id:'t_hd',cat:'tanks',name:'Бак «Титан-24»',w:4,h:4,dry:2.7,fuel:24,cost:28,desc:'Широкий бак разгонного блока (24 т)'},
-{id:'t_xl',cat:'tanks',name:'Бак «Гигант-36»',w:4,h:5,dry:4.0,fuel:36,cost:32,desc:'Тяжёлый центральный бак (36 т)'},
+ ['t_sm','tanks','Бак Т-4',2,2,.55,4.5,10,{},'Компактный посадочный блок'],
+ ['t_trim','tanks','Бак Т-2',2,1,.3,2,7,{},'Для точной подгонки массы'],
+ ['t_md','tanks','Бак Т-8',2,3,1,8.5,18,{},'Для перелёта и посадки'],
+ ['t_lg','tanks','Бак Т-14',2,4,1.6,14,22,{},'Верхняя ступень или ускоритель'],
+ ['t_3s','tanks','Бак М-13',3,3,1.45,13,20,{},'Короткий орбитальный блок'],
+ ['t_3l','tanks','Бак М-25',3,6,2.73,25,27,{},'Удлинённый разгонный блок'],
+ ['t_short','tanks','Бак «Кольцо»',4,1,.92,7,17,{},'Плоский резервуар широкой ступени'],
+ ['t_hd','tanks','Бак «Титан-24»',4,4,2.7,24,28,{},'Для среднего носителя'],
+ ['t_xl','tanks','Бак «Гигант-36»',4,5,4,36,32,{},'Запас для тяжёлой ступени'],
+ ['t_atlas','tanks','Бак «Атлас-52»',4,9,5.2,52,37,{},'Цельная секция первой ступени'],
+ ['t_6s','tanks','Бак «Полюс-68»',6,6,7.2,68,58,{},'Сверхтяжёлая ступень'],
+ ['t_6l','tanks','Бак «Полюс-118»',6,11,11.7,118,83,{},'Большой запас для межпланетных миссий'],
 
-{id:'e_transfer',cat:'engines',name:'«Вега» (230 кН)',w:2,h:3,dry:1.72,fuel:0,thrust:230,isp:367,cost:39,desc:'Длинное вакуумное сопло для перелётов'},
-{id:'e_lander',cat:'engines',name:'«Искра» (92 кН)',w:2,h:1,dry:.76,fuel:0,thrust:92,isp:330,cost:22,desc:'Короткое сопло для посадочной ступени'},
-{id:'e_tiny',cat:'engines',name:'«Колибри» (55 кН)',w:2,h:1,dry:.45,fuel:0,thrust:55,isp:360,cost:18,desc:'Экономичный двигатель лунного модуля'},
-{id:'e_orb',cat:'engines',name:'«Вектор» (150 кН)',w:2,h:2,dry:1.1,fuel:0,thrust:150,isp:345,cost:20,desc:'Вакуумный двигатель орбиты и перелёта'},
-{id:'e_main',cat:'engines',name:'«Ястреб» (580 кН)',w:2,h:2,dry:2.5,fuel:0,thrust:580,isp:300,cost:24,desc:'Мощный двигатель старта и ускорителей'},
-{id:'e_heavy',cat:'engines',name:'«Титан» (1250 кН)',w:4,h:2,dry:4.8,fuel:0,thrust:1250,isp:305,cost:34,desc:'Сверхтяжёлый основной двигатель'},
+ ['e_tiny','engines','«Колибри»',2,1,.45,0,18,{thrust:55,isp:360,bells:1},'Экономичный лунный двигатель'],
+ ['e_lander','engines','«Искра»',2,1,.76,0,22,{thrust:92,isp:330,bells:4},'Четыре сопла для посадки'],
+ ['e_orb','engines','«Вектор»',2,2,1.1,0,20,{thrust:150,isp:345,bells:1},'Вакуумный двигатель для манёвров'],
+ ['e_transfer','engines','«Вега»',2,3,1.72,0,39,{thrust:230,isp:367,bells:1},'Длинное сопло для перелётов'],
+ ['e_main','engines','«Ястреб»',2,2,2.5,0,24,{thrust:580,isp:300,bells:1},'Стартовый двигатель для лёгких ракет'],
+ ['e_3v','engines','«Лира»',3,3,2.12,0,35,{thrust:415,isp:373,bells:1},'Криогенный разгонный блок'],
+ ['e_3s','engines','«Стриж»',3,2,3.1,0,31,{thrust:860,isp:310,bells:3},'Три стартовых сопла'],
+ ['e_heavy','engines','«Титан»',4,2,4.8,0,30,{thrust:1250,isp:305,bells:4},'Главный двигатель тяжёлого носителя'],
+ ['e_4v','engines','«Пульсар»',4,3,3.47,0,49,{thrust:715,isp:356,bells:2},'Два вакуумных сопла'],
+ ['e_4s','engines','«Каскад»',4,3,6.2,0,48,{thrust:1860,isp:316,bells:5},'Пять камер на общей раме'],
+ ['e_6s','engines','«Зенит»',6,3,10.2,0,78,{thrust:3580,isp:311,bells:9},'Девять камер для сверхтяжёлой ракеты'],
+ ['srb','engines','Ускоритель «Факел»',2,8,2.1,10,21,{thrust:420,isp:269,bells:1,solid:true,top:0,bottom:0},'Боковой · твёрдое топливо до выгорания'],
+ ['srb_l','engines','Ускоритель «Факел-М»',2,12,3.4,18,33,{thrust:635,isp:276,bells:1,solid:true,top:0,bottom:0},'Боковой · увеличенное время работы'],
 
-{id:'sep_2',cat:'stages',name:'Разделитель S-2',w:2,h:1,dry:.25,fuel:0,cost:5,isSep:true,desc:'Отделяет ступень шириной 2 клетки'},
-{id:'sep_4',cat:'stages',name:'Разделитель S-4',w:4,h:1,dry:.5,fuel:0,cost:8,isSep:true,desc:'Отделяет тяжёлую ступень шириной 4 клетки'},
-{id:'sep_r',cat:'stages',name:'Боковой отделитель',w:1,h:2,dry:.2,fuel:0,cost:6,isRadialSep:true,desc:'Крепит и сбрасывает боковые ускорители'},
-{id:'cone',cat:'stages',name:'Обтекатель',w:2,h:1,dry:.15,fuel:0,cost:3,isCone:true,desc:'Аэродинамический носовой конус'}
-]
-const PART_BY_ID=Object.fromEntries(SFS_PARTS.map(p=>[p.id,p]))
+ ...[2,3,4,6].map(w=>['sep_'+w,'stages','Разделитель С-'+w,w,1,.125*w,0,1+1.5*w|0,{isSep:true},'Отделяет нижнюю ступень вместе с юбкой']),
+ ['sep_r','stages','Боковой отделитель',1,2,.2,0,6,{isRadialSep:true,radial:true},'Пара захватов для ускорителя'],
+ ...[[2,3],[2,4],[3,4],[4,6],[3,2],[4,3],[4,2],[6,4]].map(([top,bottom])=>[
+  'ad_'+top+bottom,'adapters','Переход '+top+' → '+bottom,Math.max(top,bottom),Math.abs(top-bottom)>1?2:1,
+  .05*(top+bottom),0,top+bottom,{top,bottom,adapter:true},(top<bottom?'Расширение':'Сужение')+' корпуса сверху вниз']),
+ ['fairing','aero','Обтекатель «Жемчуг»',2,1,.34,0,7,{isFairing:true,shell:.25,cover:2.6},'Две створки вокруг капсулы · сброс в полёте'],
+ ['fairing_l','aero','Обтекатель «Купол»',4,2,.66,0,17,{isFairing:true,shell:.46,cover:4,top:2},'Защита груза и переход на широкую ступень'],
+ ['fairing_stage','aero','Обтекатель «Орбита»',4,1,1.35,0,26,{isFairing:true,isSep:true,shell:.88,cover:4.36,top:2},'Скрывает посадочную ступень · встроенный разделитель'],
+ ['cone','aero','Конус К-2',2,1,.15,0,3,{isCone:true,top:0},'Снижает сопротивление ускорителя'],
+ ['cone_3','aero','Конус К-3',3,2,.28,0,5,{isCone:true,top:0},'Обтекаемый нос среднего блока'],
+ ['cone_4','aero','Конус К-4',4,3,.42,0,7,{isCone:true,top:0},'Нос тяжёлого бокового блока'],
+ ['fin','aero','Стабилизатор',1,2,.083,0,1,{radial:true,fin:.68},'Стабилизация на атмосферном участке'],
+ ['fin_delta','aero','Крыло «Дельта»',2,3,.159,0,4,{radial:true,fin:1.35},'Большая площадь для тяжёлого носителя']
+].map(([id,cat,name,w,h,dry,fuel,cost,features,desc])=>({id,cat,name,w,h,dry,fuel,cost,desc,
+ top:features.radial?0:w,bottom:features.radial?0:w,...features}))
+const PART_BY_ID=Object.assign(Object.create(null),Object.fromEntries(SFS_PARTS.map(p=>[p.id,p])))
+const LIMITS={minY:-16,maxY:64,maxWidth:24,count:80}
+const labelPort=n=>(n*CELL_M).toFixed(2).replace('.',',')+' м'
 
+// Presets use the same ports and bounding boxes as a hand-built stack.
+// Rows count downwards from the top of the capsule, including the skirt.
+function series(name,stack,side=[]){
+ let bp=[],y=-1
+ for(const id of stack.split(' ')){
+  const d=PART_BY_ID[id],x=-d.w/2
+  bp.push([id,x,y,x]);y+=d.h
+ }
+ for(const [host,extra,count=4,axis=0] of side){
+  const at=bp.findLast(p=>p[0]===host),d=PART_BY_ID[host],base=at[2]+d.h
+  for(const [ux,uz] of [[1,0],[-1,0],[0,1],[0,-1]].slice(axis,axis+count)){
+   for(const [id,dy,gap=0] of extra){
+    const w=PART_BY_ID[id].w,r=(d.w+w)/2+gap
+    bp.push([id,r*ux-w/2,base+dy,r*uz-w/2])
+   }
+  }
+ }
+ return {name,cfg:{bp}}
+}
+const landing=id=>[id,[['legs',-2]]]
+const vanes=(id,count=4,axis=0)=>[id,[['fin',-2]],count,axis]
+const liquid=[['sep_r',-4],['cone',-5,1],['t_lg',-4,1],['e_main',0,1]]
+const crew='chute pod shield fairing drill_s t_md e_tiny sep_2 t_lg e_orb sep_2 ad_24 '
 const PRESETS=[
-{name:'Орбитальный тест 3D',cfg:{bp:[
-['chute',-1,-1,-1],['pod',-1,0,-1],['t_sm',-1,2,-1],['e_orb',-1,4,-1],
-['sep_2',-1,6,-1],['t_lg',-1,7,-1],['e_main',-1,11,-1]]}},
-{name:'Стандарт «Лунара» 3D',cfg:{bp:[
-['chute',-1,-1,-1],['pod',-1,0,-1],['drill_s',-1,2,-1],['t_md',-1,3,-1],
-['legs',-2,4,-.5],['legs',1,4,-.5],['legs',-.5,4,1],['legs',-.5,4,-2],['e_tiny',-1,6,-1],
-['sep_2',-1,7,-1],['t_lg',-1,8,-1],['e_orb',-1,12,-1],
-['sep_4',-2,14,-2],['t_xl',-2,15,-2],['e_heavy',-2,20,-2]]}},
-{name:'Тяжёлый рудовоз · 4 блока',cfg:{bp:[
-['chute',-1,-1,-1],['pod',-1,0,-1],['drill_l',-1,2,-1],['t_lg',-1,4,-1],
-['legs',-2,6,-.5],['legs',1,6,-.5],['legs',-.5,6,1],['legs',-.5,6,-2],['e_orb',-1,8,-1],
-['sep_4',-2,10,-2],['t_hd',-2,11,-2],['e_main',-1,15,-1],
-['sep_4',-2,17,-2],['t_xl',-2,18,-2],['e_heavy',-2,23,-2],
-['sep_r',-3,19,-.5],['cone',-5,18,-1],['t_lg',-5,19,-1],['e_main',-5,23,-1],
-['sep_r',2,19,-.5],['cone',3,18,-1],['t_lg',3,19,-1],['e_main',3,23,-1],
-['sep_r',-.5,19,2],['cone',-1,18,3],['t_lg',-1,19,3],['e_main',-1,23,3],
-['sep_r',-.5,19,-3],['cone',-1,18,-5],['t_lg',-1,19,-5],['e_main',-1,23,-5]]}},
-{name:'Союз-3D · 4 ускорителя',cfg:{bp:[
-['chute',-1,-1,-1],['pod',-1,0,-1],['sep_2',-1,2,-1],['drill_s',-1,3,-1],['t_md',-1,4,-1],
-['legs',-2,5,-.5],['legs',1,5,-.5],['legs',-.5,5,1],['legs',-.5,5,-2],['e_tiny',-1,7,-1],
-['sep_2',-1,8,-1],['t_lg',-1,9,-1],['t_lg',-1,13,-1],['e_main',-1,17,-1],
-['sep_r',-2,13,-.5],['cone',-4,8,-1],['t_lg',-4,9,-1],['t_lg',-4,13,-1],['e_main',-4,17,-1],
-['sep_r',1,13,-.5],['cone',2,8,-1],['t_lg',2,9,-1],['t_lg',2,13,-1],['e_main',2,17,-1],
-['sep_r',-.5,13,1],['cone',-1,8,2],['t_lg',-1,9,2],['t_lg',-1,13,2],['e_main',-1,17,2],
-['sep_r',-.5,13,-2],['cone',-1,8,-4],['t_lg',-1,9,-4],['t_lg',-1,13,-4],['e_main',-1,17,-4]]}},
-{name:'Межпланетный «Охрия-3D»',cfg:{bp:[
-['chute',-1,-1,-1],['pod',-1,0,-1],['drill_s',-1,2,-1],['t_lg',-1,3,-1],
-['legs',-2,5,-.5],['legs',1,5,-.5],['legs',-.5,5,1],['legs',-.5,5,-2],['e_orb',-1,7,-1],
-['sep_4',-2,9,-2],['t_hd',-2,10,-2],['e_orb',-1,14,-1],
-['sep_4',-2,16,-2],['t_xl',-2,17,-2],['e_heavy',-2,22,-2],
-['sep_r',-3,18,-.5],['cone',-5,17,-1],['t_lg',-5,18,-1],['t_lg',-5,22,-1],['e_main',-5,26,-1],
-['sep_r',2,18,-.5],['cone',3,17,-1],['t_lg',3,18,-1],['t_lg',3,22,-1],['e_main',3,26,-1],
-['sep_r',-.5,18,2],['cone',-1,17,3],['t_lg',-1,18,3],['t_lg',-1,22,3],['e_main',-1,26,3],
-['sep_r',-.5,18,-3],['cone',-1,17,-5],['t_lg',-1,18,-5],['t_lg',-1,22,-5],['e_main',-1,26,-5]]}}
+ series('Орбитальный тест','chute pod shield t_md e_orb sep_2 t_lg e_main'),
+ series('Стандарт «Лунара»',crew+'t_atlas e_heavy',[landing('t_md'),vanes('t_atlas')]),
+ series('Тяжёлый рудовоз · 4 блока','chute_xl pod shield_plus fairing drill_l t_lg e_orb sep_2 ad_23 t_3l e_3v sep_3 ad_34 t_atlas e_4s',
+  [landing('t_lg'),['t_atlas',liquid]]),
+ series('«Рассвет» · ускорители','chute_xl pod shield_plus drill_s t_md e_lander fairing_stage t_xl e_4v sep_4 ad_46 t_6l e_6s',
+  [landing('t_md'),['t_6l',[['sep_r',-5],['srb_l',-9,1]],2],['t_6l',[['fin_delta',-3]],2,2]]),
+ series('Дальний рейс «Охрия»','chute_xl pod shield_plus fairing drill_s t_lg e_orb sep_2 ad_24 t_hd e_4v sep_4 ad_46 t_6l e_6s',
+  [landing('t_lg'),['t_6l',[['sep_r',-6],['cone',-7,1],['t_sm',-6,1],['t_lg',-4,1],['e_main',0,1]]]]),
+ series('«Полюс» · лунный экспресс','chute_xl pod shield_plus fairing drill_s t_md e_lander sep_2 ad_23 t_3l e_3v sep_3 ad_34 t_atlas e_4s',
+  [landing('t_md'),['t_atlas',[['sep_r',-5],['srb_l',-9,1]],2],['t_atlas',[['fin_delta',-3]],2,2]])
 ]
 
 const PARTS=SFS_PARTS
@@ -109,51 +138,184 @@ const qFromAngleZ=a=>qFromAxisAngle(0,0,1,a-Math.PI*.5)
 function qRot(q,vx,vy,vz){let ux=q[0],uy=q[1],uz=q[2],s=q[3],cx=uy*vz-uz*vy,cy=uz*vx-ux*vz,cz=ux*vy-uy*vx;return [vx+2*(s*cx+uy*cz-uz*cy),vy+2*(s*cy+uz*cx-ux*cz),vz+2*(s*cz+ux*cy-uy*cx)]}
 
 function normalizeConfig(raw){
-if(Array.isArray(raw)&&raw.length===3&&typeof raw[0]==='number'){
-let tk=clamp(Math.round(raw[1]??1),0,2),dr=clamp(Math.round(raw[2]??0),0,2)
-let base=cloneBp((tk>=2?PRESETS[2]:PRESETS[1]).cfg.bp)
-let drillId=dr>=1?'drill_l':'drill_s'
-for(let item of base)if(item[0]==='drill_s'||item[0]==='drill_l')item[0]=drillId
-return {bp:base}}
-let list=raw&&Array.isArray(raw.bp)?raw.bp:(Array.isArray(raw)?raw:null)
-if(list&&list.length){
-let out=[],seen=new Set()
-for(let item of list){
-if(!Array.isArray(item)||item.length<3)continue
-let id=String(item[0]),def=PART_BY_ID[id];if(!def)continue
-let gx=clamp(snapHalf(Number(item[1])||0),-10,10-def.w),gy=clamp(Math.round(Number(item[2])||0),-12,30-def.h)
-let gz=item.length>=4&&item[3]!=null?clamp(snapHalf(Number(item[3])||0),-10,10-def.w):defaultGz(def)
-let key=id+':'+gx+':'+gy+':'+gz
-if(!seen.has(key)){seen.add(key);out.push([id,gx,gy,gz])}}
-if(out.length)return {bp:out.slice(0,80)}}
-return {bp:cloneBp(PRESETS[1].cfg.bp)}}
+ if(Array.isArray(raw)&&raw.length===3&&typeof raw[0]==='number'){
+  const tk=clamp(Math.round(raw[1]??1),0,2),dr=clamp(Math.round(raw[2]??0),0,2)
+  const bp=cloneBp((tk>=2?PRESETS[2]:PRESETS[1]).cfg.bp)
+  const drill=bp.find(p=>PART_BY_ID[p[0]].isDrill),id=dr>=1?'drill_l':'drill_s'
+  if(drill&&drill[0]!==id){
+   const delta=PART_BY_ID[id].h-PART_BY_ID[drill[0]].h
+   for(const p of bp)if(p[2]>drill[2])p[2]+=delta
+   drill[0]=id
+  }
+  return {bp}
+ }
+ const list=Array.isArray(raw?.bp)?raw.bp:Array.isArray(raw)?raw:null
+ if(!list)return {bp:cloneBp(PRESETS[1].cfg.bp)}
+ const bp=[],edge=LIMITS.maxWidth/2
+ for(const item of list.slice(0,LIMITS.count)){
+  if(!Array.isArray(item)||item.length<3)continue
+  const id=String(item[0]),def=PART_BY_ID[id]
+  if(!def)continue
+  const x=clamp(snapHalf(+item[1]||0),-edge,edge-def.w)
+  const y=clamp(Math.round(+item[2]||0),LIMITS.minY,LIMITS.maxY-def.h)
+  const z=item[3]==null?defaultGz(def):clamp(snapHalf(+item[3]||0),-edge,edge-def.w)
+  bp.push([id,x,y,z])
+ }
+ return {bp}
+}
+
+// Inserting an in-line part moves the whole lower stack, including its
+// attached side blocks. Never rescale, stretch or compress a fitted part.
+function resizeStack(bp,index,next){
+ const out=cloneBp(bp),p=out[index],d=PART_BY_ID[p?.[0]],n=PART_BY_ID[next]
+ if(!d||d.radial||!n||n.radial)return null
+ const delta=n.h-d.h
+ const axis=out.map(pack)
+ const a=axis[index],bottom=p[2]+d.h,related=new Set()
+ for(const item of axis)if(item.gy>=bottom&&inline(a,item))related.add(item)
+ // Side modules may extend upwards past the plane of the edited joint.
+ for(const item of related)for(const v of axis)
+  if(v!==a&&!related.has(v)&&partsTouch(item,v)&&!inline(v,a))related.add(v)
+ for(const item of related)out[item.i][2]+=delta
+ p[0]=next;p[1]+=(d.w-n.w)/2;p[3]+=(d.w-n.w)/2
+ return out
+}
+function fitStack(bp){
+ let out=cloneBp(bp)
+ for(let n=0;n<12;n++){
+  const items=out.map(pack)
+  let changed=false
+  for(const a of items){
+   if(!a.def.bottom)continue
+   const b=items.find(b=>b.gy===a.gy+a.def.h&&inline(a,b)&&b.def.top)
+   if(!b||a.def.bottom===b.def.top)continue
+   const fit=PART_BY_ID['ad_'+a.def.bottom+b.def.top]||
+    (PART_BY_ID['ad_4'+b.def.top]&&PART_BY_ID['ad_'+a.def.bottom+4])
+   if(!fit)continue
+   if(a.def.thrust){
+    if(!b.def.isSep||b.def.isFairing)continue
+    out=resizeStack(out,b.i,'sep_'+a.def.bottom)
+   }else{
+    const base=b.gy
+    if(!inline(a,items.find(p=>p.def.crew)||a))continue
+    // Use the same link walk as a replacement to include long boosters.
+    const insert=[fit.id,b.gx+(b.def.w-fit.w)*.5,base,b.gz+(b.def.w-fit.w)*.5]
+    const moving=new Set(items.filter(p=>p.gy>=base&&inline(a,p)))
+    for(const part of moving)for(const v of items)
+     if(!moving.has(v)&&!inline(v,a)&&partsTouch(part,v))moving.add(v)
+    for(const v of moving)out[v.i][2]+=fit.h
+    out.push(insert)
+   }
+   changed=true;break
+  }
+  if(!changed)break
+ }
+ return out
+}
+
+function bounds(bp){
+ return bp.length<=LIMITS.count&&bp.every(p=>{
+  const d=PART_BY_ID[p?.[0]],edge=LIMITS.maxWidth/2
+  return !!d&&Array.isArray(p)&&p.length>=3&&p.length<=4&&[p[1],p[2],p[3]??-d.w*.5].every(Number.isFinite)&&
+   [p[1],p[3]??-d.w*.5].every(v=>Number.isInteger(v*2)&&v>=-edge&&v+d.w<=edge)&&
+   Number.isInteger(p[2])&&p[2]>=LIMITS.minY&&p[2]+d.h<=LIMITS.maxY
+ })
+}
 
 function partsOverlap(a,b){
 return a.gx<b.gx+b.def.w-1e-4&&a.gx+a.def.w>b.gx+1e-4&&a.gy<b.gy+b.def.h-1e-4&&a.gy+a.def.h>b.gy+1e-4&&a.gz<b.gz+b.def.w-1e-4&&a.gz+a.def.w>b.gz+1e-4}
 
+function pack(p,i){
+ const def=PART_BY_ID[p[0]],gz=p[3]??-def.w/2
+ return {i,id:p[0],def,gx:p[1],gy:p[2],gz,raw:[p[0],p[1],p[2],gz]}
+}
+const inline=(a,b)=>Math.abs(a.gx-b.gx+(a.def.w-b.def.w)/2)<.001&&Math.abs(a.gz-b.gz+(a.def.w-b.def.w)/2)<.001
+function axisMate(a,b){
+ const hi=a.def,lo=b.def
+ if(!hi.bottom||hi.bottom!==lo.top)return false
+ if(hi.thrust&&!lo.isSep)return false
+ if(lo.isChute||lo.isCone||lo.crew&&!hi.isChute)return false
+ if(hi.isChute&&!lo.crew||lo.isShield&&!hi.crew)return false
+ if(lo.isSep&&(hi.isSep||hi.isShield)||lo.isFairing&&(lo.isSep?!hi.thrust:!hi.isShield&&!hi.crew&&!hi.isDrill))return false
+ return true
+}
 function partsTouch(a,b){
-let ax1=a.gx,ax2=ax1+a.def.w,ay1=a.gy,ay2=ay1+a.def.h,az1=a.gz,az2=az1+a.def.w
-let bx1=b.gx,bx2=bx1+b.def.w,by1=b.gy,by2=by1+b.def.h,bz1=b.gz,bz2=bz1+b.def.w
-let ovX=Math.min(ax2,bx2)-Math.max(ax1,bx1)>1e-4
-let ovY=Math.min(ay2,by2)-Math.max(ay1,by1)>1e-4
-let ovZ=Math.min(az2,bz2)-Math.max(az1,bz1)>1e-4
-return ((Math.abs(ax2-bx1)<1e-4||Math.abs(bx2-ax1)<1e-4)&&ovY&&ovZ)||
-((Math.abs(ay2-by1)<1e-4||Math.abs(by2-ay1)<1e-4)&&ovX&&ovZ)||
-((Math.abs(az2-bz1)<1e-4||Math.abs(bz2-az1)<1e-4)&&ovX&&ovY)}
+ if(a.gy+a.def.h===b.gy)return inline(a,b)&&axisMate(a,b)
+ if(b.gy+b.def.h===a.gy)return inline(a,b)&&axisMate(b,a)
+ if(a.gy>=b.gy+b.def.h||b.gy>=a.gy+a.def.h)return false
+ if(a.def.radial===b.def.radial)return false
+ const [flank,host]=a.def.radial?[a,b]:[b,a]
+ if(host.def.cat!=='tanks'&&!(flank.def.isRadialSep&&host.def.solid))return false
+ const dx=Math.abs(a.gx-b.gx+(a.def.w-b.def.w)/2),dz=Math.abs(a.gz-b.gz+(a.def.w-b.def.w)/2)
+ return Math.min(dx,dz)<.001&&Math.abs(Math.max(dx,dz)-(a.def.w+b.def.w)/2)<.001
+}
+function extent(bp){
+ let top=Infinity,bottom=-Infinity,radius=0,cover=null
+ for(const p of bp){
+  const {def:d,gx,gy,gz}=pack(p)
+  top=Math.min(top,gy);bottom=Math.max(bottom,gy+d.h)
+  radius=Math.max(radius,Math.abs(gx+d.w/2)+d.w/2,Math.abs(gz+d.w/2)+d.w/2)
+  if(d.isFairing)cover={p,d,base:gy,width:d.cover}
+ }
+ if(!bp.length)return {top:0,bottom:0,radius:0,height:0,cover:null}
+ if(cover){
+  cover.shoulder=top+.16
+  cover.top=top-Math.max(2.4,cover.width*.97)
+  top=cover.top;radius=Math.max(radius,cover.width/2)
+ }
+ return {top,bottom,radius,height:(bottom-top)*CELL_M,cover}
+}
 
 function compileBlueprint(raw){
-let cfg=normalizeConfig(raw),bp=cfg.bp
-let items=bp.map((p,i)=>{let d=PART_BY_ID[p[0]],gz=p[3]!=null?p[3]:defaultGz(d);return {i,id:p[0],gx:p[1],gy:p[2],gz,def:d,raw:[p[0],p[1],p[2],gz]}})
-let errors=[],warnings=[],overlapIdx=[],disconnectedIdx=[]
-let n=items.length,adj=Array.from({length:n},()=>[])
-for(let i=0;i<n;i++){
-for(let j=i+1;j<n;j++){
-if(partsOverlap(items[i],items[j])){overlapIdx.push(i,j)}
-if(partsTouch(items[i],items[j])){adj[i].push(j);adj[j].push(i)}}}
-if(overlapIdx.length)errors.push('Детали перекрываются')
-let pods=items.filter(x=>x.id==='pod')
-if(pods.length===0)errors.push('Добавь капсулу «Селена»')
-else if(pods.length>1)errors.push('Оставь только одну капсулу')
+let cfg=normalizeConfig(raw),bp=cfg.bp,items=bp.map(pack)
+ let errors=[],warnings=[],overlapIdx=[],disconnectedIdx=[],badPorts=[]
+ const shape=extent(bp)
+ if(raw?.bp&&Array.isArray(raw.bp)&&!bounds(raw.bp))errors.push('Проверь размеры и состав чертежа')
+ const bad=(message,...parts)=>{
+  if(!errors.includes(message))errors.push(message)
+  for(const item of parts)badPorts.push(item.i)
+ }
+ let n=items.length,adj=Array.from({length:n},()=>[])
+ for(let i=0;i<n;i++)for(let j=i+1;j<n;j++){
+  const a=items[i],b=items[j]
+  if(partsOverlap(a,b)){overlapIdx.push(i,j);continue}
+  if(partsTouch(a,b)){adj[i].push(j);adj[j].push(i);continue}
+  const [hi,lo]=a.gy<b.gy?[a,b]:[b,a]
+  if(hi.gy+hi.def.h!==lo.gy||!inline(a,b)||a.def.radial||b.def.radial)continue
+  const x=hi.def.bottom,y=lo.def.top
+  if(hi.def.thrust&&!lo.def.isSep)bad('Под двигателем нужен разделитель ступени',hi,lo)
+  else if(x&&y&&x!==y)bad('Разный диаметр · нужен переход '+labelPort(x)+' → '+labelPort(y),hi,lo)
+  else bad('Нет стыка между деталями · '+hi.def.name+' и '+lo.def.name,hi,lo)
+ }
+ if(overlapIdx.length)errors.unshift('Детали перекрываются')
+ let pods=items.filter(x=>x.def.crew)
+ if(pods.length===0)errors.push('Добавь капсулу «Селена»')
+ else if(pods.length>1)errors.push('Оставь только одну капсулу')
+ const fair=items.filter(x=>x.def.isFairing),shield=items.find(x=>x.def.isShield)
+ if(fair.length>1)bad('Оставь один головной обтекатель',...fair)
+ if(fair.length){
+  const base=fair[0]
+  for(const v of items)if(v.gy<base.gy){
+   const d=v.def,dx=Math.abs(v.gx-base.gx+(d.w-base.def.w)/2),dz=Math.abs(v.gz-base.gz+(d.w-base.def.w)/2)
+   const fits=Math.max(dx,dz)+d.w/2<=base.def.cover/2
+   if(!fits||d.solid||d.isRadialSep||d.fin||(!base.def.isSep&&(d.thrust||d.radial||d.isSep)))
+    bad('Подбери обтекатель по размеру груза',v,base)
+  }
+ }
+ const jointErrors=[...errors],jointParts=[...new Set(badPorts)]
+ if(pods.length)for(const p of items){
+  const d=p.def,links=adj[p.i].map(i=>items[i])
+  if(d.isShield&&!links.some(a=>a.def.crew))bad('Щит ставится под капсулой',p)
+  if(d.isChute&&!links.some(a=>a.def.crew))bad('Закрепи парашют сверху капсулы',p)
+  if(d.isRadialSep){
+   const joins=links.filter(v=>inline(v,pods[0])),outer=links.filter(v=>!inline(v,pods[0]))
+   if(!joins.length||!outer.length)bad('Закрепи ускоритель на боковом отделителе',p)
+  }else if(d.radial){
+   if(!links.some(v=>inline(v,pods[0])))bad('Боковое крепление ставится на центральный бак',p)
+   if(links.some(v=>!inline(v,pods[0])))bad('Оставь зазор между креплением и ускорителем',p)
+  }else if(d.solid&&!links.some(v=>v.def.isRadialSep))bad('Ускорителю нужен боковой отделитель',p)
+  else if(d.isSep&&!links.some(v=>v.gy>=p.gy+d.h))bad('Добавь ступень под разделителем',p)
+ }
 let podIdx=pods[0]?.i??0
 let reached=new Set()
 if(n>0&&pods.length){
@@ -189,13 +351,39 @@ radialUsed.add(v);rq.push(v)}}
 if(!radialGroups.has(seed.layer))radialGroups.set(seed.layer,[])
 radialGroups.get(seed.layer).push(...group)}
 
+for(const group of radialGroups.values()){
+ const blocks=new Map()
+ for(const x of group)if(!x.def.isRadialSep){
+  const key=(x.gx+x.def.w*.5)+'/'+(x.gz+x.def.w*.5)
+  if(!blocks.has(key))blocks.set(key,[])
+  blocks.get(key).push(x)
+ }
+ let model
+ for(const column of blocks.values()){
+  if(!column.some(x=>x.def.fuel)||!column.some(x=>x.def.thrust))bad('На каждом ускорителе нужны топливо и двигатель',...column)
+  const kind=column.slice().sort((a,b)=>a.gy-b.gy).map(p=>p.id).join('/')
+  if(model&&model!==kind)bad('Ускорители одной ступени должны совпадать',...column)
+  model=kind
+ }
+}
+const centre=pods[0]||items[0]
+if(centre){
+ const legs=items.filter(p=>p.def.isLegs)
+ if(legs.length&&legs.length<3)warnings.push('Для устойчивой посадки установи четыре опоры')
+ for(const group of radialGroups.values()){
+  const thrust=group.filter(p=>p.def.thrust)
+  const offset=thrust.reduce((v,p)=>[v[0]+p.gx+p.def.w*.5-centre.gx-centre.def.w*.5,v[1]+p.gz+p.def.w*.5-centre.gz-centre.def.w*.5],[0,0])
+  if(Math.hypot(...offset)>.01)bad('Уравновесь ускорители · включи симметрию 2× или 4×',...thrust)
+ }
+}
 let maxLayer=Math.max(0,...layerOf)
 let payloadDry=0,payloadParts=[],hasChute=false,hasLegs=false,capacity=0
 for(let x of items){
 if(x.def.isChute)hasChute=true
 if(x.def.isLegs)hasLegs=true
 if(x.def.capacity)capacity+=x.def.capacity}
-if(!hasChute)warnings.push('Нет парашюта — жёсткое возвращение на Землю')
+if(!hasChute)warnings.push('Для возвращения нужен парашют')
+if(!shield)warnings.push('Без щита капсула вернётся с тяжёлым разгонным блоком')
 if(!hasLegs)warnings.push('Нет опор посадки — предел на Луне 8 м/с')
 if(!capacity)warnings.push('Нет бура — нельзя добывать руду')
 
@@ -218,20 +406,25 @@ let radThrust=rad.reduce((s,x)=>s+(x.def.thrust||0),0)
 let radMdot=rad.reduce((s,x)=>s+((x.def.thrust||0)>0?x.def.thrust/(x.def.isp*G0):0),0)
 let radIsp=radMdot>0?radThrust/(radMdot*G0):290
 if(prop.length===0&&rad.length===0)continue
-if(coreFuel>0&&coreThrust<=0&&radThrust<=0)warnings.push('В ступени есть бак без двигателя')
+if(coreFuel>0&&!coreThrust)bad('У бака нет двигателя · ступень '+(l+1),...core)
+if(coreThrust>0&&!coreFuel)bad('Подключи бак к двигателю · ступень '+(l+1),...core)
+if(rad.length&&!coreThrust)bad('Не хватает центрального двигателя',...core)
+if(l>0&&!coreThrust&&!coreFuel)bad('Пустая ступень · проверь разделители',...core)
 layers.push({layer:l,prop,coreFuel,coreDry,coreThrust,coreIsp,coreMdot,rad,radFuel,radDry,radThrust,radIsp,radMdot})}
 
 let stages=[]
 for(let i=layers.length-1;i>=0;i--){
 let L=layers[i],coreParts=L.prop.map(x=>x.raw),radParts=L.rad.map(x=>x.raw)
 if(L.rad.length>0&&(L.radFuel>0||L.radThrust>0)){
-let tb=L.radMdot>0?L.radFuel/L.radMdot:0
-let coreUsed=L.coreMdot>0&&tb>0?Math.min(L.coreFuel*.7,L.coreMdot*tb):0
+const duration=L.radMdot&&L.coreMdot?Math.min(L.radFuel/L.radMdot,L.coreFuel/L.coreMdot):0
+const coreUsed=L.coreMdot*duration||0
 let effThrust=L.coreThrust+L.radThrust
 let totMdot=L.coreMdot+L.radMdot
 let effIsp=totMdot>0?effThrust/(totMdot*G0):L.coreIsp
 let coreRemFuel=Math.max(0,L.coreFuel-coreUsed)
-stages.push({id:'s'+(i+1)+'b',name:'Ускорители',dry:L.radDry,fuel:L.radFuel+coreUsed,maxFuel:L.radFuel+coreUsed,thrust:effThrust,isp:effIsp,boosters:L.rad.filter(x=>x.def.isRadialSep).length,parts:radParts})
+const parallel={solid:L.rad.some(x=>x.def.solid),booster:L.radThrust,isp:L.radIsp,left:L.radFuel,initial:L.radFuel,core:coreUsed,main:L.coreFuel}
+if(L.radFuel/L.radMdot>L.coreFuel/L.coreMdot)bad('Центральный бак опустеет раньше ускорителей',...L.rad)
+stages.push({id:'s'+(i+1)+'b',name:'Ускорители',dry:L.radDry,fuel:L.radFuel+coreUsed,maxFuel:L.radFuel+coreUsed,thrust:effThrust,isp:effIsp,boosters:L.rad.filter(x=>x.def.isRadialSep).length,parts:radParts,parallel})
 if(coreRemFuel>0||L.coreDry>0||L.coreThrust>0){
 stages.push({id:'s'+(i+1),name:'Ступень '+(i+1),dry:L.coreDry,fuel:coreRemFuel,maxFuel:coreRemFuel,thrust:L.coreThrust,isp:L.coreIsp,boosters:0,parts:coreParts})}
 }else if(L.coreFuel>0||L.coreThrust>0){
@@ -243,14 +436,20 @@ if(!stages.length){
 errors.push('Добавь топливный бак и двигатель')
 stages.push({id:'s1',name:'Ступень 1',dry:.1,fuel:0,maxFuel:0,thrust:0,isp:300,boosters:0,parts:[]})}
 
+const thrustAtSeaLevel=s=>s.thrust*(s.isp>=340?.88:.95)
 let upperMass=payloadDry,totalDv=0
 for(let i=stages.length-1;i>=0;i--){
 let st=stages[i],m0=upperMass+st.dry+st.fuel,mf=upperMass+st.dry
 st.m0=m0;st.mf=mf;st.dv=st.fuel>1e-4&&st.thrust>0?st.isp*G0*Math.log(m0/mf):0
-st.twrEarth=st.thrust*(st.isp>=340?.88:.95)/(m0*EARTH.mu/EARTH.r**2);st.twrMoon=st.thrust/(m0*MOON.mu/MOON.r**2)
+let lift=thrustAtSeaLevel(st)
+if(st.parallel)lift=thrustAtSeaLevel(stages[i+1])+st.parallel.booster*(st.parallel.isp>=340?.88:.95)
+st.twrEarth=lift/(m0*EARTH.mu/EARTH.r**2);st.twrMoon=st.thrust/(m0*MOON.mu/MOON.r**2)
 st.burnTime=st.thrust>0?st.fuel/(st.thrust/(st.isp*G0)):0
 totalDv+=st.dv;upperMass=m0}
 
+const finalLayer=layers[0]?.layer??0
+for(const x of items)if((x.def.isLegs||x.def.isDrill)&&layerOf[x.i]>finalLayer)bad('Опоры и бур оставь на посадочной ступени',x)
+const fins=items.reduce((n,x)=>n+(x.def.fin||0),0)
 let cost=items.reduce((s,x)=>s+x.def.cost,0)
 let fuel=stages.reduce((s,st)=>s+st.fuel,0)
 let dry=payloadDry+stages.reduce((s,st)=>s+st.dry,0)
@@ -258,7 +457,7 @@ let liftoffTwr=stages[0].twrEarth
 if(!errors.length&&stages[0].thrust<=0)errors.push('Добавь двигатель на первую ступень')
 else if(!errors.length&&liftoffTwr<1.01)errors.push('Тяговооружённость '+liftoffTwr.toFixed(2)+' < 1.01 — не взлетит')
 
-return {cfg,cost,capacity,hasChute,hasLegs,payloadDry,payloadParts,stages,totalDv,totalMass:upperMass,liftoffTwr,force:stages[0].thrust,fuel,dry,valid:errors.length===0,error:errors[0]||'',errors,warnings,overlapIdx:[...new Set(overlapIdx)],disconnectedIdx}}
+return {cfg,cost,capacity,hasChute,hasLegs,hasShield:!!shield,hasFairing:!!fair.length,shape,fins,jointErrors,jointParts,badPorts:[...new Set(badPorts)],payloadDry,payloadParts,stages,totalDv,totalMass:upperMass,liftoffTwr,force:stages[0].thrust,fuel,dry,valid:errors.length===0,error:errors[0]||'',errors,warnings,overlapIdx:[...new Set(overlapIdx)],disconnectedIdx}}
 
 function design(raw){return compileBlueprint(raw)}
 
@@ -348,14 +547,17 @@ return dv}
 
 function computeInertia(m){
 let items=(m.payloadParts||[]).map(p=>[p,0,false])
+const parallel=m.stages[m.stageIdx]?.parallel
 for(let i=m.stageIdx;i<m.stages.length;i++){
 let st=m.stages[i],frac=st.maxFuel>1e-4?clamp(st.fuel/st.maxFuel,0,1):0
-for(let p of (st.parts||[]))items.push([p,frac,i===m.stageIdx])}
+if(parallel&&i===m.stageIdx)frac=parallel.left/parallel.initial
+if(parallel&&i===m.stageIdx+1)frac=(st.fuel+parallel.core)/parallel.main
+for(let p of (st.parts||[]))items.push([p,frac,i===m.stageIdx||!!parallel&&i===m.stageIdx+1])}
 let massSum=0,mx=0,my=0,mz=0,engYSum=0,engCnt=0,minY=1e9,maxY=-1e9,minX=1e9,maxX=-1e9,minZ=1e9,maxZ=-1e9,hasNose=false
 for(let [p,frac,isAct] of items){
 let def=PART_BY_ID[p[0]];if(!def)continue
 let gz=p[3]!=null?p[3]:defaultGz(def)
-let pm=(def.dry||.2)+(def.fuel||0)*frac
+let pm=(def.dry||.2)+(def.fuel||0)*frac-(m.fairingOpen&&def.shell||0)
 let px=(p[1]+def.w*.5)*CELL_M,py=(p[2]+def.h*.5)*CELL_M,pz=(gz+def.w*.5)*CELL_M
 massSum+=pm;mx+=pm*px;my+=pm*py;mz+=pm*pz
 minX=Math.min(minX,p[1]);maxX=Math.max(maxX,p[1]+def.w)
@@ -368,7 +570,7 @@ let comX=massSum>0?mx/massSum:0,comY=massSum>0?my/massSum:0,comZ=massSum>0?mz/ma
 for(let [p,frac] of items){
 let def=PART_BY_ID[p[0]];if(!def)continue
 let gz=p[3]!=null?p[3]:defaultGz(def)
-let pm=(def.dry||.2)+(def.fuel||0)*frac,pw=def.w*CELL_M,ph=def.h*CELL_M
+let pm=(def.dry||.2)+(def.fuel||0)*frac-(m.fairingOpen&&def.shell||0),pw=def.w*CELL_M,ph=def.h*CELL_M
 let dx=(p[1]+def.w*.5)*CELL_M-comX,dy=(p[2]+def.h*.5)*CELL_M-comY,dz=(gz+def.w*.5)*CELL_M-comZ
 I+=pm*(dx*dx+dy*dy+dz*dz+(pw*pw+ph*ph)/12)}
 let avgEngY=engCnt>0?engYSum/engCnt:(isFinite(maxY)?maxY*CELL_M:comY+3)
@@ -378,50 +580,152 @@ let spanX=isFinite(minX)?(maxX-minX)*CELL_M:2,spanZ=isFinite(minZ)?(maxZ-minZ)*C
 let spanM=Math.max(1.4,(spanX+spanZ)*.5)
 I=Math.max(2.5,I)
 m.moi=I;m.comY=comY/CELL_M;m.leverArm=leverArm;m.halfLen=halfLen
-m.dragRef=clamp(2.8+spanM*.7+(hasNose?0:3.6),3.6,13.5)
+if(m.model===2)flightShape(m,items,comY)
+else m.dragRef=clamp(2.8+spanM*.7+(hasNose?0:3.6),3.6,13.5)
 return {mass:Math.max(1,massSum),I,leverArm,halfLen}}
 
+// Project each real column once. A cap protects its stack, and the
+// stabilising moment depends on fin area and distance behind the centre.
+function flightShape(m,items,comY){
+ const stacks=new Map()
+ let fins=0,arm=0
+ for(const [p] of items){
+  const d=PART_BY_ID[p[0]]
+  if(d.fin){fins+=d.fin;arm+=d.fin*((p[2]+d.h*.62)*CELL_M-comY);continue}
+  if(d.radial)continue
+  const k=(p[1]+d.w/2)+'/'+((p[3]??-d.w/2)+d.w/2)
+  let col=stacks.get(k)
+  if(!col)stacks.set(k,col={w:0})
+  col.w=Math.max(col.w,d.w,d.cover&&!m.fairingOpen?d.cover:0)
+  if(d.isFairing&&!m.fairingOpen)col.faired=true
+  if(d.solid||d.isCone)col.nose=true
+  if(d.crew)col.crew=true
+ }
+ let area=0
+ for(const col of stacks.values()){
+  const cd=col.faired?.31:col.nose?.38:col.crew?.535:.96
+  area+=Math.PI*(col.w*CELL_M*.5)**2*cd
+ }
+ m.finArea=fins;m.finArm=arm
+ m.dragRef=Math.max(1.54,area+.033*fins)
+}
+// Debris starts at its actual mounting point, not at the centre of the
+// remaining craft. Both the ejection vector and the offset follow attitude.
+function shed(m,parts,sx,sy,sz,spin,half=0){
+ if(!parts.length)return
+ const q=m.q||qFromAngleZ(m.angle),shape=extent(parts)
+ let x0=Infinity,x1=-Infinity,z0=Infinity,z1=-Infinity
+ for(const item of parts){
+  const {gx,gz,def}=pack(item)
+  x0=Math.min(x0,gx);x1=Math.max(x1,gx+def.w)
+  z0=Math.min(z0,gz);z1=Math.max(z1,gz+def.w)
+ }
+ const roof=m.fairingOpen?Math.min(...parts.map(p=>p[2])):shape.top
+ const y=half?(m.coverTop+shape.cover.base)/2:(roof+shape.bottom)*.5
+ const [x,yOff,z]=qRot(q,(x0+x1)*.5*CELL_M,(m.comY-y)*CELL_M,(z0+z1)*.5*CELL_M)
+ const [u,v,w]=qRot(q,sx,sy,sz)
+ const debris=m.debris??=[]
+ debris.push({parts:cloneBp(parts),x:m.x+x,y:m.y+yOff,z:(m.z||0)+z,vx:m.vx+u,vy:m.vy+v,vz:(m.vz||0)+w,
+  angle:m.angle,q:[...q],rollAxis:sz?0:2,omega:spin,age:0,puff:1,...(half?{half,cap:m.coverTop,shoulder:m.shoulder}:{fairingOpen:!!m.fairingOpen})})
+ while(debris.length>12)debris.shift()
+}
+function jettison(m){
+ if(!m.hasFairing||m.fairingOpen||m.sub==='pad')return false
+ let owner=null,piece
+ for(const holder of [{parts:m.payloadParts},...m.stages.slice(m.stageIdx)]){
+  piece=holder.parts?.find(p=>PART_BY_ID[p[0]]?.isFairing)
+  if(piece){owner=holder;break}
+ }
+ if(!piece)return false
+ const shell=PART_BY_ID[piece[0]].shell
+ if(owner.parts===m.payloadParts)m.payloadDry-=shell
+ else owner.dry-=shell
+ m.fairingOpen=true
+ m.milestones.fairing=Math.round(m.height)
+ computeInertia(m);m.massNow=massOf(m);m.dvLeft=dvRemaining(m)
+ // The aft lip must move out far enough before the accelerating
+ // strap-ons overtake it. Spin about each half's own midpoint.
+ for(const sign of [-1,1])shed(m,[piece],sign*6.65,.75,0,sign*-.26,sign)
+ return true
+}
+function recover(m){
+ if(!m.hasShield||m.capsule||m.body!=='earth'||m.sub==='pad'||!m.milestones.liftoff)return false
+ if(m.hasFairing&&!m.fairingOpen)jettison(m)
+ const parts=[...m.payloadParts,...m.stages.slice(m.stageIdx).flatMap(st=>st.parts)]
+ const keep=[],service=[]
+ for(const p of parts){
+  const d=PART_BY_ID[p[0]]
+  ;(d.crew||d.isChute||d.isShield?keep:service).push(p)
+ }
+ if(!keep.some(p=>PART_BY_ID[p[0]].isShield))return false
+ m.capsule=m.milestones.capsule=true;m.stageIdx=m.stages.length
+ m.payloadParts=keep;m.payloadDry=keep.reduce((n,p)=>n+PART_BY_ID[p[0]].dry,0)
+ m.throttle=m.actualBurn=m.burn=m.fuel=m.dvLeft=m.mainBurn=m.boostBurn=0
+ m.engineOn=m.legsOpen=m.hasLegs=false;m.massNow=massOf(m)
+ if(m.hasChute)m.chute=Math.max(m.chute,1)
+ computeInertia(m)
+ shed(m,service,.2,-3,0,.15)
+ return true
+}
 function stageRocket(m){
-if(m.sub==='pad'||m.stageIdx>=m.stages.length-1)return false
-let dropped=m.stages[m.stageIdx]
-if(dropped?.parts?.length){
-m.debris??=[]
-let q=m.q||qFromAngleZ(m.angle)
-let addDebris=(parts,lx,ly,lz,om)=>{
-if(!parts.length)return
-let [ox,oy,oz]=qRot(q,lx,ly,lz)
-m.debris.push({parts:cloneBp(parts),x:m.x,y:m.y,z:m.z||0,vx:m.vx+ox,vy:m.vy+oy,vz:(m.vz||0)+oz,angle:m.angle,omega:om,age:0,puff:1})}
-if(dropped.boosters>0){
-let qPx=[],qNx=[],qPz=[],qNz=[]
-for(let p of dropped.parts){
-let d=PART_BY_ID[p[0]],w=d?.w||1,gz=p[3]!=null?p[3]:defaultGz(d)
-let pcx=p[1]+w*.5,pcz=gz+w*.5
-if(Math.abs(pcz)>Math.abs(pcx))(pcz>=0?qPz:qNz).push(p)
-else (pcx<0?qNx:qPx).push(p)}
-addDebris(qNx,-4,-1.6,0,.26);addDebris(qPx,4,-1.6,0,-.26)
-addDebris(qPz,0,-1.6,4,.22);addDebris(qNz,0,-1.6,-4,-.22)
-}else{
-addDebris(dropped.parts,0,-3.2,0,(m.omega||0)+.16)}
-while(m.debris.length>8)m.debris.shift()}
-m.stageIdx++
-if(!m.auto&&!(dropped?.boosters>0)){m.throttle=0;m.engineOn=false}
-computeInertia(m)
-return true}
+ if(m.sub==='pad')return false
+ if(m.stageIdx>=m.stages.length-1)return recover(m)
+ if(!m.fairingOpen&&m.stages[m.stageIdx].parts?.some(p=>PART_BY_ID[p[0]].isFairing))jettison(m)
+ const dropped=m.stages[m.stageIdx++]
+ if(dropped.parallel){
+  const next=m.stages[m.stageIdx]
+  next.fuel+=dropped.parallel.core
+  next.maxFuel=dropped.parallel.main
+ }
+ m.boostBurn=0
+ if(!m.auto&&!dropped.boosters){m.throttle=m.actualBurn=m.mainBurn=m.burn=0;m.engineOn=false}
+ computeInertia(m)
+ m.massNow=massOf(m);m.dvLeft=dvRemaining(m)
+ m.fuel=m.stages.slice(m.stageIdx).reduce((v,s)=>v+s.fuel,0)
+ if(dropped?.parts?.length){
+  if(dropped.boosters>0){
+   const sides=[[],[],[],[]]
+   for(const p of dropped.parts){
+    const {def,gx,gz}=pack(p),x=gx+def.w*.5,z=gz+def.w*.5
+    sides[Math.abs(z)>Math.abs(x)?z<0?2:3:x<0?0:1].push(p)
+   }
+   for(let i=0;i<4;i++)shed(m,sides[i],[-3.6,3.6,0,0][i],-1.6,[0,0,-3.6,3.6][i],i%2?-.22:.22)
+  }else{
+   shed(m,dropped.parts,0,-3.2,0,(m.omega||0)+.16)
+   // Keep the interstage skirt with the spent tank, leaving the
+   // engine itself free to ignite on the newly exposed upper stage.
+   const collar=dropped.parts.find(p=>PART_BY_ID[p[0]]?.isSep)
+   if(collar){
+    const engine=m.stages[m.stageIdx]?.parts.find(p=>{
+     const d=PART_BY_ID[p[0]]
+     return d?.thrust&&!d.solid&&p[2]+d.h===collar[2]&&inline(pack(p),pack(collar))
+    })
+    if(engine)m.debris.at(-1).nozzle=engine[0]
+   }
+  }
+ }
+ return true
+}
 
 function createMission(raw,auto=true,target='moon'){
 let d=design(raw),tgt=target==='mars'?'mars':'moon'
 let m={
-cfg:d.cfg,target:tgt,capacity:d.capacity,hasChute:d.hasChute,hasLegs:d.hasLegs,payloadParts:cloneBp(d.payloadParts),
+cfg:d.cfg,target:tgt,capacity:d.capacity,model:2,
+hasShield:d.hasShield,shieldLeft:d.cfg.bp.reduce((s,p)=>s+(PART_BY_ID[p[0]].ablation||0),0),
+canopy:d.cfg.bp.reduce((s,p)=>s+(PART_BY_ID[p[0]].canopy||0),0),cabinHeat:0,
+hasFairing:d.hasFairing,coverTop:d.shape.cover?.top,shoulder:d.shape.cover?.shoulder,fairingOpen:false,
+hasChute:d.hasChute,hasLegs:d.hasLegs,payloadParts:cloneBp(d.payloadParts),
 phase:'out',sub:'pad',body:'earth',
 x:0,y:EARTH.r+.5,z:0,vx:0,vy:0,vz:0,angle:Math.PI/2,
 q:[0,0,0,1],sasQ:[0,0,0,1],wx:0,wy:0,wz:0,
 omega:0,gimbal:0,gimbalPitch:0,moi:100,comY:6,leverArm:4,halfLen:6,dragRef:5,legsOpen:false,engineOn:!!auto,throttleSet:1,debris:[],
 throttle:0,actualBurn:0,turn:0,pitchIn:0,rollIn:0,cmdPitch:0,cmdYaw:0,cmdRoll:0,sas:auto?'off':'hold',auto:!!auto,warp:1,chute:0,
-payloadDry:d.payloadDry,stages:d.stages.map(s=>({id:s.id,name:s.name,dry:s.dry,fuel:s.fuel,maxFuel:s.maxFuel,thrust:s.thrust,isp:s.isp,boosters:s.boosters,parts:cloneBp(s.parts||[])})),
+payloadDry:d.payloadDry,stages:d.stages.map(s=>({id:s.id,name:s.name,dry:s.dry,fuel:s.fuel,maxFuel:s.maxFuel,thrust:s.thrust,isp:s.isp,boosters:s.boosters,parallel:s.parallel?{...s.parallel}:null,parts:cloneBp(s.parts||[])})),
 stageIdx:0,milestones:{liftoff:false,leo:false,tli:false,moonSoi:false,moonOrbit:false,marsSoi:false,marsOrbit:false,landed:false,tei:false,reentry:false},
 time:0,age:0,cargo:0,ore:0,progress:0,fuel:d.fuel,maxFuel:d.fuel,dvLeft:d.totalDv,
 massNow:d.totalMass,twrNow:d.liftoffTwr,qDyn:0,gForce:1,vEsc:Math.sqrt(2*EARTH.mu/EARTH.r),
 speed:0,height:0,burn:0,heat:0,path:[[0,EARTH.r+.5]],bank:0,encT:-1,enc:null}
+m.shieldMax=m.shieldLeft
 computeInertia(m);return m}
 
 function setSub(m,sub){if(m.sub!==sub){m.sub=sub;if(['coast_moon','coast_earth'].includes(sub))m.encT=-1}}
@@ -446,6 +750,17 @@ let dx=(tb.x-mPos.x)-m.x,dy=(tb.y-mPos.y)-m.y,dz=-mz,dl=Math.hypot(dx,dy,dz)||1
 return [dx/dl,dy/dl,dz/dl]}
 return null}
 
+// One inertial sightline on both sides of the sphere of influence.
+// Change the reference horizon gradually, while the ship is coasting.
+function lunarTransfer(m){
+ if(m.model!==2||m.body!=='earth'||m.phase!=='out'||m.sub!=='coast_moon'||m.target!=='moon')return null
+ const moon=lunarBody(m.time),x=m.x-moon.x,y=m.y-moon.y
+ const range=Math.hypot(x,y,m.z||0)
+ if(range>=900000)return null
+ const u=clamp((900000-range)/(900000-MOON.soi-5000),0,1),blend=u*u*(3-2*u)
+ const roll=wrapPi(Math.atan2(y,x)-Math.atan2(m.y,m.x))
+ return {range,blend,roll:roll*blend,retro:Math.atan2(moon.vy-m.vy,moon.vx-m.vx)}
+}
 function stepAutopilot(m,dt){
 if(!m.auto||!['out','back'].includes(m.phase))return
 let st=m.stages[m.stageIdx]
@@ -465,10 +780,23 @@ if(orb.ap>=52000&&h>26000){m.throttle=0;setSub(m,'circ')}
 else m.throttle=1
 return}
 if(m.sub==='circ'){
-aimAngle(m,proAngle,dt,4)
+if(m.model!==2)aimAngle(m,proAngle,dt,4)
 if(orb.pe>=39000){m.throttle=0;m.milestones.leo=true;m.warp=1;setSub(m,'leo');return}
-if(h<32000&&orb.vr<0){m.throttle=1;m.warp=1;return}
+if(h<32000&&orb.vr<0){if(m.model===2)aimAngle(m,proAngle,dt,4);m.throttle=1;m.warp=1;return}
 let nearAp=orb.ap-h<3500||Math.abs(orb.vr)<180||(Math.abs(orb.nu)>2.5&&orb.vr<120)
+// Once the circularisation burn begins, track the local tangent and
+// damp radial velocity. Re-entering fast coast whenever a pulse of
+// thrust lifts apoapsis used to chatter between single and 25x time.
+if(m.model===2){
+ const firing=nearAp||m.rounding
+ if(firing&&aMax>0){
+  m.rounding=true
+  const up=EARTH.mu/orb.r**2-orb.vt*orb.vt/orb.r-orb.vr/18
+  const alpha=Math.asin(clamp(up/aMax,-.47,.47))
+  aimAngle(m,radAngle+Math.sign(orb.vt||-1)*(Math.PI/2-alpha),dt,4)
+ }else aimAngle(m,proAngle,dt,4)
+ nearAp=firing
+}
 if(nearAp){m.warp=1;m.throttle=orb.pe>30000?.45:1}
 else{m.throttle=0;m.warp=h>31000?25:1}
 return}
@@ -492,7 +820,10 @@ if(orb.ap>=maxAp){m.throttle=0;m.milestones.tli=true;setSub(m,'coast_moon');retu
 m.throttle=orb.ap>slowAp?.45:1
 return}
 if(m.sub==='coast_moon'){
-m.throttle=0;aimAngle(m,proAngle,dt,3)
+m.throttle=0
+const frame=lunarTransfer(m)
+const heading=frame?proAngle+frame.blend*wrapPi(frame.retro-proAngle):proAngle
+aimAngle(m,heading,dt,3)
 let moonPos=lunarBody(m.time),d=Math.hypot(m.x-moonPos.x,m.y-moonPos.y)
 m.warp=tgt==='mars'?2500:(d<520000?10:d<950000?50:250)
 return}
@@ -501,29 +832,80 @@ m.throttle=0;aimAngle(m,proAngle,dt,3);m.warp=2500;return
 }else{
 if(!['loi','descent'].includes(m.sub)){m.warp=1;setSub(m,'loi')}
 let retroAngle=Math.atan2(-m.vy,-m.vx)
+const approach=m.model===2&&m.body==='moon'
 if(m.sub==='loi'){
-aimAngle(m,retroAngle,dt,5)
+// Rotate to retrograde before capture. Once past periapsis brake
+// along the tangent, never push an outbound craft into the ground.
+if(approach&&orb.vr>0)retroAngle=radAngle-Math.sign(orb.vt||-1)*Math.PI/2
+aimAngle(m,retroAngle,dt,approach?.29:5)
 let maxCap=m.body==='mars'?640000:280000,peTarget=m.body==='mars'?10000:12000
 if(orb.e<.85&&orb.ap<maxCap){m.milestones.moonOrbit=true;if(m.body==='mars')m.milestones.marsOrbit=true}
 // A steep, bound approach can intersect the ground without ever
 // meeting the eccentricity target. Do not hover until the tanks empty.
 const radial=orb.energy<0&&orb.pe<0&&orb.ap<maxCap&&h<61000&&orb.vr<0
-if((m.milestones.moonOrbit||radial)&&orb.pe<peTarget){m.throttle=0;setSub(m,'descent');m.warp=1;return}
-if(orb.vr<0&&h>60000&&orb.e>.7){m.throttle=0;m.warp=h>120000?25:5}
-else{m.warp=1;m.throttle=m.milestones.moonOrbit&&orb.pe<25000?.35:1}
-return}
+if((m.milestones.moonOrbit||radial)&&orb.pe<peTarget){
+ setSub(m,'descent');m.warp=1
+ if(!approach){m.throttle=0;return}
+}else{
+if(orb.vr<0&&h>60000&&orb.e>.7){m.throttle=0;m.warp=approach&&orb.vr>-3?1:h>120000?25:5}
+else{
+ m.warp=1
+ m.throttle=approach?(Math.cos(wrapPi(m.angle-retroAngle))>.994?1:0):m.milestones.moonOrbit&&orb.pe<25000?.35:1
+}
+return}}
 if(m.sub==='descent'){
 m.warp=1
-if(m.stageIdx<m.stages.length-1&&st.fuel<2.2&&h>4000){stageRocket(m);st=m.stages[m.stageIdx];mass=massOf(m);aMax=st.thrust/mass}
+if(!approach&&m.stageIdx<m.stages.length-1&&(st.fuel<2.2&&h>4000||m.model===2&&m.hasLegs&&h<42000&&h>150)){stageRocket(m);st=m.stages[m.stageIdx];mass=massOf(m);aMax=st.thrust/mass}
 let ux=m.x/orb.r,uy=m.y/orb.r,tx=-uy,ty=ux
 let nextSt=m.stages[m.stageIdx+1],effAMax=nextSt&&st.fuel<3?Math.min(aMax,nextSt.thrust/mass):aMax
 let aNet=Math.max(.5,.48*(effAMax-gSurf)),vSafe=h<55?1.25+Math.max(0,h)*.085:Math.min(260,Math.sqrt(2*aNet*Math.max(0,h-55))+5.925)
 let vrTarget=-vSafe,axCmd=(vrTarget-orb.vr)*1.8+gSurf,atCmd=-orb.vt*1.35
-if(h>600&&orb.vr>vrTarget*.96&&Math.abs(orb.vt)<8){axCmd=0;atCmd=-orb.vt*.9;m.throttle=0;aimAngle(m,radAngle,dt,4);return}
+if(approach){
+ // Radial acceleration in the rotating local frame. A generous safe
+ // speed is a ceiling, not a request to burn down towards the Moon.
+ const free=b.mu/(orb.r*orb.r)-orb.vt*orb.vt/orb.r,side=Math.abs(orb.vt)
+ const high=h>4000,safeFall=orb.vr>vrTarget*.96
+ axCmd=Math.max(0,(vrTarget-orb.vr)*1.8+free)
+ if(high&&safeFall&&side<(m.milestones.brakeEnd?2:.22)){
+  // Cut off, allow the stack to settle, then release the transfer
+  // stage. Keep the lander cold until it is safely clear of the skirt.
+  m.throttle=0
+  if(m.milestones.brakeEnd==null){
+   m.milestones.brakeEnd=m.time
+   m.coastTilt=wrapPi(m.angle-radAngle)
+  }
+  const elapsed=m.time-m.milestones.brakeEnd
+  if(m.hasLegs&&m.stageIdx<m.stages.length-1&&elapsed>.7&&
+     (!m.milestones.landerSeparation||m.time-m.milestones.landerSeparation>1.5)){
+   stageRocket(m);m.milestones.landerSeparation=m.time
+  }
+  const u=clamp((elapsed-1.6)/6,0,1),ease=u*u*u*(10+u*(6*u-15))
+  aimAngle(m,radAngle+(m.coastTilt||0)*(1-ease),dt,.48)
+  if(elapsed>12&&h>20000)m.warp=10
+  else if(elapsed>12&&h>7500)m.warp=5
+  return
+ }
+ // Ignore sub-metre drift in free fall. Turning broadside for it
+ // would delay the main braking burn. Trim it with the next impulse.
+ if(m.milestones.brakeEnd&&side<2){
+  if(axCmd<.08){m.throttle=0;aimAngle(m,radAngle,dt,.32);return}
+  const lean=clamp((axCmd-.12)/1.65,0,1)
+  atCmd=-orb.vt*Math.min(.8,axCmd*.064)*lean*lean
+ }else if(high){
+  // Fade in support against gravity as the last lateral drift is
+  // nulled. Let the lander continue sinking, without a flip or hover.
+  atCmd=-orb.vt*.52
+  if(!m.milestones.brakeEnd&&orb.vr<0){
+   const support=clamp((14-side)/12,0,1)*clamp(-orb.vr/2,0,1)
+   axCmd=Math.max(axCmd,free*support*side/Math.hypot(side,.8))
+  }
+ }
+}else if(h>600&&orb.vr>vrTarget*.96&&Math.abs(orb.vt)<8){axCmd=0;atCmd=-orb.vt*.9;m.throttle=0;aimAngle(m,radAngle,dt,4);return}
 let cx=ux*axCmd+tx*atCmd,cy=uy*axCmd+ty*atCmd,cMag=Math.hypot(cx,cy)
 if(cMag>.08&&aMax>0){
-aimAngle(m,Math.atan2(cy,cx),dt,6)
-let aligned=Math.cos(wrapPi(m.angle-Math.atan2(cy,cx)))>.7
+const slew=approach&&h>4000?(Math.abs(orb.vt)>20?.046:.31):6
+aimAngle(m,Math.atan2(cy,cx),dt,slew)
+let aligned=Math.cos(wrapPi(m.angle-Math.atan2(cy,cx)))>(approach&&h>4000?.98:.7)
 m.throttle=aligned?clamp(cMag/aMax,0,1):0
 }else{aimAngle(m,radAngle,dt,4);m.throttle=0}
 return}}}
@@ -546,7 +928,8 @@ if(h<32000){
  // A returning capsule must shed the transfer booster before the
  // parachute deploys. Keep the attached stack during an orbital pass.
  if(m.hasChute&&m.stageIdx<m.stages.length-1&&orb.vr<0&&orb.pe<10000)stageRocket(m)
- setSub(m,'reentry');m.milestones.reentry=true;m.warp=1;m.throttle=0;aimAngle(m,Math.atan2(-m.vy,-m.vx),dt,5);return}
+   if(m.hasShield&&orb.vr<0&&orb.pe<10000)recover(m)
+  setSub(m,'reentry');m.milestones.reentry=true;m.warp=1;m.throttle=0;aimAngle(m,Math.atan2(-m.vy,-m.vx),dt,5);return}
 if(m.sub!=='coast_earth')setSub(m,'coast_earth')
 if(orb.pe>17000||orb.pe<-45000){
 m.warp=1
@@ -582,24 +965,95 @@ function engineResponse(m,st,command,dt){
 let previous=m.actualBurn||0
 let seconds=command<previous?.14:st.thrust>900?.46:.32
 return previous+(command-previous)*(-Math.expm1(-dt/seconds))}
-function integrateRK4(m,dt){
-let b=bodyOf(m.body),st=m.stages[m.stageIdx]
-let mass=massOf(m),hasFuel=st&&st.fuel>1e-5&&m.throttle>0
-let targetThr=hasFuel?clamp(m.throttle,0,1):0
+// Axial and side tanks are independent. If a pilot stages early the
+// remaining axial reserve stays on board. Solid motors cannot be throttled.
+function burnChannels(m,st,dt,pressure){
+ const p=st?.parallel,main=p?m.stages[m.stageIdx+1]:st
+ // In-flight saves made before separate propellant channels used a
+ // single impulse for the full last tick. Keep its exact arithmetic:
+ // changing it mid-flight can miss the old lunar encounter window.
+ if(m.model!==2&&!p){
+  const active=st&&st.fuel>1e-5&&m.throttle>0
+  const requested=active?clamp(m.throttle,0,1):0
+  const burn=active?(m.auto?requested:engineResponse(m,st,requested,dt)):0
+  const factor=1-(st?.isp>=340?.12:.05)*pressure
+  const force=active?burn*st.thrust*1000*factor:0
+  if(force>0)st.fuel=Math.max(0,st.fuel-force*dt/(st.isp*factor*G0*1000))
+  m.burn=m.actualBurn=m.mainBurn=force>0?burn:0;m.boostBurn=0
+  return force
+ }
+ const available=p?p.core:st?.fuel||0,cmd=clamp(m.throttle||0,0,1)
+ const running=main&&available>1e-8&&cmd>0&&!m.capsule
+ m.actualBurn=running?(m.auto?cmd:engineResponse(m,main,cmd,dt)):0
+ function fire(thrust,isp,level,fuel){
+  const used=Math.min(fuel,level*dt*thrust/(isp*G0))
+  const power=used*isp*G0/dt
+  return {used,level:thrust>0?power/thrust:0,force:power*(1-(isp>=340?.12:.05)*pressure)}
+ }
+ let force=0
+ m.mainBurn=m.boostBurn=0
+ if(main){
+  const core=fire(main.thrust,main.isp,m.actualBurn,available)
+  force=core.force;m.mainBurn=core.level
+  if(p){
+   if(p.solid&&cmd>0)p.lit=true
+   const aux=fire(p.booster,p.isp,p.lit?1:m.actualBurn,p.left)
+   m.boostBurn=aux.level;force+=aux.force
+   p.left=Math.max(0,p.left-aux.used);p.core=Math.max(0,p.core-core.used)
+   // Transfer unused axial fuel as soon as the side pair is empty.
+   if(p.left<1e-7){main.fuel+=p.core;main.maxFuel=p.main;p.core=0;p.left=0}
+   st.fuel=p.left+p.core
+  }else st.fuel=Math.max(0,st.fuel-core.used)
+ }
+ m.burn=Math.max(m.mainBurn,m.boostBurn)
+ return force*1000
+}
 
-if(!hasFuel)m.actualBurn=0
-else if(m.auto)m.actualBurn=targetThr
-else m.actualBurn=engineResponse(m,st,targetThr,dt)
+function entryHeat(m,rho,v,dt){
+ const entering=m.body==='earth'&&(m.phase==='back'||m.capsule)
+ if(!entering||v<320){m.heat=Math.max(0,(m.heat||0)-dt*.37);return}
+ // Convective heating proxy in SELENE scale. Accumulate actual time under
+ // load. A shield works only after release with the base facing the flow.
+ const flux=Math.sqrt(rho/1.225)*Math.pow(v/1800,3)
+ const dot=m.q?qRot(m.q,0,1,0):[Math.cos(m.angle),Math.sin(m.angle),0]
+ const airX=m.vx-(m.spin||0)*m.y,airY=m.vy+(m.spin||0)*m.x
+ const aligned=clamp(-(dot[0]*airX+dot[1]*airY+dot[2]*(m.vz||0))/v,0,1)
+ const covered=m.capsule&&m.shieldLeft>0?clamp((aligned-.37)/.47,0,1):0
+ const dose=flux*dt
+ m.shieldLeft=Math.max(0,m.shieldLeft-dose*covered*.19)
+ m.heat=clamp(flux*6.2,0,1)
+ m.cabinHeat=clamp((m.cabinHeat||0)*Math.exp(-dt/68)+dose*(1-.94*covered)*.275,0,1)
+ m.peakHeat=Math.max(m.cabinHeat,m.peakHeat||0)
+ if(m.cabinHeat>=1){
+  m.phase=m.sub='lost';m.burn=0;m.reason='Перегрев при входе · установи щит и направь дно капсулы по скорости'
+ }
+}
+// Local +Y is thrust. Match the physical two-axis joints in RocketArt
+// (XYZ Euler rotation of a bell, roll about the ship stays independent).
+const TVC_LIMIT=Math.PI/24
+function thrustAxis(m){
+ if(!m.q)return [Math.cos(m.angle),Math.sin(m.angle),0]
+ const yaw=m.gimbal||0,pitch=m.gimbalPitch||0,c=Math.cos(yaw)
+ return qRot(m.q,-Math.sin(yaw),c*Math.cos(pitch),c*Math.sin(pitch))
+}
+function servo(value,command,dt){
+ const initial=value||0,target=clamp(command,-TVC_LIMIT,TVC_LIMIT)
+ const moved=(target-initial)*(-Math.expm1(-dt/.16))
+ return initial+clamp(moved,-dt*.45,dt*.45)
+}
+function integrateRK4(m,dt,padThrust,padMass){
+let b=bodyOf(m.body),st=m.stages[m.stageIdx]
+let mass=padMass??massOf(m)
 let mz=m.z||0,mvz=m.vz||0,rNow=Math.hypot(m.x,m.y,mz),hNow=Math.max(0,rNow-b.r),vNow=airSpeed(m)
 let pAtm=b.atm>0?Math.exp(-hNow/b.scaleH):0
-let ispEff=m.auto?1:(st&&st.isp>=340?1-.12*pAtm:1-.05*pAtm)
-let thrustN=hasFuel?(m.actualBurn??targetThr)*st.thrust*1000*ispEff:0
+let thrustN=padThrust??burnChannels(m,st,dt,m.model===2||!m.auto?pAtm:0)
 let aT=thrustN/(mass*1000)
-let fwd=m.auto||!m.q?[Math.cos(m.angle),Math.sin(m.angle),0]:qRot(m.q,0,1,0)
+let fwd=m.model===2?thrustAxis(m):m.auto||!m.q?[Math.cos(m.angle),Math.sin(m.angle),0]:qRot(m.q,0,1,0)
 let tx=aT*fwd[0],ty=aT*fwd[1],tz=aT*fwd[2]
 let mach=vNow/(m.body==='mars'?240:340),cdMach=1+.35*Math.exp(-Math.pow((mach-1.04)/.32,2))
-let baseArea=m.stageIdx>=m.stages.length-1?24:(m.dragRef||6)
-let dragArea=m.chute>=3?2600:m.chute===2?950:baseArea*(m.auto?1:cdMach)
+let baseArea=m.model===2?m.capsule?7.8:m.phase==='back'&&m.body==='earth'?24:m.dragRef:m.stageIdx>=m.stages.length-1?24:(m.dragRef||6)
+let canopy=m.capsule&&m.canopy?m.canopy:2600
+let dragArea=m.chute>=3?canopy:m.chute===2?(m.model===2?canopy*.32:950):baseArea*(m.auto&&m.model!==2?1:cdMach)
 function accel(px,py,pz,vx,vy,vz){
 let r2=px*px+py*py+pz*pz,r=Math.sqrt(r2),fg=-b.mu/(r2*r),ax=px*fg+tx,ay=py*fg+ty,az=pz*fg+tz
 if(b.atm>0){
@@ -619,10 +1073,6 @@ let x4=m.x+vx3*dt,y4=m.y+vy3*dt,z4=mz+vz3*dt,vx4=m.vx+ax3*dt,vy4=m.vy+ay3*dt,vz4
 let [ax4,ay4,az4]=accel(x4,y4,z4,vx4,vy4,vz4)
 m.x+=dt/6*(m.vx+2*vx2+2*vx3+vx4);m.y+=dt/6*(m.vy+2*vy2+2*vy3+vy4);m.z=mz+dt/6*(mvz+2*vz2+2*vz3+vz4)
 m.vx+=dt/6*(ax1+2*ax2+2*ax3+ax4);m.vy+=dt/6*(ay1+2*ay2+2*ay3+ay4);m.vz=mvz+dt/6*(az1+2*az2+2*az3+az4)
-if(thrustN>0){
-let used=thrustN*dt/((st.isp*ispEff)*G0*1000)
-st.fuel=Math.max(0,st.fuel-used);m.burn=m.actualBurn??targetThr
-}else{m.burn=0;m.actualBurn=0}
 let rPost=Math.hypot(m.x,m.y,m.z),hPost=Math.max(0,rPost-b.r),vPost=airSpeed(m)
 let rhoPost=b.atm>0&&hPost<b.atm?b.rho0*Math.exp(-hPost/b.scaleH):0
 let gLoc=b.mu/(rPost*rPost)
@@ -642,7 +1092,8 @@ m.gimbal=0;m.gimbalPitch=0;m.cmdPitch=0;m.cmdYaw=0;m.cmdRoll=0;return}
 let st=m.stages[m.stageIdx],mass=massOf(m),I=m.moi||100,Iy=Math.max(12,I*.22),leverArm=m.leverArm||4,halfLen=m.halfLen||5
 let tauRW=clamp(32+Math.sqrt(mass)*3.0,34,95),tauRoll=clamp(22+Math.sqrt(mass)*1.8,24,62)
 let thrustKN=(st&&st.fuel>1e-5&&m.throttle>0)?st.thrust*(m.actualBurn??m.throttle):0
-let tauGimbal=thrustKN*.043*leverArm,maxTau=tauRW+tauGimbal
+let tauGimbal=thrustKN*(m.model===2?Math.sin(TVC_LIMIT):.043)*leverArm,maxTau=tauRW+tauGimbal
+const oldX=m.gimbalPitch,oldZ=m.gimbal
 let maxOmega=clamp(1.02/Math.pow(Math.max(1,I/35),.31),.20,.92),alphaMax=maxTau/Math.max(1,I),alphaRoll=tauRoll/Math.max(1,Iy)
 let fwd=qRot(m.q,0,1,0),right=qRot(m.q,1,0,0),belly=qRot(m.q,0,0,1)
 let tauAeroX=0,tauAeroY=0,tauAeroZ=0
@@ -655,7 +1106,7 @@ if(m.chute>=2){let rn=Math.hypot(m.x,m.y,mz)||1;tu=[m.x/rn,m.y/rn,mz/rn]}
 else if(m.phase==='back'&&m.stageIdx>=m.stages.length-1){tu=[-airX/v,-airY/v,-mvz/v]}
 else{tu=[airX/v,airY/v,mvz/v]}
 let cx=fwd[1]*tu[2]-fwd[2]*tu[1],cy=fwd[2]*tu[0]-fwd[0]*tu[2],cz=fwd[0]*tu[1]-fwd[1]*tu[0]
-let kAero=q*(m.chute>=2?95:1.1*halfLen),dAero=q*.55*halfLen
+let kAero=q*(m.chute>=2?95:Math.max(.1,1.1*halfLen+(m.finArm||0)*.37)),dAero=q*(.55*halfLen+.44*(m.finArea||0))
 tauAeroX=(cx*right[0]+cy*right[1]+cz*right[2])*kAero-(m.wx||0)*dAero
 tauAeroZ=(cx*belly[0]+cy*belly[1]+cz*belly[2])*kAero-(m.wz||0)*dAero
 tauAeroY=-(m.wy||0)*dAero*.35}
@@ -682,26 +1133,37 @@ let cmdTx=0,cmdTy=0,cmdTz=0
 let dampDes=(er,al,mo)=>Math.sign(er)*Math.min(mo,Math.sqrt(1.2*al*Math.abs(er)),Math.abs(er)*3.2)
 if(pIn||Math.abs(m.cmdPitch)>.04){
 cmdTx=clamp((m.cmdPitch*maxOmega-(m.wx||0))*I*2.6,-maxTau,maxTau)
-m.gimbalPitch=clamp((m.gimbalPitch||0)+(-m.cmdPitch*.11-(m.gimbalPitch||0))*Math.min(1,dt*12),-.11,.11)
+if(m.model!==2)m.gimbalPitch=clamp((m.gimbalPitch||0)+(-m.cmdPitch*.11-(m.gimbalPitch||0))*Math.min(1,dt*12),-.11,.11)
 }else if(hasSas){
 let dw=dampDes(errX,alphaMax,maxOmega)
 cmdTx=clamp((dw-(m.wx||0))*I*4.2,-maxTau,maxTau)
 let tgtGx=clamp(-(cmdTx/Math.max(1,maxTau))*.09,-.09,.09)
-m.gimbalPitch=clamp((m.gimbalPitch||0)+(tgtGx-(m.gimbalPitch||0))*Math.min(1,dt*12),-.09,.09)
+if(m.model!==2)m.gimbalPitch=clamp((m.gimbalPitch||0)+(tgtGx-(m.gimbalPitch||0))*Math.min(1,dt*12),-.09,.09)
 }else{
 cmdTx=clamp(-(m.wx||0)*I*.14,-maxTau*.15,maxTau*.15)
-m.gimbalPitch=(m.gimbalPitch||0)*Math.max(0,1-dt*9)}
+if(m.model!==2)m.gimbalPitch=(m.gimbalPitch||0)*Math.max(0,1-dt*9)}
 if(yIn||Math.abs(m.cmdYaw)>.04){
 cmdTz=clamp((m.cmdYaw*maxOmega-(m.wz||0))*I*2.6,-maxTau,maxTau)
-m.gimbal=clamp((m.gimbal||0)+(-m.cmdYaw*.11-(m.gimbal||0))*Math.min(1,dt*12),-.11,.11)
+if(m.model!==2)m.gimbal=clamp((m.gimbal||0)+(-m.cmdYaw*.11-(m.gimbal||0))*Math.min(1,dt*12),-.11,.11)
 }else if(hasSas){
 let dw=dampDes(errZ,alphaMax,maxOmega)
 cmdTz=clamp((dw-(m.wz||0))*I*4.2,-maxTau,maxTau)
 let tgtGz=clamp(-(cmdTz/Math.max(1,maxTau))*.09,-.09,.09)
-m.gimbal=clamp((m.gimbal||0)+(tgtGz-(m.gimbal||0))*Math.min(1,dt*12),-.09,.09)
+if(m.model!==2)m.gimbal=clamp((m.gimbal||0)+(tgtGz-(m.gimbal||0))*Math.min(1,dt*12),-.09,.09)
 }else{
 cmdTz=clamp(-(m.wz||0)*I*.14,-maxTau*.15,maxTau*.15)
-m.gimbal=(m.gimbal||0)*Math.max(0,1-dt*9)}
+if(m.model!==2)m.gimbal=(m.gimbal||0)*Math.max(0,1-dt*9)}
+if(m.model===2){
+ // Reaction wheels work without fuel. The rest of the moment comes
+ // from the measured nozzle positions and the actual thrust lever.
+ const enabled=thrustKN>0
+ m.gimbalPitch=servo(oldX,enabled?-TVC_LIMIT*cmdTx/maxTau:0,dt)
+ m.gimbal=servo(oldZ,enabled?-TVC_LIMIT*cmdTz/maxTau:0,dt)
+ const r=Math.hypot(m.gimbalPitch,m.gimbal)/TVC_LIMIT
+ if(r>1){m.gimbalPitch/=r;m.gimbal/=r}
+ cmdTx=cmdTx*tauRW/maxTau-thrustKN*leverArm*Math.sin(m.gimbalPitch)*Math.cos(m.gimbal)
+ cmdTz=cmdTz*tauRW/maxTau-thrustKN*leverArm*Math.sin(m.gimbal)
+}
 if(rIn||Math.abs(m.cmdRoll)>.04){cmdTy=clamp((m.cmdRoll*maxOmega*1.3-(m.wy||0))*Iy*2.6,-tauRoll,tauRoll)}
 else if(m.sas==='hold'){let dw=dampDes(errY,alphaRoll,maxOmega*1.3);cmdTy=clamp((dw-(m.wy||0))*Iy*4.0,-tauRoll,tauRoll)}
 else if(hasSas){cmdTy=clamp(-(m.wy||0)*Iy*1.4,-tauRoll*.5,tauRoll*.5)}
@@ -721,7 +1183,9 @@ if(!m.debris?.length)return
 let kept=[]
 for(let db of m.debris){
 let dz=db.z||0,r2=db.x*db.x+db.y*db.y+dz*dz,r=Math.sqrt(r2),fg=-b.mu/(r2*r)
-db.vx+=db.x*fg*dt;db.vy+=db.y*fg*dt;db.vz=(db.vz||0)+dz*fg*dt;db.x+=db.vx*dt;db.y+=db.vy*dt;db.z=dz+db.vz*dt
+const ax=db.x*fg,ay=db.y*fg,az=dz*fg
+db.x+=(db.vx+ax*dt*.5)*dt;db.y+=(db.vy+ay*dt*.5)*dt;db.z=dz+((db.vz||0)+az*dt*.5)*dt
+db.vx+=ax*dt;db.vy+=ay*dt;db.vz=(db.vz||0)+az*dt
 db.angle=wrapPi(db.angle+db.omega*dt);db.age+=dt;db.puff=Math.max(0,(db.puff||0)-dt*1.8)
 if(db.age<=35&&r>=b.r&&Math.hypot(db.x-m.x,db.y-m.y,db.z-(m.z||0))<=6000)kept.push(db)}
 m.debris=kept}
@@ -732,43 +1196,69 @@ m.age+=dt;m.time+=dt
 if(m.phase==='drill'){
 let need=(m.ore?14:9)/level
 m.progress=Math.min(1,m.age/need)
-if(m.progress>=1){m.phase='loaded';m.sub='loaded';m.cargo=design(m.cfg).capacity}
+if(m.progress>=1){m.phase='loaded';m.sub='loaded';m.cargo=m.capacity??design(m.cfg).capacity;m.massNow=massOf(m);m.dvLeft=dvRemaining(m);computeInertia(m)}
 return}
 if(!['out','back'].includes(m.phase))return
+if(m.model===2&&m.q){
+ const a=m.previousPose??={}
+ a.q=m.q;a.pitch=m.gimbalPitch;a.yaw=m.gimbal;a.step=dt;a.stage=m.stageIdx
+}
 let bPre=bodyOf(m.body),rPre=Math.hypot(m.x,m.y,m.z||0),hPre=rPre-bPre.r,vPre=Math.hypot(m.vx,m.vy,m.vz||0)
 if(m.auto){
 let prevAng=m.angle
 stepAutopilot(m,dt)
+if(m.model===2&&(m.stages[m.stageIdx]?.parallel?.lit||m.debris?.some(d=>d.age<2.5)))m.warp=1
 computeInertia(m)
 m.engineOn=m.throttle>.005;m.omega=0;m.wx=0;m.wy=0;m.wz=0;m.gimbalPitch=0
+if(m.model===2){
+ // The pilot commands a thrust bearing. Lead with the airframe and
+ // countersteer the bells, keeping the resultant on that bearing.
+ const rate=wrapPi(m.angle-prevAng)/dt
+ m.gimbal=servo(m.gimbal,m.engineOn?-rate*.65:0,dt)
+ m.q=qFromAngleZ(m.angle-m.gimbal);m.sasQ=[...m.q]
+}else{
 m.q=qFromAngleZ(m.angle);m.sasQ=[...m.q]
 let tgtG=m.engineOn?clamp(-(wrapPi(m.angle-prevAng)/Math.max(.005,dt))*.14,-.09,.09):0
 m.gimbal=clamp((m.gimbal||0)+(tgtG-(m.gimbal||0))*Math.min(1,dt*12),-.09,.09)
+}
 if(m.body!=='earth'&&m.sub==='descent'&&hPre<2500)m.legsOpen=true
 else if(m.body!=='earth'&&m.sub==='moon_ascent'&&hPre>400)m.legsOpen=false
 }else stepRotation(m,dt,bPre,hPre,vPre)
 let b=bodyOf(m.body)
-if(m.sub==='pad'&&!m.auto&&m.throttle<=0){
-m.x=0;m.y=EARTH.r+.5;m.z=0;m.vx=0;m.vy=0;m.vz=0;m.speed=0;m.height=0;m.burn=0;m.actualBurn=0
+const ignited=m.stages[m.stageIdx]?.parallel
+const hotSolid=ignited?.lit&&ignited.left>1e-7
+if(m.sub==='pad'&&!m.auto&&m.throttle<=0&&!hotSolid){
+m.x=0;m.y=EARTH.r+.5;m.z=0;m.vx=0;m.vy=0;m.vz=0;m.speed=0;m.height=0;m.burn=m.mainBurn=m.boostBurn=m.actualBurn=0
 let mass0=massOf(m);m.massNow=mass0;m.twrNow=0;m.qDyn=0;m.gForce=1;m.vEsc=Math.sqrt(2*EARTH.mu/EARTH.r)
 m.fuel=m.stages.reduce((n,s)=>n+s.fuel,0);m.dvLeft=dvRemaining(m);stepDebris(m,dt,b);return}
-if(m.sub==='pad'&&m.throttle>0){
-let st=m.stages[m.stageIdx],mass=massOf(m)
-let pressure=st?.isp>=340?.88:.95
-m.actualBurn=st&&st.fuel>0?engineResponse(m,st,clamp(m.throttle,0,1),dt):0
-let curThr=st&&st.fuel>0?pressure*st.thrust*m.actualBurn/(mass*EARTH.mu/EARTH.r**2):0
-m.massNow=mass;m.twrNow=curThr
-if(curThr>=1.01){m.spin=tau/86400;m.vx=m.y*m.spin;m.milestones.liftoff=true;setSub(m,'ascent')}
-else{m.x=0;m.y=EARTH.r+.5;m.z=0;m.vx=0;m.vy=0;m.vz=0;m.burn=st&&st.fuel>0?m.actualBurn:0
-if(m.burn)st.fuel=Math.max(0,st.fuel-st.thrust*m.burn*dt/(st.isp*G0))}}
-if(m.sub!=='pad')integrateRK4(m,dt)
+// The clamps hold the real engines while they spool up. Account for
+// both fuel channels exactly once, including the step that lifts off.
+let heldForce,heldMass
+if(m.sub==='pad'&&(m.throttle>0||hotSolid)){
+ const st=m.stages[m.stageIdx]
+ heldMass=massOf(m)
+ heldForce=burnChannels(m,st,dt,1)
+ const thrustRatio=heldForce/(1000*heldMass*EARTH.mu/EARTH.r**2)
+ m.massNow=massOf(m);m.twrNow=thrustRatio
+ if(thrustRatio>=1.01){
+  m.spin=tau/86400;m.vx=m.y*m.spin;m.milestones.liftoff=true;setSub(m,'ascent')
+ }else{
+  m.x=0;m.y=EARTH.r+.5;m.z=0;m.vx=m.vy=m.vz=0
+ }
+}
+if(m.sub!=='pad')integrateRK4(m,dt,heldForce,heldMass)
+// Existing fragments advance with the vehicle. A fairing released at
+// the new position must not also travel one extra integration step.
 stepDebris(m,dt,b)
+if(m.auto&&m.hasFairing&&!m.fairingOpen&&m.body==='earth'&&hPre>21500&&m.qDyn<24000)jettison(m)
 let r=Math.hypot(m.x,m.y,m.z||0),h=r-b.r,v=Math.hypot(m.vx,m.vy,m.vz||0)
 if(b.atm>0&&h<b.atm){
 let rho=b.rho0*Math.exp(-Math.max(0,h)/b.scaleH)
-v=airSpeed(m);m.heat=clamp((rho*v*v-12000)/140000,0,1)
+v=airSpeed(m)
+if(m.model===2){entryHeat(m,rho,v,dt);if(m.phase==='lost')return}
+else m.heat=clamp((rho*v*v-12000)/140000,0,1)
 if(m.body==='earth'){
-if(m.hasChute&&m.chute===1&&m.x*m.vx+m.y*m.vy+(m.z||0)*(m.vz||0)<0&&h<2600&&v<420&&m.milestones.liftoff&&(m.phase==='back'||m.milestones.leo||m.age>15)){m.chute=2;m.milestones.drogue=h;setSub(m,'chute')}
+if(m.hasChute&&(!m.hasFairing||m.fairingOpen)&&m.chute===1&&m.x*m.vx+m.y*m.vy+(m.z||0)*(m.vz||0)<0&&h<2600&&v<420&&m.milestones.liftoff&&(m.phase==='back'||m.milestones.leo||m.age>15)){m.chute=2;m.milestones.drogue=h;setSub(m,'chute')}
 if(m.hasChute&&m.chute===2&&h<550){m.chute=3;m.milestones.canopy=h;setSub(m,'chute')}
 if(m.warp>1&&m.phase==='back'&&h<32000)m.warp=1}
 }else m.heat=0
@@ -799,7 +1289,7 @@ m.x+=pp.x;m.y+=pp.y;m.vx+=pp.vx;m.vy+=pp.vy
 m.body='sun';m.warp=1;m.path=[[m.x,m.y]];m.enc=null;if(!m.auto)setSub(m,'helio')}}
 b=bodyOf(m.body);r=Math.hypot(m.x,m.y,m.z||0);h=r-b.r;v=Math.hypot(m.vx,m.vy,m.vz||0)
 m.speed=h<b.atm?airSpeed(m):v;m.height=Math.max(0,h)
-m.fuel=m.stages.reduce((n,s)=>n+s.fuel,0);m.dvLeft=dvRemaining(m)
+m.fuel=m.stages.slice(m.stageIdx).reduce((n,s)=>n+s.fuel,0);m.dvLeft=dvRemaining(m)
 if(!m.auto&&m.body==='earth'&&m.phase==='out'&&!m.milestones.leo){
 let orb=orbitInfo(m.x,m.y,m.vx,m.vy,EARTH.mu,EARTH.r,m.z||0,m.vz||0)
 if(orb.pe>=35000){m.milestones.leo=true;setSub(m,'leo')}}
@@ -811,16 +1301,16 @@ let maxLandV=(m.hasLegs&&(m.legsOpen||m.auto))?15:8
 if(r<=b.r){
 m.impactSpeed=v
 if(m.body==='sun'){
-m.phase='lost';m.sub='lost';m.burn=0;m.reason='Корабль сгорел в фотосфере '+(b.name||'Соляриса')
+m.phase='lost';m.sub='lost';m.burn=0;m.reason='Корабль сгорел в фотосфере · '+(b.name||'Солярис')
 }else if(b.gas){
-m.phase='lost';m.sub='lost';m.burn=0;m.reason='Корабль раздавлен атмосферой газового гиганта '+b.name
+m.phase='lost';m.sub='lost';m.burn=0;m.reason='Корабль не выдержал давления · '+b.name
 }else if(m.body!=='earth'){
-if(v<=maxLandV){m.phase='landed';m.sub='landed';m.milestones.landed=true;m.vx=m.vy=m.vz=0;m.throttle=0;m.burn=0;m.speed=0;m.height=0;m.warp=1;let k=b.r/r;m.x*=k;m.y*=k;m.z=(m.z||0)*k}
-else{m.phase='lost';m.sub='lost';m.burn=0;m.reason='Жёсткая посадка на '+b.name+' ('+Math.round(v)+' м/с, предел '+maxLandV+' м/с)'}
+if(v<=maxLandV){m.phase='landed';m.sub='landed';m.milestones.landed=true;m.milestones.landingSpeed=v;m.vx=m.vy=m.vz=0;m.throttle=0;m.burn=0;m.speed=0;m.height=0;m.warp=1;let k=b.r/r;m.x*=k;m.y*=k;m.z=(m.z||0)*k}
+else{m.phase='lost';m.sub='lost';m.burn=0;m.reason='Жёсткая посадка · '+b.name+' ('+Math.round(v)+' м/с, предел '+maxLandV+' м/с)'}
 }else if(m.milestones.liftoff&&m.age>6){
 if(m.phase==='back'&&v<=maxLandV){m.phase='done';m.sub='done';m.vx=m.vy=m.vz=0;m.throttle=0;m.burn=0;m.speed=0;m.height=0;m.warp=1}
-else if(v<=maxLandV){m.phase='lost';m.sub='lost';m.burn=0;m.reason='Аварийное прекращение полёта на '+EARTH.name}
-else{m.phase='lost';m.sub='lost';m.burn=0;m.reason='Жёсткая посадка на '+EARTH.name+' ('+Math.round(v)+' м/с, предел '+maxLandV+' м/с)'}
+else if(v<=maxLandV){m.phase='lost';m.sub='lost';m.burn=0;m.reason='Полёт прерван · '+EARTH.name}
+else{m.phase='lost';m.sub='lost';m.burn=0;m.reason='Жёсткая посадка · '+EARTH.name+' ('+Math.round(v)+' м/с, предел '+maxLandV+' м/с)'}
 }else{let k=(EARTH.r+.5)/r;m.x*=k;m.y*=k;m.z=(m.z||0)*k;if(m.vx*m.x+m.vy*m.y+(m.vz||0)*(m.z||0)<0){m.vx=0;m.vy=0;m.vz=0}}
 }else if(m.body==='sun'&&r>1.35e9){m.phase='lost';m.sub='lost';m.burn=0;m.reason='Корабль покинул систему Гелион'}}
 
@@ -860,6 +1350,6 @@ if(m.phase==='landed'){m.phase='drill';m.ore=ore;m.age=0;for(let i=0;i<40&&m.pha
 if(m.phase==='loaded'){launchReturn(m);for(let i=0;i<2400&&m.phase==='back';i++)runFlights(s,1.5)}
 return m}
 
-return {partsTouch,G0,AU_M,SUN,PLANETS,BODY_BY_ID,EARTH,MOON,MARS,CELL_M,PARTS,SFS_PARTS,PART_BY_ID,PRESETS,earthBody,lunarBody,marsBody,planetPos,bodyOf,targetBody,qRot,qConj,normalizeConfig,compileBlueprint,design,orbitInfo,conicPoints,predictEncounter,massOf,dvRemaining,computeInertia,stageRocket,createMission,launchReturn,motion,runFlights,flightLive,previewFlight}
+return {jettison,recover,bounds,pack,partsTouch,partsOverlap,axisMate,resizeStack,fitStack,extent,LIMITS,labelPort,G0,AU_M,SUN,PLANETS,BODY_BY_ID,EARTH,MOON,MARS,CELL_M,PARTS,SFS_PARTS,PART_BY_ID,PRESETS,earthBody,lunarBody,marsBody,planetPos,bodyOf,targetBody,qRot,qConj,thrustAxis,TVC_LIMIT,lunarTransfer,normalizeConfig,compileBlueprint,design,orbitInfo,conicPoints,predictEncounter,massOf,dvRemaining,computeInertia,stageRocket,createMission,launchReturn,motion,runFlights,flightLive,previewFlight}
 })()
 if(typeof module!=='undefined')module.exports=Space

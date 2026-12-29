@@ -6,7 +6,7 @@
 
 | Файл | Назначение |
 | --- | --- |
-| [index.html](index.html) | Главная страница GitHub Pages. Использует [planet.jpg](planet.jpg) и [selene.svg](selene.svg). |
+| [index.html](index.html) | Вход в игру или сразу в бесплатный ангар `Selene.html?hangar=1` на GitHub Pages. Использует [planet.jpg](planet.jpg) и [selene.svg](selene.svg). |
 | [Selene.html](Selene.html) | Готовая одиночная игра для сайта и автономного запуска. Сборщик создаёт этот файл целиком. |
 | [selene.webmanifest](selene.webmanifest) | Запуск с иконки. Начальная страница `./Selene.html`. Вместе с сайтом публикуются `selene-180.png`, `selene-192.png` и `selene-512.png` из логотипа проекта. |
 | [Coffer-Selene.html](Coffer-Selene.html) | Вход по старой ссылке с переходом к текущей игре. |
@@ -48,6 +48,7 @@ src/ + economy.js + selene.svg
 | Разворот экрана, одиночная копия | [fullView.js](src/fullView.js), [mayorDesk.js](src/mayorDesk.js) |
 | Парковка и стекло | [parkGuide.js](src/parkGuide.js), [vehicleGlass.js](src/vehicleGlass.js) |
 | Двери, поиск места и навигация | [wayfinder.js](src/wayfinder.js), [mayorDesk.js](src/mayorDesk.js), [rooms.js](src/rooms.js), [shoreTrip.js](src/shoreTrip.js) |
+| Адрес в другом городе, граф выездов, подсказки после границы | [intercity.js](src/intercity.js), [economy.js](economy.js), [streetWorld.js](src/streetWorld.js), [streetPlay.js](src/streetPlay.js) |
 | Первая продажа и партии товаров | [onboard.js](src/onboard.js), [mayorEngine.js](src/mayorEngine.js), [mayorDesk.js](src/mayorDesk.js) |
 | Прогулка, вода и открытка | [shoreTrip.js](src/shoreTrip.js), [waters.js](src/waters.js), [streetLens.js](src/streetLens.js) |
 | Машина, столкновения, тоннели | [chassis.js](src/chassis.js), [impact.js](src/impact.js), [roadster.js](src/roadster.js), [motorCabin.js](src/motorCabin.js), [mountainRoad.js](src/mountainRoad.js) |
@@ -59,6 +60,10 @@ src/ + economy.js + selene.svg
 | Положение светил и затмения | [solar.js](src/solar.js), [skywatch.js](src/skywatch.js), [streetSky.js](src/streetSky.js) |
 | Межгородские заказы, сроки и остатки | [economy.js](economy.js), [orbit.js](src/orbit.js), [template.html](src/template.html) |
 | Космодром, полёт и Луна | [launchGround.js](src/launchGround.js), [space.js](src/space.js), [flight.js](src/flight.js), [flight3d.js](src/flight3d.js), [colony.js](src/colony.js) |
+| Детали и стыки, симметрия, порядок сборки и прогноз | [space.js](src/space.js), [assembly.js](src/assembly.js) |
+| Ангар и геометрия корабля | [workshop.js](src/workshop.js), [workshop.css](src/workshop.css), [hangar.js](src/hangar.js), [rocketArt.js](src/rocketArt.js) |
+| Запись лунной экспедиции | [reelTake.cjs](reelTake.cjs), [lunarTake.cjs](lunarTake.cjs), [lunarMix.py](lunarMix.py), [порядок съёмки](REELS.md) |
+| Проверка направления тяги, работы подвесов и камеры | [lunarGuidanceQA.cjs](lunarGuidanceQA.cjs), [vectorViewQA.cjs](vectorViewQA.cjs), [ascentQA.cjs](ascentQA.cjs) |
 
 ## Почему в корне столько скриптов
 

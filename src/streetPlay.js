@@ -1103,6 +1103,8 @@ const StreetPlay=(()=>{
   const previous=current();previous.streetEdge=next;previous.streetIndex=oldDistrict
   center.copy(next.v);activate(next);setAsideHidden(true)
   $('#walkTown b').textContent=nameOf(s.id)
+  s.guidance=s.guide=null
+  if(!boarding)MayorDesk.directions(s)
   dirty=true;wakeWorld()
   return false
  }

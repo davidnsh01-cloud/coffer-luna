@@ -742,7 +742,7 @@ let adj=d.nodes.map(v=>v.neighbors.map(n=>n.num)),length={}
 for(let v of d.nodes)for(let n of v.neighbors)if(n.num>v.num)length[link(v.num,n.num)]=Math.max(.04,v.distanceTo(n)/d.step)
 // Parcel IDs in saves and service routes stay in cadastral order.
 const parcels=d.cadastralLots||d.lots
-return {adj,length,fit:parcels.map(p=>p.fit??1),lots:parcels.map(p=>p.cell.map(v=>v.num)),main:d.highways.map(path=>path.slice(0,-1).map(n=>n.num))}}
+return {adj,length,fit:parcels.map(p=>p.fit??1),lots:parcels.map(p=>p.cell.map(v=>v.num)),main:d.highways.map(path=>path.slice(0,-1).map(n=>n.num)),extra:d.optional?.map(path=>path?.at(-2)?.num)}}
 function graph(t){
 let id=t.cuts?.length?t.id+":"+(t.innerCuts||0)+JSON.stringify(t.cuts):t.id
 if(!graphs.has(id)){
@@ -750,6 +750,13 @@ if(graphs.size>=32)graphs.delete(graphs.keys().next().value)
 let d=groundMap(t)
 graphs.set(id,{...streetGraph(d),nodes:d.nodes.map(v=>v.clone()),step:d.step})}
 return graphs.get(id)}
+// The world navigator only needs the ends of the through roads in
+// edited towns. A gap may have a perfectly valid detour through a side street.
+function roadGates(t){
+ const g=graph(t),seen=new Set([g.lots[0][0]])
+ for(const a of seen)for(const b of g.adj[a])if(!seen.has(b)&&t.roads[link(a,b)])seen.add(b)
+ return g.main.map((way,j)=>seen.has(way.at(-1)??g.extra?.[j]))
+}
 // Distances are in local block widths. Each route shares one traffic snapshot.
 function search(g,starts,weight,stop,limit=Infinity){
 let dist=new Map(),prev=new Map(),heap=[]
@@ -2200,7 +2207,8 @@ if(n==='assemble'){
 if(m&&!['done','lost','ready'].includes(m.phase))return 'Экспедиция уже идёт'
 if(Array.isArray(k)){if(k.length!==3||!k.every(i=>[0,1,2].includes(i)))return 'Выбери три модуля'}
 else if(k&&typeof k==='object'&&Array.isArray(k.bp)){
-if(k.bp.length<1||k.bp.length>48)return 'Чертёж должен содержать от 1 до 48 деталей'
+if(k.bp.length<1||k.bp.length>S.LIMITS.count)return 'Чертёж должен содержать от 1 до '+S.LIMITS.count+' деталей'
+if(!S.bounds(k.bp))return 'Проверь размеры и состав чертежа'
 if(!k.bp.every(p=>Array.isArray(p)&&p.length>=3&&typeof p[0]==='string'&&S.PART_BY_ID[p[0]]))return 'Неизвестная деталь в чертеже'}
 else return 'Проверь чертёж ракеты'
 t.craft=S.normalizeConfig(k);return ''}
@@ -2227,14 +2235,15 @@ if(typeof k.pitchIn==='number'){m.auto=false;m.pitchIn=Math.max(-1,Math.min(1,Ma
 if(typeof k.rollIn==='number'){m.auto=false;m.rollIn=Math.max(-1,Math.min(1,Math.round(k.rollIn)))}
 if(['off','hold','prograde','retrograde','radial','radial_in','normal','antinormal','moon','mars'].includes(k.sas)){m.auto=false;m.sas=k.sas;if(k.sas==='hold'&&m.q)m.sasQ=[...m.q]}
 if([1,5,25,100,500,2500].includes(k.warp))m.warp=k.warp
+if(k.fairing)S.jettison(m)
 if(k.stage)S.stageRocket(m)
 if(k.legs!=null)m.legsOpen=!!k.legs
-if(k.chute!=null)m.chute=k.chute?(m.chute||1):0
+if(k.chute!=null&&m.hasChute&&m.chute<2)m.chute=k.chute?1:0
 return ''}
 if(k==='auto'){m.auto=true;return ''}
 if(k==='manual'){m.auto=false;m.turn=0;return ''}
 if(k==='stage'){S.stageRocket(m);return ''}
-if(k==='chute'){m.chute=m.chute||1;return ''}
+if(k==='chute'&&m.hasChute){m.chute=m.chute||1;return ''}
 if(typeof k==='string'&&/^warp(1|5|25|100|500)$/.test(k)){m.warp=+k.slice(4);return ''}
 if(typeof k==='string'&&/^sas_(off|prograde|retrograde|radial|moon)$/.test(k)){m.auto=false;m.sas=k.slice(4);return ''}
 if(k==='coast'){m.auto=false;m.throttle=0;m.turn=0;return ''}
@@ -2245,7 +2254,7 @@ if(k==='right'){m.auto=false;m.turn=-1;return ''}}
 if(n==='mine'&&m.phase==='landed'&&[0,1].includes(k)){
 if((m.capacity||0)<=0)return 'На ракете нет лунного бура'
 m.phase='drill';m.sub='drill';m.ore=k;m.age=0;m.progress=0;return ''}
-if(n==='return'&&m.phase==='loaded'){S.launchReturn(m);return ''}
+if(n==='return'&&(m.phase==='loaded'||m.phase==='landed')){S.launchReturn(m);return ''}
 if(n==='abort'&&!['done','lost'].includes(m.phase)){m.phase='lost';m.sub='lost';m.burn=0;m.reason='Экспедиция остановлена';return ''}
 if(n==='use'&&[0,1].includes(k)&&(t.minerals?.[k]||0)>=1){
 let q=t.minerals[k]
@@ -2560,6 +2569,6 @@ if(t.cash>24||a.income>0||t.relief===t.day)return 'Резерв доступен
 t.relief=t.day;t.cash+=60;logTx(t,'tax',60,'Резерв бюджета')
 }else return advanced(s,p,t,op,n,k)
 return ''}
-return {life,pipes,municipalLots,padQuote,electricity,gridTransit,wirePlan,tieCost,inheritedLines,coreCapacity,coreRadius,mapRadius,extendWorld,polyFit,hub,railOffer,corridor,streetChapter,fieldLoss,fieldSupply,serviceFit:(t,i)=>graph(t).fit[i]>=.52,streetRequest,canWork,canOpenShop,jobSeeker,workStatus,shopStyles,trait,socialKey,socialTraits,aspirations,tenders,councilTown,councilRound,suppliers,priority,shareReserve,busUpgrade,busOptions,charters,neighbourhoods,blockPlans,districtPreview,homePrice,closed,parcel,strata,densityPlan,mayorAdvice,suggestLot,programmes,mayorPath,cityOrder,expansion,survey,groundMap,navigatorFor,commute,streetGraph,starter,proposal,impact,layout,design,previewFlight,runFlights,flightLive,lunarBody,earthBody,rocketParts:S.PARTS,sfsParts:S.SFS_PARTS,partById:S.PART_BY_ID,compileBlueprint:S.compileBlueprint,rocketPresets:S.PRESETS,orbitInfo:S.orbitInfo,predictEncounter:S.predictEncounter,conicPoints:S.conicPoints,normalizeConfig:S.normalizeConfig,G0:S.G0,AU_M:S.AU_M,SUN:S.SUN,PLANETS:S.PLANETS,BODY_BY_ID:S.BODY_BY_ID,MOON:S.MOON,MARS:S.MARS,EARTH:S.EARTH,CELL_M:S.CELL_M,marsBody:S.marsBody,planetPos:S.planetPos,targetBody:S.targetBody,bodyOf:S.bodyOf,qRot:S.qRot,qConj:S.qConj,computeInertia:S.computeInertia,migrateWorld,COLONY_MODULES,colonyStats,spaceportAllowed,extent,zoneReason,configure,advance,network,link,plan,population,locks,locked,demand,resources,recipe,peopleOf,scales,hiring,tier,capacity,kindOf,districts,price,laneCost,goods,quote,importOffer,rate,town,resident,rawPower,act,fresh,cities,stats,tasks,ready,types,owner,governor,count}
+return {life,pipes,roadGates,municipalLots,padQuote,electricity,gridTransit,wirePlan,tieCost,inheritedLines,coreCapacity,coreRadius,mapRadius,extendWorld,polyFit,hub,railOffer,corridor,streetChapter,fieldLoss,fieldSupply,serviceFit:(t,i)=>graph(t).fit[i]>=.52,streetRequest,canWork,canOpenShop,jobSeeker,workStatus,shopStyles,trait,socialKey,socialTraits,aspirations,tenders,councilTown,councilRound,suppliers,priority,shareReserve,busUpgrade,busOptions,charters,neighbourhoods,blockPlans,districtPreview,homePrice,closed,parcel,strata,densityPlan,mayorAdvice,suggestLot,programmes,mayorPath,cityOrder,expansion,survey,groundMap,navigatorFor,commute,streetGraph,starter,proposal,impact,layout,design,previewFlight,runFlights,flightLive,lunarBody,earthBody,rocketParts:S.PARTS,sfsParts:S.SFS_PARTS,partById:S.PART_BY_ID,compileBlueprint:S.compileBlueprint,rocketPresets:S.PRESETS,orbitInfo:S.orbitInfo,predictEncounter:S.predictEncounter,conicPoints:S.conicPoints,normalizeConfig:S.normalizeConfig,G0:S.G0,AU_M:S.AU_M,SUN:S.SUN,PLANETS:S.PLANETS,BODY_BY_ID:S.BODY_BY_ID,MOON:S.MOON,MARS:S.MARS,EARTH:S.EARTH,CELL_M:S.CELL_M,marsBody:S.marsBody,planetPos:S.planetPos,targetBody:S.targetBody,bodyOf:S.bodyOf,qRot:S.qRot,qConj:S.qConj,computeInertia:S.computeInertia,migrateWorld,COLONY_MODULES,colonyStats,spaceportAllowed,extent,zoneReason,configure,advance,network,link,plan,population,locks,locked,demand,resources,recipe,peopleOf,scales,hiring,tier,capacity,kindOf,districts,price,laneCost,goods,quote,importOffer,rate,town,resident,rawPower,act,fresh,cities,stats,tasks,ready,types,owner,governor,count}
 })()
 if(typeof module!=='undefined')module.exports=Engine

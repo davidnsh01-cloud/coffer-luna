@@ -10545,7 +10545,7 @@ function urbanStyle(i){return ['Радиальный центр','Длинные
 function initMobileGuards(){
 let tg=window.Telegram?.WebApp
 if(tg){try{tg.ready?.();tg.expand?.();tg.disableVerticalSwipes?.();tg.enableClosingConfirmation?.()}catch{}}
-const SCROLL_SEL='aside,dialog,#list,#sfsPartList'
+const SCROLL_SEL='aside,dialog,#list,#sfsPartList,#sfsPresetPop,#bayReview'
 const INTERACTIVE_SEL='button,a,input,select,textarea,label,.partCard'
 let gs=null
 function findScroller(el){
@@ -10563,7 +10563,7 @@ let nearEdge=t.clientX<=28||t.clientX>=innerWidth-28
 if(!interactive&&(nearEdge||e.touches.length>1))e.preventDefault()},{passive:false})
 window.addEventListener('touchmove',e=>{
 if(!e.touches.length)return
-if(e.target?.closest?.('input[type=range]'))return
+if(!e.cancelable||e.target?.closest?.('input[type=range]'))return
 if(e.touches.length>1){e.preventDefault();return}
 let t=e.touches[0],sc=gs?.scroller
 if(sc){
@@ -10920,5 +10920,12 @@ primeStreets(currentCell)
 await Dawn.prepare(currentCell)
 setup();StreetPlay.install();MayorDesk.install();setAsideHidden(true)
 lastActivity=previous=performance.now()-16
-requestAnimationFrame(ms=>{try{frame(ms)}finally{Dawn.finish()}})
+requestAnimationFrame(ms=>{
+ try{frame(ms)}finally{Dawn.finish()}
+ if(!online&&!dlg.open){
+  const bay=new URLSearchParams(location.search).get('hangar')
+  if(bay==='1')spaceProgram(true)
+  else if(bay==='approach')openLunarApproach()
+ }
+})
 }

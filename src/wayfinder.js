@@ -235,11 +235,26 @@ const Wayfinder=(()=>{
   t.path=null;t.lane=null;t.metres=null;t.approach=false
   const stop=Math.abs(l.speed||0)<StreetUnits.local(.65)
   const appear=()=>arrival(t,stop?'end':'car',stop?(t.pin?'Дальше пешком':'На месте'):'Остановись',stop)
-  if(inRange){appear();return}
+  if(inRange&&!t.trip){appear();return}
   const route=road()
   if(!route){arrival(t,'lost','Нет дороги');return}
   const path=route.path,a=path[0],b=path.at(-1)
   const left=route.metres-metres(b.off)
+  if(t.trip){
+   // No stop, boarding or doorstep interaction at a jurisdiction line.
+   // Continue across the same shared gate into the next tangent frame.
+   t.metres=Math.max(0,left)
+   t.path=path;t.lane=lane(path)
+   if(a.off>a.e.half+.205){
+    const diff=wrap(bearing(p,a)-p.yaw)
+    arrival(t,Math.abs(diff)>2.32?'back':Math.abs(diff)<.43?'straight':diff>0?'left':'right','К дороге')
+   }else if(left<5)arrival(t,'straight','Через границу')
+   else{
+    cue(t,p)
+    if(t.key==='back')t.title='Развернись'
+   }
+   return
+  }
   if(t.pin&&left<9){appear();return}
   t.metres=route.metres
   if(!t.pin&&left-metres(a.off)<14&&dist(p,t.marker)<StreetUnits.local(range+17)){
@@ -258,16 +273,18 @@ const Wayfinder=(()=>{
  function advance(l,dest,road,range,inRange){
   if(!dest||!l.ready||l.transition||l.shore||Rooms.active){l.guidance=null;return}
   const {q,v}=dest,drive=l.driving,p=drive?l.car:l.player
-  const board=!drive&&q.kind!=='pin'&&!inRange
+  const trip=dest.trip,board=!drive&&(!!trip||q.kind!=='pin')&&!inRange
   let t=l.guidance
-  if(!t||t.map!==l.district||t.drive!==drive||t.kind!==q.kind||t.index!==q.i||t.board!==board){
-   t=l.guidance={index:q.i,kind:q.kind,drive,board,map:l.district,next:0,pin:q.kind==='pin',marker:v}
+  if(!t||t.map!==l.district||t.drive!==drive||t.kind!==q.kind||t.index!==q.i||t.board!==board||trip!==t.trip){
+   t=l.guidance={index:q.i,kind:q.kind,drive,board,map:l.district,next:0,pin:q.kind==='pin',marker:v,trip}
    if(board){
     const c=l.car||l.parked?.hull
     if(c){t.marker=c;t.goal=doorstep(l,c)}
    }else if(!drive&&t.pin)Object.assign(t,entrance(l,q.i,v))
    l.hudAt=null;l.mapTime=-1
   }
+  if(board&&!l.car&&!l.parked?.hull){t.path=null;arrival(t,'lost','Машина в другом городе');return}
+  if(trip&&!v){t.path=t.lane=null;t.metres=null;arrival(t,'lost','Нет проезда');return}
   if(drive)driving(l,t,p,road,range,inRange)
   else if(!board&&!t.pin){
    t.path=null;t.metres=0;arrival(t,'end','На месте',true)

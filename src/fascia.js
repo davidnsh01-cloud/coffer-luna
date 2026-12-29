@@ -119,7 +119,7 @@ const Fascia=(()=>{
   const e=site.model.entryPlan
   if(!e?.entry||!p.plotOrigin)return
   const {mx:X,my:Y}=StreetEntry.metric(p.scale)
-  const k=site.model.k,home=k===1,slider=e.entry.kind==='slide',seed=site.finish.seed
+  const k=site.model.k,home=k===1,slider=e.entry.kind==='slide',seed=site.finish.seed>>>0
   const {height:H,width:W}=e.entry,a=W*.5
   const parent=group(p,e.x,e.sill,e.z)
   parent.rotation.y=Math.atan2(e.dx,e.dz)

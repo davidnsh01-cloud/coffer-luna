@@ -81,7 +81,10 @@ function streetDistrict(d){
  // includes the old, unsmoothed path through urban junctions, which can
  // cross the pavement or a removed link after the street centres move.
  for(const path of d.turns.values())if(path)for(let i=1;i<path.length;i++)track(path[i-1],path[i],path[i].roadLevel||3)
+ const tailStart=roads.length
  for(const path of d.exits)if(path)for(let i=1;i<path.length;i++)track(path[i-1],path[i],2,!!path.shortcut)
+ // Navigation may follow real rural segments, never decorative corner arcs.
+ const tails=roads.slice(tailStart)
  // Use the same transforms as the ground floor in the building batch.
  // A plot is a legal boundary, not a wall. Keep openings between wings,
  // low walkable steps and raised canopies clear, even on rotated parcels.
@@ -541,5 +544,5 @@ function streetDistrict(d){
   for(const p of [...roads.map(r=>r.a),V(),...d.lots.map(p=>p.v)])if(foot(p.x,p.z))
    return {car:null,player:{x:p.x,z:p.z,yaw:0,pitch:-.07},span:0}
  }
- return {radius:R,roads,mainCount,sites,fixtures,benches,start,near,floor,tread,traffic,changed,wheel,foot,standingSpace,walkable,pavement,glide,onCrossing,inside,neighbour,contact,barrier,walls,paved,terrain}
+ return {radius:R,roads,mainCount,tails,sites,fixtures,benches,start,near,floor,tread,traffic,changed,wheel,foot,standingSpace,walkable,pavement,glide,onCrossing,inside,neighbour,contact,barrier,walls,paved,terrain}
 }
