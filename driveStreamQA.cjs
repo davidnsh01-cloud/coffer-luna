@@ -9,25 +9,42 @@ run(async({page,init})=>{
  const result=await page.evaluate(()=>{
   auto=false;StreetPlay.open();tickCity(6,38)
   if(!StreetPlay.state?.ready)throw Error('No street')
-  if(activeJob){drain(activeJob.iter);activeJob=null}
-  jobsQueue.length=0
   // Renderer frustum checks run *after* the street visibility partition.
   // Turning around can bring back any tree, not just the first prefix.
-  const sphere=new T.Sphere(),transform=new T.Matrix4()
-  let covered=0
-  for(const mesh of StreetPlay.state.d.woodsGroup.children)if(mesh.farCrown){
-   const whole=mesh.boundingSphere
-   if(!whole)throw Error('Missing bounds for distant crowns')
-   if(!mesh.geometry.boundingSphere)mesh.geometry.computeBoundingSphere()
-   for(let i=0;i<mesh.instanceMatrix.count;i++){
-    mesh.getMatrixAt(i,transform)
-    sphere.copy(mesh.geometry.boundingSphere).applyMatrix4(transform)
-    if(!(sphere.center.distanceTo(whole.center)+sphere.radius<=whole.radius+.0001))
-     throw Error('Distant forest clipped to the first camera view '+[i,mesh.count,mesh.instanceMatrix.count])
-    covered++
+  function checkCrowns(){
+   const sphere=new T.Sphere(),transform=new T.Matrix4()
+   let covered=0
+   for(const mesh of StreetPlay.state.d.woodsGroup.children)if(mesh.farCrown){
+    const whole=mesh.boundingSphere
+    if(!whole)throw Error('Missing bounds for distant crowns')
+    if(!mesh.geometry.boundingSphere)mesh.geometry.computeBoundingSphere()
+    for(let i=0;i<mesh.instanceMatrix.count;i++){
+     mesh.getMatrixAt(i,transform)
+     sphere.copy(mesh.geometry.boundingSphere).applyMatrix4(transform)
+     if(!(sphere.center.distanceTo(whole.center)+sphere.radius<=whole.radius+.0001))
+      throw Error('Distant forest clipped to the first camera view '+[i,mesh.count,mesh.instanceMatrix.count])
+     covered++
+    }
    }
+   if(covered<14)throw Error('No distant crowns in fixture')
   }
-  if(covered<14)throw Error('No distant crowns in fixture')
+  function finishJobs(){
+   if(activeJob){drain(activeJob.iter);activeJob=null}
+   jobsQueue.length=0
+  }
+  // Finishing a pending road sync outside frame() can rebuild the woods.
+  // Check both rendered frames, never the gap before Sight.scenery runs.
+  const tile=StreetPlay.state.d,previous=tile.woodsGroup
+  checkCrowns()
+  finishJobs()
+  if(tile.woodsGroup===previous){
+   tile._needsSync=true
+   drain(prepareTile(tile.c,2,tile))
+  }
+  if(tile.woodsGroup===previous)throw Error('No forest refresh in fixture')
+  tickCity(1,38)
+  checkCrowns()
+  finishJobs()
   // A numeric typed array cannot hold Vector3s. Check the highlight
   // points and compare the accelerated test to a complete edge scan.
   function outlineCheck(d){
