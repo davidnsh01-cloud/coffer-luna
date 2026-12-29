@@ -3,7 +3,7 @@
 // locally with the same synchronisation path as the room server.
 const run=require('./transitHarness.cjs'),assert=require('node:assert/strict')
 const game=process.argv[2]||'Selene.html'
-run(async({page,init})=>{
+const crossing=dt=>run(async({page,init})=>{
  await init(148050,true,13)
  await page.evaluate(()=>{
   const ids=[148050,148034],owners=[uid,'test-construction']
@@ -24,10 +24,11 @@ run(async({page,init})=>{
  })
  await page.keyboard.down('KeyW')
  try{
-  const report=await page.evaluate(()=>{
+  const report=await page.evaluate(dt=>{
    const {ids,owners,d,p,both}=worksCheck
    const l=StreetPlay.state,gl=renderer.getContext()
    let worst=0,angle=1,frames=0,previousEye,previousHeading
+   let oldTile,previousSeat,seatError=0,atRebuild=0,top=0
    for(;frames<200;frames++){
     if(frames===14){
      for(const [idx,id]of ids.entries()){
@@ -36,7 +37,7 @@ run(async({page,init})=>{
      }
      syncRoutes();dirty=true
     }
-    rate=0;frame(previous+66)
+    rate=0;frame(previous+dt)
     const c=l.car,eye=StreetPlay.localEye(),tile=l.d
     const offset=(c.x-p.mid.x)*p.axis.x+(c.z-p.mid.z)*p.axis.z
     if(!eye||!l.ready||!l.driving||l.chassis.hit||!tile.pass||!tile.bore?.visible||
@@ -44,10 +45,18 @@ run(async({page,init})=>{
        l.district.contact(c.x,c.z).kind!=='road'||gl.getError())throw Error('Lost road or tunnel on frame '+frames)
     if(offset<p.hi-.58&&l.roof<.9)throw Error('Lost cover under the arch')
     const heading=eye.getWorldDirection(V())
+    // At 109 km/h the car itself travels two metres in 66 ms.
+    // Compare against the interpolated cabin rather than the next physics step.
+    const v=l.drawCar,seat=eye.position.clone().sub(V(v.x,v.y,v.z).applyMatrix4(tile.root.matrix))
+    top=Math.max(top,l.speed*StreetUnits.metres*3.6)
     if(previousEye){
-     worst=Math.max(worst,eye.position.distanceTo(previousEye))
+     const step=eye.position.distanceTo(previousEye)
+     if(l.d!==d&&oldTile)atRebuild=step
+     seatError=Math.max(seatError,seat.distanceTo(previousSeat)*StreetUnits.metres)
+     worst=Math.max(worst,step)
      angle=Math.min(angle,heading.dot(previousHeading))
     }
+    previousSeat=seat;oldTile=l.d===d
     previousEye=eye.position.clone();previousHeading=heading
     if(offset>p.hi+.22)break
    }
@@ -66,11 +75,14 @@ run(async({page,init})=>{
      cut=Math.max(cut,ground(q.x,q.z)-q.y);rail++
     }
    }
-   return {replaced:l.d!==d,frames,worst,angle,tested,rail,cut,gl:gl.getError()}
-  })
+   return {dt,top,seatError,atRebuild,replaced:l.d!==d,frames,worst,angle,tested,rail,cut,gl:gl.getError()}
+  },dt)
   console.log(JSON.stringify(report))
   assert(report.replaced&&report.frames>20&&report.frames<200)
   assert(report.tested>400&&report.rail>300&&report.cut<0)
-  assert(report.worst<.15&&report.angle>.999&&report.gl===0)
+  assert(report.top>100&&report.atRebuild>0&&report.atRebuild<.15)
+  assert(report.worst<.15*dt/50&&report.angle>.999&&report.gl===0)
+  assert(report.seatError<.06,'camera jumped more than 6 cm relative to the cabin')
  }finally{await page.keyboard.up('KeyW')}
-},{game,width:912,height:512}).catch(e=>{console.error(e);process.exitCode=1})
+},{game,width:912,height:512})
+crossing(50).then(()=>crossing(66)).catch(e=>{console.error(e);process.exitCode=1})

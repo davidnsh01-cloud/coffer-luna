@@ -58,7 +58,7 @@ const StreetPlay=(()=>{
    if(innerWidth>innerHeight)hideRotation()
   })
  }
- const carUser={identity:'local-tour',l:form.l,w:form.w,speed:0},walker={pedestrian:true,w:.115/factor,l:.115/factor}
+ const carUser={identity:'local-tour',streetDriver:true,l:form.l,w:form.w,speed:0},walker={pedestrian:true,w:.115/factor,l:.115/factor}
  const heading=y=>V(Math.sin(y),0,Math.cos(y)),left=y=>V(Math.cos(y),0,-Math.sin(y))
  // A single intent for every entry point, including the city panel, routes
  // and business cards. A rejected request still allows button-free look.
@@ -146,7 +146,8 @@ const StreetPlay=(()=>{
    <button id="walkLeave">К карте <span class="kb">Esc</span></button>
    <button id="walkReset" title="Вернуться к машине">К старту <span class="kb">R</span></button>
    <canvas id="walkMap" width="336" height="336" role="button" tabindex="0" aria-label="Масштаб карты улиц" title="Масштаб карты · M"></canvas>
-   <div id="walkSpeed" hidden>
+   <div id="walkSpeed" hidden role="button" tabindex="0" title="Подать сигнал · H" aria-label="Подать сигнал">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h5l7-5v16l-7-5H3Zm15 0q3 3 0 6m2-9q5 6 0 12"/></svg>
     <b>D</b><strong>0</strong><span>км/ч</span><small></small>
     <div id="walkRev" aria-hidden="true"><i></i></div>
    </div>
@@ -183,6 +184,7 @@ const StreetPlay=(()=>{
    map.setAttribute('aria-label',live.wideMap?'Приблизить карту улиц':'Отдалить карту улиц')
   }
   $('#walkLeave').onclick=close;$('#walkReset').onclick=()=>Rooms.active?Rooms.leave():reset();$('#walkCam').onclick=()=>{if(Rooms.active)return Rooms.lift();toggleCamera()};$('#walkAct').onclick=action
+  $('#walkSpeed').onclick=horn
   $('#walkHealth').onclick=()=>{if(live?.ready)MayorDesk.car()}
   FullView.install($('#walkScreen'))
   const jumpButton=$('#walkJump')
@@ -261,6 +263,10 @@ const StreetPlay=(()=>{
    if(dlg.open){if(e.type==='keyup')keys.delete(e.code);return}
    if(e.altKey){unlock();return}
    e.stopImmediatePropagation()
+   if(e.target===$('#walkSpeed')&&(e.code==='Enter'||e.code==='Space')){
+    if(e.type==='keydown'&&!e.repeat)horn()
+    e.preventDefault();return
+   }
    if(e.target===map&&(e.code==='Enter'||!live.driving&&e.code==='Space')){
     if(e.type==='keydown'&&!e.repeat)map.click()
     e.preventDefault();return
@@ -272,11 +278,15 @@ const StreetPlay=(()=>{
    keys.add(e.code)
    if(e.code==='Space'&&!live.driving)jump()
    if(e.code==='KeyB'&&$('#roomPanel').hidden){MayorDesk.main();return}
-   if(e.code==='KeyY'&&!Rooms.active&&!$('#walkRoute').hidden){$('#walkRoute').click();return}
+   if(e.code==='KeyY'&&!Rooms.active){
+    if($('#walkRoute').hidden)MayorDesk.places()
+    else $('#walkRoute').click()
+    return
+   }
    if(e.code==='Tab'){if(wantsMouse)unlock();else capture();return}
    if(e.code==='Escape'){if(wantsMouse)unlock();else Rooms.active?Rooms.back():close()}
    if(Rooms.active&&e.code==='KeyL')Rooms.light()
-   if(Rooms.active&&e.code==='KeyH')Rooms.lift()
+   if(e.code==='KeyH')Rooms.active?Rooms.lift():horn()
    if(e.code==='KeyE'||e.code==='KeyF')action()
    if(e.code==='KeyR')reset()
    if(e.code==='KeyM')map.click()
@@ -286,10 +296,28 @@ const StreetPlay=(()=>{
    if(e.code==='KeyC')centerView()
   }
   window.addEventListener('keydown',keyboard,true);window.addEventListener('keyup',keyboard,true)
-  window.addEventListener('blur',()=>{if(wantsMouse)unlock();else release()})
-  document.addEventListener('visibilitychange',()=>{if(document.hidden)release()})
+  // Restore only on the click that returns to this walk. Esc, focus loss
+  // and a cursor deliberately freed with Tab must leave the browser free.
+  const resume=e=>{
+   if(live?.returnFrom!==e.currentTarget||dlg.open||!$('#roomPanel').hidden)return
+   live.returnFrom=null
+   if(e.isTrusted&&(!e.detail||(lastPointer||e.pointerType)==='mouse'))capture()
+  }
+  dlg.addEventListener('click',resume)
+  $('#roomPanel').addEventListener('click',resume)
+  dlg.addEventListener('cancel',()=>{if(live)live.returnFrom=null})
+  window.addEventListener('blur',unlock)
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)unlock()})
  }
  function resetEdge(){lastX=lastY=null;edgeTurn=0}
+ function horn(){
+  const s=live
+  if(!s?.ready||!s.driving||s.transition||dlg.open||s.hornUntil>s.elapsed)return
+  s.hornUntil=s.elapsed+.78
+  if(Math.abs(s.speed)<.05)s.askUntil=s.hornUntil
+  WorldAudio.play('horn')
+  $('#walkSpeed').blur()
+ }
  function centerView(){
   if(!live?.driving||live.transition)return
   if(live.parking){stopReverse(live);live.manualRear=true}
@@ -323,7 +351,13 @@ const StreetPlay=(()=>{
   if(document.pointerLockElement===look||!look.requestPointerLock)return
   try{look.requestPointerLock()?.catch(()=>{})}catch{}
  }
+ function pauseFor(panel){
+  const restore=wantsMouse
+  unlock()
+  if(live&&restore)live.returnFrom=panel
+ }
  function unlock(){
+  if(live)live.returnFrom=null
   mouseMode(false)
   if(document.pointerLockElement===look)document.exitPointerLock?.()
   if(live)release()
@@ -339,11 +373,14 @@ const StreetPlay=(()=>{
   const l=live,b=l?.measure
   if(!b?.running)return
   if(document.hidden||dlg.open||!l.ready||Rooms.active){b.last=null;return}
-  const previous=b.last
-  b.last=ms
-  if(previous==null||ms<=previous)return
-  const delta=ms-previous
-  b.frames.push(delta);b.elapsed+=delta
+  // Quantise absolute DOM timestamps to microseconds before subtraction.
+  // A 15 s run can otherwise end at 14999.999999999998 and count an extra frame.
+  const now=Math.round(ms*1000),previous=b.last
+  if(previous!=null&&now<=previous)return
+  b.last=now
+  if(previous==null)return
+  const us=now-previous
+  b.frames.push(us/1000);b.elapsed=(Math.round(b.elapsed*1000)+us)/1000
   if(b.elapsed<15000)return
   const frames=b.frames.sort((a,b)=>a-b)
   l.measure={running:false,fps:Math.round(1000*frames.length/b.elapsed),
@@ -371,6 +408,7 @@ const StreetPlay=(()=>{
   if(tool)endTool()
   if(dlg.open)dlg.close()
   Departures.reset()
+  $('#note').hidden=true
   const before={id,normal:center.clone(),right:right.clone(),bearing,goal,zoom,auto,side:side.hidden,fog:scene.fog,openingSelection,dpr:renderer.getPixelRatio()}
   if(destination&&destination!==currentCell){
    before.cell=currentCell
@@ -427,6 +465,7 @@ const StreetPlay=(()=>{
   const slot=s.district.start()
   if(!slot){close();note('Здесь нет свободного места для прогулки');return}
   if(s.shore)s.shore={id:s.id}
+  s.guidance=s.guide=null;s.askUntil=s.hornUntil=0
   stopReverse(s);release()
   Object.assign(s,slot,{speed:0,steer:0,forward:0,strafe:0,steps:0,glance:0,seatPitch:0,driving:false,
    chase:false,manualRear:false,lastTap:null,jump:null,onCar:false,nextRub:0,nextImpact:0,hitFlash:0,damage:MayorDesk.wear,landing:0,transition:null,travel:0,mileage:0,until:0,mapTime:-1,ready:true})
@@ -596,7 +635,8 @@ const StreetPlay=(()=>{
  function refresh(){
   const s=live,drive=s.driving
   map.hidden=$('#walkKeys').hidden=false
-  const hints=drive?[['WS','газ и реверс'],['AD','руль'],['Пробел','тормоз'],['V','камера'],['C','прямо'],['N','окна']]:[['WASD','идти'],['Shift','бежать'],['Пробел','прыжок'],['B','мэр']]
+  const hints=drive?[['WS','газ и реверс'],['AD','руль'],['Пробел','тормоз'],['V','камера'],['C','прямо'],['N','окна'],['H','сигнал']]:[['WASD','идти'],['Shift','бежать'],['Пробел','прыжок'],['B','мэр']]
+  if(!Rooms.active)hints.push(['Y','маршрут'])
   hints.push(['Tab','<span id="mouseHint">'+(wantsMouse?'освободить мышь':'вернуть обзор')+'</span>'])
   $('#walkKeys').innerHTML=hints.map(([k,t])=>'<span><kbd>'+k+'</kbd> '+t+'</span>').join('')
   $('#walkAct').innerHTML='<span class="kb">E · </span>'+(drive?'Выйти':'За руль')
@@ -983,6 +1023,7 @@ const StreetPlay=(()=>{
    p.f=heading(yaw).transformDirection(basis);p.r=left(yaw).transformDirection(basis)
    u.pose=p;occupy(u,p)
   }
+  carUser.requesting=!!(s.driving&&!s.transition&&s.askUntil>s.elapsed)
   if(s.car){carUser.speed=Math.abs(s.speed);put(carUser,vehicle.root.position,(s.drawCar||s.car).yaw)}
   else if(s.parked&&vehicle.root.visible){
    carUser.speed=0;put(carUser,vehicle.root.position,s.parked.car.yaw,s.parked.matrix)
@@ -1100,9 +1141,10 @@ const StreetPlay=(()=>{
   if(edgeTurn&&wantsMouse&&!document.pointerLockElement&&!document.hidden&&!s.transition&&!dlg.open&&$('#roomPanel').hidden)
    turnLook(edgeTurn*Math.min(.075,dt),0,1)
   if(s.shore&&!Rooms.active&&!s.transition&&!dlg.open)ShoreTrip.update(s)
+  else if(!dlg.open&&s.ready)MayorDesk.directions(s)
   if(s.hudAt==null||s.elapsed-s.hudAt>.15||s.hudAt>s.elapsed){s.hudAt=s.elapsed;MayorDesk.hud(s)}
   if(Rooms.active){
-   if(s.shore)ShoreTrip.render(rig,null)
+   ShoreTrip.render(rig,null)
    s.elapsed+=dt;Rooms.step(s,dt,pressed)
    if(Rooms.active)return
   }
@@ -1142,5 +1184,5 @@ const StreetPlay=(()=>{
   }
   aim(s,dt)
  }
- return {install,open,shore,measure,sampleFrame,visit,close,unlock,primeRig,inspectCar:(canvas,hit)=>vehicle.inspect(canvas,hit),eye,localEye,projectWorld,step,reserve,get state(){return live}}
+ return {install,open,shore,measure,sampleFrame,visit,close,unlock,pauseFor,primeRig,inspectCar:(canvas,hit)=>vehicle.inspect(canvas,hit),eye,localEye,projectWorld,step,reserve,get state(){return live}}
 })()

@@ -40,13 +40,15 @@ src/ + economy.js + selene.svg
 | Мэр, работа, личные покупки, казна | [mayorEngine.js](src/mayorEngine.js), [mayorDesk.js](src/mayorDesk.js), [studio.js](src/studio.js) |
 | Электричество и подземные сети | [conduits.js](src/conduits.js), [gridDesk.js](src/gridDesk.js), [gridArt.js](src/gridArt.js) |
 | Дома, дворы и бизнес | [homes.js](src/homes.js), [yards.js](src/yards.js), [mainStreet.js](src/mainStreet.js), [factories.js](src/factories.js) |
-| Редактор, планы этажей и интерьеры | [plotBook.js](src/plotBook.js), [roomPlans.js](src/roomPlans.js), [rooms.js](src/rooms.js), [tenant.js](src/tenant.js) |
+| Редактор, планы этажей и интерьеры | [plotBook.js](src/plotBook.js), [roomPlans.js](src/roomPlans.js), [roomHost.js](src/roomHost.js), [rooms.js](src/rooms.js), [tenant.js](src/tenant.js) |
 | Жители и занятия | [streetPeople.js](src/streetPeople.js), [neighbours.js](src/neighbours.js), [roomHost.js](src/roomHost.js) |
 | Поворот камеры, управление, границы города | [streetPlay.js](src/streetPlay.js), [streetWorld.js](src/streetWorld.js), [terrainContact.js](src/terrainContact.js) |
 | План парка, камни и препятствия | [parkland.js](src/parkland.js), [parks.js](src/parks.js), [fragment.js](src/fragment.js), [factories.js](src/factories.js) |
 | Транспорт между городами, преобразование координат | [orbit.js](src/orbit.js), [streetWorld.js](src/streetWorld.js), [проверка Рейнтауна](trafficSpaceQA.cjs) |
 | Разворот экрана, одиночная копия | [fullView.js](src/fullView.js), [mayorDesk.js](src/mayorDesk.js) |
 | Парковка и стекло | [parkGuide.js](src/parkGuide.js), [vehicleGlass.js](src/vehicleGlass.js) |
+| Двери, поиск места и навигация | [wayfinder.js](src/wayfinder.js), [mayorDesk.js](src/mayorDesk.js), [rooms.js](src/rooms.js), [shoreTrip.js](src/shoreTrip.js) |
+| Первая продажа и партии товаров | [onboard.js](src/onboard.js), [mayorEngine.js](src/mayorEngine.js), [mayorDesk.js](src/mayorDesk.js) |
 | Прогулка, вода и открытка | [shoreTrip.js](src/shoreTrip.js), [waters.js](src/waters.js), [streetLens.js](src/streetLens.js) |
 | Машина, столкновения, тоннели | [chassis.js](src/chassis.js), [impact.js](src/impact.js), [roadster.js](src/roadster.js), [motorCabin.js](src/motorCabin.js), [mountainRoad.js](src/mountainRoad.js) |
 | Железная дорога и авиация | [regional.js](src/regional.js), [railway.js](src/railway.js), [airfield.js](src/airfield.js), [departures.js](src/departures.js) |
@@ -55,6 +57,7 @@ src/ + economy.js + selene.svg
 | Фон звёздного неба | [galaxy.webp](src/galaxy.webp), [генератор](bakeGalaxy.cjs), [орбиты](src/orbit.js), [телескоп](src/skywatch.js) |
 | Звуки города и природы | [audio.js](src/audio.js), [acoustics.js](src/acoustics.js), [звуковые материалы](STREET-ASSETS.md) |
 | Положение светил и затмения | [solar.js](src/solar.js), [skywatch.js](src/skywatch.js), [streetSky.js](src/streetSky.js) |
+| Межгородские заказы, сроки и остатки | [economy.js](economy.js), [orbit.js](src/orbit.js), [template.html](src/template.html) |
 | Космодром, полёт и Луна | [launchGround.js](src/launchGround.js), [space.js](src/space.js), [flight.js](src/flight.js), [flight3d.js](src/flight3d.js), [colony.js](src/colony.js) |
 
 ## Почему в корне столько скриптов

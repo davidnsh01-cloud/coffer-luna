@@ -349,10 +349,17 @@ function streetDistrict(d){
  function walkable(x,z,car){
   const r=shoulders+.012
   if(!inside(x,z)||walls(x,z,r)||car&&nearCar(x,z,car,r))return false
-  return pavement(x,z,.026)||waterGap(d,x,z,.18)>.081
+  if(pavement(x,z,.026)||waterGap(d,x,z,.18)>.081)return true
+  // Over water, the raised sidewalk still carries pedestrians. Stay
+  // inside the physical walking limit and only use the rendered curb.
+  return pavement(x,z,.126)&&contact(x,z).kind==='curb'
  }
  function foot(x,z,car,old){
-  if(!inside(x,z)&&(!old||!neighbour(x,z))||walls(x,z,shoulders)||busy(x,z,margin,old))return false
+  return standingSpace(x,z,car,old)&&!busy(x,z,margin,old)
+ }
+ // The exact standing clearance, independent of this frame's moving actors.
+ function standingSpace(x,z,car,old){
+  if(!inside(x,z)&&(!old||!neighbour(x,z))||walls(x,z,shoulders))return false
   if(car&&nearCar(x,z,car,shoulders,old))return false
   return pavement(x,z,.14)||waterGap(d,x,z,.18)>.048
  }
@@ -534,5 +541,5 @@ function streetDistrict(d){
   for(const p of [...roads.map(r=>r.a),V(),...d.lots.map(p=>p.v)])if(foot(p.x,p.z))
    return {car:null,player:{x:p.x,z:p.z,yaw:0,pitch:-.07},span:0}
  }
- return {radius:R,roads,mainCount,sites,fixtures,benches,start,near,floor,tread,traffic,changed,wheel,foot,walkable,pavement,glide,onCrossing,inside,neighbour,contact,barrier,walls,paved,terrain}
+ return {radius:R,roads,mainCount,sites,fixtures,benches,start,near,floor,tread,traffic,changed,wheel,foot,standingSpace,walkable,pavement,glide,onCrossing,inside,neighbour,contact,barrier,walls,paved,terrain}
 }

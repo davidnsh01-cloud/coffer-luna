@@ -304,7 +304,7 @@ function customHouse(p,l,i,c,v=cafeStyle(c)){
   ][yard===3?3:yard===0?v:1]
   if(coast)Verandas.gardenPalm(p,side*.806,.743,tall+.117,seed*.013)
   else{
-  b('#694832',side*.786,.417*tall,.685,.025,.751*tall,.025,cyl)
+  b('#694832',side*.786,.417*tall,.685,.025,.751*tall,.025,cyl).userData.supportKind='tree'
   if(!compact)for(let j=0;j<5;j++){
    const a=j*2.4
    const limb=b('#714936',side*.786+.075*Math.sin(a),.601*tall+.012*j,.685+.075*Math.cos(a),.016,.338*tall,.016,cyl)
@@ -1963,28 +1963,87 @@ choices.forEach((v,i)=>btn(dlg,(t.skills.includes(i)?'✓ ':'')+v,async()=>{if(a
 btn(dlg,'Фестиваль · +14 опыта',async()=>{if(await act('invest'))skills()})
 dlg.insertAdjacentHTML('beforeend','<p>Фестиваль требует 10 зерна, 6 деталей и 5 текстиля.</p>')
 btn(dlg,'Задания города →',quests)}
+// Keep a live book only for the currently mounted window. Local ticks
+// and server polls share send(). A later callback must never reopen it.
+function watchTrade(other){
+ const bar=$('#tradeStatus'),city=id
+ const stamp=()=>{
+  const t=cur(),peer=s.towns[other],key=other==null?null:airKey(id,other)
+  return JSON.stringify([t.day,t.cash,t.treasury?.seq,t.goods,t.output,t.inbound,
+   other==null?Object.keys(s.towns).map(i=>[i,playerName(E.owner(s,i)),!!s.air?.[airKey(id,i)],s.cargo?.[airKey(id,i)]?.mode,t.routes?.includes(+i)])
+    :[peer?.goods,t.visits[other]?.days,t.orders.includes(other),!!s.air?.[key],s.cargo?.[key]?.mode,t.routes?.includes(other)]])
+ }
+ const start=stamp()
+ bar.sync=()=>{
+  if(id!==city||!own()){dlg.close();return}
+  if(stamp()===start)return
+  const scroll=dlg.scrollTop,focus=document.activeElement?.dataset.tradeAction
+  if(other==null||!s.towns[other])market()
+  else partner(other)
+  if(focus)dlg.querySelector('[data-trade-action="'+focus+'"]')?.focus({preventScroll:true})
+  dlg.scrollTop=scroll
+ }
+}
+function tradeStatus(t,heading,other){
+ const rows=new Map()
+ for(const p of t.inbound||[]){
+  if(other!=null&&p.from!==other)continue
+  const key=[p.from,p.k,p.due].join('/')
+  if(!rows.has(key))rows.set(key,{...p,qty:0})
+  rows.get(key).qty+=p.qty
+ }
+ const list=[...rows.values()].sort((a,b)=>a.due-b.due).map(p=>'<div class="tradeParcel"><span>'+E.goods[p.k]+' × '+p.qty+(other==null?'<small>'+nameOf(p.from)+'</small>':'')+'</span><strong>День '+p.due+'</strong></div>').join('')
+ return '<section id="tradeStatus"><div><span>'+heading+'</span><strong>'+t.cash+' ◈</strong></div><small>Городская казна · День '+t.day+'</small>'+
+  (list?'<section aria-live="polite"><small>В пути</small>'+list+'</section>':'')+'</section>'
+}
 function market(){
-if(!requireTown())return
-let t=cur(),prod=E.rate(t)
-box('Торговая палата','<small>'+nameOf(id)+' · '+t.cash+' ◈</small><div class="goods">'+E.goods.map((g,i)=>'<div>'+g+'<strong>'+t.goods[i]+'</strong>'+(prod[i]>0?'+':'')+prod[i]+' в день</div>').join('')+'</div><p>Зерно дают фермы, детали — заводы со сталью, текстиль — офисы и рынки. Вместимость каждого склада 100 единиц. Цена у продавца растёт при дефиците.</p>')
-for(let p of t.inbound||[])dlg.insertAdjacentHTML('beforeend','<p>В пути из '+nameOf(p.from)+' · '+E.goods[p.k]+' × '+p.qty+' · прибытие в день '+p.due+'</p>')
-btn(dlg,'Производство и грузовые линии',logistics,'action')
-for(let i of Object.keys(s.towns).map(Number))if(i!==id)btn(dlg,'<div>'+nameOf(i)+'<br><span class=muted>'+playerName(E.owner(s,i))+'</span></div><b>'+(s.air?.[airKey(id,i)]?'✈ Рейс':s.cargo?.[airKey(id,i)]?.mode===2?'Морская линия':t.routes?.includes(i)?'Трасса':'Связаться')+'</b>',()=>partner(i))
-btn(dlg,'Соседние города ↗',neighborsMenu)
-btn(dlg,'Энергосеть и железная дорога',union)}
+ if(!requireTown())return
+ const t=cur(),prod=E.rate(t)
+ box('Торговая палата',tradeStatus(t,nameOf(id))+'<div class="goods">'+E.goods.map((g,i)=>'<div>'+g+'<strong>'+t.goods[i]+'</strong>'+(prod[i]>0?'+':'')+prod[i]+' в день</div>').join('')+'</div><p>Зерно дают фермы, детали — заводы со сталью, текстиль — офисы и рынки. На складе по 100 мест для каждого товара. Заказанные партии уже занимают место.</p>')
+ btn(dlg,'Производство и грузовые линии',logistics,'action').dataset.tradeAction='logistics'
+ for(const i of Object.keys(s.towns).map(Number))if(i!==id){
+  const key=airKey(id,i),mode=s.cargo?.[key]?.mode
+  const label=mode===2?'Морская линия':s.air?.[key]||mode===1?'✈ Рейс':mode===0?'Поезд':t.routes?.includes(i)?'Трасса':'Связаться'
+  btn(dlg,'<div>'+nameOf(i)+'<br><span class=muted>'+playerName(E.owner(s,i))+'</span></div><b>'+label+'</b>',()=>partner(i)).dataset.tradeAction='to'+i
+ }
+ btn(dlg,'Соседние города ↗',neighborsMenu).dataset.tradeAction='neighbors'
+ btn(dlg,'Энергосеть и железная дорога',union).dataset.tradeAction='union'
+ watchTrade()
+}
 function partner(i){
-let t=cur(),b=s.towns[i],air=s.air?.[airKey(id,i)],direct=t.routes?.includes(i),adjacent=currentCell.near.includes(byId.get(i)),regular=t.orders.includes(i)
-let days=(t.visits[i]?.days||[]).filter(d=>d>t.day-7).length
-box(nameOf(i),'<small>'+playerName(E.owner(s,i))+' · '+nation(rOf(i))+'</small><p>Казна отправителя '+t.cash+' ◈. '+(air?'Авиалиния открыта.':'Помоги городу в три разных дня за неделю. Прогресс '+days+' / 3. После этого откроется прямой рейс.')+'</p>')
-let action=(label,op,k)=>btn(dlg,label,async()=>{if(await act(op,i,k))partner(i)})
-action('Отправить 20 ◈','aid').disabled=t.cash<20
-action(regular?'Отключить ежедневную помощь':'Включить помощь · 20 ◈ в день','order')
-if(adjacent&&!direct)action('Открыть трассу · '+E.laneCost(t)+' ◈','route')
-if(air||direct){
-dlg.insertAdjacentHTML('beforeend','<p>Купить 5 единиц. Партнёр получает оплату сразу. Доставка по воздуху занимает день, по земле два, по морю три.</p>')
-E.goods.forEach((g,k)=>{let cost=E.quote(b,k)*5;action(g+' · запас '+b.goods[k]+'<b>'+cost+' ◈</b>','trade',k).disabled=t.cash<cost||b.goods[k]<5||t.goods[k]>95})}
-if(air)btn(dlg,'Показать рейс ✈',()=>{dlg.close();let a=byId.get(id).v,b=byId.get(i).v;fly(mix(a,b,.5).normalize(),Math.min(130,1.5/a.angleTo(b)))})
-btn(dlg,'← Все партнёры',market)}
+ const t=cur(),b=s.towns[i],air=s.air?.[airKey(id,i)],direct=t.routes?.includes(i),adjacent=currentCell.near.includes(byId.get(i)),regular=t.orders.includes(i)
+ const days=(t.visits[i]?.days||[]).filter(d=>d>t.day-7)
+ const link=air?'Авиалиния открыта.':'Помоги в три разных дня за неделю, чтобы открыть рейс. '+days.length+' / 3'+(days.includes(t.day)?' · Сегодня учтено':'')
+ box(nameOf(i),tradeStatus(t,nameOf(id),i)+'<p>'+playerName(E.owner(s,i))+' · '+nation(rOf(i))+'<br>'+link+'</p>')
+ const panel=$('#tradeStatus')
+ function action(label,op,k){
+  const button=btn(dlg,label,async()=>{
+   if(!panel.isConnected||!dlg.open||button.disabled)return
+   button.disabled=true
+   try{await act(op,i,k)}finally{if(panel.isConnected)button.disabled=false}
+  })
+  button.dataset.tradeAction=op+(k?.item??'')
+  return button
+ }
+ action('Отправить 20 ◈','aid').disabled=t.cash<20
+ action(regular?'Отключить ежедневную помощь':'Включить помощь · 20 ◈ в день','order')
+ if(adjacent&&!direct)action('Открыть трассу · '+E.laneCost(t)+' ◈','route')
+ if(air||direct){
+  const offers=E.goods.map((g,k)=>E.importOffer(s,t,i,k))
+  const {via,due}=offers[0].order
+  const route={sea:'Морем',rail:'Поездом',air:'Самолётом',road:'По трассе'}[via]
+  dlg.insertAdjacentHTML('beforeend','<section class="tradeETA"><strong>Купить 5 ед.</strong><span>'+route+' · день '+due+'</span></section>')
+  E.goods.forEach((g,k)=>{
+   const {order,reason,free}=offers[k]
+   const button=action('<span>'+g+'<small>'+(reason||'В продаже '+b.goods[k]+' · мест '+free)+'</small></span><b>'+order.cost+' ◈</b>','trade',order)
+   button.className='tradeItem'
+   button.disabled=!!reason
+  })
+ }
+ if(air)btn(dlg,'Показать рейс ✈',()=>{dlg.close();let a=byId.get(id).v,b=byId.get(i).v;fly(mix(a,b,.5).normalize(),Math.min(130,1.5/a.angleTo(b)))}).dataset.tradeAction='view'
+ btn(dlg,'← Все партнёры',market).dataset.tradeAction='all'
+ watchTrade(i)
+}
 function addUI(){
 demoWorld()
 let bar=$('nav')
@@ -6597,22 +6656,32 @@ for(let axis of [p.f,p.r,q.f,q.r]){
 let span=(v.l*Math.abs(axis.dot(p.f))+v.w*Math.abs(axis.dot(p.r))+u.l*Math.abs(axis.dot(q.f))+u.w*Math.abs(axis.dot(q.r)))*.5
 if(Math.abs(delta.dot(axis))>span+margin){clear=true;break}}
 if(!clear){
- // After yielding in reverse, the follower can be inside the comfort
- // buffer. Allow the lead car to pull away only if it increases the
- // existing separating-axis gap. Never waive the physical collision test.
- if(grid===occupancy&&!forecast&&v.pose&&!v.reverseLeft&&v.pose.f.dot(q.f)>.58&&
-    delta.dot(v.pose.f)>.135&&delta.dot(q.f)>.135){
+ // A driver can be inside the comfort buffer after yielding, or after a
+ // player stops across the lane. Keep one physical separating axis on
+ // the same side throughout the manoeuvre. Check every other neighbour.
+ if(grid===occupancy&&!forecast&&v.pose&&(
+    u.streetDriver&&u.speed<.05||
+    !v.reverseLeft&&v.pose.f.dot(q.f)>.58&&delta.dot(v.pose.f)>.135&&delta.dot(q.f)>.135)){
   const prior=v.pose,old=V().subVectors(prior,q)
   const wid=(a,b,l,w)=>Math.abs(a.dot(b.f))*l*.5+Math.abs(a.dot(b.r))*w*.5
   let out=false
   for(const axis of [prior.f,q.f,prior.r,q.r]){
    const fixed=wid(axis,q,u.l,u.w)
-   const before=Math.abs(old.dot(axis))-wid(axis,prior,v.l,v.w)-fixed
-   if(before<0)continue
-   const after=Math.abs(delta.dot(axis))-wid(axis,p,v.l,v.w)-fixed
-   if(after>before+1e-7){out=true;break}
+   const signed=old.dot(axis),before=Math.abs(signed)-wid(axis,prior,v.l,v.w)-fixed
+   if(before< -1e-6)continue
+   const after=Math.sign(signed)*delta.dot(axis)-wid(axis,p,v.l,v.w)-fixed
+   if(after>Math.max(0,before)+1e-7){out=true;break}
   }
   if(out)continue
+ }
+ // A short toot asks the driver facing a stopped player to give way.
+ // advanceLane still checks the lane, pedestrians, signals and junctions.
+ if(grid===occupancy&&u.streetDriver&&u.requesting&&u.speed<.05&&v.pose&&
+    v.speed<.12&&!v.reverseLeft&&!(v.retryAt>simTime)&&!v.pose.backing&&
+    v.depot==null&&!v.turnIn?.active&&!v.merge?.active&&v.pose.distanceToSquared(q)<.44&&
+    V().subVectors(q,v.pose).dot(v.pose.f)>.1){
+  v.reverseLeft=.46;v.cooperateUntil=simTime+1.8;v.retryAt=simTime+4.6
+  makeRoomBehind(v)
  }
  // Two left-turning drivers can face one another before either
  // bonnet enters the box. Give the first one to stop a free exit.
@@ -9185,7 +9254,7 @@ filter();input.focus()}
 
 function fieldGuide(){
  const t=own()?cur():null
- box('Что попробовать','<p>Выбери маршрут. Под каждой кнопкой написано, как понять, что всё получилось.</p>')
+ box('Что попробовать','<p>Выбери занятие. Начать можно прямо отсюда.</p>')
  function card(title,detail,action){
   const b=btn(dlg,'<b>'+title+' ↗</b><span>'+detail+'</span>',action,'playRoute')
   return b
@@ -9193,13 +9262,16 @@ function fieldGuide(){
  const riverTown=ShoreTrip.town(currentCell)
  if(riverTown)card('Прогулка к воде · '+nameOf(riverTown.id),'Иди по бирюзовым стрелкам или часть пути проедь на машине. У берега выйди и подойди к воде.',()=>StreetPlay.shore(riverTown)).id='shoreWalk'
  card('Река, озеро и пляж','Выбери воду в поиске. От устья веди карту вглубь суши через границы городов.',find)
- if(currentCell.r>=0)card('На улицу · от первого лица','Подойди к своей машине по метке «P». Нажми E или «За руль». Остановись перед выходом. Вернуться можно по кнопке «К карте».',StreetPlay.open)
+ if(currentCell.r>=0)card('На улицу · от первого лица',(matchMedia('(pointer:coarse)').matches?'Коснись названия города':'Нажми Y или название города')+' и выбери адрес. Золотые стрелки ведут до двери. У метки «P» можно сесть в машину.',StreetPlay.open)
  card('Луна и затмения','Выбери орбиту, фазу или затмение. Перетащи ползунок, чтобы рассмотреть момент встречи дисков.',()=>{dayTour=null;Skywatch.open()})
  if(!t){
   card('Стать мэром','Выбери свободный город. Для пляжа нужен берег. В гостевом режиме строительство закрыто.',()=>{dlg.close();openMayor()})
   return
  }
- card('Первая улица · '+Math.min(5,t.streetStep||0)+'/5','Открой просьбу. Нажми на участок и проверь, получит ли дом доступ. Затем нажми «Строить».',chapterWindow)
+ const a=E.stats(t,s),first=MayorDesk.firstSale(a),step=E.streetChapter(t,a)
+ if(first)card('Первая продажа · '+first.cta,first.text,first.run)
+ else card('Лавка или АЗС','Открой своё дело. Сравни цены на доставку и самовывоз в разделе «Закупка и цены».',MayorDesk.trades)
+ card('Первая улица · '+(step?step.step+1:5)+'/5','Открой просьбу. Нажми на участок и проверь, получит ли дом доступ. Затем нажми «Строить».',chapterWindow)
  card('Поля и дороги','В «Зонах» засевай землю у дороги. В «Улицах» протяни линию через поле и сравни потерю площади с обходом.',()=>{planMenu();$('#choices').children[1].click()})
  card('Жители','Выбери человека и проследи его маршрут. В дневнике останется запись о выполненной просьбе.',()=>{dlg.close();district(currentCell);if(!people.length)spawnPeople();residents()})
  card('Поставки','Проверь задержки грузов. Для морской линии нужны два действующих порта и 100 ◈. Товар заказывают в торговле.',logistics)
@@ -9209,13 +9281,36 @@ function fieldGuide(){
  card('Снести и заменить дорогу','Выбери сегмент на карте. Перед сносом проверь, у каких зданий пропадёт доступ к сетям.',()=>Works.start('strip'))
  card('Что мешает росту','В мэрии проверь жильё, еду и сети. Вкладка «Цели» показывает условия следующего этапа.',()=>{dlg.close();openMayor();mayorTab=2;panel()})
 }
-function info(){box('Одна планета','<p>Поворот камеры · зажми правую кнопку мыши и веди влево или вправо. Клавиши Q и E поворачивают на 30°. На телефоне поверни два пальца на карте.</p><p><b>На улицу · α</b> — прогулка без покупки города. WASD отвечает за движение, Shift за бег. Тяни мышью или пальцем для обзора. E у машины открывает дверь, пробел тормозит, S включает задний ход, V меняет камеру. R возвращает к старту, Esc к карте. Поездка ограничена одним городом.</p><p>Начни с «Плана города». Жёлтые точки — перекрёстки. Выбери «С сетями» и соедини действующую улицу со свободным участком. Затем выбери «Жильё» и закрась землю у дороги. Бирюзовые участки подключены к трубам. Для перемещения удерживай Shift, для выхода нажми Esc.</p><p>Службы и логистика открывают финансирование, склады и повышение плотности. При новом масштабе один житель представляет группу.</p><p>Колесо, жест двумя пальцами или ползунок приближают карту. Потяни за землю, чтобы перейти границу. Нажми на название через поиск, чтобы пролететь к месту.</p><p>На близком масштабе нажми на здание или свободную землю. Для изменений возьми управление городом. В начале игры в городе от 218 до 1 230 участков. На окраинах можно прокладывать улицы и делить свободную землю. Нажми «Рост», чтобы выбрать постоянное улучшение. В «Торговле» ежедневная помощь в три разных дня за неделю открывает прямой авиарейс. Нажми на жителя или выбери его из списка, чтобы узнать маршрут или включить вид с улицы (клавиша V).</p><p>Губернатор может развивать множество городов одной страны, мэр выбирает до двух в любых странах. Через «Союз» открой общую энергосеть и торговые линии.</p><p>Клавиши: +, − масштаб · Пробел пауза (в соло) · M звук · V вид с улицы при следовании.</p>');let tour=btn(dlg,'Что попробовать · путеводитель ↗',fieldGuide,'action');tour.id='playGuide';dlg.querySelector('.row').after(tour);const toggle=btn(dlg,'Графика · '+StreetLens.label,()=>{
- StreetLens.toggle()
- toggle.textContent='Графика · '+StreetLens.label
-},'slim')
-toggle.id='qualityMode'
-toggle.title='Лёгкая графика уменьшает разрешение на экранах высокой плотности и убирает мелкую растительность и дополнительные эффекты света'
-if(typeof MayorOnboarding!=='undefined')btn(dlg,'🧭 Показать обучение («Первый день мэра»)',()=>MayorOnboarding.reset(),'action')}
+function info(){
+ const touch=matchMedia('(pointer:coarse)').matches
+ const basics=touch?[
+  ['Карта','Перемещай одним пальцем. Двумя меняй масштаб и поворачивай карту. Нажми на участок, чтобы узнать, что здесь можно построить.'],
+  ['Прогулка','Поверни телефон. Слева тяни стик до края для бега. Справа веди пальцем для обзора. Коснись названия города, чтобы выбрать адрес.'],
+  ['За рулём','Слева повороты, справа ход вперёд и назад. Удерживай обратную стрелку, чтобы остановиться и сменить направление. Двойное касание вернёт взгляд вперёд. Нажми на спидометр для сигнала.']
+ ]:[
+  ['Карта','Двигай мышью с зажатой левой кнопкой. Поворачивай правой или Q и E. Колесо меняет масштаб. В соло пробел ставит игру на паузу. M управляет звуком.'],
+  ['Прогулка','Мышь меняет направление взгляда. Tab переключает обзор и курсор. WASD — ходьба, Shift — бег, пробел — прыжок. E для входа и действий, B для записной книжки. Нажми Y и выбери адрес.'],
+  ['За рулём','W и S управляют движением, A и D поворачивают. Пробел тормозит, V меняет камеру, C возвращает взгляд вперёд. H подаёт сигнал. R вернёт к старту.']
+ ]
+ const more=[
+  ['Первые постройки','Стань мэром и открой «План города». Жёлтые точки отмечают перекрёстки. Выбери «С сетями» и соедини улицу со свободным участком. Выбери «Жильё» и закрась землю у дороги. Бирюзовые участки подключены к трубам.'],
+  ['Работа и своё дело','Открой «Мэр» и найди работу. В записной книжке можно купить лавку или АЗС. Для первой продажи закажи товар, дождись покупателя и прими оплату. Личные деньги и казна города учитываются отдельно.'],
+  ['Путь по городу','Золотые стрелки ведут к адресу. Для самовывоза сначала найди машину у метки «P». В лавке кольцо на плане этажа покажет, где забрать коробку, выложить товар и встать за кассу.'],
+  ['Жители и развитие','Выбери жителя из списка и проследи его маршрут. По мере роста один житель представляет группу. В «Росте» выбери постоянное улучшение. Службы и логистика открывают финансирование, склады и повышение плотности.'],
+  ['Соседние города','Мэр выбирает до двух городов в любых странах. Губернатор может развивать несколько городов одной страны. Через «Союз» открой общую энергосеть и торговые линии. Помощь в три разных дня за неделю открывает прямой авиарейс.']
+ ]
+ box('Как играть','<section class="quickGuide">'+basics.map(([title,detail])=>'<p><b>'+title+'</b> '+detail+'</p>').join('')+
+  more.map(([title,detail])=>'<details><summary>'+title+'</summary><p>'+detail+'</p></details>').join('')+'</section>')
+ const tour=btn(dlg,'Что попробовать · путеводитель ↗',fieldGuide,'action')
+ tour.id='playGuide';dlg.querySelector('.row').after(tour)
+ const toggle=btn(dlg,'Графика · '+StreetLens.label,()=>{
+  StreetLens.toggle()
+  toggle.textContent='Графика · '+StreetLens.label
+ },'slim')
+ toggle.id='qualityMode'
+ toggle.title='Лёгкая графика уменьшает разрешение на экранах высокой плотности и убирает мелкую растительность и дополнительные эффекты света'
+ if(typeof MayorOnboarding!=='undefined')btn(dlg,'Повторить обучение · Первый день мэра',()=>MayorOnboarding.reset(),'action')
+}
 function timeButtons(){
  const bar=$('#clock');bar.innerHTML='<span id=time></span>'
  if(online)bar.insertAdjacentHTML('beforeend','<span class=shared>Общее время</span>')
@@ -9673,7 +9768,7 @@ if(!a)return
 let b=a.b
 box(b.name,'<p>'+ (b.star?'Звезда':b.id==='moon'?'Спутник Селены':b.gas?'Газовый гигант':b.atm?'Каменистая планета с атмосферой':'Каменистая планета без атмосферы')+'</p><p>Радиус '+Math.round(b.r/1000)+' км · '+(b.mu/b.r**2).toFixed(2)+' м/с²</p>'+(b.au?'<p>Орбита '+b.au+' а.е.</p>':''))
 if(targets.some(t=>t.id===b.id))btn(dlg,'Открыть телескоп',()=>telescope(targets.find(t=>t.id===b.id)),'action')
-if(!b.star&&!b.gas&&b.id!=='earth')btn(dlg,'🏗 3D-колония на '+b.name,()=>{dlg.close();openColony(b.id)},'action')
+if(!b.star&&!b.gas&&b.id!=='earth')btn(dlg,'🏗 3D-колония · '+b.name,()=>{dlg.close();openColony(b.id)},'action')
 btn(dlg,'Вернуться к Селене',()=>{dlg.close();fly(center,1)},'action')}
 // Local orrery clock. Never mutate a mission, city tick or server time.
 let systemTime=0,orbitRate=1,atlasPreview=null

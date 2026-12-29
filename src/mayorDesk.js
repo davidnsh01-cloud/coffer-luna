@@ -64,7 +64,7 @@ const MayorDesk=(()=>{
   const was=dlg.scrollTop
   if(!first)dlg.scrollTop=0
   dirtyEdit=false;openId=id
-  StreetPlay.unlock()
+  if(first)StreetPlay.pauseFor(dlg)
   dlg.classList.add('civic');dlg.replaceChildren()
   dlg.setAttribute('aria-labelledby','civicTitle')
   const head=node(dlg,'cdHead')
@@ -99,7 +99,11 @@ const MayorDesk=(()=>{
    ok=await act(op,n,k)
   }finally{if(pendingTicket===token)pendingTicket=-1}
   if(!ok)return false
-  if(token===serial&&dlg.open&&typeof after==='function')after()
+  if(token===serial&&dlg.open){
+   const balance=dlg.querySelector('.cdPurse')
+   if(balance&&purse())balance.textContent=money(purse().wallet)
+   if(typeof after==='function')after()
+  }
   return true
  }
  const hairTone=v=>['#502d20','#2a252a','#ae6941','#483a34','#b99468','#332523','#2f2521','#747670'][v]
@@ -144,6 +148,27 @@ const MayorDesk=(()=>{
    a.disabled=i===id
   }
  }
+ // The map card folds away when the city dashboard is visible. Offer
+ // the same next action in the notebook, without advancing a sale.
+ function firstSale(a){
+  const m=purse()
+  if(!m||m.sales||!(m.firstStop||m.firstShop)||!own())return
+  const t=cur(),list=Object.keys(t.properties||{}).map(Number).filter(i=>owner(i)&&business(t.properties[i].kind))
+  const i=list.find(k=>t.properties[k].queue?.length)??list[0]
+  if(i==null)return
+  const f=t.properties[i],tag=addr(i)
+  const offer=(text,cta,run)=>({step:2,total:4,title:'Шаг 2/4 · Первая продажа',text:tag+'. '+text,cta,run})
+  if(m.cargo||task?.kind==='pickup')return offer('Продолжи поставку. Разгрузись у своего здания.','К поставке',main)
+  if(!f.open)return offer('Открой точку для покупателей.','Открыть управление',()=>property(i))
+  if(a&&!life.ready(t,a,i))return offer('Проверь дорогу и питание.','К подключению',()=>property(i))
+  if(f.queue?.length)return offer('Покупатель уже ждёт. Прими оплату и проверь чек.','Открыть кассу',()=>register(i))
+  if(f.boxed?.some(Boolean))return offer('Возьми коробку у синего табло возле двери. Кольцо на плане покажет стеллаж.','К коробкам',()=>toBoxes(i))
+  if(!f.stock?.some(Boolean)){
+   if(a&&!life.source(t,a,f.kind===34?3:0))return offer('Для поставок нужен работающий склад.','К поставщикам',trades)
+   return offer('Выбери '+(f.kind===34?'5 л бензина':'партию хлеба')+'. Курьер привезёт сразу, забрать на машине дешевле.','Выбрать товар',()=>supply(i))
+  }
+  return offer('Проверь свет и цены. По утрам приходят новые покупатели.','Проверить точку',()=>property(i))
+ }
  function main(){
   if(!own()||!purse())return accept()
   const m=purse(),t=cur(),story=life.story(me()),a=E.stats(t,s)
@@ -159,10 +184,21 @@ const MayorDesk=(()=>{
    atLot(b,spot,a)
   }
   if(m.cargo||task?.kind==='pickup')delivery(b)
+  else{
+   const tip=firstSale(a)
+   if(tip)line(b,'meter','Первая продажа · '+tip.cta,tip.text,tip.run,'','firstSale')
+  }
   if(life.bagSize(m))line(b,'bag','Угостить соседей','Продукты из лавки',()=>gifts(),life.bagSize(m)+' / '+life.bagLimit,'bag')
   group(b,'Сегодня')
+  if(StreetPlay.state?.ready&&!Rooms.active)line(b,'pin','Навигатор','Рядом, работа, отдых и мои адреса',places,'Y','places')
   line(b,'job','Найти работу',m.worked===(s.epoch||0)?'Смена оплачена · новая завтра':'Выбери место и выполни заказ',jobs,'','jobs')
-  line(b,'trade','Открыть своё дело','Лавка, заправка и поставщики',trades,'','openTrade')
+  const shops=Object.entries(t.properties||{}).filter(([,f])=>f.owner===uid&&business(f.kind))
+  if(shops.length){
+   const waiting=shops.reduce((n,[,f])=>n+f.queue.length,0)
+   const dry=shops.filter(([,f])=>!f.stock.some(Boolean)).length
+   const detail=waiting?'В очереди · '+waiting:dry?'Пустые точки · '+dry:'Запасы, цены и отчёт'
+   line(b,'trade',shops.length===1?addr(+shops[0][0]):'Мои предприятия',detail,trades,'','openTrade')
+  }else line(b,'trade','Открыть своё дело','Лавка, заправка и поставщики',trades,'','openTrade')
   line(b,'home','Купить и обустроить','Квартира или собственный участок',homes)
   const fuel=m.fuel.toFixed(1)+' л'
   line(b,'car','Моя машина',(m.odometer/1000||0).toFixed(1)+' км · '+(m.cargo?life.goods[m.cargo.g]+' в багажнике':'Багажник пуст'),car,fuel,'car')
@@ -323,13 +359,18 @@ const MayorDesk=(()=>{
   if(revisit&&cur().lots[i][0])StreetPlay.visit(i)
   after()
  }
- function locate(b,i,txt='Войти в здание'){
+ function toBoxes(i){
+  if(here(i)){dlg.close();return}
+  if(StreetPlay.state)return route(i)
+  dlg.close();StreetPlay.visit(i)
+ }
+ function locate(b,i,txt='Войти в здание',primary=true){
   if(here(i))return
   if(StreetPlay.state){
    tap(b,icon('pin')+'Отметить на мини-карте',()=>route(i),'cdSoft','pin')
   }else{
    const r=node(b,'cdPair')
-   tap(r,icon('key')+txt,()=>{dlg.close();StreetPlay.visit(i)},'cdPrimary','visit')
+   tap(r,icon('key')+txt,()=>{dlg.close();StreetPlay.visit(i)},primary?'cdPrimary':'cdSoft','visit')
    tap(r,icon('pin')+'На карте',()=>showLot(i),'','map')
   }
  }
@@ -365,16 +406,18 @@ const MayorDesk=(()=>{
   const t=cur(),f=t.properties[i],k=f.kind,l=t.lots[i][1],a=E.stats(t,s),trade=business(k)
   const b=shell(addr(i),trade?1:2,trade?trades:homes),again=()=>property(i)
   power(b,i,a,again)
+  const crates=trade&&f.byHand&&f.boxed?.some(Boolean)
   if(trade){
    const result=f.gross-Math.floor(f.gross/8)-f.cost
    line(b,'chart','Отчёт по кассе',f.sales+' '+(f.sales%10===1&&f.sales%100!==11?'чек':f.sales%10>=2&&f.sales%10<=4&&(f.sales%100<12||f.sales%100>14)?'чека':'чеков')+' · за всё время',()=>report(i),sign(result),'report')
    if(purse().cargo||task?.kind==='pickup')delivery(b)
    const row=node(b,'cdPair')
-   tap(row,icon('meter')+'Касса · '+f.queue.length,()=>register(i),'cdPrimary','checkout')
-   tap(row,'Закупка и цены',()=>supply(i),'cdSoft','stock')
-   const q=f.queue[0]
-   let msg=!f.open?'Закрыто':!life.ready(t,a,i)?'Нет питания или дороги':!f.stock.some(Boolean)?f.boxed?.some(Boolean)?'Коробки у входа. Возьми товар у синего табло и отнеси к стеллажу.':'Полки пусты. Закажи первую партию.':!q?'Пока нет заказов. Проверь цены или дождись утра.':esc(residentName(E.peopleOf(t)[q.n]))+' · '+life.goods[q.g]+' · '+money(q.bill)
+   const q=f.queue[0],empty=!q&&!crates&&!f.stock.some(Boolean)
+   tap(row,icon('meter')+'Касса · '+f.queue.length,()=>register(i),q?'cdPrimary':'cdSoft','checkout')
+   tap(row,'Закупка и цены',()=>supply(i),empty?'cdPrimary':'cdSoft','stock')
+   let msg=!f.open?'Закрыто':!life.ready(t,a,i)?'Нет питания или дороги':!f.stock.some(Boolean)?f.boxed?.some(Boolean)?'Коробки у входа. Возьми товар у синего табло и отнеси к стеллажу.':f.kind===34?'Резервуар пуст. Закажи бензин.':'Полки пусты. Закажи первую партию.':!q?'Пока нет заказов. Проверь цены или дождись утра.':esc(residentName(E.peopleOf(t)[q.n]))+' · '+life.goods[q.g]+' · '+money(q.bill)
    hint(b,msg)
+   if(crates&&!q)tap(b,icon('bag')+(here(i)?'К коробкам':'Выложить товар'),()=>toBoxes(i),'cdPrimary','toCrates')
    const status=node(b,'cdPair')
    for(const [field,action,label] of [['open','mayorOpen',f.open?'Открыто':'Закрыто'],['auto','mayorAuto',f.auto?'Нанят кассир':'Лично на кассе']]){
     const el=tap(status,'<i class="cdDot"></i>'+label,()=>post(action,i,!f[field],again),f[field]?'on':'',field)
@@ -382,7 +425,7 @@ const MayorDesk=(()=>{
    }
    hint(b,f.auto?'Кассир обслужит утреннюю очередь за 1 ◈ с чека.':'Обслуживай посетителей по одному или найми кассира.')
   }else facts(b,[['Площадь',Math.round(f.plan.w*f.plan.h*book.unit**2)+' м²'],['Мебель',f.plan.items.length],['Уровень',l]])
-  locate(b,i)
+  locate(b,i,'Войти в здание',!trade)
   line(b,'grid','План и мебель',k===1?'Отделка и обстановка':'Стены, размеры и обстановка',()=>design(i),'','design')
   line(b,'pipe','Коммуникации',a.utilities.service.map((q,j)=>q.served[i]?E.pipes.names[j]:'').filter(Boolean).join(' · ')||'Посмотреть подземные сети',()=>pipes(0,i))
   if(k!==1){
@@ -521,9 +564,15 @@ const MayorDesk=(()=>{
    tap(control,'Дальше · '+(page+1)+' / '+pages+' →',()=>go(page+1),'cdSoft','moreGuests').disabled=page===pages-1
   }
  }
- function supply(i){
-  const t=cur(),a=E.stats(t,s),f=t.properties[i],again=()=>supply(i)
+ function supply(i,counts=[],receipt=null){
+  const t=cur(),a=E.stats(t,s),f=t.properties[i],again=()=>supply(i,counts)
   const b=shell('Товары и цены',null,()=>property(i),addr(i))
+  if(receipt){
+   const {qty,g,cost}=receipt
+   const info=life.goods[g]+' · '+qty+(g===3?' л':' шт.')+' за '+money(cost)
+   const hand=f.byHand&&g!==3
+   line(b,hand?'bag':'meter',hand?'К коробкам у входа':f.queue.length?'К кассе · '+f.queue.length:'Поставка принята',info,()=>hand?toBoxes(i):register(i),'','arrived')
+  }
   if(purse().cargo||task?.kind==='pickup')delivery(b)
   if(f.kind===33){
    const toggle=node(b,'cdPair')
@@ -531,7 +580,7 @@ const MayorDesk=(()=>{
     const el=tap(toggle,label,()=>post('mayorPacking',i,hand,again),!!f.byHand===hand?'on':'',hand?'manual':'automatic')
     el.setAttribute('aria-pressed',String(!!f.byHand===hand))
    }
-   if(f.byHand)hint(b,'Возьми коробку у синего табло справа от двери. Подойди к стеллажу и нажми «Выложить». Автовыкладка сразу разберёт все коробки.')
+   if(f.byHand)hint(b,'Повернись к двери. Слева на стене синее табло. Возьми там коробку и отнеси к стеллажу. Кольцо на плане покажет путь.')
   }
   for(const g of f.kind===33?[0,1,2]:[3]){
    const price=f.price[g],src=life.source(t,a,g),stock=life.stored(f,g),cap=life.capacity(t,i,g)
@@ -547,13 +596,48 @@ const MayorDesk=(()=>{
     if(v<0)node(counter,'',money(price),'b')
    }
    if(src){
-    hint(item,addr(src.i)+' · '+pack+u+(src.local?' · местный товар':' · привозной'))
-    const r=node(item,'cdPair')
-    const order=tap(r,'Курьер · '+money(src.unit+1),()=>post('mayorOrder',i,{g,mode:'courier'},again),'cdPrimary','order'+g)
-    const pickup=tap(r,'Забрать · '+money(src.unit),()=>route(src.i,'pickup',{to:i,g}),'','pickup'+g)
-    const q=purse().cargo
-    order.disabled=stock+pack>cap||!!(q&&q.to===i&&q.id===id&&q.g===g)
-    pickup.disabled=order.disabled||!!q
+    const select=node(item,'cdPacks')
+    select.setAttribute('role','group');select.setAttribute('aria-label','Партия · '+life.goods[g])
+    const options=[]
+    for(let n=1;n<=life.maxPacks;n++){
+     const label=n*pack+u
+     const option=tap(select,label,()=>{counts[g]=n;draw()},'','pack'+g+'x'+n)
+     option.setAttribute('aria-label',life.goods[g]+' · '+label)
+     options.push(option)
+    }
+    const origin=node(item,'cdVendor')
+    const totals=node(item,'cdEstimate')
+    const ways=node(item,'cdPair cdShipping')
+    function draw(){
+     const count=counts[g]||1
+     const send=life.quote(t,purse(),a,i,g,count,'courier')
+     const take=life.quote(t,purse(),a,i,g,count,'pickup')
+     options.forEach((el,j)=>el.setAttribute('aria-pressed',String(j+1===count)))
+     origin.textContent=addr(src.i)+(send.vendor?' · '+(!send.local?'привозной':send.local===count?'местный':'часть местная'):'')
+     totals.replaceChildren();ways.replaceChildren()
+     if(!send.vendor||send.error&&take.error){
+      totals.textContent=take.error||send.error
+      totals.classList.add('negative')
+      return
+     }
+     totals.classList.remove('negative')
+     totals.innerHTML='<span>Если продать всё</span><b>'+money(send.paid)+'</b><span>Налог</span><b>'+money(send.tax)+'</b>'+(send.wages?'<span>Кассир</span><b>'+money(send.wages)+'</b>':'')
+     for(const [q,mode] of [[send,'courier'],[take,'pickup']]){
+      const ship=mode==='courier'
+      const title=ship?'Курьер':'Забрать'
+      const gain=q.error||('Итог '+sign(q.expected))
+      const params={g,count,from:q.vendor.i,total:q.total,rev:q.rev,mode}
+      const order=tap(ways,'<span>'+title+' · '+money(q.total)+'</span><small>'+esc(gain)+'</small>',()=>{
+       if(!ship)return route(q.vendor.i,'pickup',{to:i,g,count,quoted:q.total})
+       post('mayorOrder',i,params,()=>{counts[g]=1;supply(i,counts,{qty:q.qty,g,cost:q.total})})
+      },ship?'cdPrimary':'cdSoft',(ship?'order':'pickup')+g)
+      order.disabled=!!q.error
+      order.classList.toggle('negative',!q.error&&q.expected<0)
+      order.setAttribute('aria-label',title+' · '+money(q.total))
+      order.title=q.error||'После закупки, налога и оплаты кассира при полной продаже по текущей цене'
+     }
+    }
+    draw()
    }else hint(item,g===3?'Нужен склад или нефтепромысел с бензином.':'Нужен работающий склад. Проверь дорогу и питание.')
    if(t.lots[i][1]>=2){
     const on=!!(f.repeat&(1<<g))
@@ -562,9 +646,10 @@ const MayorDesk=(()=>{
     el.setAttribute('aria-label','Автозаказ · '+life.goods[g])
    }
   }
+  hint(b,'Итог показывает, сколько останется после закупки, налога и оплаты кассира, если продать всю партию по этой цене. Спрос и бензин для поездки считаются отдельно.')
   hint(b,t.lots[i][1]<2?'Со второго уровня можно включить регулярную доставку каждого товара.':'Автозаказ привозит одну партию в день при остатке до половины партии. Только в открытое заведение. В кошельке останется минимум 10 ◈.')
   if(f.byHand&&f.boxed?.some(Boolean))locate(b,i,'Выложить товар')
-  if(!life.source(t,a,0))buildOption(b,12,'Склад для поставок')
+  if(!life.source(t,a,0)&&!t.lots.some(([k])=>k===12))buildOption(b,12,'Склад для поставок')
   tap(b,'Перейти к кассе',()=>register(i),'cdSoft','cashier')
   if(f.kind===33&&here(i))tap(b,icon('bag')+'Взять с полки',()=>shopping(i),'cdSoft','personal')
   if(f.withdrawn)hint(b,'Взято для себя · '+f.withdrawn+' шт. без продажи')
@@ -583,13 +668,14 @@ const MayorDesk=(()=>{
   if(await act('mayorServe',i,q.key)){
    WorldAudio.play('till')
    if(live)live.waiting=false
-   if(dlg.open)register(i)
+   if(dlg.open)register(i,{g:q.g,value:purse().wallet-before})
    else Rooms.active?.post(life.goods[q.g]+' · '+sign(purse().wallet-before))
   }else if(dlg.open)register(i)
  }
- function register(i){
+ function register(i,receipt){
   const t=cur(),f=t.properties[i],q=f.queue[0]
   const b=shell('Касса',null,()=>property(i),addr(i))
+  if(receipt)node(b,'cdPaid',icon('meter')+'<strong>'+(f.sales===1?'Первая продажа':'На счёт')+' · '+life.goods[receipt.g]+'</strong><b>'+sign(receipt.value)+'</b>')
   facts(b,[['Очередь',f.queue.length],['Выручка',money(f.gross)],['Чеки',f.sales]])
   if(q){
    const v=E.peopleOf(t)[q.n]
@@ -640,6 +726,14 @@ const MayorDesk=(()=>{
   }
   let stage=0
   const gauge=node(b,'cdGauge','<i></i>'),text=hint(b,'Выбери первое действие.')
+  gauge.setAttribute('role','progressbar')
+  gauge.setAttribute('aria-label','Шаги смены')
+  gauge.setAttribute('aria-valuemax',String(stages.length))
+  function progress(){
+   gauge.firstElementChild.style.width=stage/stages.length*100+'%'
+   gauge.setAttribute('aria-valuenow',String(stage))
+  }
+  progress()
   const row=node(b,'cdSteps')
   const order=stages.map((v,j)=>j)
   let seed=t.day+i+purse().shifts
@@ -649,7 +743,7 @@ const MayorDesk=(()=>{
     if(!here(i)||Rooms.active.level!==1||lock)return
     if(j!==stage){text.textContent='Сначала нужно '+stages[stage].toLowerCase()+'.';return}
     WorldAudio.play('stepJob');stage++
-    gauge.firstElementChild.style.width=stage/stages.length*100+'%'
+    progress()
     step.disabled=true;step.textContent='✓ '+stages[j]
     text.textContent=stage===stages.length?'Смена окончена.':'Готово '+stage+' из '+stages.length+'. Что дальше?'
     if(stage===stages.length){
@@ -657,7 +751,10 @@ const MayorDesk=(()=>{
       row.replaceChildren();text.textContent='Получено '+money(salary)+' · всего смен '+purse().shifts
       tap(row,'Продолжить прогулку',()=>dlg.close(),'cdPrimary','finished');tap(row,'К делам мэра',main,'cdSoft')
      }))WorldAudio.play('till')
-     else if(step.isConnected){stage--;step.disabled=false;step.textContent=stages[j]}
+     else if(step.isConnected){
+      stage--;progress();step.disabled=false;step.textContent=stages[j]
+      text.textContent='Смена не оплачена. Попробуй последний шаг ещё раз.'
+     }
     }
    },'cdSoft','step'+j)
   }
@@ -801,10 +898,11 @@ const MayorDesk=(()=>{
   if(m.cargo||task?.kind==='pickup')delivery(b)
   if(!l)tap(b,'Выйти к машине',()=>{dlg.close();StreetPlay.open()},'cdPrimary','drive')
   else hint(b,l.driving?'Припаркуйся у колонки для заправки.':l.car?'На мини-карте машина отмечена буквой P. Подойди к двери и нажми «За руль».':'Машина осталась в другом городе.')
+  if(task?.kind==='fuel')tap(b,'Убрать метку',()=>{cancelTask();dlg.close()},'cdSoft','finishRoute')
   group(b,'Заправить бак')
   for(const [n,f] of Object.entries(t.properties||{}))if(f.kind===34&&f.owner===uid){
    const i=+n,r=closeTo(l,i)&&life.ready(t,a,i)&&f.stock[3]>=5
-   if(r)tap(b,addr(i)+' · 5 л за 2 ◈',()=>post('mayorFuel',i,null,car),'cdPrimary','fill')
+   if(r)tap(b,addr(i)+' · 5 л за 2 ◈',()=>post('mayorFuel',i,null,()=>{if(task?.kind==='fuel'&&task.i===i)cancelTask();car()}),'cdPrimary','fill')
    else line(b,'pump',addr(i),f.stock[3]+' л · '+(!life.ready(t,a,i)?'Не работает':f.stock[3]<5?'Нужна поставка':'Доедь до колонки'),()=>f.stock[3]<5?property(i):route(i,'fuel'))
   }
   tap(b,m.wallet<7&&m.fuel<=1?'Запросить аварийный литр':'Канистра · 5 л за 7 ◈',async()=>{if(own())return post('mayorFuel',-1,null,car);const view=serial;if(await send({op:'mayorFuel',n:-1,id:me().ids[0]})&&dlg.open&&view===serial)car()},'cdSoft','can').disabled=m.fuel>40
@@ -812,10 +910,16 @@ const MayorDesk=(()=>{
   line(b,'car','Гараж','Изменить цвет кузова',style)
  }
  function route(i,kind='pin',extra={}){
+  if(purse()?.cargo){
+   const b=shell('Груз в пути',null,main)
+   hint(b,'Сначала отвези оплаченный груз.');delivery(b);return
+  }
+  const l=StreetPlay.state
+  if(l?.shore)ShoreTrip.finish(l)
+  cancelTask()
   task={id,i,kind,...extra}
   dlg.close()
   if(!StreetPlay.state)StreetPlay.open()
-  note('На карте · '+addr(i))
  }
  function resolve(){
   const q=purse()?.cargo
@@ -833,22 +937,30 @@ const MayorDesk=(()=>{
    return
   }
   if(!owner(to)){task=null;return}
-  const src=pick?life.source(cur(),E.stats(cur(),s),g):null
+  const a=E.stats(cur(),s),m=purse()
+  const count=pick?dest.count||1:Math.max(1,Math.round(m.cargo.qty/life.pack[g]))
+  const order=pick?life.quote(cur(),m,a,to,g,count,'pickup'):null
+  const src=pick?order.vendor:null
   if(pick&&src&&src.i!==i){task.i=src.i;return delivery(b)}
   const r=node(b,'cdItem')
-  node(r,'cdItemHead','<strong>'+life.goods[g]+' × '+life.pack[g]+'</strong><span>'+addr(i)+'</span>')
-  if(pick&&!src)hint(r,'Поставщик временно недоступен. Проверь дорогу, питание и наличие склада.')
-  else if(closeTo(l,i)){
-   tap(r,pick?'Забрать за '+money(src?.unit):'Разгрузить',()=>post('mayorOrder',to,{g,mode:kind,from:i},()=>{
-    task=null;WorldAudio.play('crate')
+  const qty=pick?count*life.pack[g]:m.cargo.qty
+  node(r,'cdItemHead','<strong>'+life.goods[g]+' · '+qty+(g===3?' л':' шт.')+'</strong><span>'+addr(i)+'</span>')
+  if(pick&&order.error){
+   hint(r,order.error)
+   if(count>1)tap(r,'Уменьшить до одной партии',()=>{task.count=1;task.quoted=null;navigate()},'cdSoft','smaller')
+  }else if(closeTo(l,i)){
+   if(pick&&dest.quoted!=null&&order.total!==dest.quoted)hint(r,'Цена изменилась. Было '+money(dest.quoted)+', сейчас '+money(order.total)+'.')
+   const data=pick?{g,mode:kind,count,from:i,total:order.total,rev:order.rev}:{g,mode:kind,from:i}
+   tap(r,pick?'Забрать за '+money(order.total):'Разгрузить',()=>post('mayorOrder',to,data,()=>{
+    cancelTask()
     if(pick){dlg.close();note('Вези груз · '+addr(to))}
     else property(to)
    }),'cdPrimary',kind)
   }else{
-   hint(r,pick?'Подъедь к поставщику на машине и остановись.':'Остановись у своего здания с грузом. На АЗС подъезжай к колонкам.')
+   hint(r,pick?'Остановись у поставщика. К оплате '+money(order.total)+'.':'Остановись у своего здания с грузом. На АЗС подъезжай к колонкам.')
    tap(r,l?'Показать метку':'Выйти к машине',()=>{dlg.close();if(!l)StreetPlay.open()},'cdSoft')
   }
-  if(pick)tap(r,'Отменить маршрут',()=>{task=null;property(to)},'cdQuiet')
+  if(pick)tap(r,'Отменить маршрут',()=>{cancelTask();property(to)},'cdQuiet')
  }
  function target(l){
   const q=resolve()
@@ -925,22 +1037,114 @@ const MayorDesk=(()=>{
   }
   return g.route
  }
+ function directions(l){
+  if(!l?.ready||l.shore||l.transition||dlg.open)return
+  if(Rooms.active){
+   if(task?.id===l.id&&task.kind==='pin'&&here(task.i))cancelTask()
+   return
+  }
+  const dest=target(l)
+  if(!dest){l.guidance=null;return}
+  const {q}=dest,range=cur().lots[q.i]?.[0]===34?12:28
+  const inRange=q.kind!=='pin'&&(l.driving?distance(l,q.i,true)<range:closeTo(l,q.i))
+  Wayfinder.advance(l,dest,()=>trail(l,l.car,dest),range,inRange)
+ }
+ function cancelTask(){
+  task=null
+  const l=StreetPlay.state
+  if(l){l.guidance=null;l.guide=null;l.hudAt=null;l.mapTime=-1}
+ }
+ function places(){
+  const l=StreetPlay.state
+  if(!l?.ready||Rooms.active||l.transition)return
+  const t=cur(),a=E.stats(t,s),routeJob=resolve(),b=shell('Навигатор',null)
+  if(routeJob&&['pickup','unload'].includes(routeJob.kind)){
+   delivery(b)
+   if(routeJob.kind==='unload'){hint(b,'Сначала отвези оплаченный груз. Он останется в багажнике даже при выходе из игры.');return}
+  }
+  const tags=node(b,'cdWays')
+  const input=node(b,'cdFind','','input')
+  input.type='search';input.placeholder='Название или номер участка'
+  input.setAttribute('aria-label','Поиск по городу')
+  const list=node(b,'cdPlaces')
+  const stops=[]
+  for(let i=0;i<t.lots.length;i++){
+   const k=t.lots[i][0]
+   if(!k||!l.d.lots[i]?.v)continue
+   const mine=owner(i),play=isPark(k),job=life.work[k],f=t.properties?.[i]
+   // Council previews render starter roads before a player adopts the town.
+   // Their empty gate table means access is assumed. Only -1 is a cut road.
+   const connected=a.gates[i]!==-1,electric=a.electric.served[i]!==false
+   let detail=play?'Прогулка':!connected?'Нет подъезда':!electric?'Нет света':job?job[0]:mine?'Мой адрес':k===1?'Жильё':k===3?'Электроэнергия':'Уровень '+t.lots[i][1]
+   if(k===34&&f&&connected&&electric)detail=f.stock[3]+' л · '+(f.stock[3]>=5?'У колонки':'Ждут топливо')
+   const iconKey=play?'sun':symbol(k)
+   const info={i,k,mine,play,job,detail,iconKey,name:addr(i),direct:Math.round(distance(l,i))}
+   stops.push(info)
+  }
+  stops.sort((x,y)=>x.direct-y.direct||x.i-y.i)
+  const filters=[['Рядом',()=>true],['Работа',x=>x.job],['Отдых',x=>x.play||x.k===5],['Мои',x=>x.mine]]
+  const choices=[]
+  let groupIndex=0
+  const show=()=>{
+   const term=input.value.trim().toLocaleLowerCase('ru').replace(/^№\s*/,'')
+   for(const [i,btn] of choices)btn.setAttribute('aria-pressed',String(i===groupIndex))
+   list.replaceChildren()
+   const matches=stops.filter(x=>filters[groupIndex][1](x)&&(!term||(/^\d+$/.test(term)?String(x.i+1)===term:x.name.toLocaleLowerCase('ru').includes(term))))
+   if(!matches.length){hint(list,'Здесь нет такого адреса. Измени поиск или категорию.');return}
+   group(list,'По прямой · '+matches.length)
+   let offset=0
+   function more(){
+    for(const x of matches.slice(offset,offset+12)){
+     line(list,x.iconKey,x.name,x.detail,()=>route(x.i,x.k===34&&purse()&&t.properties?.[x.i]?'fuel':'pin'),x.direct+' м','go'+x.i)
+    }
+    offset+=12
+    if(offset<matches.length){
+     const next=tap(list,'Ещё места',()=>{next.remove();more()},'cdSoft')
+    }
+   }
+   more()
+  }
+  for(const [i,[name,filter]] of filters.entries()){
+   if(i&&!stops.some(filter))continue
+   const btn=tap(tags,name,()=>{groupIndex=i;show()},'','category'+i)
+   choices.push([i,btn])
+  }
+  input.oninput=show;show()
+ }
+ function routeCard(l,q){
+  const b=shell('Маршрут',null),t=cur(),k=t.lots[q.i][0],g=l.guidance
+  node(b,'cdWelcome',icon(isPark(k)?'sun':symbol(k))+'<div><h3>'+addr(q.i)+'</h3><p>'+esc(g?.title||'Ищу путь')+(g?.metres?' · '+g.metres+' м':'')+'</p></div>')
+  if(q.kind==='fuel'&&t.properties?.[q.i]){
+   const i=q.i
+   if(closeTo(l,i))tap(b,'Заправиться',()=>owner(i)?car():shopping(i),'cdPrimary','atFuel')
+   else hint(b,'Подъедь к колонке и остановись в пределах 12 м.')
+  }else if(l.driving)hint(b,'Остановись у края дороги. Дальше пройдём пешком.')
+  else if(g?.door)hint(b,'Посмотри на дверь и нажми «Войти».')
+  if(own()&&(owner(q.i)||life.work[k]))atLot(b,q.i,E.stats(t,s))
+  tap(b,'Продолжить путь',()=>dlg.close(),'cdPrimary','resumeRoute')
+  const options=node(b,'cdPair')
+  tap(options,'Другое место',places,'cdSoft','places')
+  tap(options,'Убрать метку',()=>{cancelTask();dlg.close()},'cdSoft','finishRoute')
+ }
  function routeLine(l,c,p,scale){
   if(l.shore)return ShoreTrip.draw(l.shore,c,p,scale)
   const dest=target(l)
   if(!dest)return
-  const line=trail(l,p,dest)
-  if(!line)return
-  const path=line.path,paint=(tone,w)=>{
+  const g=l.guidance
+  const path=l.driving&&!g?.approach?trail(l,p,dest)?.path:g?.path
+  if(!path?.length||g?.active)return
+  const paint=(tone,w)=>{
    c.lineWidth=w/scale;c.strokeStyle=tone;c.stroke()
   }
   c.save()
-  c.beginPath();c.moveTo(path[0].x,path[0].z)
-  for(let j=1;j<path.length;j++)c.lineTo(path[j].x,path[j].z)
+  c.beginPath()
+  const start=l.driving&&!g?.approach?path[0]:p
+  c.moveTo(start.x,start.z)
+  for(const q of path)c.lineTo(q.x,q.z)
   c.lineJoin='round';paint('#523e23',10);paint('#ffd47a',6)
   c.setLineDash([4/scale,7/scale])
   c.beginPath();c.moveTo(p.x,p.z);c.lineTo(path[0].x,path[0].z)
-  c.moveTo(path.at(-1).x,path.at(-1).z);c.lineTo(dest.v.x,dest.v.z)
+  if(l.driving){c.moveTo(path.at(-1).x,path.at(-1).z);c.lineTo(dest.v.x,dest.v.z)}
   paint('#ffefbd',4)
   c.restore()
  }
@@ -948,7 +1152,9 @@ const MayorDesk=(()=>{
   if(l.shore)return ShoreTrip.draw(l.shore,ctx,p,scale,true)
   const dest=target(l)
   if(!dest)return
-  const dx=dest.v.x-p.x,dz=dest.v.z-p.z,r=Math.min(136/Math.max(.001,Math.hypot(dx,dz)),scale)
+  if(l.guidance?.board)return
+  const v=l.guidance?.marker||dest.v
+  const dx=v.x-p.x,dz=v.z-p.z,r=Math.min(136/Math.max(.001,Math.hypot(dx,dz)),scale)
   const x=(-Math.cos(p.yaw)*dx+Math.sin(p.yaw)*dz)*r,y=(-Math.sin(p.yaw)*dx-Math.cos(p.yaw)*dz)*r
   ctx.save()
   ctx.translate(x,y);ctx.rotate(Math.PI/4)
@@ -980,14 +1186,12 @@ const MayorDesk=(()=>{
    return
   }
   if(q&&q.id===id){
-   if(q.kind==='fuel')return car()
+   if(q.kind==='fuel'&&closeTo(l,q.i))return owner(q.i)?car():shopping(q.i)
    if(q.kind==='unload'||q.kind==='pickup'){
     const b=shell('Маршрут',null,main)
     delivery(b);return
    }
-   if(owner(q.i))return property(q.i)
-   if(life.work[cur().lots[q.i]?.[0]])return job(q.i)
-   task=null
+   if(l)return routeCard(l,q)
   }
   if(l?.driving&&fuelSite(l)>=0){const i=fuelSite(l);return owner(i)?car():shopping(i)}
   main()
@@ -1103,23 +1307,32 @@ const MayorDesk=(()=>{
   const m=purse(),dest=target(l),station=fuelSite(l)
   let summary=m&&l.driving?Math.max(0,m.fuel-remaining*.0001).toFixed(1)+' л':own()?'Мэр':invitation()
   if(quick.last!==summary){quick.innerHTML=(m&&l.driving?icon('pump'):m&&own()?avatar(m.look):icon('mayor'))+summary;quick.last=summary}
-  let label='',active=false
+  let label='',detail='',glyph='',active=false
   if(l.shore&&!Rooms.active){
    label=l.shore.label||'Ищем берег…';active=!!l.shore.arrived
-  }else if(dest&&!Rooms.active){
-   const {q}=dest
-   active=closeTo(l,q.i)
-   label=(q.kind==='unload'?'Разгрузить':q.kind==='pickup'?'Забрать':q.kind==='fuel'?'Заправить':'Цель')+' · № '+(q.i+1)
-   if(!active){
-    const direct=distance(l,q.i),guide=l.driving&&direct>28?trail(l,l.car,dest):null
-    label+=' · '+(guide?.metres??Math.round(direct))+' м'
-   }
+  }else if(dest&&!Rooms.active&&!l.transition){
+   const {q}=dest,g=l.guidance
+   const title=q.kind==='unload'?'Разгрузить':q.kind==='pickup'?'Забрать':q.kind==='fuel'?'Заправить':'Цель'
+   const here=g&&g.index===q.i&&g.drive===l.driving&&g.kind===q.kind
+   active=!!(here&&g.active)
+   const toCar=here&&g.board
+   const name=addr(q.i)
+   const where=q.kind==='pin'&&name.length<=16?name:title+' № '+(q.i+1)
+   detail=(toCar?'К машине':where)+(here&&g.metres?' · '+g.metres+' м':'')
+   label=active&&!toCar&&q.kind!=='pin'?title:here?g.title:'Ищу путь…'
+   glyph=here&&g.key||'straight'
+   if(active&&!toCar&&q.kind!=='pin')detail=name
   }else if(station>=0&&!Rooms.active){label='Заправиться';active=true}
-  if(m&&l.driving&&empty()){label='Бак пуст · канистра';active=true}
+  if(m&&l.driving&&empty()){label='Бак пуст · канистра';active=true;glyph=detail=''}
   nav.hidden=!label
-  if(nav.last!==label){
-   nav.innerHTML=label&&!handheld?'<kbd>Y</kbd>'+esc(label):esc(label)
-   nav.last=label
+  const stamp=label+'|'+detail+'|'+glyph
+  if(nav.last!==stamp){
+   const key=label&&!handheld?'<kbd>Y</kbd>':''
+   const arrow=glyph?'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+Wayfinder.signs[glyph][1]+'"/></svg>':''
+   nav.innerHTML=arrow+(detail?'<span><b>'+esc(label)+'</b><small>'+esc(detail)+'</small></span>':esc(label))+key
+   nav.title=detail?label+' · '+detail:label
+   nav.classList.toggle('guided',!!detail)
+   nav.last=stamp
   }
   nav.classList.toggle('near',active)
   nav.classList.toggle('shore',!!l.shore)
@@ -1234,6 +1447,7 @@ const MayorDesk=(()=>{
    node(b,'cdWeather',skyline()+'<div><b>'+Climate.title+'</b><span>День '+t.day+'</span></div>')
    facts(b,[['Ветер',w.wind>.7?'Сильный':w.wind>.36?'Умеренный':'Слабый'],['Дорога',w.snow>.1?'Снег':w.wet>.61?'Лужи':w.wet>.22?'Влажная':'Сухая'],['Обзор',w.mist>.42?'Туман':w.mist>.18?'Дымка':'Ясно']])
   }
+  if(l?.ready&&!Rooms.active)line(b,'pin','Навигатор','Выбери место для прогулки или поездки',places,'Y','places')
   const deck=node(b,'cdDesk'),options=node(deck,'cdOptions')
   const row=node(options,'cdPair')
   const audio=tap(row,'',()=>{WorldAudio.toggleMute();paint();sync()},'cdSoft','volume')
@@ -1272,9 +1486,10 @@ const MayorDesk=(()=>{
    }
    group(b,'Управление')
    const keys=handheld?[...(l.driving?[['←  →','Руль'],['↑','Вперёд'],['↓','Тормоз, затем задний ход'],['↑ + ↓','Удерживать на месте'],['Скольжение','Переводи палец на соседнюю стрелку']]:[['Стик','Слегка — шаг, до края — бег']]),['Свайп','Осмотреться'],['Мини-карта','Масштаб или план этажа'],['Мэр','Личные дела и заказы']]:
-    [['WASD',l.driving?'Газ, реверс и руль':'Идти'],['E','Действовать'],['Пробел',l.driving?'Тормозить':'Прыгнуть'],['Shift',l.driving?'Ручной тормоз':'Бежать'],['B','Записная книжка'],['Y','Действие по маршруту'],['M','Мини-карта или план'],['Tab','Захватить или отпустить курсор']]
+    [['WASD',l.driving?'Газ, реверс и руль':'Идти'],['E','Действовать'],['Пробел',l.driving?'Тормозить':'Прыгнуть'],['Shift',l.driving?'Ручной тормоз':'Бежать'],['B','Записная книжка'],...(Rooms.active?[['H','Выбрать этаж'],['L','Свет']]:[['Y','Навигатор и действия по маршруту']]),['M','Мини-карта или план'],['Tab','Захватить или отпустить курсор']]
    if(!handheld&&l.driving)keys.splice(4,0,['N','Окна'],['V','Камера'],['Q','Оглянуться'])
-   if(l.driving)keys.push(['Парковка','При движении назад из салона видны траектория и расстояние до препятствия'],['Обзор','Внешнюю камеру можно повернуть вокруг машины'])
+   if(l.driving)keys.push([handheld?'Спидометр':'H','Сигнал. При остановке встречный водитель попробует сдать назад.'],['Парковка','При движении назад из салона видны траектория и расстояние до препятствия'],['Обзор','Внешнюю камеру можно повернуть вокруг машины'])
+   if(!Rooms.active)keys.push(['Маршрут','Жёлтые стрелки ведут к адресу. Бирюзовые — к воде.'])
    const area=node(b,'cdControls')
    for(const [key,txt] of keys)node(area,'','<kbd>'+key+'</kbd><span>'+txt+'</span>')
    tap(b,'Вернуться',()=>dlg.close(),'cdPrimary','backToGame')
@@ -1303,7 +1518,7 @@ const MayorDesk=(()=>{
    if(chip){
     const icon={sun:'M7 12a5 5 0 1 0 10 0 5 5 0 1 0-10 0M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5',moon:'M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11ZM16 4v5m-2.5-2.5h5',rain:'M6 14a4 4 0 0 1 0-8 6 6 0 0 1 11 2 3 3 0 0 1 1 6ZM8 17l-1 3m6-3-1.5 4m6-4-1 3',snow:'M12 2v20M3 7l18 10M3 17 21 7M9 4l3 3 3-3M9 20l3-3 3 3M4 10l3-1-1-3m12 12-1-3 3-1M6 18l1-3-3-1m16-4-3-1 1-3',mist:'M4 7h15M2 12h14M6 17h16M20 12h2'}
     chip.querySelector('i').innerHTML='<svg viewBox="0 0 24 24" width="22" height="22" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><path d="'+icon[glyph]+'"/></svg>'
-    chip.title=info+' · Звук и управление'
+    chip.title=info+' · Навигатор, звук и управление'
    }
    lastWeather=tag
   }
@@ -1318,8 +1533,8 @@ const MayorDesk=(()=>{
  function hotPanel(el){
   el.setAttribute('role','button')
   el.setAttribute('tabindex','0')
-  el.title='Погода, звук и настройки'
-  el.setAttribute('aria-label','Погода, звук и настройки')
+  el.title='Погода, навигатор и настройки'
+  el.setAttribute('aria-label',el.id==='walkTown'?'Навигатор, погода, звук и управление':'Погода, звук и настройки')
   el.addEventListener('click',almanac)
   el.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();almanac()}})
  }
@@ -1662,7 +1877,7 @@ const MayorDesk=(()=>{
   const ro=new ResizeObserver(()=>{if(!canvas.isConnected)ro.disconnect();else draw()})
   ro.observe(canvas)
  }
- return {install,main,almanac,screenGuide,panelData,shopping,nozzle,dispenser,attach,discard,style,property,design,jobs,job,car,ring,register,supply,pipes,hud,pin,trail,roadGuide,routeLine,travelCost,empty,resident,damage,accident,
+ return {install,main,trades,firstSale,almanac,screenGuide,panelData,shopping,nozzle,dispenser,attach,discard,style,property,design,jobs,job,car,ring,register,supply,pipes,hud,pin,places,directions,trail,roadGuide,routeLine,travelCost,empty,resident,damage,accident,
   get bodywork(){return (purse()||preview).bodywork},
   get wear(){const b=(purse()||preview).bodywork;return b?Math.min(100,b.front+b.rear):0},
   get paint(){return paints[purse()?.paint]||null},get dye(){return dyes[purse()?.look]||null},get skin(){return skinTone(purse()?.look??0)},get hair(){return hairTone(purse()?.look??0)},get task(){return resolve()}}

@@ -6,7 +6,7 @@ const dir=fs.mkdtempSync(path.resolve('..','mayor-lan-'))
 for(const file of ['server.cjs','economy.js','neighbors.json','src','Selene.html'])fs.cpSync(path.resolve(file),path.join(dir,file),{recursive:true})
 let server,url
 const start=async()=>{
- server=spawn(process.execPath,['server.cjs'],{cwd:dir,windowsHide:true,env:{...process.env,PORT:'48771',HOST:'127.0.0.1'}})
+ server=spawn(process.execPath,['server.cjs'],{cwd:dir,windowsHide:true,env:{...process.env,PORT:'0',HOST:'127.0.0.1'}})
  server.stderr.on('data',v=>{if(!String(v).includes('deprecated'))console.error(String(v).slice(0,160))})
  url=await new Promise((ok,no)=>{server.stdout.once('data',v=>ok(String(v).trim().split(' ').at(-1)));server.once('exit',()=>no(Error('Test server stopped')))})
 }
@@ -70,6 +70,28 @@ const sender=player=>async(...args)=>{
  assert.deepEqual(loaded.s.players[host].mayor,after.s.players[host].mayor)
  assert.deepEqual(loaded.s.towns[town].properties[j].receipts,after.s.towns[town].properties[j].receipts)
  console.log('PASS simultaneous payment requests, foreign station and visitor fuel persist through restart')
+ // Two windows confirm the same three-pack pickup concurrently.
+ const state=loaded.s,biz=state.towns[town],mayor=state.players[f.owner].mayor
+ const q=E.life.quote(biz,mayor,E.stats(biz,state),j,3,3,'pickup')
+ assert.ok(!q.error,q.error)
+ const data={g:3,mode:'pickup',count:q.count,total:q.total,rev:q.rev,from:q.vendor.i}
+ assert.ok((await cmd('a','mayorOrder',j,data,town)).error)
+ const twice=async k=>{
+  const post=()=>cmd('b','mayorOrder',j,k,town)
+  const result=await Promise.all([post(),post()])
+  assert.equal(result.filter(r=>!r.error).length,1)
+ }
+ await twice(data)
+ await stop();await start()
+ const boot=(await guest()).s.players[f.owner].mayor
+ assert.equal(boot.wallet,mayor.wallet-q.total);assert.equal(boot.cargo.qty,15)
+ await twice({g:3,mode:'unload'})
+ assert.ok((await cmd('b','mayorOrder',j,data,town)).error)
+ const received=(await me()).s
+ assert.equal(received.towns[town].properties[j].stock[3],15)
+ assert.equal(received.players[f.owner].mayor.wallet,boot.wallet)
+ assert.ok(!received.players[f.owner].mayor.cargo)
+ console.log('PASS three-pack pickup, owner check, retry after restart, only one payment and one unloading')
  const original=loaded.s.players[host].mayor.wallet
  const point={km:78,x:-672,z:1000,nx:0,nz:1000,width:136}
  assert((await cmd('a','mayorImpact',{...point,z:-1000},0)).error)

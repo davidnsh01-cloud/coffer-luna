@@ -30,11 +30,16 @@ const StreetPeople=(()=>{
  const hairline=profile([[-.04,17.7,20.8],[0,19.65,22.2],[.19,20.8,23.2],[.42,20,22.9],[.63,17,19],[.85,11.8,13.4],[1,.01,.01]],24,
   (x,s,z,c,j,a)=>{
    const low=-15+30*smoothValue(-.59,.86,c)+.9*Math.sin(5*a)
-   // Keep the crown above the skull on the back of a turning head.
+   // The back starts below the ears. Ease these rows over the round
+   // crown before tapering the tips, without adding another hair mesh.
    const back=1-smoothValue(-.68,.04,c)
-   const w=j===0?.91:1+.036*back
+   const dome=Math.sin(Math.PI*s)*(1-smoothValue(-.37,.53,c))
+   const w=j===0?.91:1+.036*back+.035*dome
    const lock=.56*Math.sin(12*a+3.1*s)+.49*Math.cos(8*a-2.1*s)
-   return [w*x-1.6*s+lock,low+(28-low)*s+lock*.78,w*z-2.24+lock*c-1.48*back*Math.sin(Math.PI*s),.79+.18*s+.085*Math.sin(6*a+1.4*s)+.046*lock]
+   return [w*x-(1.6-1.45*back)*s+lock*(1-.82*dome),
+    low+(28-low)*s+lock*.78+3.4*dome,
+    w*z-2.24+lock*c-1.62*back*Math.sin(Math.PI*s),
+    .79+.18*s+.085*Math.sin(6*a+1.4*s)+.046*lock]
   })
  function smoothValue(a,b,t){t=Math.max(0,Math.min(1,(t-a)/(b-a)));return t*t*(3-2*t)}
  const jacket=profile([

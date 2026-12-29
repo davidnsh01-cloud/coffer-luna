@@ -45,16 +45,16 @@ const ShoreTrip=(()=>{
  // Bound both the search and the work per animation frame. The heuristic
  // uses the real water profile, not the centreline or the town centroid.
  const directions=[[1,0],[0,1],[-1,0],[0,-1],[1,1],[-1,1],[-1,-1],[1,-1]]
- function* walk(tile,d,p,car,goal){
-  if(!tile.lake&&!tile.waterSegments?.length)return
-  const step=.134,origin={x:p.x,z:p.z},heap=[],visited=new Map()
+ function* walk(tile,d,p,car,goal,step=.134){
+  if(!goal&&!tile.lake&&!tile.waterSegments?.length)return
+  const origin={x:p.x,z:p.z},heap=[],visited=new Map()
   function put(i,j,from,cost){
    const key=i*65536+j,old=visited.get(key)
    if(old&&old.cost<=cost+.00001)return
    const x=origin.x+i*step,z=origin.z+j*step
    const v={i,j,x,z,from,cost,key}
    if(from&&!clear(d,from,v,car))return
-   v.gap=waterGap(tile,x,z,Infinity)
+   v.gap=goal?0:waterGap(tile,x,z,Infinity)
    // The lake's shore coordinate is normalised by the short radius.
    // Its gradient on the long axis can be too small for a useful search.
    const estimate=goal?distance(v,goal):tile.lake&&!tile.waterSegments?.length?
@@ -244,8 +244,8 @@ const ShoreTrip=(()=>{
  // cars and buildings. The batch is absent until a trip is requested.
  let signs
  function render(parent,l){
-  const t=l?.shore
-  if(!t?.path?.length||l.transition||l.parking||l.lookingBack||Rooms.active){
+  const t=l?.shore||l?.guidance,path=t?.lane||t?.path
+  if(!path?.length||l.transition||l.parking||l.lookingBack||Rooms.active){
    if(signs)signs.visible=false
    return
   }
@@ -257,16 +257,17 @@ const ShoreTrip=(()=>{
    signs=new T.Mesh(geo,mat);signs.name='shoreTrail';signs.renderOrder=13
    signs.frustumCulled=false;parent.add(signs)
   }
+  signs.material.color.setHex(l.shore?0x77fff4:0xffcf66)
   const attr=signs.geometry.attributes.position,unit=StreetUnits.local(l.driving?.64:.31)
   let n=0,from=l.driving?l.car:l.player
   const pitch=StreetUnits.local(l.driving?7:2.7)
   let run=0,tail=from
-  for(const q of t.path){run+=distance(tail,q);tail=q}
+  for(const q of path){run+=distance(tail,q);tail=q}
   // Keep arrows at fixed intervals from the destination instead of
   // dragging the whole strip along with the player's feet.
   let skip=run%pitch
   if(skip<pitch*.6)skip+=pitch
-  for(const q of t.path){
+  for(const q of path){
    const len=distance(from,q)
    while(skip<len&&n<60){
     const u=(q.x-from.x)/len,v=(q.z-from.z)/len

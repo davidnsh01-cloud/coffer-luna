@@ -405,6 +405,20 @@ const Tenant=(()=>{
  // customer enters. A checkout is never triggered from a render tick.
  // Navigation is baked only for the currently occupied sales floor. Fine
  // samples within each 1.48 m cell let a customer pass another person.
+ // Players can walk right up to the customer's solid outline. If they
+ // enter our larger walking buffer, allow a step out (including along a
+ // tangent), never a step in. Test the swept segment, not only its end.
+ function spaceToPass(a,dx,dz,p,gap){
+  const x=a.x-p.x,z=a.z-p.z,v=x*dx+z*dz
+  if(v>=-1e-10){
+   // A rounded rectangular footprint is a little wider at the corners.
+   const u=Math.sign(x)*Math.max(0,Math.abs(x)-.186)
+   const w=Math.sign(z)*Math.max(0,Math.abs(z)-.168)
+   return x*x+z*z>=gap*gap||u*dx+w*dz>=-1e-10
+  }
+  const f=Math.min(1,-v/(dx*dx+dz*dz))
+  return (x+dx*f)**2+(z+dz*f)**2>=gap*gap
+ }
  function aisles(K){
   const {width:W,depth:Z,custom:q}=K.spec
   const step=U/4,cols=q.w*4+1,rows=q.h*4+1,nodes=[],radius=.221
@@ -419,9 +433,10 @@ const Tenant=(()=>{
   }
   function clear(a,b,p){
    const dx=b.x-a.x,dz=b.z-a.z,n=Math.max(1,Math.ceil(Math.hypot(dx,dz)/.084))
+   if(p&&!spaceToPass(a,dx,dz,p,.545))return false
    for(let j=1;j<=n;j++){
     const x=a.x+dx*j/n,z=a.z+dz*j/n
-    if(!free(x,z)||p&&(x-p.x)**2+(z-p.z)**2<.545**2)return false
+    if(!free(x,z))return false
    }
    return true
   }
@@ -435,6 +450,20 @@ const Tenant=(()=>{
     if(prev&&clear(prev,node)){node.edges.push(prev);prev.edges.push(node)}
    }
    refs.set(num,node);nodes.push(node)
+  }
+  // Suggest a cashier position only when it can be reached from the
+  // door on this particular edited floor. Never mark the far side of a wall.
+  const reg=K.register,door={x:0,z:Z-.394},open=new Set()
+  for(const n of nodes)if(n.x*n.x+(n.z-door.z)**2<.62**2&&clear(door,n))open.add(n)
+  let nearest=Infinity
+  for(const n of open){
+   for(const v of n.edges)open.add(v)
+   const x=reg.x-n.x,z=reg.z-n.z,h=reg.turn*half
+   const depth=x*Math.sin(h)+z*Math.cos(h),side=x*Math.cos(h)-z*Math.sin(h)
+   if(depth<.72||depth>1.45||Math.abs(side)>.48)continue
+   const score=(depth-1.075)**2+side*side
+   if(score>=nearest||!clear(n,{x:reg.x-x*.61/depth,z:reg.z-z*.61/depth}))continue
+   nearest=score;K.clerkPoint={x:n.x,z:n.z}
   }
   function route(actor,goal,p){
    const queue=[],walked=new Map(),target=goal.turn!=null
@@ -530,7 +559,7 @@ const Tenant=(()=>{
      const dist=Math.min(len,1.43*Math.min(.07,dt))
      if(len>.016){
       const nx=actor.x+dist*x/len,nz=actor.z+dist*z/len
-      if((nx-p.x)**2+(nz-p.z)**2<.536**2){path=[];next=t+.26}
+      if(!spaceToPass(actor,nx-actor.x,nz-actor.z,p,.536)){path=[];next=t+.26}
       else{actor.x=nx;actor.z=nz;travel+=dist;actor.moving=1;turn(x,z)}
      }else if(path.shift()&&!path.length){
       if(row.phase==='leave'){hide();key=null;retry=t+.56;return}

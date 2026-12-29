@@ -36,8 +36,11 @@ run(async({page,init})=>{
  await cd('stock');await cd('pickup0');assert.equal(await street(),'ready')
  const step=async(n=1)=>page.evaluate(n=>{for(let j=0;j<n;j++)StreetPlay.step(1/48);tickCity(1)},n)
  const press=async(k,n)=>{await page.keyboard.down(k);await step(n);await page.keyboard.up(k)}
+ // A mouse click in pointer lock goes to the scene. Use the keyboard
+ // action on desktop, and the actual button on phones.
+ const board=()=>mobile?use('#walkAct'):page.keyboard.press('e')
  await press('w',52)
- await use('#walkAct');await step(64)
+ await board();await step(64)
  assert.ok(await page.evaluate(()=>StreetPlay.state.driving))
  await press('w',48);await press('Space',46)
  const path=await page.evaluate(()=>{
@@ -98,7 +101,7 @@ run(async({page,init})=>{
  assert.equal(other[4].id,125140)
  assert.equal(other[5],before[2]);assert.equal(other[6],before[3])
  assert.equal(await street(),'ready')
- await press('w',52);await use('#walkAct');await step(64)
+ await press('w',52);await board();await step(64)
  assert.ok(await page.evaluate(()=>StreetPlay.state.driving))
  await arrive('unload')
  const shop=await page.evaluate(i=>{

@@ -84,6 +84,30 @@ body>aside #mayor button:enabled:hover,body>dialog:not(.civic) button:enabled:ho
 body>dialog::backdrop{background:#0e11265e;backdrop-filter:blur(4px)}
 @media (pointer:coarse){body>dialog::backdrop{background:#0a102777;backdrop-filter:none}}
 :where(body) :is(button,input,[tabindex]):focus-visible{outline:2px solid #f3ae60;outline-offset:3px}
+/* Keep the lander's feet in view on short landscape screens. */
+#spaceDeck #surfaceDock{width:max-content;max-width:96%}
+#spaceDeck #flightTrade{display:flex;justify-content:center;width:100%;min-height:36px;margin:0 0 5px;font-weight:750}
+@media (orientation:landscape) and (max-height:520px){
+ #spaceDeck #surfaceDock{bottom:max(8px,env(safe-area-inset-bottom));max-width:calc(100% - 175px);gap:5px;padding:6px}
+ #spaceDeck #surfaceDock .pillBtn{font-size:11px;padding:6px;min-height:39px}
+}
+@media (orientation:portrait) and (max-width:575px){
+ #spaceDeck #surfaceDock{bottom:max(65px,calc(52px + env(safe-area-inset-bottom)))}
+}
+/* Intercity trade. The day and the actual arrival date stay together. */
+#tradeStatus{margin-top:14px;padding:13px 15px;background:var(--well);border:var(--rim);border-radius:15px}
+#tradeStatus>div,#tradeStatus .tradeParcel,dialog .tradeETA{display:flex;justify-content:space-between;align-items:center;gap:9px;line-height:1.28;font-weight:680;overflow-wrap:anywhere}
+#tradeStatus strong,.tradeItem b{color:var(--gold);white-space:nowrap;font-variant-numeric:tabular-nums}
+#tradeStatus small,dialog .tradeItem small{display:block;margin-top:3px;color:var(--muted);font-size:12px;line-height:1.35;letter-spacing:.01em;font-weight:550;text-transform:none}
+#tradeStatus section{padding-top:6px;border-top:var(--rim);margin-top:10px}
+#tradeStatus section>small{color:#8ee6cd}
+#tradeStatus .tradeParcel{font-size:14px;margin-top:5px}
+#tradeStatus .tradeParcel strong{color:#d1daff;font-size:13px}
+dialog .tradeETA{margin-top:18px;font-size:14px}
+dialog .tradeETA span{font-size:13px;text-align:right;color:#aaceff}
+dialog .tradeItem{display:flex;align-items:center;gap:10px;min-height:56px}
+dialog .tradeItem:disabled{opacity:.79}
+dialog .tradeItem:disabled small{color:#ffcf9e}
 /* The notebook shares the map's navigation colours. The balance stays
    visible while comparing a price and confirming a purchase. */
 body>dialog.civic[open]:not(:has(#spaceDeck)){background:var(--night);border-radius:22px;border:var(--rim);scrollbar-color:#586387 transparent}
@@ -186,6 +210,33 @@ dialog.civic .cdTheme button[aria-pressed=true]{background:var(--blue);color:whi
 }
 #streetHud #walkTown span{color:var(--accent)}
 #streetHud #walkTown small{color:var(--sub)}
+/* Interior cards and the workday use the same ink, paper and amber as the walk. */
+#streetHud #roomPanel>section{background:var(--inkGlass);border:var(--keyline);color:#fffaf0;font-family:var(--selene-type)}
+#streetHud #roomTitle{font-family:inherit;margin-bottom:12px}
+#streetHud #roomContent{scrollbar-color:#58648b var(--well)}
+#streetHud #roomContent p{color:#e1e7f9;font-family:inherit;margin:0;border-top:var(--rim);font-variant-numeric:tabular-nums}
+#streetHud #roomClose{background:var(--amber);color:#25213a;min-height:43px}
+#streetHud .roomFloors button{background:var(--raised);border:var(--rim)}
+#streetHud .roomFloors button:disabled{background:var(--paper);color:var(--ink)}
+#streetHud .roomFloors button:not(:disabled):hover{background:#364467}
+@media(max-height:510px) and (orientation:landscape){
+ #streetHud #roomPanel:not(.blueprint)>section{width:min(425px,100%);max-height:calc(100dvh - 40px);padding:14px 19px}
+ #streetHud #roomTitle{font-size:19px;margin-bottom:8px}
+ #streetHud #roomContent p{padding:7px 0;font-size:14px;line-height:1.33}
+ #streetHud #roomClose{margin-top:10px}
+ body>dialog.civic .cdSteps{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+ body>dialog.civic .cdSteps>button:last-child:nth-child(odd){grid-column:1/-1}
+}
+#streetHud.inside #walkTown small.shopTask{color:#84441e;font-weight:730}
+.planMarks span.shopTask:before{background:transparent;border:2px solid #ffcf73;box-shadow:0 0 0 1px #192e3e}
+.quickGuide p{margin:12px 0;line-height:1.48}
+.quickGuide b{display:block;margin:0 0 2px;color:#ffd899}
+.quickGuide details{border-top:1px solid #b3c8fb33}
+.quickGuide summary{display:flex;justify-content:space-between;align-items:center;min-height:44px;font-size:14px;font-weight:650;cursor:pointer;list-style:none}
+.quickGuide summary::-webkit-details-marker{display:none}
+.quickGuide summary:after{content:"+";font-size:18px;color:#a8c4ff}
+.quickGuide details[open] summary:after{content:"−"}
+.quickGuide details p{margin-top:0}
 #streetHud #walkTown i{background:var(--blue);color:#ffda9c}
 #streetHud #walkMap{outline-color:#0d102658;border-color:#fff5e0b8}
 #streetHud :is(#walkMayor,#walkRoute,#walkQuality,#walkLeave,#walkReset,#walkCam,#roomLight,#walkHealth,#walkInfo,#walkKeys){
@@ -200,7 +251,11 @@ dialog.civic .cdTheme button[aria-pressed=true]{background:var(--blue);color:whi
 #streetHud #walkHealth{right:var(--gap);top:calc(var(--skyline) + 129px);min-width:88px;min-height:36px;display:flex;align-items:center;justify-content:center;gap:6px;border-radius:13px;padding:7px 12px}
 #streetHud #walkHealth.damaged{color:#ffce90;border-color:#f2b06caa;background:linear-gradient(120deg,#512942f0,#1d1f35fa)}
 #streetHud :is(#walkHealth,#walkRotate,.driveKey,#walkJump) svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round;flex-shrink:0;pointer-events:none}
-#streetHud #walkSpeed{width:155px;height:68px;display:grid;grid-template-columns:25px 1fr 41px;grid-template-rows:1fr 5px;column-gap:6px;row-gap:5px;padding:9px 12px 10px;border-radius:18px;background:var(--pane);border:var(--keyline);box-shadow:var(--elev)}
+#streetHud #walkSpeed{width:169px;height:68px;display:grid;grid-template-columns:25px 1fr 41px;grid-template-rows:1fr 5px;column-gap:6px;row-gap:5px;padding:9px 12px 10px;border-radius:18px;background:var(--pane);border:var(--keyline);box-shadow:var(--elev)}
+#streetHud #walkSpeed{pointer-events:auto;cursor:pointer;touch-action:manipulation}
+#streetHud #walkSpeed svg{position:absolute;left:40px;top:10px;width:13px;height:13px;fill:none;stroke:#ffdc9f;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+#streetHud #walkSpeed:active svg{stroke:white;transform:scale(1.18)}
+#streetHud #walkSpeed:focus-visible{outline:2px solid #ffdc9f}
 #streetHud #walkSpeed strong{font-size:30px;letter-spacing:-.05em;font-weight:720;text-align:right}
 #streetHud #walkSpeed span{align-self:start;font-size:11px;font-weight:620;color:#e4e6fc;grid-area:1/3;padding-top:1px}
 #streetHud #walkSpeed small{position:static;font-size:10px;padding:0;letter-spacing:0;color:#ffdc9f;grid-area:1/3;align-self:end;background:none;white-space:nowrap}
@@ -394,3 +449,77 @@ body.atlas>#clock button.active{background:#26516c;color:#c3fff5}
 #streetHud.entering #walkInfo:before{content:'';display:block;width:14px;height:14px;border-radius:50%;border:2px solid #9de8db47;border-top-color:#9de8db;animation:walkWait 1s linear infinite}
 @keyframes walkWait{to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){#streetHud.entering #walkInfo:before{animation:none}}
+
+/* A single, clickable route card for street directions and the next action. */
+#streetHud #walkRoute.guided{padding:7px 12px;border-radius:16px;justify-content:flex-start;max-width:260px;min-width:163px;gap:10px;text-align:left;font-variant-numeric:tabular-nums}
+#streetHud #walkRoute.guided svg{flex:none;width:25px;height:25px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+#streetHud #walkRoute.guided span{min-width:0;overflow:hidden}
+#streetHud #walkRoute.guided :is(b,small){display:block;overflow:hidden;text-overflow:ellipsis;line-height:1.26}
+#streetHud #walkRoute.guided b{font-size:14px}
+#streetHud #walkRoute.guided small{text-transform:none;letter-spacing:normal;margin-top:2px;font-size:11.5px;font-weight:550;color:#f3f5ff}
+#streetHud #walkRoute.guided.near small{color:#3c3550}
+#streetHud #walkRoute.guided kbd{margin-left:auto}
+body>dialog.civic .cdWays{display:flex;gap:3px;padding:4px;border-radius:14px;background:var(--well)}
+body>dialog.civic .cdWays button{min-width:0;min-height:37px;flex:auto;padding:6px 4px;justify-content:center;background:transparent;color:var(--muted);border:0;font-size:13px}
+body>dialog.civic .cdWays [aria-pressed="true"]{background:var(--blue);color:white}
+body>dialog.civic .cdFind{width:100%;box-sizing:border-box;min-width:0;min-height:44px;font:inherit;font-size:16px;background:var(--raised);border:1px solid var(--line);border-radius:12px;padding:10px 14px;color:white}
+body>dialog.civic .cdFind::placeholder{color:var(--muted)}
+body>dialog.civic .cdPlaces{display:grid;gap:8px;min-width:0}
+@media(pointer:coarse),(max-width:900px),(max-height:510px){
+ #streetHud #walkRoute.guided{min-width:0;max-width:179px;min-height:43px;gap:6px;padding:5px 9px;border-radius:14px}
+ #streetHud #walkRoute.guided svg{width:20px;height:20px}
+ #streetHud #walkRoute.guided b{font-size:12px}
+ #streetHud #walkRoute.guided small{font-size:10.5px}
+}
+@media(max-width:385px){
+ body>dialog.civic .cdWays button{font-size:11.5px}
+}
+
+/* Show both landed costs and the proceeds at the current shelf price. */
+.cdPacks{display:grid;grid-template-columns:repeat(3,1fr);padding:3px;background:var(--well);border-radius:13px}
+body>dialog.civic .cdPacks button{min-width:0;min-height:36px;justify-content:center;padding:6px 3px;font-size:13px;color:var(--muted);border:0;background:transparent}
+body>dialog.civic .cdPacks [aria-pressed=true]{background:var(--blue);color:white}
+.cdVendor{color:var(--muted);font-size:12px}
+.cdEstimate{display:flex;align-items:baseline;gap:4px 7px;color:#ccd2eb;font-size:12px;flex-wrap:wrap}
+.cdEstimate b{color:white;margin-right:6px;font-variant-numeric:tabular-nums}
+body>dialog.civic .cdShipping button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-width:0;padding:9px 5px}
+body>dialog.civic .cdShipping button>span{font-size:13.5px;font-weight:700;color:inherit}
+body>dialog.civic .cdShipping button.cdPrimary>span{color:#2c2239}
+body>dialog.civic .cdShipping small{color:inherit;font-size:12px;font-weight:550;line-height:1.3;letter-spacing:normal;text-transform:none}
+body>dialog.civic .cdShipping .negative small{color:#ffafab;font-weight:700}
+body>dialog.civic .cdShipping .cdPrimary.negative small{color:#801a25}
+.cdEstimate.negative{color:#ffbc96}
+.cdPaid{display:flex;align-items:center;gap:10px;padding:14px 16px;border-radius:14px;background:#8de6cb14;color:#acf6e1;border:1px solid #9dfada4d;font-size:14px}
+.cdPaid b{margin-left:auto;white-space:nowrap}
+@media(max-width:430px){
+ body>dialog.civic .cdShipping button>span{font-size:12px}
+ .cdPaid{gap:6px;padding:11px 10px;font-size:13px}
+}
+
+body.walking>#note{width:max-content;max-width:min(420px,78vw);padding:9px 12px;border-radius:13px;font-size:13px;line-height:1.35}
+body.walking:has(#walkInfo:not([hidden]))>#note{visibility:hidden}
+@media(max-height:520px) and (orientation:landscape){
+ body.walking>#note{top:calc(10px + env(safe-area-inset-top));bottom:auto;max-width:32vw;font-size:12px}
+ body>dialog.civic[open]:not(:has(#spaceDeck)):has(.cdPacks){max-height:calc(100dvh - 18px - env(safe-area-inset-top) - env(safe-area-inset-bottom))}
+ body>dialog.civic:has(.cdPacks) .cdHead{padding:6px 12px}
+ body>dialog.civic:has(.cdPacks) .cdHead small{display:none}
+ body>dialog.civic:has(.cdPacks) .cdBody{padding:8px 12px;gap:6px}
+ body>dialog.civic .cdItem:has(.cdPacks){padding:9px 12px;gap:6px}
+ body>dialog.civic .cdItem:has(.cdPacks) .cdShipping button{padding:6px}
+}
+@media(max-height:384px) and (min-width:548px){
+ body>dialog.civic .cdItem:has(.cdPacks){grid-template-columns:1fr 1fr;column-gap:18px;align-items:center}
+ .cdItem:has(.cdPacks)>*{grid-column:1/-1}
+ .cdItem:has(.cdPacks)>.cdItemHead{grid-column:1;grid-row:1}
+ .cdItem:has(.cdPacks)>.cdCounter{grid-column:2;grid-row:1}
+}
+
+/* Leave room for the full speed readout and keep controls clear on laptops. */
+@media(pointer:fine) and (min-width:721px) and (max-width:1279px){
+ #streetHud #walkKeys{display:flex;flex-wrap:wrap;justify-content:center;gap:9px 12px;line-height:1.15;box-sizing:border-box;width:max-content;max-width:calc(100vw - 406px);padding:9px 10px}
+ #streetHud #walkKeys>span+span{margin-left:0}
+}
+@media(pointer:fine) and (min-width:721px) and (max-width:980px),(pointer:fine) and (min-width:721px) and (max-height:590px){
+ #streetHud #walkMayor{top:calc(var(--skyline) + 112px);left:var(--gap)}
+ #streetHud #walkRoute{left:var(--gap);top:calc(var(--skyline) + 158px);transform:none}
+}

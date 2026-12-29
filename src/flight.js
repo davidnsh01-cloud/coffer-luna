@@ -5,12 +5,11 @@ function activeMission(){return flightPage?.sandbox?testFlightTown.mission:cur()
 const flightTitles={out:'Полёт к Лунаре',landed:'Лунара · посадка',drill:'Лунара · добыча',loaded:'Лунара · груз готов',back:'Возврат на Селену'}
 const shortSub={pad:'На столе',ascent:'Взлёт',circ:'Выход в НОО',leo:'НОО (ожидание)',tli:'Разгон к цели',coast_moon:'Перелёт',helio:'Орбита Соляриса',loi:'Торможение LOI',descent:'Посадка',landed:'Посадка',drill:'Бурение',loaded:'Готов к старту',moon_ascent:'Взлёт',coast_earth:'К Селене',reentry:'Атмосфера',chute:'Парашют',done:'На Селене',lost:'Завершён'}
 const flightTitleFor=m=>{
-let tgtName=E.bodyOf?(E.bodyOf(m?.target||'moon').name):'Лунары'
 if(m?.target==='mars')return ({out:'Полёт к Охрии',landed:'Охрия · посадка',drill:'Охрия · добыча',loaded:'Охрия · груз готов',back:'Возврат на Селену'}[m.phase]||'Полёт к Охрии')
-return flightTitles[m?.phase]||('Полёт к '+tgtName)}
+return flightTitles[m?.phase]||flightTitles.out}
 const subLabelFor=m=>{
-let tgtN=E.bodyOf?E.bodyOf(m?.target||'moon').name:'Лунаре',bName=E.bodyOf?E.bodyOf(m?.body||'earth').name:'Селене'
-return ({pad:'На столе',ascent:'Взлёт',circ:'Выход в НОО',leo:'НОО (ожидание)',tli:m?.target==='mars'?'Отлёт к Охрии':'Разгон к '+tgtN,coast_moon:'К '+tgtN,helio:'Межпланетный перелёт',loi:'Торможение у '+bName,descent:'Посадка',landed:'На '+bName,drill:'Бурение',loaded:'Готов к старту',moon_ascent:'Взлёт с '+bName,coast_earth:'К Селене',reentry:'Атмосфера',chute:'Парашют',done:'На Селене',lost:'Завершён'}[m?.sub]||m?.sub||'')}
+const tgtN=m?.target==='mars'?'Охрии':'Лунаре'
+return ({pad:'На столе',ascent:'Взлёт',circ:'Выход в НОО',leo:'НОО (ожидание)',tli:m?.target==='mars'?'Отлёт к Охрии':'Разгон к '+tgtN,coast_moon:'К '+tgtN,helio:'Межпланетный перелёт',loi:'Торможение',descent:'Посадка',landed:'На поверхности',drill:'Бурение',loaded:'Готов к старту',moon_ascent:'Обратный старт',coast_earth:'К Селене',reentry:'Атмосфера',chute:'Парашют',done:'На Селене',lost:'Завершён'}[m?.sub]||m?.sub||'')}
 const WARP_STEPS=[1,5,25,100,500,2500,10000,50000]
 const fmtAlt=m=>!isFinite(m)?'∞':Math.abs(m)>=10000?(m/1000).toFixed(1)+' км':Math.round(m)+' м'
 const fmtTime=sec=>{let s=Math.max(0,Math.floor(sec)),h=Math.floor(s/3600),m=Math.floor((s%3600)/60),r=s%60;return 'T+ '+(h?h+':'+String(m).padStart(2,'0')+':':'')+String(m).padStart(2,'0')+':'+String(r).padStart(2,'0')}
@@ -194,6 +193,7 @@ function spaceProgram(sandbox=false){
 sandbox=sandbox===true
 if(!sandbox&&(!own()||currentCell.r<0)){mine();return}
 let t=sandbox?testFlightTown:cur(),m=t.mission,site=sandbox?0:t.lots.findIndex(b=>b[0]===29)
+flightPage?.disposeVab?.()
 flightPage=null
 if(!sandbox&&site<0){
 let net=E.network(t),gMap=E.groundMap(t),g=E.streetGraph(gMap),quote=E.padQuote(t,s)
@@ -347,7 +347,10 @@ for(let item of arr)if(overlaps3d(list[i],item))return false
 for(let j=i+1;j<list.length;j++)if(overlaps3d(list[i],list[j]))return false}
 return true}
 
+const editor=flightPage
+function editing(){return flightPage===editor&&editor.renderVab===paintVabGrid&&dlg.open&&stageEl.isConnected}
 function paintVabGrid(dt=.033){
+if(!editing())return
 let r=vCanvas.getBoundingClientRect(),dpr=Math.min(devicePixelRatio||1,2)
 let w=Math.max(240,Math.round(r.width)),h=Math.max(200,Math.round(r.height))
 if(vCanvas.width!==w*dpr||vCanvas.height!==h*dpr){vCanvas.width=w*dpr;vCanvas.height=h*dpr}
@@ -447,6 +450,20 @@ listEl.querySelectorAll('.partCard').forEach(el=>el.classList.toggle('sel',el===
 sfsDrag={mode:'pendingNew',id:part.id,pid:ev.pointerId,sx:ev.clientX,sy:ev.clientY,pt:ev.pointerType,moved:false}}
 listEl.append(card)}}
 
+// Paying out a landed mission must not reload the previous craft over
+// an unsaved blueprint that the player has already started editing.
+let selling=false
+async function sellCargo(k){
+ if(selling||sandbox)return
+ selling=true
+ try{
+  if(await act('expedition','use',k)&&dlg.open&&deck.isConnected){
+   t=cur();m=t.mission
+   sfsPresetOpen=false
+   syncAll()
+  }
+ }finally{selling=false}
+}
 function renderPresetPop(){
 presetPop.innerHTML='<small>ЧЕРТЁЖ</small>'
 btn(presetPop,'↶ Отменить',()=>restore(cursor-1)).disabled=cursor<=0
@@ -454,7 +471,6 @@ btn(presetPop,'↷ Повторить',()=>restore(cursor+1)).disabled=cursor>=h
 if(sandbox)for(let body of [Space.MOON,Space.MARS,...Space.PLANETS.slice(0,2)]){
 btn(presetPop,'Посадка · '+body.name+'<b>450 м</b>',()=>{
 if(!E.design(vabCfg).valid)return note('Сначала заверши сборку')
-if(typeof Vab3D!=='undefined')Vab3D.dispose()
 let sm=Space.createMission(vabCfg,false)
 Object.assign(sm,{homeId:id,body:body.id,target:body.id,sub:'descent',y:body.r+450,vy:-8,height:450,speed:8,legsOpen:sm.hasLegs,throttleSet:.35,path:[[0,body.r+450]]})
 sm.milestones.liftoff=true;testFlightTown.craft=vabCfg;testFlightTown.mission=sm;spaceView='3d';sfsPresetOpen=false;spaceProgram(true)})}
@@ -467,7 +483,7 @@ btn(presetPop,'Очистить чертёж<b>Сброс</b>',()=>{bp=[['pod',-
 if(!sandbox){
 btn(presetPop,'Учебный старт без затрат',()=>{testFlightTown.craft=E.normalizeConfig(vabCfg);testFlightTown.mission=null;sfsPresetOpen=false;spaceProgram(true)})
 btn(presetPop,'Космоцентр на карте ↗',()=>{dlg.close();if(!current())district(currentCell);let pt=globalPoint(currentCell,current().lots[site].v);fly(pt,610)})
-for(let k of [0,1])if(t.minerals?.[k])btn(presetPop,(k?'Продать кристаллы':'Продать руду')+' ×'+t.minerals[k]+'<b>+'+(t.minerals[k]*(k?14:55))+(k?' очк':' ◈')+'</b>',()=>cmd('use',k))}}
+for(let k of [0,1])if(t.minerals?.[k])btn(presetPop,(k?'Продать кристаллы':'Продать руду')+' ×'+t.minerals[k]+'<b>+'+(t.minerals[k]*(k?14:55))+(k?' очк':' ◈')+'</b>',()=>sellCargo(k))}}
 
 let history=[],cursor=-1
 function restore(i){
@@ -482,10 +498,24 @@ let d=E.compileBlueprint(vabCfg)
 lastValid=d.valid&&d.liftoffTwr>=1.01
 lastLaunchCost=d.cost
 let twrCol=d.liftoffTwr>=1.01?'#8ef2cc':'#ff7d7d'
-let warnLine=!d.valid?`<div style="color:#ff8994">⚠ ${d.error}</div>`:d.warnings.length?`<div style="color:#ffcb7d">! ${d.warnings[0]}</div>`:m?`<div style="color:#9df5da">${phase==='done'?'✓ Прошлый рейс: +'+m.cargo+' ед.':m.reason}</div>`:''
+let warnLine=!d.valid?`<div style="color:#ff8994">⚠ ${d.error}</div>`:d.warnings.length?`<div style="color:#ffcb7d">! ${d.warnings[0]}</div>`:m?`<div style="color:#9df5da">${phase==='done'?(t.minerals?.[m.ore]?'✓ Груз доставлен':'✓ Груз сдан')+' · '+m.cargo+' ед.':m.reason}</div>`:''
 $('#sfsVabBR').innerHTML=
 `<div>Масса <b>${d.totalMass.toFixed(1)} т</b> · Тяга <b style="color:${twrCol}">${d.force} кН (${d.liftoffTwr.toFixed(2)})</b></div>`+
 `<div>Δv <b>${Math.round(d.totalDv)} м/с</b> (${d.stages.length} ст.) · Бур <b>${d.capacity?d.capacity+' ед.':'Нет'}</b></div>`+warnLine
+// Offer the recovered cargo in the hangar as soon as the crew returns.
+if(!sandbox&&phase==='done'&&t.minerals?.[m.ore]){
+ const k=m.ore,qty=t.minerals[k]
+ const label=(k?'Кристаллы':'Руда')+' × '+qty+' · +'+qty*(k?14:55)+(k?' очк.':' ◈')
+ const sale=btn($('#sfsVabBR'),label,async()=>{
+  if(sale.disabled)return
+  sale.disabled=true
+  try{await sellCargo(k)}finally{sale.disabled=false}
+ },'pillBtn action')
+ sale.id='flightTrade'
+ sale.title=k?'Передать кристаллы учёным':'Продать руду в казну города'
+ sale.setAttribute('aria-label',sale.title+' · '+label)
+ $('#sfsVabBR').prepend(sale)
+}
 if(d.valid){
 let target=launchTarget==='mars'?Space.MARS:Space.MOON,upper=d.stages.at(-1)
 let landing=upper.thrust/(upper.m0*target.mu/target.r**2)
@@ -512,11 +542,10 @@ if(vab3dBtn)vab3dBtn.onclick=()=>{vabMode=vabMode==='3d'?'2d':'3d';if(vabMode===
 if(comBtn)comBtn.onclick=()=>{vabCoM=!vabCoM;syncChrome();paintVabGrid()}
 $('#sfsZoomOut').onclick=()=>{if(vabMode==='3d'&&typeof Vab3D!=='undefined')Vab3D.zoomBy(1/1.25);else sfsZoom=Math.max(.55,+(sfsZoom-.18).toFixed(2));paintVabGrid()}
 $('#sfsZoomIn').onclick=()=>{if(vabMode==='3d'&&typeof Vab3D!=='undefined')Vab3D.zoomBy(1.25);else sfsZoom=Math.min(2.4,+(sfsZoom+.18).toFixed(2));paintVabGrid()}
-$('#sfsCloseBtn').onclick=()=>{if(typeof Vab3D!=='undefined')Vab3D.dispose();dlg.close()}
+$('#sfsCloseBtn').onclick=()=>dlg.close()
 launchBtn.onclick=async()=>{
 let d2=E.design(vabCfg)
 if(!d2.valid||d2.liftoffTwr<1.01)return note(d2.error||'TWR < 1.01')
-if(typeof Vab3D!=='undefined')Vab3D.dispose()
 shipZoom=1;mapScale=1;mapPan={x:0,y:0};spaceView=typeof Flight3D!=='undefined'?lastShipView:'ship'
 if(typeof FlightAudio!=='undefined')FlightAudio.unlock()
 if(sandbox){
@@ -581,7 +610,7 @@ let tr=trashEl.getBoundingClientRect()
 return x>=tr.left-12&&x<=tr.right+12&&y>=tr.top-12&&y<=tr.bottom+12}
 
 let onMove=ev=>{
-if(!$('#vabCanvas'))return
+if(!editing())return
 if(vabPointers.has(ev.pointerId)){
 let p=vabPointers.get(ev.pointerId)
 if(vabPointers.size===2){
@@ -630,6 +659,7 @@ sfsHover=pos.inside&&!overTrash(ev.clientX,ev.clientY)?{id:sfsDrag.id,gx:pos.gx,
 paintVabGrid()}}
 
 let onUp=ev=>{
+if(!editing())return
 vabPointers.delete(ev.pointerId)
 drawerEl.classList.remove('dragging')
 let discarded=overTrash(ev.clientX,ev.clientY);trashEl.hidden=true
@@ -668,12 +698,25 @@ if(canPlaceList(bp,list)){bp.push(...list);selectedIdx=bp.length-1;syncAll()}els
 window.addEventListener('pointermove',onMove)
 window.addEventListener('pointerup',onUp)
 window.addEventListener('pointercancel',onUp)
-let ro=new ResizeObserver(()=>paintVabGrid());ro.observe(stageEl)
-let oldClose=dlg.onclose
-flightPage.renderVab=paintVabGrid
-dlg.onclose=()=>{window.removeEventListener('pointermove',onMove);window.removeEventListener('pointerup',onUp);window.removeEventListener('pointercancel',onUp);ro.disconnect();if(typeof Vab3D!=='undefined')Vab3D.dispose();if(oldClose)oldClose()}
-
-renderPalette();syncAll();requestAnimationFrame(paintVabGrid);return}
+// Launch replaces the deck inside the open dialog. Retire this editor
+// before the next canvas exists, including its queued resize callbacks.
+const ro=new ResizeObserver(()=>{
+ if(!stageEl.isConnected)editor.disposeVab?.()
+ else paintVabGrid()
+})
+editor.renderVab=paintVabGrid
+editor.disposeVab=()=>{
+ delete editor.renderVab
+ delete editor.disposeVab
+ ro.disconnect()
+ window.removeEventListener('pointermove',onMove)
+ window.removeEventListener('pointerup',onUp)
+ window.removeEventListener('pointercancel',onUp)
+ vabPointers.clear();sfsDrag=null;sfsHover=null
+ if(typeof Vab3D!=='undefined')Vab3D.dispose()
+}
+ro.observe(stageEl)
+renderPalette();syncAll();return}
 
 deck.innerHTML=`<div id=flightStage>
 <canvas id=flight3dCanvas></canvas>
@@ -820,7 +863,7 @@ hudRight.hidden=hudBC.hidden=true;surfDock.hidden=false
 surfDock.innerHTML='<div style="min-width:220px"><div id=drillStat style="font-size:12px;margin-bottom:4px;text-align:center">Бурение…</div><div class=fuelTrack><div id=drillBar></div></div></div>'
 }else if(phase==='loaded'){
 hudRight.hidden=hudBC.hidden=true;surfDock.hidden=false
-btn(surfDock,'🚀 Старт с '+(E.bodyOf?E.bodyOf(m.body).name:'Лунары')+' к Селене · '+m.cargo+' ед.',()=>cmd('return'),'pillBtn action')
+btn(surfDock,'🚀 Вернуться на Селену · '+m.cargo+' ед.',()=>cmd('return'),'pillBtn action')
 if(typeof openColony==='function')btn(surfDock,'🏗 3D-колония',()=>openColony(m.body||'moon',sandbox),'pillBtn')
 }else{
 surfDock.hidden=true;hudRight.hidden=hudBC.hidden=false
@@ -1232,7 +1275,9 @@ if(['ShiftLeft','ShiftRight','ControlLeft','ControlRight'].includes(e.code))hold
 if(holdPitch&&['KeyW','ArrowUp','KeyS','ArrowDown'].includes(e.code)){holdPitch=0;pilotCmd({pitchIn:0})}
 if(holdRoll&&['KeyQ','KeyE'].includes(e.code)){holdRoll=0;pilotCmd({rollIn:0})}
 if(holdTurn&&['KeyA','ArrowLeft','KeyD','ArrowRight'].includes(e.code)){holdTurn=0;pilotCmd({turn:0})}})
-dlg.addEventListener('close',()=>{flightPage=null;holdThr=0;if(holdTurn){holdTurn=0;pilotCmd({turn:0})}if(holdPitch){holdPitch=0;pilotCmd({pitchIn:0})}if(holdRoll){holdRoll=0;pilotCmd({rollIn:0})}if(typeof FlightAudio!=='undefined')FlightAudio.stop();if(typeof Flight3D!=='undefined')Flight3D.dispose()})
+dlg.addEventListener('close',()=>{if(dlg.open)return
+flightPage?.disposeVab?.()
+flightPage=null;holdThr=0;if(holdTurn){holdTurn=0;pilotCmd({turn:0})}if(holdPitch){holdPitch=0;pilotCmd({pitchIn:0})}if(holdRoll){holdRoll=0;pilotCmd({rollIn:0})}if(typeof FlightAudio!=='undefined')FlightAudio.stop();if(typeof Flight3D!=='undefined')Flight3D.dispose()})
 
 function missionFrame(ms,dt){
 if(holdThr&&dlg.open&&$('#spaceDeck')&&flightPage){

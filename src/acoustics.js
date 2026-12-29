@@ -155,6 +155,21 @@ function streetFoley(ctx,master){
   const side=-(impact?.x||0)*.00076
   const strength=clip(Math.abs(impact?.km||0)/105,0,1)
   switch(k){
+   case 'horn':{
+    const t=ctx.currentTime
+    // Offset the two diaphragms slightly. Keep the sound on the car bus.
+    for(const hz of [405,512]){
+     const start=t+(hz===405?0:.016),o=ctx.createOscillator(),g=ctx.createGain(),filter=ctx.createBiquadFilter()
+     o.type='sawtooth';o.frequency.setValueAtTime(hz*.948,start)
+     o.frequency.linearRampToValueAtTime(hz,start+.028);o.frequency.linearRampToValueAtTime(hz*.99,start+.22)
+     filter.type='lowpass';filter.frequency.value=1930
+     g.gain.setValueAtTime(.00001,start);g.gain.linearRampToValueAtTime(.083,start+.016)
+     g.gain.linearRampToValueAtTime(.069,start+.164);g.gain.exponentialRampToValueAtTime(.00001,start+.252)
+     o.connect(filter);filter.connect(g);g.connect(buses.car);o.start(start);o.stop(start+.26)
+    }
+    burst(1220,.032,.067,0,0,'bandpass',.94,buses.car)
+    break
+   }
    case 'starter':one('ignition',.32,.078,1,buses.car);break
    case 'cab':
     if(!autoCut('open',.49,-.47,1.04))burst(600,.14,.105,0,-.46,'bandpass',.81,buses.car)

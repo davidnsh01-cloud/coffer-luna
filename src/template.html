@@ -657,7 +657,8 @@ catch{error='Нет связи с сервером'}finally{
 }}
 else if(x.op){if(x.op==='claim'&&!me())x.seed=crypto.getRandomValues(new Uint32Array(1))[0];error=E.act(s,uid,x);try{localStorage.setItem(key,JSON.stringify(s))}catch{note('Сохранение недоступно')}}
 if(!error&&(online||x.op)){Regional.sync();GridDesk.sync()}
-if(error){if(dlg.open){dlg.querySelector('.warning')?.remove();let msg=document.createElement('p');msg.className='warning';msg.style.color='#ffd389';msg.textContent=error;dlg.prepend(msg);dlg.scrollTop=0}else note(error);return false}return true}
+if(dlg.open&&(online||x.op))$('#tradeStatus,#colonyStats')?.sync?.(x.op)
+if(error){if(dlg.open){dlg.querySelector(':scope > .warning')?.remove();let msg=document.createElement('p');msg.className='warning';msg.style.color='#ffd389';msg.textContent=error;dlg.prepend(msg);dlg.scrollTop=0}else note(error);return false}return true}
 async function act(op,n,k){let target=id,wasUpgrade=op==='build'&&cur().lots[n]?.[0]>0;if(await send({op,n,k,id:target})&&id===target){if(op==='build'||op==='remove'||op==='convert_park'||op==='relocate_pad'){rebuild(['build','convert_park'].includes(op)?n:-1,wasUpgrade);note(wasUpgrade?'Здание улучшено!':op==='convert_park'?'Парк обновлён!':op==='relocate_pad'?'Космоцентр перенесён':op==='build'?'Строительство завершено':'Участок освобождён')}if(['feeder','gridTie','grid'].includes(op)&&!Rooms.active)rebuild();if(typeof WorldAudio!=='undefined'&&!['mayorDrive','mayorServe','mayorShift'].includes(op))WorldAudio.play(op==='mayorFuel'?'gas':op==='mayorOrder'?'crate':op==='mayorFlat'?'door':op==='pipe'||op==='feeder'?'switch':op==='remove'?'remove':(wasUpgrade||op==='convert_park')?'upgrade':op==='build'?'build':op==='road'||op==='avenue'?'road':op==='colony'?'build':'click');if(typeof MayorOnboarding!=='undefined')MayorOnboarding.update();panel();return true}return false}
 const stems='Авре Нор Соль Аст Эв Лир Кал Вель Ор Рив Мар Сел Тал Оке Фьор Ив Лун Эль Кас Вей Ам Сар Нео Ар'.split(' '),ends='лия ия она ена ория идия аль ис вия'.split(' ')
 function nation(i){return stems[i%24]+ends[Math.floor(i/24)]}
@@ -669,7 +670,7 @@ const title=i=>nameOf(i)+' · '+nation(rOf(i))
 /*MODELS*//*BOTANY*//*VERANDAS*//*SWATCHES*/
 /*SURFACES*//*FINISHES*//*DISTRICT*//*WORKSHOPS*//*UTILITIES*//*RESOURCES*//*CITYTRANSIT*//*LANDMARKS*//*PARKS*//*PARKLAND*//*GROUNDS*//*CONSTABULARY*//*MAINSTREET*//*FACTORIES*//*ACOUSTICS*//*AUDIO*//*CLIMATE*//*NIGHTFIELD*//*STREETLAMPS*//*ATMOSPHERE*//*MOTORCABIN*//*ACCESS*//*STREETMOTION*//*FOOTWAYS*//*THRESHOLDS*//*QUARTER*//*CAMPUS*//*HOMES*//*FRONTAGE*//*INSTITUTIONS*//*YARDS*//*REGIONAL*//*RAILWAY*//*APRON*//*AIRFIELD*//*DEPARTURES*//*SIGHT*//*WATERS*//*BANKS*//*PASTURE*//*SOLAR*/
 /*WORKS*/
-/*VEHICLEGLASS*//*STREETCAR*//*TYRES*//*MOUNTAINROAD*//*IMPACT*//*CHASSIS*//*ENTRANCES*//*STREETWORLD*//*PARKGUIDE*//*SHORETRIP*//*STREETSKY*//*NEARNATURE*//*LENS*//*TYRETRACES*//*FULLVIEW*//*STREETPLAY*/
+/*VEHICLEGLASS*//*STREETCAR*//*TYRES*//*MOUNTAINROAD*//*IMPACT*//*CHASSIS*//*ENTRANCES*//*STREETWORLD*//*PARKGUIDE*//*SHORETRIP*//*WAYFINDER*//*STREETSKY*//*NEARNATURE*//*LENS*//*TYRETRACES*//*FULLVIEW*//*STREETPLAY*/
 /*FASCIA*//*ROOMKIT*//*FURNITURE*//*ROOMWORK*//*ROOMHOST*//*TENANT*//*SERVICEROOMS*//*ROOMPLANS*//*ROOMS*//*MAYORDESK*/
 /*PORTRAITART*//*PORTRAITS*/
 /*GRIDDEN*//*GRIDART*//*SKYWATCH*/

@@ -36,6 +36,10 @@ if(!m||!m.shifts&&!m.sales&&!m.firstHome&&!m.firstStop&&!m.firstShop){
   text:'В книжке мэра выбери «Найти работу». Можно сразу купить квартиру или открыть свою лавку.',
   cta:own()?'Записная книжка':'В свой город',run:()=>own()?MayorDesk.main():travel(me().ids[0],122)}
 }
+if(!hasSpace){
+ const intro=MayorDesk.firstSale()
+ if(intro)return intro
+}
 if(!zoomed)return {step:3,total:4,title:'Шаг 3/4 · Улицы вблизи',text:'Приблизь город до уровня улиц, чтобы увидеть транспорт, фонари и жителей.',cta:'Приблизить к улицам',run:()=>{
 let myId=me()?.ids?.[0]
 if(myId!=null&&typeof travel==='function')travel(myId,240)}}
@@ -53,7 +57,7 @@ lastSig='done';el.hidden=true;saveDismiss();dismissed=true
 if(typeof note==='function')note('🎉 Обучение пройдено! Все инструменты открыты.')
 if(typeof WorldAudio!=='undefined')WorldAudio.play('level')}
 return}
-let sig=st.step+'|'+st.title+'|'+st.cta
+let sig=[id,st.step,st.title,st.cta,st.text].join('|')
 if(sig===lastSig&&!el.hidden)return
 lastSig=sig
 el.hidden=false

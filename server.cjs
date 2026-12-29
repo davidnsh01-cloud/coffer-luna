@@ -29,7 +29,12 @@ else error=E.act(data.s,uid,x)
 if(!error){if(x.op==='tick')data.last[uid]=Date.now();save()}}
 res.writeHead(200,{'Content-Type':'application/json'});res.end(JSON.stringify({uid,hour:Math.min(23.999,(Date.now()-clock)/2000),s:data.s,error,presence:Object.keys(data.s.players).filter(u=>Date.now()-presence.get(u)<20000)}))
 }catch(e){fail(400)}})})
-srv.listen(port,process.env.HOST||'127.0.0.1',()=>console.log('Selene: http://127.0.0.1:'+port+root))
-if(process.env.HOST==='0.0.0.0')for(const a of Object.values(require('os').networkInterfaces()).flat()){
-if(a.family==='IPv4'&&!a.internal)console.log('LAN  http://'+a.address+':'+port+root)}
+srv.listen(port,process.env.HOST||'127.0.0.1',()=>{
+ // With PORT=0 the OS atomically selects an available local port.
+ const bound=srv.address().port
+ console.log('Selene: http://127.0.0.1:'+bound+root)
+ if(process.env.HOST==='0.0.0.0')for(const a of Object.values(require('os').networkInterfaces()).flat()){
+  if(a.family==='IPv4'&&!a.internal)console.log('LAN  http://'+a.address+':'+bound+root)
+ }
+})
 

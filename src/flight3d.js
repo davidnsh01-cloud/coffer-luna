@@ -905,9 +905,22 @@ let bracket=new T.Mesh(new T.BoxGeometry(w*.47,h*.105,w*.29),M.amber)
 bracket.position.set(-w*.32,h*.29*sign,0);pn.add(bracket)}
 let hinge=new T.Group();hinge.position.set(-w*.22,-h*.42,0)
 let legBox=new T.Mesh(new T.BoxGeometry(w*.34,h*.88,w*.34),M.metalDark);pn.add(legBox)
-let strut=new T.Mesh(new T.CylinderGeometry(CELL*.08,CELL*.06,h*1.12,8),M.metal);strut.position.set(0,h*.48,0);hinge.add(strut)
-let foot=new T.Mesh(new T.BoxGeometry(CELL*.42,CELL*.1,CELL*.42),M.nozzle);foot.position.set(0,h*1.05,0);hinge.add(foot)
-pn.add(hinge);legs.push({pivot:hinge,left:false,h})
+// Fold against the tank, then swing out and down. The centre of each
+// pad ends one half-thickness above the same local floor as the terrain.
+const padH=CELL*.12,down=cl((maxY-gy-def.h*.92)*CELL+.45-padH*.5,h*.52,h*1.6)
+const reach=h*.89,span=Math.hypot(reach,down),open=-Math.atan2(reach,-down)
+const beam=new T.Group()
+hinge.add(beam)
+const strut=new T.Mesh(new T.CylinderGeometry(CELL*.062,CELL*.085,1,9),M.metal)
+strut.position.y=.5;beam.add(strut)
+const sleeve=new T.Mesh(new T.CylinderGeometry(CELL*.102,CELL*.11,.48,10),M.shroud)
+sleeve.position.y=.24;beam.add(sleeve)
+const band=new T.Mesh(new T.CylinderGeometry(CELL*.11,CELL*.11,.055,10),M.amber)
+band.position.y=.466;beam.add(band)
+beam.scale.y=h*.85
+const foot=new T.Mesh(new T.CylinderGeometry(CELL*.22,CELL*.36,padH,12),M.nozzle)
+foot.name='Landing foot';foot.position.y=h*.85;hinge.add(foot)
+pn.add(hinge);legs.push({pivot:hinge,beam,foot,span,open,h})
 }else if(id==='drill_s'||id==='drill_l'){
 let boxM=new T.Mesh(new T.CylinderGeometry(r*.92,r*.92,h*.74,16),M.metalDark);boxM.position.set(0,h*.12,0);pn.add(boxM)
 let stripe=new T.Mesh(new T.CylinderGeometry(r*.95,r*.95,h*.2,16),id==='drill_l'?M.drillOff:M.drillOn);stripe.position.set(0,h*.22,0);pn.add(stripe)
@@ -977,11 +990,28 @@ else if(kind==='venus'){let d=Math.hypot(x+560,z-730);elev+=mask*260*Math.exp(-(
 else for(let [u,v,w] of [[-230,-140,100],[120,195,80],[680,-480,310],[-800,420,245],[1500,2120,720]]){
 let t=Math.hypot(x-u,z-v)/w
 elev+=w*(.17*Math.exp(-(((t-1)*6)**2))-.28*Math.max(0,1-t*t))*mask}}
+// A clear central touchdown zone, a few impact bowls and broken ridges.
+if(kind==='moon'){
+ const scatter=cl((r-5)/32,0,1)
+ elev+=scatter*(.28*Math.sin(x*.29-z*.16)*Math.cos(z*.39)+.47*Math.sin(x*.16+z*.055))
+ for(const [u,v,w] of [[-18,-12,6],[23,-41,12],[-60,-66,22],[48,19,15],[18,43,7]]){
+  const t=Math.hypot(x-u,z-v)/w
+  if(t<1.75)elev+=w*(.1*Math.exp(-(((t-1)*5)**2))-.18*Math.max(0,1-t*t))
+ }
+ // Broad crater walls with eroded spurs. Bend the ridges before adding
+ // finer frequencies so they never line up into a regular grid.
+ const u=x+160*Math.sin(z*.0028+x*.0013),v=z+172*Math.sin(x*.0027-z*.0007)
+ const bowl=.5+.5*Math.cos(u*.0024+v*.0015)
+ const ridge=1-Math.abs(.59*Math.sin(u*.0041-v*.0023)+.41*Math.sin(u*.0017+v*.006))
+ const spurs=17*Math.cos(x*.015+v*.009)+9*Math.sin(z*.018+u*.026)
+ elev+=smooth(320,1540,r)*(22+ridge*(49+67*bowl)+spurs)
+}
 return {elev,y:-.45+elev-(r*r)/175000}}
 
 function buildTerrain(kind,port){
 terrainSite=port?.key||''
 if(!terrainGroup){terrainGroup=new T.Group();scene.add(terrainGroup)}
+terrainGroup.userData={}
 disposeGroupGeos(terrainGroup)
 while(terrainGroup.children.length)terrainGroup.remove(terrainGroup.children[0])
 let bKind=(E.bodyOf?E.bodyOf(kind).kind:null)||kind
@@ -993,10 +1023,10 @@ if(port){
 let tex=makeLandscapeTex(bKind)
 
 // 14 km curved radial Polar Terrain Dome (dense detail at pad, rolling mountains to horizon)
-const RINGS=84,SEGS=112,R_MAX=14000
+const plain=bKind==='earth',RINGS=plain?84:handheld?96:134,SEGS=plain?112:handheld?160:232,R_MAX=14000
 let vCnt=1+RINGS*SEGS,posArr=new Float32Array(vCnt*3),colArr=new Float32Array(vCnt*3),uvArr=new Float32Array(vCnt*2),idx=[]
-let cLow=new T.Color(bKind==='mars'?0xb55a36:bKind==='moon'?0x808690:bKind==='venus'?0xcba058:bKind==='rock'?0x8b8178:0xa6cf8e)
-let cMid=new T.Color(bKind==='mars'?0x8c3c20:bKind==='moon'?0x686e78:bKind==='venus'?0x9f763c:bKind==='rock'?0x6b635b:0x63945d)
+let cLow=new T.Color(bKind==='mars'?0xb55a36:bKind==='moon'?0xd1ced0:bKind==='venus'?0xcba058:bKind==='rock'?0x8b8178:0xa6cf8e)
+let cMid=new T.Color(bKind==='mars'?0x8c3c20:bKind==='moon'?0x97979f:bKind==='venus'?0x9f763c:bKind==='rock'?0x6b635b:0x63945d)
 let cRock=new T.Color(bKind==='mars'?0x622918:bKind==='moon'?0x50555e:0x8a929a)
 let cSnow=new T.Color(0xeef5ff),cTmp=new T.Color()
 const foot=-.45
@@ -1004,12 +1034,13 @@ posArr[0]=0;posArr[1]=foot;posArr[2]=0;uvArr[0]=0;uvArr[1]=0
 colArr[0]=cLow.r;colArr[1]=cLow.g;colArr[2]=cLow.b
 let v=1
 for(let ri=1;ri<=RINGS;ri++){
-let rad=R_MAX*Math.pow(ri/RINGS,1.88)
+let rad=R_MAX*Math.pow(ri/RINGS,bKind==='earth'?1.88:3.2)
 for(let si=0;si<SEGS;si++){
 let a=(si/SEGS)*tau,x=Math.cos(a)*rad,z=Math.sin(a)*rad
 let {elev,y}=terElevAt(x,z,bKind)
 posArr[v*3]=x;posArr[v*3+1]=y;posArr[v*3+2]=z
-uvArr[v*2]=x/145;uvArr[v*2+1]=z/145
+const tile=plain?145:19+18*Math.log1p(rad/75)
+uvArr[v*2]=x/tile;uvArr[v*2+1]=z/tile
 if(bKind==='earth'){
 if(elev>245)cTmp.copy(cRock).lerp(cSnow,cl((elev-245)/95,0,1))
 else if(elev>125)cTmp.copy(cMid).lerp(cRock,cl((elev-125)/120,0,1))
@@ -1029,16 +1060,39 @@ geo.setAttribute('position',new T.BufferAttribute(posArr,3))
 geo.setAttribute('color',new T.BufferAttribute(colArr,3))
 geo.setAttribute('uv',new T.BufferAttribute(uvArr,2))
 geo.setIndex(idx);geo.computeVertexNormals()
-terrainMesh=new T.Mesh(geo,new T.MeshLambertMaterial({map:tex,color:0xffffff,vertexColors:true,transparent:false,depthWrite:true,opacity:1}))
-terrainGroup.add(terrainMesh)}
+const dust=bKind!=='earth'&&!E.bodyOf(kind).gas&&kind!=='sun'
+const surface=dust?new T.MeshPhongMaterial({map:tex,bumpMap:tex,bumpScale:.045,specular:0x080807,shininess:8,vertexColors:true})
+ :new T.MeshLambertMaterial({map:tex,vertexColors:true})
+terrainMesh=new T.Mesh(geo,surface)
+terrainMesh.name='Local terrain';terrainMesh.receiveShadow=dust
+terrainGroup.add(terrainMesh)
+// Rock instances share the surface palette and only exist off the launch site.
 if(kind!=='earth'&&!E.bodyOf(kind).gas&&kind!=='sun'){
-let rock=new T.InstancedMesh(new T.DodecahedronGeometry(1,0),new T.MeshLambertMaterial({flatShading:true}),540)
-let pt=new T.Object3D()
+// One instanced draw for gravel and boulders. Displace equal positions
+// equally so the joined faces keep the silhouette watertight.
+const geoRock=new T.IcosahedronGeometry(1,1),p=geoRock.attributes.position
+for(let i=0;i<p.count;i++){
+ const x=p.getX(i),y=p.getY(i),z=p.getZ(i)
+ const s=1+.13*Math.sin(5*x+7*z)*Math.cos(6*y-3*x)+.09*Math.sin(4*y-6*z)
+ p.setXYZ(i,(x+.14*y)*s,y*s,(z-.11*x)*s)
+}
+geoRock.computeVertexNormals()
+const rock=new T.InstancedMesh(geoRock,new T.MeshLambertMaterial(),640)
+rock.castShadow=rock.receiveShadow=true
+const pt=new T.Object3D()
 for(let i=0;i<rock.count;i++){
-let angle=i*2.39996,rad=12+430*(i/rock.count)**1.9,x=Math.cos(angle)*rad,z=Math.sin(angle)*rad,size=.23+(1+Math.sin(i*46))**3*(.19+rad*.003)
-pt.position.set(x,terElevAt(x,z,bKind).y,z);pt.rotation.set(.07*i,angle,.2*Math.sin(i));pt.scale.set(size*1.4,size*(kind==='p2'?1.8:.72),size)
-pt.updateMatrix();rock.setMatrixAt(i,pt.matrix);rock.setColorAt(i,cTmp.copy(cMid).lerp(cLow,(i%12)/12).multiplyScalar(.65+(i%7)*.1))}
+ const angle=i*2.39996,rad=4.4+435*(i/rock.count)**2.41
+ const x=Math.cos(angle)*rad,z=Math.sin(angle)*rad
+ const size=.057+(.52+.48*Math.sin(i*46))**4*Math.min(rad*.063,.5+rad*.009)
+ pt.position.set(x,terElevAt(x,z,bKind).y-size*.13,z)
+ pt.rotation.set(.39*Math.sin(i*.7),angle,.29*Math.sin(i))
+ pt.scale.set(size*1.42,size*(kind==='p2'?1.35:.71),size)
+ pt.updateMatrix()
+ rock.setMatrixAt(i,pt.matrix)
+ rock.setColorAt(i,cTmp.copy(cMid).lerp(cLow,(i%12)/12).multiplyScalar(.24+(i%7)*.078))
+}
 terrainGroup.add(rock)}
+}
 
 if(kind==='earth'){
 padGroup=null
@@ -1296,6 +1350,11 @@ if(earth){
 }else{
  sun.position.set(160,180,200);sun.color.copy(highSun);sun.intensity=2;amb.intensity=1.45
 }
+if(m.body==='moon'&&alt<7400){
+ const low=1-smooth(1700,7400,alt)
+ sun.position.set(160-348*low,180-78*low,200-108*low)
+ sun.intensity+=low*1.53;amb.intensity-=low*.86
+}
 if(m.body==='mars')_bgWork.lerp(_bgMars,atmoFrac*.72)
 else if(!earth&&b.atm>0&&b.color)_bgWork.lerp(new T.Color(b.color),atmoFrac*.55)
 renderer.setClearColor(_bgWork,1)
@@ -1336,8 +1395,12 @@ for(let di=0;di<fl.diamonds.length;di++){
 let d=fl.diamonds[di];d.visible=!vac
 if(!vac){let pulse=1+.14*Math.sin(nowMs*.06-di*1.4);d.material.opacity=cl((.85-di*.2)*thr,0,1);d.scale.setScalar(.8*pulse*(.65+.45*thr))}}}}}
 for(let lg of shipMeta.legs){
-let targ=m.legsOpen?-1.08:0
-lg.pivot.rotation.z+=(targ-lg.pivot.rotation.z)*Math.min(1,dt*8)}
+const seated=m.phase==='landed'||m.phase==='drill'||m.phase==='loaded'
+const angle=m.legsOpen?lg.open:0
+lg.pivot.rotation.z+=(angle-lg.pivot.rotation.z)*(seated?1:Math.min(1,dt*8))
+const unfolding=lg.pivot.rotation.z/lg.open
+lg.beam.scale.y=lg.foot.position.y=lg.h*.85+(lg.span-lg.h*.85)*unfolding
+lg.foot.rotation.z=-lg.pivot.rotation.z}
 shipMeta.chuteGrp.visible=(m.chute||0)>=2
 if(shipMeta.chuteGrp.visible){let cs=m.chute>=3?1.25:.6;shipMeta.chuteGrp.scale.setScalar(cs)}
 let showPlasma=(m.speed||0)>650&&(m.heat||0)>.18
@@ -1397,7 +1460,21 @@ let showTer=useDome&&alt<7400
 terrainGroup.visible=showTer
 if(showTer){
 let hDist=wrapPi(radAng-Math.PI*.5+(m.body==='earth'?surfaceSpin(m):0))*b.r,zDist=-mz
-terrainGroup.position.set(cl(hDist,-1200,1200),-alt-belowCom,cl(zDist,-1200,1200))
+// The local patch represents the landing region. Its origin is the
+// arrival longitude, not a fixed point on the launch planet.
+if(!earth){
+ const site=terrainGroup.userData
+ if(site.lon==null){site.lon=radAng;site.z=mz}
+ hDist=wrapPi(radAng-site.lon)*b.r
+ zDist=site.z-mz
+ // Keep the final few metres free of rocks on a manual approach.
+ const limit=1+188*smooth(0,180,alt)
+ const scale=Math.min(1,limit/Math.max(.001,Math.hypot(hDist,zDist)))
+ hDist*=scale;zDist*=scale
+}
+const dx=cl(hDist,-1200,1200),dz=cl(zDist,-1200,1200)
+const offset=earth?0:terElevAt(-dx,-dz,b.kind||m.body).y+.45
+terrainGroup.position.set(dx,-alt-belowCom-offset,dz)
 let terFade=cl(1-(alt-2600)/3400,0,1)
 if(terrainMesh?.material){
 let mat=terrainMesh.material,needTrans=terFade<.995
@@ -1412,16 +1489,23 @@ for(let bc of padGroup.userData.beacons)bc.visible=blink>.45}}}}
 
 if(port)LaunchGround.show(port,m,terrainGroup,day,dt)
 const nearPad=!!port&&day>.1&&alt<790
-if(nearPad){
- const r=Math.round(108+alt*.41),light=sun.shadow
+const surfaceShadow=!earth&&useDome&&alt<85
+if(nearPad||surfaceShadow){
+ const r=surfaceShadow?Math.round(27+alt*.75):Math.round(108+alt*.41),light=sun.shadow
  light.mapSize.set(handheld?768:1536,handheld?768:1536)
- light.normalBias=.1;light.bias=-.00025;light.radius=2
- Object.assign(light.camera,{left:-r,right:r,top:r,bottom:-r,near:1,far:1100})
+ light.normalBias=surfaceShadow?.024:.1;light.bias=surfaceShadow?-.000026:-.00025;light.radius=2
+ Object.assign(light.camera,{left:-r,right:r,top:r,bottom:-r,near:1,far:surfaceShadow?635:1100})
  light.camera.updateProjectionMatrix()
- sun.target.position.copy(terrainGroup.position);sun.target.updateMatrixWorld()
+ if(surfaceShadow)sun.target.position.set(0,-alt-belowCom,0)
+ else sun.target.position.copy(terrainGroup.position)
+ sun.target.updateMatrixWorld()
  sun.position.add(sun.target.position)
 }else{sun.target.position.set(0,0,0);sun.target.updateMatrixWorld()}
-renderer.shadowMap.enabled=sun.castShadow=nearPad
+renderer.shadowMap.enabled=sun.castShadow=nearPad||surfaceShadow
+if(shipGroup&&shipGroup.userData.surfaceShadow!==surfaceShadow){
+ shipGroup.userData.surfaceShadow=surfaceShadow
+ shipGroup.traverse(o=>{if(o.isMesh&&!o.material.transparent)o.castShadow=surfaceShadow})
+}
 renderer.shadowMap.type=T.PCFShadowMap
 // Pooled debris in local horizon space
 for(let [idx,db] of (m.debris||[]).entries()){
@@ -1474,6 +1558,12 @@ if(!freeCamera){
   camPitch=.222+.36*smooth(9,194,alt)+.581*smooth(178,1270,alt)
   portRange=camDist=cl(Math.max(span*1.81+6,port.half*2.18)+23*lift+46*away,42,230)
   if(!portCamera){portCamera=true;camDistCur=camDist}
+ }else if(!earth&&useDome&&alt<4900){
+  const wide=smooth(20,4900,alt)
+  const span=shipMeta?(shipMeta.maxY-shipMeta.minY)*CELL:7
+  camPitch=.153+.385*smooth(2,260,alt)-.32*wide
+  camDist=cl(3.28*span+1.4,21,80)*(1-wide)+46*wide
+  if(m.phase==='landed'||m.phase==='loaded'||m.phase==='drill')camDistCur=camDist
  }else if(portCamera&&earth&&alt>=3200){
   // Use height rather than wall time. A player speeding up the ascent
   // sees the same arc over the horizon as one flying at real time.

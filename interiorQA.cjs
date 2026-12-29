@@ -49,10 +49,15 @@ function surveyInteriors(sweep=false){
   const floors=RoomPlans.storeys(k,l,2,trim?{floors:trim[l]}:{double:l>1})
   const levels=new Set([1,Math.ceil(floors/2),floors])
   if(k===27)for(const v of [2,3,4,5,6])levels.add(v)
-  for(const n of levels)for(const key of sweep?[38,39,40,41,42,43]:k===4||k===19?[41,43]:[1,9,16].includes(k)?[40,41]:[41]){
+  for(const n of levels)for(const key of sweep||k===11&&n===1?[38,39,40,41,42,43]:k===4||k===19?[41,43]:[1,9,16].includes(k)?[40,41]:[41]){
    const spec={...host.spec,...RoomPlans.plan(k,l,floors,n,key),id:s.id,time:0,post:()=>{},bulbs:new Map()}
    plans++
    const K=RoomPlans.build(spec)
+   if(k===11&&n===1){
+    const stalls=K.points.filter(o=>o.role==='job'&&o.x<spec.cx||o.label==='Узнать условия поставки')
+    if(spec.wing||stalls.length!==2)issue(k,l,n,key,'market',spec.layout)
+    for(const o of stalls)if(Rooms.canStand({spec,K},o.x,o.z-.284))issue(k,l,n,key,'stall collision')
+   }
    if(spec.wing){
     if(spec.divider-spec.wingLeft<1.88||spec.layout===5&&spec.wingRight-spec.divider<1.88)issue(k,l,n,key,'door jamb')
    }
@@ -222,6 +227,12 @@ run(async({page,init})=>{
  await snapshot('lamp')
  await press();await tick(6,98)
  assert.ok(await page.evaluate(()=>Rooms.active.K.lamps.every(l=>l.light.intensity<.01)))
+ // Visiting from the property card gives the desktop player mouse
+ // look. Release it explicitly before clicking the floor controls.
+ if(!mobile&&await page.evaluate(()=>document.body.classList.contains('mouseHeld'))){
+  await page.keyboard.press('Tab')
+  await page.waitForFunction(()=>!document.pointerLockElement&&!document.body.classList.contains('mouseHeld'))
+ }
  await tap('#walkCam');await snapshot('floors')
  await tap('#roomContent button')
  await tick()

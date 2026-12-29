@@ -1465,6 +1465,30 @@ body>aside #mayor button:enabled:hover,body>dialog:not(.civic) button:enabled:ho
 body>dialog::backdrop{background:#0e11265e;backdrop-filter:blur(4px)}
 @media (pointer:coarse){body>dialog::backdrop{background:#0a102777;backdrop-filter:none}}
 :where(body) :is(button,input,[tabindex]):focus-visible{outline:2px solid #f3ae60;outline-offset:3px}
+/* Keep the lander's feet in view on short landscape screens. */
+#spaceDeck #surfaceDock{width:max-content;max-width:96%}
+#spaceDeck #flightTrade{display:flex;justify-content:center;width:100%;min-height:36px;margin:0 0 5px;font-weight:750}
+@media (orientation:landscape) and (max-height:520px){
+ #spaceDeck #surfaceDock{bottom:max(8px,env(safe-area-inset-bottom));max-width:calc(100% - 175px);gap:5px;padding:6px}
+ #spaceDeck #surfaceDock .pillBtn{font-size:11px;padding:6px;min-height:39px}
+}
+@media (orientation:portrait) and (max-width:575px){
+ #spaceDeck #surfaceDock{bottom:max(65px,calc(52px + env(safe-area-inset-bottom)))}
+}
+/* Intercity trade. The day and the actual arrival date stay together. */
+#tradeStatus{margin-top:14px;padding:13px 15px;background:var(--well);border:var(--rim);border-radius:15px}
+#tradeStatus>div,#tradeStatus .tradeParcel,dialog .tradeETA{display:flex;justify-content:space-between;align-items:center;gap:9px;line-height:1.28;font-weight:680;overflow-wrap:anywhere}
+#tradeStatus strong,.tradeItem b{color:var(--gold);white-space:nowrap;font-variant-numeric:tabular-nums}
+#tradeStatus small,dialog .tradeItem small{display:block;margin-top:3px;color:var(--muted);font-size:12px;line-height:1.35;letter-spacing:.01em;font-weight:550;text-transform:none}
+#tradeStatus section{padding-top:6px;border-top:var(--rim);margin-top:10px}
+#tradeStatus section>small{color:#8ee6cd}
+#tradeStatus .tradeParcel{font-size:14px;margin-top:5px}
+#tradeStatus .tradeParcel strong{color:#d1daff;font-size:13px}
+dialog .tradeETA{margin-top:18px;font-size:14px}
+dialog .tradeETA span{font-size:13px;text-align:right;color:#aaceff}
+dialog .tradeItem{display:flex;align-items:center;gap:10px;min-height:56px}
+dialog .tradeItem:disabled{opacity:.79}
+dialog .tradeItem:disabled small{color:#ffcf9e}
 /* The notebook shares the map's navigation colours. The balance stays
    visible while comparing a price and confirming a purchase. */
 body>dialog.civic[open]:not(:has(#spaceDeck)){background:var(--night);border-radius:22px;border:var(--rim);scrollbar-color:#586387 transparent}
@@ -1567,6 +1591,33 @@ dialog.civic .cdTheme button[aria-pressed=true]{background:var(--blue);color:whi
 }
 #streetHud #walkTown span{color:var(--accent)}
 #streetHud #walkTown small{color:var(--sub)}
+/* Interior cards and the workday use the same ink, paper and amber as the walk. */
+#streetHud #roomPanel>section{background:var(--inkGlass);border:var(--keyline);color:#fffaf0;font-family:var(--selene-type)}
+#streetHud #roomTitle{font-family:inherit;margin-bottom:12px}
+#streetHud #roomContent{scrollbar-color:#58648b var(--well)}
+#streetHud #roomContent p{color:#e1e7f9;font-family:inherit;margin:0;border-top:var(--rim);font-variant-numeric:tabular-nums}
+#streetHud #roomClose{background:var(--amber);color:#25213a;min-height:43px}
+#streetHud .roomFloors button{background:var(--raised);border:var(--rim)}
+#streetHud .roomFloors button:disabled{background:var(--paper);color:var(--ink)}
+#streetHud .roomFloors button:not(:disabled):hover{background:#364467}
+@media(max-height:510px) and (orientation:landscape){
+ #streetHud #roomPanel:not(.blueprint)>section{width:min(425px,100%);max-height:calc(100dvh - 40px);padding:14px 19px}
+ #streetHud #roomTitle{font-size:19px;margin-bottom:8px}
+ #streetHud #roomContent p{padding:7px 0;font-size:14px;line-height:1.33}
+ #streetHud #roomClose{margin-top:10px}
+ body>dialog.civic .cdSteps{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+ body>dialog.civic .cdSteps>button:last-child:nth-child(odd){grid-column:1/-1}
+}
+#streetHud.inside #walkTown small.shopTask{color:#84441e;font-weight:730}
+.planMarks span.shopTask:before{background:transparent;border:2px solid #ffcf73;box-shadow:0 0 0 1px #192e3e}
+.quickGuide p{margin:12px 0;line-height:1.48}
+.quickGuide b{display:block;margin:0 0 2px;color:#ffd899}
+.quickGuide details{border-top:1px solid #b3c8fb33}
+.quickGuide summary{display:flex;justify-content:space-between;align-items:center;min-height:44px;font-size:14px;font-weight:650;cursor:pointer;list-style:none}
+.quickGuide summary::-webkit-details-marker{display:none}
+.quickGuide summary:after{content:"+";font-size:18px;color:#a8c4ff}
+.quickGuide details[open] summary:after{content:"−"}
+.quickGuide details p{margin-top:0}
 #streetHud #walkTown i{background:var(--blue);color:#ffda9c}
 #streetHud #walkMap{outline-color:#0d102658;border-color:#fff5e0b8}
 #streetHud :is(#walkMayor,#walkRoute,#walkQuality,#walkLeave,#walkReset,#walkCam,#roomLight,#walkHealth,#walkInfo,#walkKeys){
@@ -1581,7 +1632,11 @@ dialog.civic .cdTheme button[aria-pressed=true]{background:var(--blue);color:whi
 #streetHud #walkHealth{right:var(--gap);top:calc(var(--skyline) + 129px);min-width:88px;min-height:36px;display:flex;align-items:center;justify-content:center;gap:6px;border-radius:13px;padding:7px 12px}
 #streetHud #walkHealth.damaged{color:#ffce90;border-color:#f2b06caa;background:linear-gradient(120deg,#512942f0,#1d1f35fa)}
 #streetHud :is(#walkHealth,#walkRotate,.driveKey,#walkJump) svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round;flex-shrink:0;pointer-events:none}
-#streetHud #walkSpeed{width:155px;height:68px;display:grid;grid-template-columns:25px 1fr 41px;grid-template-rows:1fr 5px;column-gap:6px;row-gap:5px;padding:9px 12px 10px;border-radius:18px;background:var(--pane);border:var(--keyline);box-shadow:var(--elev)}
+#streetHud #walkSpeed{width:169px;height:68px;display:grid;grid-template-columns:25px 1fr 41px;grid-template-rows:1fr 5px;column-gap:6px;row-gap:5px;padding:9px 12px 10px;border-radius:18px;background:var(--pane);border:var(--keyline);box-shadow:var(--elev)}
+#streetHud #walkSpeed{pointer-events:auto;cursor:pointer;touch-action:manipulation}
+#streetHud #walkSpeed svg{position:absolute;left:40px;top:10px;width:13px;height:13px;fill:none;stroke:#ffdc9f;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+#streetHud #walkSpeed:active svg{stroke:white;transform:scale(1.18)}
+#streetHud #walkSpeed:focus-visible{outline:2px solid #ffdc9f}
 #streetHud #walkSpeed strong{font-size:30px;letter-spacing:-.05em;font-weight:720;text-align:right}
 #streetHud #walkSpeed span{align-self:start;font-size:11px;font-weight:620;color:#e4e6fc;grid-area:1/3;padding-top:1px}
 #streetHud #walkSpeed small{position:static;font-size:10px;padding:0;letter-spacing:0;color:#ffdc9f;grid-area:1/3;align-self:end;background:none;white-space:nowrap}
@@ -1775,6 +1830,80 @@ body.atlas>#clock button.active{background:#26516c;color:#c3fff5}
 #streetHud.entering #walkInfo:before{content:'';display:block;width:14px;height:14px;border-radius:50%;border:2px solid #9de8db47;border-top-color:#9de8db;animation:walkWait 1s linear infinite}
 @keyframes walkWait{to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){#streetHud.entering #walkInfo:before{animation:none}}
+
+/* A single, clickable route card for street directions and the next action. */
+#streetHud #walkRoute.guided{padding:7px 12px;border-radius:16px;justify-content:flex-start;max-width:260px;min-width:163px;gap:10px;text-align:left;font-variant-numeric:tabular-nums}
+#streetHud #walkRoute.guided svg{flex:none;width:25px;height:25px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+#streetHud #walkRoute.guided span{min-width:0;overflow:hidden}
+#streetHud #walkRoute.guided :is(b,small){display:block;overflow:hidden;text-overflow:ellipsis;line-height:1.26}
+#streetHud #walkRoute.guided b{font-size:14px}
+#streetHud #walkRoute.guided small{text-transform:none;letter-spacing:normal;margin-top:2px;font-size:11.5px;font-weight:550;color:#f3f5ff}
+#streetHud #walkRoute.guided.near small{color:#3c3550}
+#streetHud #walkRoute.guided kbd{margin-left:auto}
+body>dialog.civic .cdWays{display:flex;gap:3px;padding:4px;border-radius:14px;background:var(--well)}
+body>dialog.civic .cdWays button{min-width:0;min-height:37px;flex:auto;padding:6px 4px;justify-content:center;background:transparent;color:var(--muted);border:0;font-size:13px}
+body>dialog.civic .cdWays [aria-pressed="true"]{background:var(--blue);color:white}
+body>dialog.civic .cdFind{width:100%;box-sizing:border-box;min-width:0;min-height:44px;font:inherit;font-size:16px;background:var(--raised);border:1px solid var(--line);border-radius:12px;padding:10px 14px;color:white}
+body>dialog.civic .cdFind::placeholder{color:var(--muted)}
+body>dialog.civic .cdPlaces{display:grid;gap:8px;min-width:0}
+@media(pointer:coarse),(max-width:900px),(max-height:510px){
+ #streetHud #walkRoute.guided{min-width:0;max-width:179px;min-height:43px;gap:6px;padding:5px 9px;border-radius:14px}
+ #streetHud #walkRoute.guided svg{width:20px;height:20px}
+ #streetHud #walkRoute.guided b{font-size:12px}
+ #streetHud #walkRoute.guided small{font-size:10.5px}
+}
+@media(max-width:385px){
+ body>dialog.civic .cdWays button{font-size:11.5px}
+}
+
+/* Show both landed costs and the proceeds at the current shelf price. */
+.cdPacks{display:grid;grid-template-columns:repeat(3,1fr);padding:3px;background:var(--well);border-radius:13px}
+body>dialog.civic .cdPacks button{min-width:0;min-height:36px;justify-content:center;padding:6px 3px;font-size:13px;color:var(--muted);border:0;background:transparent}
+body>dialog.civic .cdPacks [aria-pressed=true]{background:var(--blue);color:white}
+.cdVendor{color:var(--muted);font-size:12px}
+.cdEstimate{display:flex;align-items:baseline;gap:4px 7px;color:#ccd2eb;font-size:12px;flex-wrap:wrap}
+.cdEstimate b{color:white;margin-right:6px;font-variant-numeric:tabular-nums}
+body>dialog.civic .cdShipping button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-width:0;padding:9px 5px}
+body>dialog.civic .cdShipping button>span{font-size:13.5px;font-weight:700;color:inherit}
+body>dialog.civic .cdShipping button.cdPrimary>span{color:#2c2239}
+body>dialog.civic .cdShipping small{color:inherit;font-size:12px;font-weight:550;line-height:1.3;letter-spacing:normal;text-transform:none}
+body>dialog.civic .cdShipping .negative small{color:#ffafab;font-weight:700}
+body>dialog.civic .cdShipping .cdPrimary.negative small{color:#801a25}
+.cdEstimate.negative{color:#ffbc96}
+.cdPaid{display:flex;align-items:center;gap:10px;padding:14px 16px;border-radius:14px;background:#8de6cb14;color:#acf6e1;border:1px solid #9dfada4d;font-size:14px}
+.cdPaid b{margin-left:auto;white-space:nowrap}
+@media(max-width:430px){
+ body>dialog.civic .cdShipping button>span{font-size:12px}
+ .cdPaid{gap:6px;padding:11px 10px;font-size:13px}
+}
+
+body.walking>#note{width:max-content;max-width:min(420px,78vw);padding:9px 12px;border-radius:13px;font-size:13px;line-height:1.35}
+body.walking:has(#walkInfo:not([hidden]))>#note{visibility:hidden}
+@media(max-height:520px) and (orientation:landscape){
+ body.walking>#note{top:calc(10px + env(safe-area-inset-top));bottom:auto;max-width:32vw;font-size:12px}
+ body>dialog.civic[open]:not(:has(#spaceDeck)):has(.cdPacks){max-height:calc(100dvh - 18px - env(safe-area-inset-top) - env(safe-area-inset-bottom))}
+ body>dialog.civic:has(.cdPacks) .cdHead{padding:6px 12px}
+ body>dialog.civic:has(.cdPacks) .cdHead small{display:none}
+ body>dialog.civic:has(.cdPacks) .cdBody{padding:8px 12px;gap:6px}
+ body>dialog.civic .cdItem:has(.cdPacks){padding:9px 12px;gap:6px}
+ body>dialog.civic .cdItem:has(.cdPacks) .cdShipping button{padding:6px}
+}
+@media(max-height:384px) and (min-width:548px){
+ body>dialog.civic .cdItem:has(.cdPacks){grid-template-columns:1fr 1fr;column-gap:18px;align-items:center}
+ .cdItem:has(.cdPacks)>*{grid-column:1/-1}
+ .cdItem:has(.cdPacks)>.cdItemHead{grid-column:1;grid-row:1}
+ .cdItem:has(.cdPacks)>.cdCounter{grid-column:2;grid-row:1}
+}
+
+/* Leave room for the full speed readout and keep controls clear on laptops. */
+@media(pointer:fine) and (min-width:721px) and (max-width:1279px){
+ #streetHud #walkKeys{display:flex;flex-wrap:wrap;justify-content:center;gap:9px 12px;line-height:1.15;box-sizing:border-box;width:max-content;max-width:calc(100vw - 406px);padding:9px 10px}
+ #streetHud #walkKeys>span+span{margin-left:0}
+}
+@media(pointer:fine) and (min-width:721px) and (max-width:980px),(pointer:fine) and (min-width:721px) and (max-height:590px){
+ #streetHud #walkMayor{top:calc(var(--skyline) + 112px);left:var(--gap)}
+ #streetHud #walkRoute{left:var(--gap);top:calc(var(--skyline) + 158px);transform:none}
+}
 
 #dawn{position:fixed;inset:0;display:block;isolation:isolate;z-index:10000000;background:#11172b;color:#f6f6ea;pointer-events:auto;user-select:none;touch-action:none;font-family:system-ui,sans-serif}
 #dawn>svg{position:absolute;width:100%;height:100%;inset:0}
@@ -3094,7 +3223,33 @@ function municipalLife({book,types,graph,network,price,logTx,points,peopleOf,soc
   if(log.at(-1)?.day!==t.day)log.push({day:t.day,paid:0,goods:0,tax:0,wages:0,checks:0,units:[0,0,0,0]})
   return log.at(-1)
  }
- function deliver(t,m,a,i,f,g,mode,from){
+ // Price a whole trip without changing any stock. A terminal can fill
+ // the last crates with imported goods. A well cannot sell terminal fuel.
+ const maxPacks=3
+ const salesTax=(f,gross)=>Math.floor((f.gross+gross)/8)-Math.floor(f.gross/8)
+ function quote(t,m,a,i,g,count,mode){
+  const f=t.properties?.[i],pickup=mode==='pickup'
+  if(!f||!Number.isInteger(g)||!supported(f,g))return {error:'Нет такого товара'}
+  if(!Number.isInteger(count)||count<1||count>maxPacks)return {error:'Проверь количество партий'}
+  if(!pickup&&mode!=='courier')return {error:'Выбери способ доставки'}
+  const vendor=source(t,a,g)
+  if(!vendor||a.gates[i]<0)return {error:'Проверь питание и дорогу до склада'}
+  const qty=pack[g]*count
+  const available=!vendor.local?0:g===3?Math.floor(t.workshop.petrol/5):
+   g===0?t.inv[vendor.i][1]-1:g===1?t.goods[0]-2:t.goods[2]-1
+  const local=Math.max(0,Math.min(count,Math.floor(available)))
+  if(g===3&&vendor.local&&local<count)return {error:'На промысле осталось '+local*5+' л'}
+  const cost=count*wholesale[g]-local,total=cost+(pickup?0:count)
+  const checks=g===3?count:qty,paid=checks*f.price[g]
+  const tax=salesTax(f,paid),wages=f.auto?checks:0
+  const q={vendor,count,qty,total,local,tax,wages,cost,paid,expected:paid-tax-wages-total,rev:f.orderRev||0}
+  if(pickup&&m.cargo)q.error='Сначала отвези груз из багажника'
+  else if(m.cargo?.id===t.id&&m.cargo.to===i&&m.cargo.g===g)q.error='Этот заказ уже в багажнике'
+  else if(stored(f,g)+qty>capacity(t,i,g))q.error='Нет места. Уменьши партию или улучши здание'
+  else if(m.wallet<total)q.error='Не хватает '+(total-m.wallet)+' ◈'
+  return q
+ }
+ function deliver(t,m,a,i,f,g,mode,from,order){
   if(!supported(f,g))return 'Нет такого товара'
   if(mode==='unload'){
    const q=m.cargo
@@ -3102,25 +3257,27 @@ function municipalLife({book,types,graph,network,price,logTx,points,peopleOf,soc
    if(stored(f,g)+q.qty>capacity(t,i,g))return 'Освободи место'
    receive(f,g,q.qty);delete m.cargo;return ''
   }
-  const vendor=source(t,a,g),pickup=mode==='pickup'
-  if(!pickup&&mode!=='courier')return 'Выбери способ доставки'
-  if(!vendor||a.gates[i]<0)return 'Проверь питание и дорогу до склада'
+  const count=order?.count===undefined?1:order.count,pickup=mode==='pickup'
+  const q=quote(t,m,a,i,g,count,mode)
+  if(q.error)return q.error
+  const {vendor,total,qty,local,rev}=q
   if(pickup&&from!==vendor.i)return 'Забери груз у поставщика № '+(vendor.i+1)
-  if(pickup&&m.cargo)return 'Сначала отвези груз из багажника'
-  if(m.cargo?.id===t.id&&m.cargo.to===i&&m.cargo.g===g)return 'Этот заказ уже в багажнике'
-  if(stored(f,g)+pack[g]>capacity(t,i,g))return 'Нет места. Добавь стеллаж или улучши здание'
-  const total=vendor.unit+(pickup?0:1)
-  if(m.wallet<total)return 'Недостаточно личных средств'
-  if(vendor.local){
-   if(g===3)t.workshop.petrol-=pack[g]
-   else if(g===0)t.inv[vendor.i][1]--
-   else t.goods[g===1?0:2]--
-   t.cash+=vendor.unit
-   logTx(t,'trade',vendor.unit,(pickup?'Самовывоз':'Поставка')+' · '+goods[g])
+  // Legacy single orders and the morning standing order have no client
+  // quote. A new receipt must match the latest price and purchase number.
+  if((count>1||order?.rev!==undefined||order?.total!==undefined)&&
+     (order?.rev!==rev||order?.total!==total||from!==vendor.i))return 'Поставка изменилась. Проверь сумму ещё раз'
+  if(local){
+   if(g===3)t.workshop.petrol-=local*pack[g]
+   else if(g===0)t.inv[vendor.i][1]-=local
+   else t.goods[g===1?0:2]-=local
+   const credit=local*vendor.unit
+   t.cash+=credit
+   logTx(t,'trade',credit,(pickup?'Самовывоз':'Поставка')+' · '+goods[g])
   }
-  if(pickup)m.cargo={id:t.id,to:i,g,qty:pack[g],from:vendor.i}
-  else receive(f,g,pack[g])
-  journal(m,t,-total,goods[g]+' × '+pack[g]+(pickup?' · склад':' · доставка'))
+  f.orderRev=rev+1
+  if(pickup)m.cargo={id:t.id,to:i,g,qty,from:vendor.i}
+  else receive(f,g,qty)
+  journal(m,t,-total,goods[g]+' × '+qty+(pickup?' · склад':' · доставка'))
   f.cost+=total;till(t,f).goods+=total
   return ''
  }
@@ -3178,7 +3335,7 @@ function municipalLife({book,types,graph,network,price,logTx,points,peopleOf,soc
  // Both a resident and a visiting player settle through this ledger. There
  // is no second payment on the seller's client or when a till is reopened.
  function recordSale(t,i,f,m,q,fee){
-  const cost=q.bill,tax=Math.floor((f.gross+cost)/8)-Math.floor(f.gross/8)
+  const cost=q.bill,tax=salesTax(f,cost)
   f.stock[q.g]-=q.qty
   f.gross+=cost;f.sales++;m.sales++
   const today=till(t,f)
@@ -3484,7 +3641,7 @@ function municipalLife({book,types,graph,network,price,logTx,points,peopleOf,soc
   }
   if(!trade(kind))return 'Выбери лавку или АЗС'
   if(op==='mayorOrder'){
-   const error=deliver(t,m,a,n,item,k?.g,k?.mode,k?.from)
+   const error=deliver(t,m,a,n,item,k?.g,k?.mode,k?.from,k)
    if(error)return error
   }else if(op==='mayorRepeat'){
    if(t.lots[n][1]<2)return 'Регулярные поставки доступны со второго уровня'
@@ -3518,7 +3675,7 @@ function municipalLife({book,types,graph,network,price,logTx,points,peopleOf,soc
   if(!t.properties)return
   for(const i in t.properties)if(trade(t.properties[i].kind))queue(t,a,+i)
  }
- return {goods,retail,pack,wholesale,work,bagLimit,bagSize,buyAt,profile,story,impact,condition,dent,setupTown,motorist,errand,appearance,personal,buy,suggest,capacity,stored,source,ready,command,day,refresh,book}
+ return {goods,retail,pack,wholesale,work,bagLimit,bagSize,buyAt,profile,story,impact,condition,dent,setupTown,motorist,errand,appearance,personal,buy,suggest,capacity,stored,source,maxPacks,quote,ready,command,day,refresh,book}
 }
 if(typeof module!=='undefined')module.exports=municipalLife
 </script><script data-sim>const Engine=(()=>{
@@ -3577,6 +3734,23 @@ function points(t,n){t.science=(t.science||0)+n;t.xp+=n}
 function price(t,k,l){return Math.ceil(types[k][1]*(l+1)*(kindOf(t.id)===3?1.08:1))}
 function laneCost(t){return Math.ceil(95)}
 function quote(t,k){return Math.max(1,Math.ceil(prices[k]*(1.6-Math.min(90,t.goods[k])/90)))}
+// A consignment occupies warehouse space from the time it is paid for.
+// The receipt also ties a UI click to one buyer, route, day and ledger entry.
+function importOffer(s,t,n,k){
+ if(!Number.isInteger(n)||n===t.id||!s.towns[n]||!Number.isInteger(k)||!goods[k])return null
+ const b=s.towns[n],key=[n,t.id].sort((a,b)=>a-b).join(':')
+ const air=s.air?.[key],line=s.cargo?.[key]?.mode
+ const via=line===2?'sea':air||line===1?'air':line===0?'rail':'road'
+ const qty=5,cost=quote(b,k)*qty,due=t.day+(via==='sea'?3:via==='air'?1:2)
+ const reserved=(t.inbound||[]).reduce((v,p)=>p.k===k?v+(p.qty??qty):v,0)
+ const free=100-t.goods[k]-reserved
+ const reason=!air&&!t.routes?.includes(n)?'Сначала нужна наземная линия или рейс'
+  :free<qty?'На складе свободно '+Math.max(0,free)+' из нужных '+qty
+  :b.goods[k]<qty?'У поставщика меньше '+qty+' ед.'
+  :t.cash<cost?'Не хватает '+(cost-t.cash)+' ◈':''
+ const order={buyer:t.id,from:n,item:k,cost,due,via,seq:t.treasury?.seq||0}
+ return {order,qty,free,reserved,reason}
+}
 function deliver(t,b,s){
 if(t.cash<20)return false
 t.cash-=20;b.cash+=20;t.grants++
@@ -3597,12 +3771,17 @@ if(!Number.isInteger(n)||!s.towns[n]||t.id===n)return 'Выбери другой
 if(t.orders.includes(n))t.orders=t.orders.filter(x=>x!==n);else t.orders.push(n)
 return ''}
 if(op==='trade'){
-if(!Number.isInteger(n)||!s.towns[n]||n===t.id||!Number.isInteger(k)||!goods[k])return 'Проверь направление'
-let b=init(s.towns[n]),air=s.air?.[[n,t.id].sort((a,b)=>a-b).join(':')]
-if(!air&&!t.routes?.includes(n))return 'Сначала нужна наземная линия или рейс'
-let cost=quote(b,k)*5
-if(t.cash<cost||b.goods[k]<5||t.goods[k]+5*(t.inbound||[]).filter(p=>p.k===k).length>95)return 'Не хватает денег, товара или места'
-b.goods[k]-=5;let line=s.cargo?.[[t.id,n].sort((a,b)=>a-b).join(':')];(t.inbound??=[]).push({from:n,k,qty:5,sea:line?.mode===2,due:t.day+(line?.mode===2?3:air||line?.mode===1?1:2)});b.cash+=cost;t.cash-=cost
+ const ticket=k&&typeof k==='object'?k:null
+ if(ticket)k=ticket.item
+ const offer=importOffer(s,t,n,k)
+ if(!offer)return 'Проверь направление'
+ const {order,qty,reason}=offer
+ if(ticket&&Object.keys(order).some(key=>ticket[key]!==order[key]))return 'Заказ устарел. Сверь цену и срок доставки.'
+ if(reason)return reason
+ const b=init(s.towns[n]),{cost,due,via}=order
+ b.goods[k]-=qty
+ ;(t.inbound??=[]).push({from:n,k,qty,sea:via==='sea',due})
+ b.cash+=cost;t.cash-=cost
 logTx(t,'trade',-cost,'Импорт: '+goods[k]);logTx(b,'trade',cost,'Экспорт: '+goods[k])
 if(t.dealDay!==t.day){points(t,4);t.dealDay=t.day}
 return ''}
@@ -6061,7 +6240,7 @@ if(t.cash>24||a.income>0||t.relief===t.day)return 'Резерв доступен
 t.relief=t.day;t.cash+=60;logTx(t,'tax',60,'Резерв бюджета')
 }else return advanced(s,p,t,op,n,k)
 return ''}
-return {life,pipes,municipalLots,padQuote,electricity,gridTransit,wirePlan,tieCost,inheritedLines,coreCapacity,coreRadius,mapRadius,extendWorld,polyFit,hub,railOffer,corridor,streetChapter,fieldLoss,fieldSupply,serviceFit:(t,i)=>graph(t).fit[i]>=.52,streetRequest,canWork,canOpenShop,jobSeeker,workStatus,shopStyles,trait,socialKey,socialTraits,aspirations,tenders,councilTown,councilRound,suppliers,priority,shareReserve,busUpgrade,busOptions,charters,neighbourhoods,blockPlans,districtPreview,homePrice,closed,parcel,strata,densityPlan,mayorAdvice,suggestLot,programmes,mayorPath,cityOrder,expansion,survey,groundMap,navigatorFor,commute,streetGraph,starter,proposal,impact,layout,design,previewFlight,runFlights,flightLive,lunarBody,earthBody,rocketParts:S.PARTS,sfsParts:S.SFS_PARTS,partById:S.PART_BY_ID,compileBlueprint:S.compileBlueprint,rocketPresets:S.PRESETS,orbitInfo:S.orbitInfo,predictEncounter:S.predictEncounter,conicPoints:S.conicPoints,normalizeConfig:S.normalizeConfig,G0:S.G0,AU_M:S.AU_M,SUN:S.SUN,PLANETS:S.PLANETS,BODY_BY_ID:S.BODY_BY_ID,MOON:S.MOON,MARS:S.MARS,EARTH:S.EARTH,CELL_M:S.CELL_M,marsBody:S.marsBody,planetPos:S.planetPos,targetBody:S.targetBody,bodyOf:S.bodyOf,qRot:S.qRot,qConj:S.qConj,computeInertia:S.computeInertia,migrateWorld,COLONY_MODULES,colonyStats,spaceportAllowed,extent,zoneReason,configure,advance,network,link,plan,population,locks,locked,demand,resources,recipe,peopleOf,scales,hiring,tier,capacity,kindOf,districts,price,laneCost,goods,quote,rate,town,resident,rawPower,act,fresh,cities,stats,tasks,ready,types,owner,governor,count}
+return {life,pipes,municipalLots,padQuote,electricity,gridTransit,wirePlan,tieCost,inheritedLines,coreCapacity,coreRadius,mapRadius,extendWorld,polyFit,hub,railOffer,corridor,streetChapter,fieldLoss,fieldSupply,serviceFit:(t,i)=>graph(t).fit[i]>=.52,streetRequest,canWork,canOpenShop,jobSeeker,workStatus,shopStyles,trait,socialKey,socialTraits,aspirations,tenders,councilTown,councilRound,suppliers,priority,shareReserve,busUpgrade,busOptions,charters,neighbourhoods,blockPlans,districtPreview,homePrice,closed,parcel,strata,densityPlan,mayorAdvice,suggestLot,programmes,mayorPath,cityOrder,expansion,survey,groundMap,navigatorFor,commute,streetGraph,starter,proposal,impact,layout,design,previewFlight,runFlights,flightLive,lunarBody,earthBody,rocketParts:S.PARTS,sfsParts:S.SFS_PARTS,partById:S.PART_BY_ID,compileBlueprint:S.compileBlueprint,rocketPresets:S.PRESETS,orbitInfo:S.orbitInfo,predictEncounter:S.predictEncounter,conicPoints:S.conicPoints,normalizeConfig:S.normalizeConfig,G0:S.G0,AU_M:S.AU_M,SUN:S.SUN,PLANETS:S.PLANETS,BODY_BY_ID:S.BODY_BY_ID,MOON:S.MOON,MARS:S.MARS,EARTH:S.EARTH,CELL_M:S.CELL_M,marsBody:S.marsBody,planetPos:S.planetPos,targetBody:S.targetBody,bodyOf:S.bodyOf,qRot:S.qRot,qConj:S.qConj,computeInertia:S.computeInertia,migrateWorld,COLONY_MODULES,colonyStats,spaceportAllowed,extent,zoneReason,configure,advance,network,link,plan,population,locks,locked,demand,resources,recipe,peopleOf,scales,hiring,tier,capacity,kindOf,districts,price,laneCost,goods,quote,importOffer,rate,town,resident,rawPower,act,fresh,cities,stats,tasks,ready,types,owner,governor,count}
 })()
 if(typeof module!=='undefined')module.exports=Engine
 
@@ -6569,7 +6748,8 @@ catch{error='Нет связи с сервером'}finally{
 }}
 else if(x.op){if(x.op==='claim'&&!me())x.seed=crypto.getRandomValues(new Uint32Array(1))[0];error=E.act(s,uid,x);try{localStorage.setItem(key,JSON.stringify(s))}catch{note('Сохранение недоступно')}}
 if(!error&&(online||x.op)){Regional.sync();GridDesk.sync()}
-if(error){if(dlg.open){dlg.querySelector('.warning')?.remove();let msg=document.createElement('p');msg.className='warning';msg.style.color='#ffd389';msg.textContent=error;dlg.prepend(msg);dlg.scrollTop=0}else note(error);return false}return true}
+if(dlg.open&&(online||x.op))$('#tradeStatus,#colonyStats')?.sync?.(x.op)
+if(error){if(dlg.open){dlg.querySelector(':scope > .warning')?.remove();let msg=document.createElement('p');msg.className='warning';msg.style.color='#ffd389';msg.textContent=error;dlg.prepend(msg);dlg.scrollTop=0}else note(error);return false}return true}
 async function act(op,n,k){let target=id,wasUpgrade=op==='build'&&cur().lots[n]?.[0]>0;if(await send({op,n,k,id:target})&&id===target){if(op==='build'||op==='remove'||op==='convert_park'||op==='relocate_pad'){rebuild(['build','convert_park'].includes(op)?n:-1,wasUpgrade);note(wasUpgrade?'Здание улучшено!':op==='convert_park'?'Парк обновлён!':op==='relocate_pad'?'Космоцентр перенесён':op==='build'?'Строительство завершено':'Участок освобождён')}if(['feeder','gridTie','grid'].includes(op)&&!Rooms.active)rebuild();if(typeof WorldAudio!=='undefined'&&!['mayorDrive','mayorServe','mayorShift'].includes(op))WorldAudio.play(op==='mayorFuel'?'gas':op==='mayorOrder'?'crate':op==='mayorFlat'?'door':op==='pipe'||op==='feeder'?'switch':op==='remove'?'remove':(wasUpgrade||op==='convert_park')?'upgrade':op==='build'?'build':op==='road'||op==='avenue'?'road':op==='colony'?'build':'click');if(typeof MayorOnboarding!=='undefined')MayorOnboarding.update();panel();return true}return false}
 const stems='Авре Нор Соль Аст Эв Лир Кал Вель Ор Рив Мар Сел Тал Оке Фьор Ив Лун Эль Кас Вей Ам Сар Нео Ар'.split(' '),ends='лия ия она ена ория идия аль ис вия'.split(' ')
 function nation(i){return stems[i%24]+ends[Math.floor(i/24)]}
@@ -18434,6 +18614,21 @@ function streetFoley(ctx,master){
   const side=-(impact?.x||0)*.00076
   const strength=clip(Math.abs(impact?.km||0)/105,0,1)
   switch(k){
+   case 'horn':{
+    const t=ctx.currentTime
+    // Offset the two diaphragms slightly. Keep the sound on the car bus.
+    for(const hz of [405,512]){
+     const start=t+(hz===405?0:.016),o=ctx.createOscillator(),g=ctx.createGain(),filter=ctx.createBiquadFilter()
+     o.type='sawtooth';o.frequency.setValueAtTime(hz*.948,start)
+     o.frequency.linearRampToValueAtTime(hz,start+.028);o.frequency.linearRampToValueAtTime(hz*.99,start+.22)
+     filter.type='lowpass';filter.frequency.value=1930
+     g.gain.setValueAtTime(.00001,start);g.gain.linearRampToValueAtTime(.083,start+.016)
+     g.gain.linearRampToValueAtTime(.069,start+.164);g.gain.exponentialRampToValueAtTime(.00001,start+.252)
+     o.connect(filter);filter.connect(g);g.connect(buses.car);o.start(start);o.stop(start+.26)
+    }
+    burst(1220,.032,.067,0,0,'bandpass',.94,buses.car)
+    break
+   }
    case 'starter':one('ignition',.32,.078,1,buses.car);break
    case 'cab':
     if(!autoCut('open',.49,-.47,1.04))burst(600,.14,.105,0,-.46,'bandpass',.81,buses.car)
@@ -31773,10 +31968,17 @@ function streetDistrict(d){
  function walkable(x,z,car){
   const r=shoulders+.012
   if(!inside(x,z)||walls(x,z,r)||car&&nearCar(x,z,car,r))return false
-  return pavement(x,z,.026)||waterGap(d,x,z,.18)>.081
+  if(pavement(x,z,.026)||waterGap(d,x,z,.18)>.081)return true
+  // Over water, the raised sidewalk still carries pedestrians. Stay
+  // inside the physical walking limit and only use the rendered curb.
+  return pavement(x,z,.126)&&contact(x,z).kind==='curb'
  }
  function foot(x,z,car,old){
-  if(!inside(x,z)&&(!old||!neighbour(x,z))||walls(x,z,shoulders)||busy(x,z,margin,old))return false
+  return standingSpace(x,z,car,old)&&!busy(x,z,margin,old)
+ }
+ // The exact standing clearance, independent of this frame's moving actors.
+ function standingSpace(x,z,car,old){
+  if(!inside(x,z)&&(!old||!neighbour(x,z))||walls(x,z,shoulders))return false
   if(car&&nearCar(x,z,car,shoulders,old))return false
   return pavement(x,z,.14)||waterGap(d,x,z,.18)>.048
  }
@@ -31958,7 +32160,7 @@ function streetDistrict(d){
   for(const p of [...roads.map(r=>r.a),V(),...d.lots.map(p=>p.v)])if(foot(p.x,p.z))
    return {car:null,player:{x:p.x,z:p.z,yaw:0,pitch:-.07},span:0}
  }
- return {radius:R,roads,mainCount,sites,fixtures,benches,start,near,floor,tread,traffic,changed,wheel,foot,walkable,pavement,glide,onCrossing,inside,neighbour,contact,barrier,walls,paved,terrain}
+ return {radius:R,roads,mainCount,sites,fixtures,benches,start,near,floor,tread,traffic,changed,wheel,foot,standingSpace,walkable,pavement,glide,onCrossing,inside,neighbour,contact,barrier,walls,paved,terrain}
 }
 // A single rear lens, with guides in the district's physical coordinates.
 // +X is vehicle left. The live canvas is mirrored in rear view, the HUD
@@ -32113,16 +32315,16 @@ const ShoreTrip=(()=>{
  // Bound both the search and the work per animation frame. The heuristic
  // uses the real water profile, not the centreline or the town centroid.
  const directions=[[1,0],[0,1],[-1,0],[0,-1],[1,1],[-1,1],[-1,-1],[1,-1]]
- function* walk(tile,d,p,car,goal){
-  if(!tile.lake&&!tile.waterSegments?.length)return
-  const step=.134,origin={x:p.x,z:p.z},heap=[],visited=new Map()
+ function* walk(tile,d,p,car,goal,step=.134){
+  if(!goal&&!tile.lake&&!tile.waterSegments?.length)return
+  const origin={x:p.x,z:p.z},heap=[],visited=new Map()
   function put(i,j,from,cost){
    const key=i*65536+j,old=visited.get(key)
    if(old&&old.cost<=cost+.00001)return
    const x=origin.x+i*step,z=origin.z+j*step
    const v={i,j,x,z,from,cost,key}
    if(from&&!clear(d,from,v,car))return
-   v.gap=waterGap(tile,x,z,Infinity)
+   v.gap=goal?0:waterGap(tile,x,z,Infinity)
    // The lake's shore coordinate is normalised by the short radius.
    // Its gradient on the long axis can be too small for a useful search.
    const estimate=goal?distance(v,goal):tile.lake&&!tile.waterSegments?.length?
@@ -32312,8 +32514,8 @@ const ShoreTrip=(()=>{
  // cars and buildings. The batch is absent until a trip is requested.
  let signs
  function render(parent,l){
-  const t=l?.shore
-  if(!t?.path?.length||l.transition||l.parking||l.lookingBack||Rooms.active){
+  const t=l?.shore||l?.guidance,path=t?.lane||t?.path
+  if(!path?.length||l.transition||l.parking||l.lookingBack||Rooms.active){
    if(signs)signs.visible=false
    return
   }
@@ -32325,16 +32527,17 @@ const ShoreTrip=(()=>{
    signs=new T.Mesh(geo,mat);signs.name='shoreTrail';signs.renderOrder=13
    signs.frustumCulled=false;parent.add(signs)
   }
+  signs.material.color.setHex(l.shore?0x77fff4:0xffcf66)
   const attr=signs.geometry.attributes.position,unit=StreetUnits.local(l.driving?.64:.31)
   let n=0,from=l.driving?l.car:l.player
   const pitch=StreetUnits.local(l.driving?7:2.7)
   let run=0,tail=from
-  for(const q of t.path){run+=distance(tail,q);tail=q}
+  for(const q of path){run+=distance(tail,q);tail=q}
   // Keep arrows at fixed intervals from the destination instead of
   // dragging the whole strip along with the player's feet.
   let skip=run%pitch
   if(skip<pitch*.6)skip+=pitch
-  for(const q of t.path){
+  for(const q of path){
    const len=distance(from,q)
    while(skip<len&&n<60){
     const u=(q.x-from.x)/len,v=(q.z-from.z)/len
@@ -32387,6 +32590,283 @@ const ShoreTrip=(()=>{
   const read=pending;pending=null;read()
  }
  return {town,walk,clear,finish,update,draw,render,postcard,afterFrame}
+})()
+// Local first-person directions. Nothing in this file owns a shipment,
+// moves an actor or mutates the road graph. Rebuild only the active leg.
+const Wayfinder=(()=>{
+ const dist=(a,b)=>Math.hypot(b.x-a.x,b.z-a.z)
+ const bearing=(a,b)=>Math.atan2(b.x-a.x,b.z-a.z)
+ const wrap=x=>Math.atan2(Math.sin(x),Math.cos(x))
+ const metres=d=>Math.round(d*StreetUnits.metres)
+ const signs={
+  straight:['Прямо','M12 21V4m-7 7 7-7 7 7'],
+  left:['Налево','M18 21v-7q0-5-5-5H4m6-6L4 9l6 6'],
+  right:['Направо','M6 21v-7q0-5 5-5h9m-6-6 6 6-6 6'],
+  back:['Цель позади','M18 21V10a6 6 0 0 0-12 0v8m-4-4 4 5 5-5'],
+  end:['На месте','M6 21V4m0 1c6-5 7 4 14-1v10c-7 5-8-4-14 1'],
+  car:['К машине','M3 11l3-7h12l3 7v7H3ZM3 11h18M6 14h2m8 0h2M6 18v2m12-2v2'],
+  walk:['Пешком','M15 4a1.5 1.5 0 1 1-3 0 1.5 1.5 0 1 1 3 0ZM5 12l3-4 5-1 2 5 4 1M12 8l-2 6 5 2 1 5m-6-7-2 5-4 2'],
+  lost:['Нет пути','M12 8v5m0 3v.4M2 20l10-17 10 17Z']
+ }
+ // Scene +X is left. Sample the polyline several metres either side of
+ // a vertex so a row of short fillets gives one useful instruction.
+ function turn(path,p,drive){
+  const reach=StreetUnits.local(drive?6:2.5),step=StreetUnits.local(drive?.5:.23)
+  const points=[drive?path[0]:p],length=[0]
+  if(!points[0])return {key:'end'}
+  for(const q of path){
+   const len=dist(points.at(-1),q)
+   if(len<step)continue
+   points.push(q);length.push(length.at(-1)+len)
+  }
+  if(points.length<2)return {key:'end'}
+  function toward(i,dir){
+   let j=i+dir
+   while(j>0&&j<points.length-1&&Math.abs(length[j]-length[i])<reach)j+=dir
+   return dir>0?bearing(points[i],points[j]):bearing(points[j],points[i])
+  }
+  const front=wrap(toward(0,1)-p.yaw)
+  if(Math.abs(front)>2.32)return {key:'back'}
+  const side=a=>a>0?'left':'right'
+  if(Math.abs(front)>.69)return {key:side(front)}
+  for(let i=1;i<points.length-1;i++){
+   const lead=metres(length[i])
+   if(lead>(drive?100:34))break
+   const angle=wrap(toward(i,1)-toward(i,-1))
+   if(Math.abs(angle)<(drive?.55:.78))continue
+   if(lead<=(drive?4:1)&&Math.abs(wrap(toward(i,1)-p.yaw))<.38)continue
+   return {key:Math.abs(angle)>2.55?'back':side(angle),lead}
+  }
+  return {key:'straight'}
+ }
+ function arrival(t,key,title,active=false){
+  t.key=key;t.title=title;t.active=active
+ }
+ function cue(t,p){
+  const {key,lead}=turn(t.path,p,t.drive)
+  const suffix=lead>(t.drive?4:1)?' · '+lead+' м':''
+  arrival(t,key,signs[key][0]+suffix)
+ }
+ // Tangential offset follows the right-hand lane, and tapers at a bend.
+ // Keep the original route (including edge references) for the map.
+ function lane(path){
+  let prev,way=[]
+  for(let i=1;i<path.length;i++){
+   const a=path[i-1],b=path[i],len=dist(a,b)
+   if(len<.001)continue
+   const dx=(b.x-a.x)/len,dz=(b.z-a.z)/len
+   const off=Math.min(.133,(a.e||b.e)?.half*.43||.133)
+   const x=-dz*off,z=dx*off
+   if(prev){
+    prev.x+=(x-(prev.x-a.x))*.5;prev.z+=(z-(prev.z-a.z))*.5
+   }else way.push({x:a.x+x,z:a.z+z})
+   way.push(prev={x:b.x+x,z:b.z+z})
+  }
+  return way
+ }
+ function doorstep(l,goal,radius=4){
+  const d=l.district,p=l.player,car=l.car
+  const open=q=>d.walkable(q.x,q.z,car)
+  if(open(goal))return goal
+  const start=bearing(goal,p)
+  for(let n=1;n<=radius;n++)for(const k of [0,1,-1,2,-2,3,-3,4]){
+   const a=start+Math.PI*k/4,r=StreetUnits.local(n)
+   const q={x:goal.x+r*Math.sin(a),z:goal.z+r*Math.cos(a)}
+   if(open(q))return q
+  }
+ }
+ function entrance(l,i,v){
+  const gate=Rooms.approach(l,i)
+  if(!gate)return {goal:doorstep(l,v,13),marker:v}
+  const goal=gate.spot&&l.district.walkable(gate.spot.x,gate.spot.z,l.car)?gate.spot:doorstep(l,gate.origin,5)
+  return {goal,marker:gate.origin,door:true}
+ }
+ // A river can force an initial detour away from the goal. Use the
+ // connected streets to identify crossings, then plan the approaches on
+ // foot. Every segment still has to clear the player's actual obstacles.
+ function* crossing(l,p,goal){
+  const {d,district,car}=l
+  const len=dist(p,goal)
+  if(!d.bridges?.length||len<1.1)return
+  const wet=(x,z)=>waterGap(d,x,z)<.03
+  let blocked=false
+  for(let i=.11;i<len;i+=.22){
+   const x=p.x+(goal.x-p.x)*i/len,z=p.z+(goal.z-p.z)*i/len
+   if(wet(x,z)&&!district.pavement(x,z,.14)){blocked=true;break}
+  }
+  if(!blocked)return
+  const path=MayorDesk.roadGuide(district,goal)(p)?.path
+  if(!path)return
+  const stops=[]
+  for(let j=1;j<path.length;j++){
+   const a=path[j-1],b=path[j],span=dist(a,b)
+   if(span<.15)continue
+   const dx=(b.x-a.x)/span,dz=(b.z-a.z)/span
+   let lo,hi
+   for(let s=.07;s<span;s+=.14)if(wet(a.x+dx*s,a.z+dz*s)){
+    lo??=s;hi=s
+   }
+   if(lo==null)continue
+   const mid=(lo+hi)*.5,x=a.x+dx*mid,z=a.z+dz*mid
+   const road=district.near(x,z)?.r
+   if(!road)continue
+   // Prefer a pavement on the same side throughout a crossing. Piers
+   // occasionally take up part of it, so never force a point into one.
+   const point=k=>({x:x+dz*k,z:z-dx*k})
+   const off=road.half+Math.min(.08,d.step*.032)
+   const cost=q=>dist(stops.at(-1)||p,q)+dist(q,goal)
+   const best=[point(off),point(-off)].sort((a,b)=>cost(a)-cost(b))
+   const next=best.find(q=>district.walkable(q.x,q.z,car))
+   if(next)stops.push(next)
+   if(stops.length>8)return
+  }
+  if(!stops.length)return
+  const route=[p]
+  for(const b of [...stops,goal]){
+   const a=route.at(-1)
+   if(dist(a,b)<.03)continue
+   const part=yield* ShoreTrip.walk(d,district,a,car,b,dist(a,b)<6?.077:.134)
+   if(!part)return
+   route.push(...part.slice(1))
+  }
+  return route
+ }
+ function* walkTo(l,p,goal){
+  const start={x:p.x,z:p.z}
+  const via=yield* crossing(l,start,goal)
+  if(via)return via
+  return yield* ShoreTrip.walk(l.d,l.district,start,l.car,goal)
+ }
+ function walking(l,t,p){
+  const d=l.district,goal=t.goal
+  const gap=goal?dist(p,goal):Infinity
+  const near=dist(p,t.marker)
+  if(t.board&&near<StreetUnits.local(4.725)||!t.board&&
+    (t.door?Rooms.near(l)?.index===t.index||gap<StreetUnits.local(.8):gap<StreetUnits.local(2.7))){
+   t.path=null;t.work=null;t.metres=0
+   if(t.board)arrival(t,'car','За руль',true)
+   else if(!t.door)arrival(t,'end','На месте',true)
+   else if(Rooms.near(l)?.index===t.index)arrival(t,'end','У входа',true)
+   else arrival(t,wrap(bearing(p,t.marker)-p.yaw)>0?'left':'right','К двери')
+   return
+  }
+  if(!goal){
+   t.path=null;t.metres=null
+   arrival(t,'lost',t.board?'Нет машины':'Нет прохода')
+   return
+  }
+  if(t.failed&&dist(p,t.failed)<.34)return
+  if(!t.path&&!t.work){
+   t.failed=null;t.metres=null;t.fine=false;t.next=0
+   t.work=walkTo(l,p,goal)
+   arrival(t,'walk','Ищу проход…')
+  }
+  if(t.work){
+   const end=performance.now()+1.6
+   do{
+    const r=t.work.next()
+    if(!r.done)continue
+    if(!r.value&&!t.fine){
+     t.fine=true;t.work=ShoreTrip.walk(l.d,d,p,l.car,goal,.083)
+     return
+    }
+    t.work=null
+    if(!r.value){
+     t.failed={x:p.x,z:p.z};arrival(t,'lost','Нет прохода')
+     return
+    }
+    t.path=r.value;t.next=0;break
+   }while(performance.now()<end)
+   if(t.work)return
+  }
+  if(t.next>l.elapsed)return
+  const path=t.path
+  while(path.length>1&&dist(p,path[1])<1.48&&ShoreTrip.clear(d,p,path[1],l.car))path.shift()
+  if(dist(p,path[0])>1.67||!ShoreTrip.clear(d,p,path[0],l.car)){
+   t.path=null;t.metres=null;arrival(t,'walk','Ищу проход…');return
+  }
+  let tail=p,total=0
+  for(const q of path){total+=dist(tail,q);tail=q}
+  t.metres=Math.max(1,metres(total))
+  cue(t,p);t.next=l.elapsed+.123
+ }
+ // The nearest road projection can be further from a pump than the
+ // service radius. Test a short fan of traversable steering arcs, with
+ // actual car clearance. A blocked forecourt gets a bearing only.
+ function forecourt(l,t,p,radius){
+  const d=l.district,goal=t.marker
+  const direct=dist(p,goal)
+  const angle=wrap(bearing(p,goal)-p.yaw)
+  const fallback=Math.abs(angle)>2.32?'back':Math.abs(angle)<.48?'straight':angle>0?'left':'right'
+  let best=Infinity,way,key
+  const dx=StreetUnits.local(.72),range=StreetUnits.local(radius-.56)
+  if(direct<range+StreetUnits.local(16)){
+   for(const turn of [0,.06,-.06,.12,-.12,.18,-.18]){
+    let {x,z,yaw}=p
+    const line=[]
+    for(let i=1;i<=23;i++){
+     const theta=turn*.72
+     x+=dx*Math.sin(yaw+theta*.5);z+=dx*Math.cos(yaw+theta*.5)
+     yaw+=theta
+     if(!d.wheel(x,z,yaw))break
+     line.push({x,z})
+     const score=i+Math.abs(turn)*16
+     if(score>=best)break
+     if(dist({x,z},goal)>range||d.onCrossing(x,z))continue
+     way=line;best=score;key=turn===0?'straight':turn>0?'left':'right'
+     break
+    }
+   }
+  }
+  t.metres=way?Math.ceil(way.length*.72):metres(direct)
+  t.path=way;t.approach=true
+  arrival(t,key||fallback,radius===12?'К колонке':t.kind==='pickup'?'К складу':'К разгрузке')
+ }
+ function driving(l,t,p,road,range,inRange){
+  if(t.next>l.elapsed)return
+  t.next=l.elapsed+.121
+  t.path=null;t.lane=null;t.metres=null;t.approach=false
+  const stop=Math.abs(l.speed||0)<StreetUnits.local(.65)
+  const appear=()=>arrival(t,stop?'end':'car',stop?(t.pin?'Дальше пешком':'На месте'):'Остановись',stop)
+  if(inRange){appear();return}
+  const route=road()
+  if(!route){arrival(t,'lost','Нет дороги');return}
+  const path=route.path,a=path[0],b=path.at(-1)
+  const left=route.metres-metres(b.off)
+  if(t.pin&&left<9){appear();return}
+  t.metres=route.metres
+  if(!t.pin&&left-metres(a.off)<14&&dist(p,t.marker)<StreetUnits.local(range+17)){
+   forecourt(l,t,p,range)
+   return
+  }
+  if(a.off>a.e.half+.205){
+   const diff=wrap(bearing(p,a)-p.yaw)
+   arrival(t,Math.abs(diff)>2.32?'back':Math.abs(diff)<.43?'straight':diff>0?'left':'right','К дороге')
+   return
+  }
+  if(left<5&&!t.pin){forecourt(l,t,p,range);return}
+  t.path=path;t.lane=lane(path)
+  cue(t,p)
+ }
+ function advance(l,dest,road,range,inRange){
+  if(!dest||!l.ready||l.transition||l.shore||Rooms.active){l.guidance=null;return}
+  const {q,v}=dest,drive=l.driving,p=drive?l.car:l.player
+  const board=!drive&&q.kind!=='pin'&&!inRange
+  let t=l.guidance
+  if(!t||t.map!==l.district||t.drive!==drive||t.kind!==q.kind||t.index!==q.i||t.board!==board){
+   t=l.guidance={index:q.i,kind:q.kind,drive,board,map:l.district,next:0,pin:q.kind==='pin',marker:v}
+   if(board){
+    const c=l.car||l.parked?.hull
+    if(c){t.marker=c;t.goal=doorstep(l,c)}
+   }else if(!drive&&t.pin)Object.assign(t,entrance(l,q.i,v))
+   l.hudAt=null;l.mapTime=-1
+  }
+  if(drive)driving(l,t,p,road,range,inRange)
+  else if(!board&&!t.pin){
+   t.path=null;t.metres=0;arrival(t,'end','На месте',true)
+  }else walking(l,t,p)
+ }
+ return {advance,turn,signs}
 })()
 // World-space sky for the perspective camera. Solar elevation follows the
 // same observer as the clock, shadows and map. No backdrop image or network.
@@ -33725,7 +34205,7 @@ const StreetPlay=(()=>{
    if(innerWidth>innerHeight)hideRotation()
   })
  }
- const carUser={identity:'local-tour',l:form.l,w:form.w,speed:0},walker={pedestrian:true,w:.115/factor,l:.115/factor}
+ const carUser={identity:'local-tour',streetDriver:true,l:form.l,w:form.w,speed:0},walker={pedestrian:true,w:.115/factor,l:.115/factor}
  const heading=y=>V(Math.sin(y),0,Math.cos(y)),left=y=>V(Math.cos(y),0,-Math.sin(y))
  // A single intent for every entry point, including the city panel, routes
  // and business cards. A rejected request still allows button-free look.
@@ -33813,7 +34293,8 @@ const StreetPlay=(()=>{
    <button id="walkLeave">К карте <span class="kb">Esc</span></button>
    <button id="walkReset" title="Вернуться к машине">К старту <span class="kb">R</span></button>
    <canvas id="walkMap" width="336" height="336" role="button" tabindex="0" aria-label="Масштаб карты улиц" title="Масштаб карты · M"></canvas>
-   <div id="walkSpeed" hidden>
+   <div id="walkSpeed" hidden role="button" tabindex="0" title="Подать сигнал · H" aria-label="Подать сигнал">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h5l7-5v16l-7-5H3Zm15 0q3 3 0 6m2-9q5 6 0 12"/></svg>
     <b>D</b><strong>0</strong><span>км/ч</span><small></small>
     <div id="walkRev" aria-hidden="true"><i></i></div>
    </div>
@@ -33850,6 +34331,7 @@ const StreetPlay=(()=>{
    map.setAttribute('aria-label',live.wideMap?'Приблизить карту улиц':'Отдалить карту улиц')
   }
   $('#walkLeave').onclick=close;$('#walkReset').onclick=()=>Rooms.active?Rooms.leave():reset();$('#walkCam').onclick=()=>{if(Rooms.active)return Rooms.lift();toggleCamera()};$('#walkAct').onclick=action
+  $('#walkSpeed').onclick=horn
   $('#walkHealth').onclick=()=>{if(live?.ready)MayorDesk.car()}
   FullView.install($('#walkScreen'))
   const jumpButton=$('#walkJump')
@@ -33928,6 +34410,10 @@ const StreetPlay=(()=>{
    if(dlg.open){if(e.type==='keyup')keys.delete(e.code);return}
    if(e.altKey){unlock();return}
    e.stopImmediatePropagation()
+   if(e.target===$('#walkSpeed')&&(e.code==='Enter'||e.code==='Space')){
+    if(e.type==='keydown'&&!e.repeat)horn()
+    e.preventDefault();return
+   }
    if(e.target===map&&(e.code==='Enter'||!live.driving&&e.code==='Space')){
     if(e.type==='keydown'&&!e.repeat)map.click()
     e.preventDefault();return
@@ -33939,11 +34425,15 @@ const StreetPlay=(()=>{
    keys.add(e.code)
    if(e.code==='Space'&&!live.driving)jump()
    if(e.code==='KeyB'&&$('#roomPanel').hidden){MayorDesk.main();return}
-   if(e.code==='KeyY'&&!Rooms.active&&!$('#walkRoute').hidden){$('#walkRoute').click();return}
+   if(e.code==='KeyY'&&!Rooms.active){
+    if($('#walkRoute').hidden)MayorDesk.places()
+    else $('#walkRoute').click()
+    return
+   }
    if(e.code==='Tab'){if(wantsMouse)unlock();else capture();return}
    if(e.code==='Escape'){if(wantsMouse)unlock();else Rooms.active?Rooms.back():close()}
    if(Rooms.active&&e.code==='KeyL')Rooms.light()
-   if(Rooms.active&&e.code==='KeyH')Rooms.lift()
+   if(e.code==='KeyH')Rooms.active?Rooms.lift():horn()
    if(e.code==='KeyE'||e.code==='KeyF')action()
    if(e.code==='KeyR')reset()
    if(e.code==='KeyM')map.click()
@@ -33953,10 +34443,28 @@ const StreetPlay=(()=>{
    if(e.code==='KeyC')centerView()
   }
   window.addEventListener('keydown',keyboard,true);window.addEventListener('keyup',keyboard,true)
-  window.addEventListener('blur',()=>{if(wantsMouse)unlock();else release()})
-  document.addEventListener('visibilitychange',()=>{if(document.hidden)release()})
+  // Restore only on the click that returns to this walk. Esc, focus loss
+  // and a cursor deliberately freed with Tab must leave the browser free.
+  const resume=e=>{
+   if(live?.returnFrom!==e.currentTarget||dlg.open||!$('#roomPanel').hidden)return
+   live.returnFrom=null
+   if(e.isTrusted&&(!e.detail||(lastPointer||e.pointerType)==='mouse'))capture()
+  }
+  dlg.addEventListener('click',resume)
+  $('#roomPanel').addEventListener('click',resume)
+  dlg.addEventListener('cancel',()=>{if(live)live.returnFrom=null})
+  window.addEventListener('blur',unlock)
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)unlock()})
  }
  function resetEdge(){lastX=lastY=null;edgeTurn=0}
+ function horn(){
+  const s=live
+  if(!s?.ready||!s.driving||s.transition||dlg.open||s.hornUntil>s.elapsed)return
+  s.hornUntil=s.elapsed+.78
+  if(Math.abs(s.speed)<.05)s.askUntil=s.hornUntil
+  WorldAudio.play('horn')
+  $('#walkSpeed').blur()
+ }
  function centerView(){
   if(!live?.driving||live.transition)return
   if(live.parking){stopReverse(live);live.manualRear=true}
@@ -33990,7 +34498,13 @@ const StreetPlay=(()=>{
   if(document.pointerLockElement===look||!look.requestPointerLock)return
   try{look.requestPointerLock()?.catch(()=>{})}catch{}
  }
+ function pauseFor(panel){
+  const restore=wantsMouse
+  unlock()
+  if(live&&restore)live.returnFrom=panel
+ }
  function unlock(){
+  if(live)live.returnFrom=null
   mouseMode(false)
   if(document.pointerLockElement===look)document.exitPointerLock?.()
   if(live)release()
@@ -34006,11 +34520,14 @@ const StreetPlay=(()=>{
   const l=live,b=l?.measure
   if(!b?.running)return
   if(document.hidden||dlg.open||!l.ready||Rooms.active){b.last=null;return}
-  const previous=b.last
-  b.last=ms
-  if(previous==null||ms<=previous)return
-  const delta=ms-previous
-  b.frames.push(delta);b.elapsed+=delta
+  // Quantise absolute DOM timestamps to microseconds before subtraction.
+  // A 15 s run can otherwise end at 14999.999999999998 and count an extra frame.
+  const now=Math.round(ms*1000),previous=b.last
+  if(previous!=null&&now<=previous)return
+  b.last=now
+  if(previous==null)return
+  const us=now-previous
+  b.frames.push(us/1000);b.elapsed=(Math.round(b.elapsed*1000)+us)/1000
   if(b.elapsed<15000)return
   const frames=b.frames.sort((a,b)=>a-b)
   l.measure={running:false,fps:Math.round(1000*frames.length/b.elapsed),
@@ -34038,6 +34555,7 @@ const StreetPlay=(()=>{
   if(tool)endTool()
   if(dlg.open)dlg.close()
   Departures.reset()
+  $('#note').hidden=true
   const before={id,normal:center.clone(),right:right.clone(),bearing,goal,zoom,auto,side:side.hidden,fog:scene.fog,openingSelection,dpr:renderer.getPixelRatio()}
   if(destination&&destination!==currentCell){
    before.cell=currentCell
@@ -34094,6 +34612,7 @@ const StreetPlay=(()=>{
   const slot=s.district.start()
   if(!slot){close();note('Здесь нет свободного места для прогулки');return}
   if(s.shore)s.shore={id:s.id}
+  s.guidance=s.guide=null;s.askUntil=s.hornUntil=0
   stopReverse(s);release()
   Object.assign(s,slot,{speed:0,steer:0,forward:0,strafe:0,steps:0,glance:0,seatPitch:0,driving:false,
    chase:false,manualRear:false,lastTap:null,jump:null,onCar:false,nextRub:0,nextImpact:0,hitFlash:0,damage:MayorDesk.wear,landing:0,transition:null,travel:0,mileage:0,until:0,mapTime:-1,ready:true})
@@ -34263,7 +34782,8 @@ const StreetPlay=(()=>{
  function refresh(){
   const s=live,drive=s.driving
   map.hidden=$('#walkKeys').hidden=false
-  const hints=drive?[['WS','газ и реверс'],['AD','руль'],['Пробел','тормоз'],['V','камера'],['C','прямо'],['N','окна']]:[['WASD','идти'],['Shift','бежать'],['Пробел','прыжок'],['B','мэр']]
+  const hints=drive?[['WS','газ и реверс'],['AD','руль'],['Пробел','тормоз'],['V','камера'],['C','прямо'],['N','окна'],['H','сигнал']]:[['WASD','идти'],['Shift','бежать'],['Пробел','прыжок'],['B','мэр']]
+  if(!Rooms.active)hints.push(['Y','маршрут'])
   hints.push(['Tab','<span id="mouseHint">'+(wantsMouse?'освободить мышь':'вернуть обзор')+'</span>'])
   $('#walkKeys').innerHTML=hints.map(([k,t])=>'<span><kbd>'+k+'</kbd> '+t+'</span>').join('')
   $('#walkAct').innerHTML='<span class="kb">E · </span>'+(drive?'Выйти':'За руль')
@@ -34650,6 +35170,7 @@ const StreetPlay=(()=>{
    p.f=heading(yaw).transformDirection(basis);p.r=left(yaw).transformDirection(basis)
    u.pose=p;occupy(u,p)
   }
+  carUser.requesting=!!(s.driving&&!s.transition&&s.askUntil>s.elapsed)
   if(s.car){carUser.speed=Math.abs(s.speed);put(carUser,vehicle.root.position,(s.drawCar||s.car).yaw)}
   else if(s.parked&&vehicle.root.visible){
    carUser.speed=0;put(carUser,vehicle.root.position,s.parked.car.yaw,s.parked.matrix)
@@ -34767,9 +35288,10 @@ const StreetPlay=(()=>{
   if(edgeTurn&&wantsMouse&&!document.pointerLockElement&&!document.hidden&&!s.transition&&!dlg.open&&$('#roomPanel').hidden)
    turnLook(edgeTurn*Math.min(.075,dt),0,1)
   if(s.shore&&!Rooms.active&&!s.transition&&!dlg.open)ShoreTrip.update(s)
+  else if(!dlg.open&&s.ready)MayorDesk.directions(s)
   if(s.hudAt==null||s.elapsed-s.hudAt>.15||s.hudAt>s.elapsed){s.hudAt=s.elapsed;MayorDesk.hud(s)}
   if(Rooms.active){
-   if(s.shore)ShoreTrip.render(rig,null)
+   ShoreTrip.render(rig,null)
    s.elapsed+=dt;Rooms.step(s,dt,pressed)
    if(Rooms.active)return
   }
@@ -34809,7 +35331,7 @@ const StreetPlay=(()=>{
   }
   aim(s,dt)
  }
- return {install,open,shore,measure,sampleFrame,visit,close,unlock,primeRig,inspectCar:(canvas,hit)=>vehicle.inspect(canvas,hit),eye,localEye,projectWorld,step,reserve,get state(){return live}}
+ return {install,open,shore,measure,sampleFrame,visit,close,unlock,pauseFor,primeRig,inspectCar:(canvas,hit)=>vehicle.inspect(canvas,hit),eye,localEye,projectWorld,step,reserve,get state(){return live}}
 })()
 
 // Details in true metres relative to the operable door. All pieces join
@@ -36260,7 +36782,7 @@ function roomHost(K,client=null){
   const phrases={
    garden:['Здесь можно выбрать свет для оранжереи.','У правой клумбы три варианта подсветки.'],
    gallery:['У скульптуры слева есть кнопка пуска.','В архиве можно почитать записи о городе.'],
-   cafe:k===11?['На кассе можно посмотреть городские поставки.','Свежие фрукты на прилавке у окна.']:['Кофемашина свободна. Чашка уже на месте.','Забери кофе, когда закончится подача.'],
+   cafe:k===11?['На кассе можно посмотреть городские поставки.','Нужна работа? Разбери поставку у фруктов.']:['Кофемашина свободна. Чашка уже на месте.','Забери кофе, когда закончится подача.'],
    office:['На экране есть свежая сводка города.','За столом можно сесть и сменить сводку.'],
    lobby:['Рад'+(female?'а':'')+' видеть тебя в городе '+nameOf(r.id)+'!','Лестница справа от входа. Можно выбрать этаж на панели.'],
    transit:['Подойди к табло, там есть справочная.','Хочешь узнать про маршруты?'],
@@ -36688,6 +37210,20 @@ const Tenant=(()=>{
  // customer enters. A checkout is never triggered from a render tick.
  // Navigation is baked only for the currently occupied sales floor. Fine
  // samples within each 1.48 m cell let a customer pass another person.
+ // Players can walk right up to the customer's solid outline. If they
+ // enter our larger walking buffer, allow a step out (including along a
+ // tangent), never a step in. Test the swept segment, not only its end.
+ function spaceToPass(a,dx,dz,p,gap){
+  const x=a.x-p.x,z=a.z-p.z,v=x*dx+z*dz
+  if(v>=-1e-10){
+   // A rounded rectangular footprint is a little wider at the corners.
+   const u=Math.sign(x)*Math.max(0,Math.abs(x)-.186)
+   const w=Math.sign(z)*Math.max(0,Math.abs(z)-.168)
+   return x*x+z*z>=gap*gap||u*dx+w*dz>=-1e-10
+  }
+  const f=Math.min(1,-v/(dx*dx+dz*dz))
+  return (x+dx*f)**2+(z+dz*f)**2>=gap*gap
+ }
  function aisles(K){
   const {width:W,depth:Z,custom:q}=K.spec
   const step=U/4,cols=q.w*4+1,rows=q.h*4+1,nodes=[],radius=.221
@@ -36702,9 +37238,10 @@ const Tenant=(()=>{
   }
   function clear(a,b,p){
    const dx=b.x-a.x,dz=b.z-a.z,n=Math.max(1,Math.ceil(Math.hypot(dx,dz)/.084))
+   if(p&&!spaceToPass(a,dx,dz,p,.545))return false
    for(let j=1;j<=n;j++){
     const x=a.x+dx*j/n,z=a.z+dz*j/n
-    if(!free(x,z)||p&&(x-p.x)**2+(z-p.z)**2<.545**2)return false
+    if(!free(x,z))return false
    }
    return true
   }
@@ -36718,6 +37255,20 @@ const Tenant=(()=>{
     if(prev&&clear(prev,node)){node.edges.push(prev);prev.edges.push(node)}
    }
    refs.set(num,node);nodes.push(node)
+  }
+  // Suggest a cashier position only when it can be reached from the
+  // door on this particular edited floor. Never mark the far side of a wall.
+  const reg=K.register,door={x:0,z:Z-.394},open=new Set()
+  for(const n of nodes)if(n.x*n.x+(n.z-door.z)**2<.62**2&&clear(door,n))open.add(n)
+  let nearest=Infinity
+  for(const n of open){
+   for(const v of n.edges)open.add(v)
+   const x=reg.x-n.x,z=reg.z-n.z,h=reg.turn*half
+   const depth=x*Math.sin(h)+z*Math.cos(h),side=x*Math.cos(h)-z*Math.sin(h)
+   if(depth<.72||depth>1.45||Math.abs(side)>.48)continue
+   const score=(depth-1.075)**2+side*side
+   if(score>=nearest||!clear(n,{x:reg.x-x*.61/depth,z:reg.z-z*.61/depth}))continue
+   nearest=score;K.clerkPoint={x:n.x,z:n.z}
   }
   function route(actor,goal,p){
    const queue=[],walked=new Map(),target=goal.turn!=null
@@ -36813,7 +37364,7 @@ const Tenant=(()=>{
      const dist=Math.min(len,1.43*Math.min(.07,dt))
      if(len>.016){
       const nx=actor.x+dist*x/len,nz=actor.z+dist*z/len
-      if((nx-p.x)**2+(nz-p.z)**2<.536**2){path=[];next=t+.26}
+      if(!spaceToPass(actor,nx-actor.x,nz-actor.z,p,.536)){path=[];next=t+.26}
       else{actor.x=nx;actor.z=nz;travel+=dist;actor.moving=1;turn(x,z)}
      }else if(path.shift()&&!path.length){
       if(row.phase==='leave'){hide();key=null;retry=t+.56;return}
@@ -37099,7 +37650,8 @@ const RoomPlans=(()=>{
   const bias=[0,.616,-.496,.43,-.643,.566][layout]
   // Keep a 21 cm reveal outside each door jamb even when upper-floor
   // tenants add one or two wings to the shortest structural grid.
-  const wing=layout>=4&&rightEdge-cx>5.34
+  // A market needs a sight line from the entrance to the till.
+  const wing=layout>=4&&rightEdge-cx>5.34&&!(k===11&&level===1)
   const roomMargin=wing?Math.min(1,(rightEdge-cx-5.23)/.67):Math.min(1,Math.max(0,(rightEdge-cx-4.51)/.72))
   const divider=cx+bias*roomMargin
   const wingLeft=Math.min(-width+3.78,divider-1.884),wingRight=Math.max(rightEdge-3.94,divider+1.884)
@@ -37330,8 +37882,12 @@ const RoomPlans=(()=>{
    for(let i=-3;i<=3;i++)box('#adb5ba',X+span*i/7,H-.13,(z+Z)*.5,.027,.017,run,'steel',false)
   }
   if(stairs)staircase(K,F,wall,slab)
-  F.pendant(X-1.146,(z+Z)*.5-.173,true)
-  F.pendant(X+2.295,(z+Z)*.5+.085,false,8.06)
+  if(spec.k===11&&level===1){
+   for(const side of [-1,1])F.pendant(X+side*.871,(z+Z)*.5-.536,true)
+  }else{
+   F.pendant(X-1.146,(z+Z)*.5-.173,true)
+   F.pendant(X+2.295,(z+Z)*.5+.085,false,8.06)
+  }
   F.pendant(X-(R-X)*.5,z-1.708,false,7.14)
   F.pendant(X+(R-X)*.5,z-1.656,false,7.32)
   F.clock(D,1.934,z+.083)
@@ -37526,6 +38082,79 @@ const RoomPlans=(()=>{
    },2.175,'blossom')
   }
  }
+ // Keep both ends of the centre aisle clear, including the recessed entry.
+ // All the crates share the floor's instancing batches. Only the two fabric
+ // labels need their own textures. A stall and its uprights use one collider.
+ function market(K,F){
+  const {spec,theme:t,box,part,ball,action,sign}=K
+  const {cx,hall,depth,rightEdge,address}=spec
+  const z=hall+(depth-hall)*.575,offset=Math.max(2.173,(rightEdge-cx)*.292)
+  for(const side of [-1,1]){
+   const x=cx+side*offset,fruit=side<0,trim=fruit?'#376554':'#9d462f'
+   F.table(x,z,1.914,.889,.786)
+   for(const end of [-1,1]){
+    box(t.oak,x+end*.861,1.55,z-.289,.064,1.572,.064,'oak')
+    box(t.wood,x,.424,z+end*.384,1.751,.531,.043,'oak')
+    box(t.oak,x,.687,z+end*.393,1.799,.075,.064,'oak')
+    box(t.wood,x+end*.867,.424,z,.052,.527,.752,'oak')
+   }
+   for(let j=0;j<11;j++){
+    const u=x+(j-5)*.186,c=j%2?t.milk:trim
+    part('box',c,u,2.285,z,.186,.052,1.037,.196,0,0,'linen')
+    box(c,u,2.106,z+.506,.186,.174,.038,'linen')
+   }
+   // Keep the names below the sight line and away from the top HUD.
+   box(t.oak,x,.439,z+.417,1.155,.323,.039,'oak')
+   sign(x,.439,z+.439,1.118,.289,0,fruit?'Фрукты':'Выпечка',trim,'#fff1d0')
+   for(const a of [-1,1])for(const b of [-1,1])ball(t.gold,x+a*.522,.439+b*.102,z+.441,.03,.03,.017)
+   for(let j=-1;j<=1;j++){
+    const u=x+.594*j
+    box(t.oak,u,.822,z,.565,.071,.725,'oak')
+    for(const b of [-1,1]){
+     box(t.wood,u,.907,z+b*.347,.565,.102,.026,'oak')
+     box(t.wood,u+b*.269,.907,z,.026,.104,.671,'oak')
+    }
+    if(fruit){
+     const color=['#b8312b','#abc54e','#ed8627'][j+1]
+     for(let row=-1;row<=1;row++)for(let i=-1;i<=1;i++){
+      const v=u+i*.149,w=z+row*.179
+      part('leaf',color,v,.942,w,.153,.169,.156,0,.321*row,0)
+      if(i===j||row===-i)part('leaf','#516c28',v+.031,1.019,w,.082,.025,.047,0,row,.45)
+     }
+     for(const b of [-1,1])part('leaf',color,u+.071*b,1.055,z-.088*b,.15,.168,.151,0,0,0)
+    }else{
+     for(const b of [-1,1]){
+      const v=u+b*.126
+      ball(j===1?'#ac5c32':'#d38b42',v,.962,z,.24,.226,.599)
+      for(let i=-1;i<=1;i++)part('leaf','#f1bd70',v,1.063-.015*i*i,z+.132*i,.142,.025,.043,0,-.424,0)
+     }
+    }
+   }
+   if(fruit){
+    action(x,1.038,z+.391,E.life.work[11][0],()=>MayorDesk.job(address),1.677,'job')
+   }else{
+    action(x,1.038,z+.391,'Узнать условия поставки',r=>{
+     const town=cur(),life=E.life
+     // Unclaimed towns have no player warehouse inventory or price yet.
+     if(!town.roads){
+      const depot=town.lots.findIndex(([k])=>k===12)
+      return r.read('Хлеб для магазина',[
+       depot<0?'Для закупок нужно построить грузовой терминал.':E.types[12][0]+' № '+(depot+1),
+       'Партия хлеба · '+life.pack[0]+' шт.',
+       'Прими город, чтобы узнать цену и заказать хлеб для лавки.'
+      ])
+     }
+     const v=life.source(town,E.stats(town,s),0)
+     r.read('Хлеб для магазина',v?[
+      E.types[town.lots[v.i][0]][0]+' № '+(v.i+1)+' · '+(v.local?'местный хлеб':'привозной хлеб'),
+      'Самовывоз · '+life.pack[0]+' шт. за '+v.unit+' ◈',
+      'С доставкой · '+(v.unit+1)+' ◈ за партию',
+      'Свой магазин → «Закупка и цены»'
+     ]:['Для поставок нужен склад с дорогой и электричеством.'])
+    },1.677,'paper')
+   }
+  }
+ }
  function fit(K,F){
   const {spec,theme:t,action,box,soft,part,rod,ball,tube,sign,obstacle,animated,ticks}=K
   const {width:W,depth:Z,hall:z,cx:X,rightEdge:R,k,kind,level,seed,stairs}=spec
@@ -37623,19 +38252,20 @@ const RoomPlans=(()=>{
     for(let j=0;j<5;j++)for(let n=0;n<3;n++){
      const u=xl+(j-2)*.363,v=z+2.081+.223*(n-1)
      if(k===11){
-      for(let m=0;m<3;m++)ball(j%3===0?'#b54730':j%3===1?'#bfcd61':'#e9a044',u+.099*(m-1),.832,v,.131,.138,.143)
+      for(let m=0;m<3;m++)part('leaf',j%3===0?'#b54730':j%3===1?'#bfcd61':'#e9a044',u+.099*(m-1),.832,v,.131,.138,.143)
      }else ball(n%2?t.sun:'#c37843',u,.844,v,.309,.157,.173,0,.063)
     }
     action(xl,1.093,z+2.44,k===11?'Посмотреть поставки':'Посмотреть рецепт',s=>s.read(k===11?'Снабжение':'Хлеб на закваске',k===11?news().slice(3):['Мука  ·  500 г','Вода  ·  350 мл','Закваска  ·  100 г','Соль  ·  10 г']),1.893,'paper')
    }
    if(k!==11)service()
    else{
+    market(K,F)
     F.shelves(xr,z+.274,2.618,2.234,1)
     F.cabinet(xr,z+2.133,2.48,.948,.737)
-    const till=F.board(xr-.474,1.29,z+2.217,.794,'SOL',n=>n%2?news().slice(3):[city,'Открыто'],'screen')
-    soft(t.ink,xr-.474,1.001,z+2.217,.663,.099,.333)
-    for(let j=0;j<4;j++)F.cup(xr+.438+j*.132,.959,z+2.211,F.pick())
-    action(xr-.447,1.311,z+2.46,'Проверить поставки',()=>till.next(),1.784,'screen')
+    const till=F.board(xr+.618,1.29,z+2.217,.794,'SOL',n=>n%2?news().slice(3):[city,'Открыто'],'screen')
+    soft(t.ink,xr+.618,1.001,z+2.217,.663,.099,.333)
+    for(let j=0;j<4;j++)F.cup(xr-.992+j*.132,.959,z+2.211,F.pick())
+    action(xr+.618,1.311,z+2.46,'Проверить поставки',()=>till.next(),1.784,'screen')
    }
    rearBreak();F.shelves(b,back-.319,2.64,2.044,k===18?2:1)
    F.cabinet(b+.649,back+1.617,1.484,.861,.784)
@@ -37775,6 +38405,10 @@ const Rooms=(()=>{
    list.push({site,index,lot,k:lot.k,origin,front,right})
   }
   s.gates={works,count:works.length,district:s.district,list};return list
+ }
+ function approach(s,index){
+  const g=gates(s).find(g=>g.index===index)
+  if(g)return {origin:g.origin,spot:threshold(s,g)}
  }
  function near(s){
   if(!s?.ready||s.driving||s.jump||s.transition||s.crossing||active)return null
@@ -38006,11 +38640,14 @@ const Rooms=(()=>{
   ui.hud.classList.remove('inside')
   ui.panel.hidden=true;ui.content.replaceChildren()
   ui.light.hidden=ui.cam.hidden=true
+  ui.cam.innerHTML='Камера <span class="kb">V</span>'
+  r.s.hudMinute=null
   ui.reset.innerHTML='К старту <span class="kb">R</span>';ui.reset.title='Вернуться к машине'
   ui.leave.innerHTML='К карте <span class="kb">Esc</span>'
   ui.town.textContent=nameOf(r.s.id);ui.time.textContent=''
   ui.map.setAttribute('aria-label','Масштаб карты улиц');ui.map.title='Масштаб карты · M'
   ui.place.textContent=''
+  ui.place.classList.remove('shopTask')
   ui.act.dataset.prompt=''
   renderer.shadowMap.needsUpdate=true
   host.release();host.refresh()
@@ -38142,7 +38779,7 @@ const Rooms=(()=>{
   read(title+' · '+nameOf(r.id),lines.length?lines:['Сейчас нет активных маршрутов'])
  }
  function panel(title){
-  StreetPlay.unlock()
+  if(ui.panel.hidden)StreetPlay.pauseFor(ui.panel)
   ui.panel.classList.remove('blueprint');ui.content.replaceChildren()
   ui.heading.textContent=title;ui.panel.hidden=false;ui.content.scrollTop=0
   host.release();active.p.forward=active.p.strafe=0
@@ -38293,6 +38930,32 @@ const Rooms=(()=>{
   const p=r.sitting||r.p
   return r.rooms.find(a=>p.x>=a.x0&&p.x<=a.x1&&p.z>=a.y0&&p.z<=a.y1)||r.rooms.at(-1)
  }
+ // The counter, shelf and hatch already know their interactive positions.
+ // Only the owner gets a work marker. Never add targets to the simulation.
+ function shopTask(r){
+  if(!r.spec.custom||r.sitting||!r.K.register)return
+  const f=cur().properties?.[r.g.index]
+  if(f?.owner!==uid)return
+  const sale=!!(f.open&&f.queue?.length&&!f.auto&&r.spec.powered)
+  const role=r.parcel?'stock':sale?'till':f.byHand&&f.boxed?.some(Boolean)?'box':''
+  if(!role)return
+  const p=r.p
+  let o,closest=Infinity
+  for(const q of r.K.points)if(q.role===role){
+   const d=(q.x-p.x)**2+(q.z-p.z)**2
+   if(d<closest){o=q;closest=d}
+  }
+  if(!o)return
+  const desk=role==='till'&&r.K.clerkPoint
+  const atDesk=desk&&Math.hypot(desk.x-p.x,desk.z-p.z)<.55
+  const marker=desk&&!atDesk?desk:o
+  const x=marker.x-p.x,z=marker.z-p.z
+  const dir=Math.round((p.yaw-Math.atan2(x,z))*4/pi)
+  const name=role==='box'?'Коробки':role==='stock'?'Стеллаж':desk&&!atDesk?'За кассу':'Касса'
+  const ready=r.target===o&&marker===o
+  return {marker,name,caption:ready?role==='till'?'Касса · '+f.queue.length+' в очереди':name+' · рядом':
+   '↑↗→↘↓↙←↖'[dir&7]+' '+name+' · '+Math.max(1,Math.round(Math.hypot(x,z)))+' м'}
+ }
  function floorMap(){
   const r=active
   if(!r)return
@@ -38314,14 +38977,22 @@ const Rooms=(()=>{
   const foot=document.createElement('div')
   foot.className='planMarks'
   foot.innerHTML='<span>Вы здесь</span><span>Действие</span><span>'+(r.level===1?'Выход':'Лифт')+'</span>'
+  const job=shopTask(r)
+  if(job){
+   const marker=document.createElement('span')
+   marker.className='shopTask';marker.textContent=job.name
+   foot.lastElementChild.before(marker)
+  }
   ui.content.append(note,canvas,legend,foot)
-  hudMap(r,canvas)
+  hudMap(r,canvas,job)
  }
- function hudMap(r,canvas=ui.map){
+ function hudMap(r,canvas=ui.map,job=shopTask(r)){
   const large=canvas!==ui.map,c=canvas.getContext('2d'),w=canvas.width,here=locate(r)
   if(!large){
-   const title=here.name+'  ·  '+r.spec.area+' м²'
-   if(ui.place.textContent!==title)ui.place.textContent=title
+   const title=job?.caption||here.name+'  ·  '+r.spec.area+' м²'
+   if(ui.place.textContent!==title){
+    ui.place.textContent=title;ui.place.classList.toggle('shopTask',!!job)
+   }
   }
   const spec=r.spec,{depth:Z,width:W,mid,rightEdge:R,returnZ:back,foot}=spec
   const factor=(w-43)/(2*Math.max(W,Z))
@@ -38350,6 +39021,12 @@ const Rooms=(()=>{
    c.beginPath();c.arc(x,y,.435,0,pi*2);c.fillStyle=here===place?'#9df1d8':'#e1efee';c.fill()
    c.fillStyle='#102d3b';c.font='bold .52px system-ui';c.textAlign='center';c.textBaseline='middle';c.fillText(i+1,x,y)
   })
+  if(job){
+   const {x,z}=job.marker
+   c.beginPath();c.arc(x,z,Math.max(.28,w*.055/factor),0,2*pi)
+   c.strokeStyle='#192e3e';c.lineWidth=w*.042/factor;c.stroke()
+   c.strokeStyle='#ffcf73';c.lineWidth=w*.024/factor;c.stroke()
+  }
   c.translate(p.x,p.z);c.rotate(-p.yaw)
   c.fillStyle='#a3ffe224';c.beginPath();c.moveTo(0,0);c.arc(0,0,2.18,.929,2.213);c.fill()
   c.beginPath();c.moveTo(0,.45);c.lineTo(-.293,-.218);c.lineTo(0,-.111);c.lineTo(.293,-.218)
@@ -38417,7 +39094,7 @@ const Rooms=(()=>{
   $('#roomClose').onclick=closePanel
   ui.panel.onclick=e=>{if(e.target===ui.panel)closePanel()}
  }
- return {supply,refreshGuest,floorMap,install,near,request,advance,teardown,leave,aim,back,light,lift,jump,action,step,draw,canStand,nearby,get active(){return active}}
+ return {supply,refreshGuest,floorMap,install,near,approach,request,advance,teardown,leave,aim,back,light,lift,jump,action,step,draw,canStand,nearby,get active(){return active}}
 })()
 // The mayor's notebook. All changes go through E.act, including offline play.
 // A route is only a local hint. Paid cargo is part of the saved world.
@@ -38485,7 +39162,7 @@ const MayorDesk=(()=>{
   const was=dlg.scrollTop
   if(!first)dlg.scrollTop=0
   dirtyEdit=false;openId=id
-  StreetPlay.unlock()
+  if(first)StreetPlay.pauseFor(dlg)
   dlg.classList.add('civic');dlg.replaceChildren()
   dlg.setAttribute('aria-labelledby','civicTitle')
   const head=node(dlg,'cdHead')
@@ -38520,7 +39197,11 @@ const MayorDesk=(()=>{
    ok=await act(op,n,k)
   }finally{if(pendingTicket===token)pendingTicket=-1}
   if(!ok)return false
-  if(token===serial&&dlg.open&&typeof after==='function')after()
+  if(token===serial&&dlg.open){
+   const balance=dlg.querySelector('.cdPurse')
+   if(balance&&purse())balance.textContent=money(purse().wallet)
+   if(typeof after==='function')after()
+  }
   return true
  }
  const hairTone=v=>['#502d20','#2a252a','#ae6941','#483a34','#b99468','#332523','#2f2521','#747670'][v]
@@ -38565,6 +39246,27 @@ const MayorDesk=(()=>{
    a.disabled=i===id
   }
  }
+ // The map card folds away when the city dashboard is visible. Offer
+ // the same next action in the notebook, without advancing a sale.
+ function firstSale(a){
+  const m=purse()
+  if(!m||m.sales||!(m.firstStop||m.firstShop)||!own())return
+  const t=cur(),list=Object.keys(t.properties||{}).map(Number).filter(i=>owner(i)&&business(t.properties[i].kind))
+  const i=list.find(k=>t.properties[k].queue?.length)??list[0]
+  if(i==null)return
+  const f=t.properties[i],tag=addr(i)
+  const offer=(text,cta,run)=>({step:2,total:4,title:'Шаг 2/4 · Первая продажа',text:tag+'. '+text,cta,run})
+  if(m.cargo||task?.kind==='pickup')return offer('Продолжи поставку. Разгрузись у своего здания.','К поставке',main)
+  if(!f.open)return offer('Открой точку для покупателей.','Открыть управление',()=>property(i))
+  if(a&&!life.ready(t,a,i))return offer('Проверь дорогу и питание.','К подключению',()=>property(i))
+  if(f.queue?.length)return offer('Покупатель уже ждёт. Прими оплату и проверь чек.','Открыть кассу',()=>register(i))
+  if(f.boxed?.some(Boolean))return offer('Возьми коробку у синего табло возле двери. Кольцо на плане покажет стеллаж.','К коробкам',()=>toBoxes(i))
+  if(!f.stock?.some(Boolean)){
+   if(a&&!life.source(t,a,f.kind===34?3:0))return offer('Для поставок нужен работающий склад.','К поставщикам',trades)
+   return offer('Выбери '+(f.kind===34?'5 л бензина':'партию хлеба')+'. Курьер привезёт сразу, забрать на машине дешевле.','Выбрать товар',()=>supply(i))
+  }
+  return offer('Проверь свет и цены. По утрам приходят новые покупатели.','Проверить точку',()=>property(i))
+ }
  function main(){
   if(!own()||!purse())return accept()
   const m=purse(),t=cur(),story=life.story(me()),a=E.stats(t,s)
@@ -38580,10 +39282,21 @@ const MayorDesk=(()=>{
    atLot(b,spot,a)
   }
   if(m.cargo||task?.kind==='pickup')delivery(b)
+  else{
+   const tip=firstSale(a)
+   if(tip)line(b,'meter','Первая продажа · '+tip.cta,tip.text,tip.run,'','firstSale')
+  }
   if(life.bagSize(m))line(b,'bag','Угостить соседей','Продукты из лавки',()=>gifts(),life.bagSize(m)+' / '+life.bagLimit,'bag')
   group(b,'Сегодня')
+  if(StreetPlay.state?.ready&&!Rooms.active)line(b,'pin','Навигатор','Рядом, работа, отдых и мои адреса',places,'Y','places')
   line(b,'job','Найти работу',m.worked===(s.epoch||0)?'Смена оплачена · новая завтра':'Выбери место и выполни заказ',jobs,'','jobs')
-  line(b,'trade','Открыть своё дело','Лавка, заправка и поставщики',trades,'','openTrade')
+  const shops=Object.entries(t.properties||{}).filter(([,f])=>f.owner===uid&&business(f.kind))
+  if(shops.length){
+   const waiting=shops.reduce((n,[,f])=>n+f.queue.length,0)
+   const dry=shops.filter(([,f])=>!f.stock.some(Boolean)).length
+   const detail=waiting?'В очереди · '+waiting:dry?'Пустые точки · '+dry:'Запасы, цены и отчёт'
+   line(b,'trade',shops.length===1?addr(+shops[0][0]):'Мои предприятия',detail,trades,'','openTrade')
+  }else line(b,'trade','Открыть своё дело','Лавка, заправка и поставщики',trades,'','openTrade')
   line(b,'home','Купить и обустроить','Квартира или собственный участок',homes)
   const fuel=m.fuel.toFixed(1)+' л'
   line(b,'car','Моя машина',(m.odometer/1000||0).toFixed(1)+' км · '+(m.cargo?life.goods[m.cargo.g]+' в багажнике':'Багажник пуст'),car,fuel,'car')
@@ -38744,13 +39457,18 @@ const MayorDesk=(()=>{
   if(revisit&&cur().lots[i][0])StreetPlay.visit(i)
   after()
  }
- function locate(b,i,txt='Войти в здание'){
+ function toBoxes(i){
+  if(here(i)){dlg.close();return}
+  if(StreetPlay.state)return route(i)
+  dlg.close();StreetPlay.visit(i)
+ }
+ function locate(b,i,txt='Войти в здание',primary=true){
   if(here(i))return
   if(StreetPlay.state){
    tap(b,icon('pin')+'Отметить на мини-карте',()=>route(i),'cdSoft','pin')
   }else{
    const r=node(b,'cdPair')
-   tap(r,icon('key')+txt,()=>{dlg.close();StreetPlay.visit(i)},'cdPrimary','visit')
+   tap(r,icon('key')+txt,()=>{dlg.close();StreetPlay.visit(i)},primary?'cdPrimary':'cdSoft','visit')
    tap(r,icon('pin')+'На карте',()=>showLot(i),'','map')
   }
  }
@@ -38786,16 +39504,18 @@ const MayorDesk=(()=>{
   const t=cur(),f=t.properties[i],k=f.kind,l=t.lots[i][1],a=E.stats(t,s),trade=business(k)
   const b=shell(addr(i),trade?1:2,trade?trades:homes),again=()=>property(i)
   power(b,i,a,again)
+  const crates=trade&&f.byHand&&f.boxed?.some(Boolean)
   if(trade){
    const result=f.gross-Math.floor(f.gross/8)-f.cost
    line(b,'chart','Отчёт по кассе',f.sales+' '+(f.sales%10===1&&f.sales%100!==11?'чек':f.sales%10>=2&&f.sales%10<=4&&(f.sales%100<12||f.sales%100>14)?'чека':'чеков')+' · за всё время',()=>report(i),sign(result),'report')
    if(purse().cargo||task?.kind==='pickup')delivery(b)
    const row=node(b,'cdPair')
-   tap(row,icon('meter')+'Касса · '+f.queue.length,()=>register(i),'cdPrimary','checkout')
-   tap(row,'Закупка и цены',()=>supply(i),'cdSoft','stock')
-   const q=f.queue[0]
-   let msg=!f.open?'Закрыто':!life.ready(t,a,i)?'Нет питания или дороги':!f.stock.some(Boolean)?f.boxed?.some(Boolean)?'Коробки у входа. Возьми товар у синего табло и отнеси к стеллажу.':'Полки пусты. Закажи первую партию.':!q?'Пока нет заказов. Проверь цены или дождись утра.':esc(residentName(E.peopleOf(t)[q.n]))+' · '+life.goods[q.g]+' · '+money(q.bill)
+   const q=f.queue[0],empty=!q&&!crates&&!f.stock.some(Boolean)
+   tap(row,icon('meter')+'Касса · '+f.queue.length,()=>register(i),q?'cdPrimary':'cdSoft','checkout')
+   tap(row,'Закупка и цены',()=>supply(i),empty?'cdPrimary':'cdSoft','stock')
+   let msg=!f.open?'Закрыто':!life.ready(t,a,i)?'Нет питания или дороги':!f.stock.some(Boolean)?f.boxed?.some(Boolean)?'Коробки у входа. Возьми товар у синего табло и отнеси к стеллажу.':f.kind===34?'Резервуар пуст. Закажи бензин.':'Полки пусты. Закажи первую партию.':!q?'Пока нет заказов. Проверь цены или дождись утра.':esc(residentName(E.peopleOf(t)[q.n]))+' · '+life.goods[q.g]+' · '+money(q.bill)
    hint(b,msg)
+   if(crates&&!q)tap(b,icon('bag')+(here(i)?'К коробкам':'Выложить товар'),()=>toBoxes(i),'cdPrimary','toCrates')
    const status=node(b,'cdPair')
    for(const [field,action,label] of [['open','mayorOpen',f.open?'Открыто':'Закрыто'],['auto','mayorAuto',f.auto?'Нанят кассир':'Лично на кассе']]){
     const el=tap(status,'<i class="cdDot"></i>'+label,()=>post(action,i,!f[field],again),f[field]?'on':'',field)
@@ -38803,7 +39523,7 @@ const MayorDesk=(()=>{
    }
    hint(b,f.auto?'Кассир обслужит утреннюю очередь за 1 ◈ с чека.':'Обслуживай посетителей по одному или найми кассира.')
   }else facts(b,[['Площадь',Math.round(f.plan.w*f.plan.h*book.unit**2)+' м²'],['Мебель',f.plan.items.length],['Уровень',l]])
-  locate(b,i)
+  locate(b,i,'Войти в здание',!trade)
   line(b,'grid','План и мебель',k===1?'Отделка и обстановка':'Стены, размеры и обстановка',()=>design(i),'','design')
   line(b,'pipe','Коммуникации',a.utilities.service.map((q,j)=>q.served[i]?E.pipes.names[j]:'').filter(Boolean).join(' · ')||'Посмотреть подземные сети',()=>pipes(0,i))
   if(k!==1){
@@ -38942,9 +39662,15 @@ const MayorDesk=(()=>{
    tap(control,'Дальше · '+(page+1)+' / '+pages+' →',()=>go(page+1),'cdSoft','moreGuests').disabled=page===pages-1
   }
  }
- function supply(i){
-  const t=cur(),a=E.stats(t,s),f=t.properties[i],again=()=>supply(i)
+ function supply(i,counts=[],receipt=null){
+  const t=cur(),a=E.stats(t,s),f=t.properties[i],again=()=>supply(i,counts)
   const b=shell('Товары и цены',null,()=>property(i),addr(i))
+  if(receipt){
+   const {qty,g,cost}=receipt
+   const info=life.goods[g]+' · '+qty+(g===3?' л':' шт.')+' за '+money(cost)
+   const hand=f.byHand&&g!==3
+   line(b,hand?'bag':'meter',hand?'К коробкам у входа':f.queue.length?'К кассе · '+f.queue.length:'Поставка принята',info,()=>hand?toBoxes(i):register(i),'','arrived')
+  }
   if(purse().cargo||task?.kind==='pickup')delivery(b)
   if(f.kind===33){
    const toggle=node(b,'cdPair')
@@ -38952,7 +39678,7 @@ const MayorDesk=(()=>{
     const el=tap(toggle,label,()=>post('mayorPacking',i,hand,again),!!f.byHand===hand?'on':'',hand?'manual':'automatic')
     el.setAttribute('aria-pressed',String(!!f.byHand===hand))
    }
-   if(f.byHand)hint(b,'Возьми коробку у синего табло справа от двери. Подойди к стеллажу и нажми «Выложить». Автовыкладка сразу разберёт все коробки.')
+   if(f.byHand)hint(b,'Повернись к двери. Слева на стене синее табло. Возьми там коробку и отнеси к стеллажу. Кольцо на плане покажет путь.')
   }
   for(const g of f.kind===33?[0,1,2]:[3]){
    const price=f.price[g],src=life.source(t,a,g),stock=life.stored(f,g),cap=life.capacity(t,i,g)
@@ -38968,13 +39694,48 @@ const MayorDesk=(()=>{
     if(v<0)node(counter,'',money(price),'b')
    }
    if(src){
-    hint(item,addr(src.i)+' · '+pack+u+(src.local?' · местный товар':' · привозной'))
-    const r=node(item,'cdPair')
-    const order=tap(r,'Курьер · '+money(src.unit+1),()=>post('mayorOrder',i,{g,mode:'courier'},again),'cdPrimary','order'+g)
-    const pickup=tap(r,'Забрать · '+money(src.unit),()=>route(src.i,'pickup',{to:i,g}),'','pickup'+g)
-    const q=purse().cargo
-    order.disabled=stock+pack>cap||!!(q&&q.to===i&&q.id===id&&q.g===g)
-    pickup.disabled=order.disabled||!!q
+    const select=node(item,'cdPacks')
+    select.setAttribute('role','group');select.setAttribute('aria-label','Партия · '+life.goods[g])
+    const options=[]
+    for(let n=1;n<=life.maxPacks;n++){
+     const label=n*pack+u
+     const option=tap(select,label,()=>{counts[g]=n;draw()},'','pack'+g+'x'+n)
+     option.setAttribute('aria-label',life.goods[g]+' · '+label)
+     options.push(option)
+    }
+    const origin=node(item,'cdVendor')
+    const totals=node(item,'cdEstimate')
+    const ways=node(item,'cdPair cdShipping')
+    function draw(){
+     const count=counts[g]||1
+     const send=life.quote(t,purse(),a,i,g,count,'courier')
+     const take=life.quote(t,purse(),a,i,g,count,'pickup')
+     options.forEach((el,j)=>el.setAttribute('aria-pressed',String(j+1===count)))
+     origin.textContent=addr(src.i)+(send.vendor?' · '+(!send.local?'привозной':send.local===count?'местный':'часть местная'):'')
+     totals.replaceChildren();ways.replaceChildren()
+     if(!send.vendor||send.error&&take.error){
+      totals.textContent=take.error||send.error
+      totals.classList.add('negative')
+      return
+     }
+     totals.classList.remove('negative')
+     totals.innerHTML='<span>Если продать всё</span><b>'+money(send.paid)+'</b><span>Налог</span><b>'+money(send.tax)+'</b>'+(send.wages?'<span>Кассир</span><b>'+money(send.wages)+'</b>':'')
+     for(const [q,mode] of [[send,'courier'],[take,'pickup']]){
+      const ship=mode==='courier'
+      const title=ship?'Курьер':'Забрать'
+      const gain=q.error||('Итог '+sign(q.expected))
+      const params={g,count,from:q.vendor.i,total:q.total,rev:q.rev,mode}
+      const order=tap(ways,'<span>'+title+' · '+money(q.total)+'</span><small>'+esc(gain)+'</small>',()=>{
+       if(!ship)return route(q.vendor.i,'pickup',{to:i,g,count,quoted:q.total})
+       post('mayorOrder',i,params,()=>{counts[g]=1;supply(i,counts,{qty:q.qty,g,cost:q.total})})
+      },ship?'cdPrimary':'cdSoft',(ship?'order':'pickup')+g)
+      order.disabled=!!q.error
+      order.classList.toggle('negative',!q.error&&q.expected<0)
+      order.setAttribute('aria-label',title+' · '+money(q.total))
+      order.title=q.error||'После закупки, налога и оплаты кассира при полной продаже по текущей цене'
+     }
+    }
+    draw()
    }else hint(item,g===3?'Нужен склад или нефтепромысел с бензином.':'Нужен работающий склад. Проверь дорогу и питание.')
    if(t.lots[i][1]>=2){
     const on=!!(f.repeat&(1<<g))
@@ -38983,9 +39744,10 @@ const MayorDesk=(()=>{
     el.setAttribute('aria-label','Автозаказ · '+life.goods[g])
    }
   }
+  hint(b,'Итог показывает, сколько останется после закупки, налога и оплаты кассира, если продать всю партию по этой цене. Спрос и бензин для поездки считаются отдельно.')
   hint(b,t.lots[i][1]<2?'Со второго уровня можно включить регулярную доставку каждого товара.':'Автозаказ привозит одну партию в день при остатке до половины партии. Только в открытое заведение. В кошельке останется минимум 10 ◈.')
   if(f.byHand&&f.boxed?.some(Boolean))locate(b,i,'Выложить товар')
-  if(!life.source(t,a,0))buildOption(b,12,'Склад для поставок')
+  if(!life.source(t,a,0)&&!t.lots.some(([k])=>k===12))buildOption(b,12,'Склад для поставок')
   tap(b,'Перейти к кассе',()=>register(i),'cdSoft','cashier')
   if(f.kind===33&&here(i))tap(b,icon('bag')+'Взять с полки',()=>shopping(i),'cdSoft','personal')
   if(f.withdrawn)hint(b,'Взято для себя · '+f.withdrawn+' шт. без продажи')
@@ -39004,13 +39766,14 @@ const MayorDesk=(()=>{
   if(await act('mayorServe',i,q.key)){
    WorldAudio.play('till')
    if(live)live.waiting=false
-   if(dlg.open)register(i)
+   if(dlg.open)register(i,{g:q.g,value:purse().wallet-before})
    else Rooms.active?.post(life.goods[q.g]+' · '+sign(purse().wallet-before))
   }else if(dlg.open)register(i)
  }
- function register(i){
+ function register(i,receipt){
   const t=cur(),f=t.properties[i],q=f.queue[0]
   const b=shell('Касса',null,()=>property(i),addr(i))
+  if(receipt)node(b,'cdPaid',icon('meter')+'<strong>'+(f.sales===1?'Первая продажа':'На счёт')+' · '+life.goods[receipt.g]+'</strong><b>'+sign(receipt.value)+'</b>')
   facts(b,[['Очередь',f.queue.length],['Выручка',money(f.gross)],['Чеки',f.sales]])
   if(q){
    const v=E.peopleOf(t)[q.n]
@@ -39061,6 +39824,14 @@ const MayorDesk=(()=>{
   }
   let stage=0
   const gauge=node(b,'cdGauge','<i></i>'),text=hint(b,'Выбери первое действие.')
+  gauge.setAttribute('role','progressbar')
+  gauge.setAttribute('aria-label','Шаги смены')
+  gauge.setAttribute('aria-valuemax',String(stages.length))
+  function progress(){
+   gauge.firstElementChild.style.width=stage/stages.length*100+'%'
+   gauge.setAttribute('aria-valuenow',String(stage))
+  }
+  progress()
   const row=node(b,'cdSteps')
   const order=stages.map((v,j)=>j)
   let seed=t.day+i+purse().shifts
@@ -39070,7 +39841,7 @@ const MayorDesk=(()=>{
     if(!here(i)||Rooms.active.level!==1||lock)return
     if(j!==stage){text.textContent='Сначала нужно '+stages[stage].toLowerCase()+'.';return}
     WorldAudio.play('stepJob');stage++
-    gauge.firstElementChild.style.width=stage/stages.length*100+'%'
+    progress()
     step.disabled=true;step.textContent='✓ '+stages[j]
     text.textContent=stage===stages.length?'Смена окончена.':'Готово '+stage+' из '+stages.length+'. Что дальше?'
     if(stage===stages.length){
@@ -39078,7 +39849,10 @@ const MayorDesk=(()=>{
       row.replaceChildren();text.textContent='Получено '+money(salary)+' · всего смен '+purse().shifts
       tap(row,'Продолжить прогулку',()=>dlg.close(),'cdPrimary','finished');tap(row,'К делам мэра',main,'cdSoft')
      }))WorldAudio.play('till')
-     else if(step.isConnected){stage--;step.disabled=false;step.textContent=stages[j]}
+     else if(step.isConnected){
+      stage--;progress();step.disabled=false;step.textContent=stages[j]
+      text.textContent='Смена не оплачена. Попробуй последний шаг ещё раз.'
+     }
     }
    },'cdSoft','step'+j)
   }
@@ -39222,10 +39996,11 @@ const MayorDesk=(()=>{
   if(m.cargo||task?.kind==='pickup')delivery(b)
   if(!l)tap(b,'Выйти к машине',()=>{dlg.close();StreetPlay.open()},'cdPrimary','drive')
   else hint(b,l.driving?'Припаркуйся у колонки для заправки.':l.car?'На мини-карте машина отмечена буквой P. Подойди к двери и нажми «За руль».':'Машина осталась в другом городе.')
+  if(task?.kind==='fuel')tap(b,'Убрать метку',()=>{cancelTask();dlg.close()},'cdSoft','finishRoute')
   group(b,'Заправить бак')
   for(const [n,f] of Object.entries(t.properties||{}))if(f.kind===34&&f.owner===uid){
    const i=+n,r=closeTo(l,i)&&life.ready(t,a,i)&&f.stock[3]>=5
-   if(r)tap(b,addr(i)+' · 5 л за 2 ◈',()=>post('mayorFuel',i,null,car),'cdPrimary','fill')
+   if(r)tap(b,addr(i)+' · 5 л за 2 ◈',()=>post('mayorFuel',i,null,()=>{if(task?.kind==='fuel'&&task.i===i)cancelTask();car()}),'cdPrimary','fill')
    else line(b,'pump',addr(i),f.stock[3]+' л · '+(!life.ready(t,a,i)?'Не работает':f.stock[3]<5?'Нужна поставка':'Доедь до колонки'),()=>f.stock[3]<5?property(i):route(i,'fuel'))
   }
   tap(b,m.wallet<7&&m.fuel<=1?'Запросить аварийный литр':'Канистра · 5 л за 7 ◈',async()=>{if(own())return post('mayorFuel',-1,null,car);const view=serial;if(await send({op:'mayorFuel',n:-1,id:me().ids[0]})&&dlg.open&&view===serial)car()},'cdSoft','can').disabled=m.fuel>40
@@ -39233,10 +40008,16 @@ const MayorDesk=(()=>{
   line(b,'car','Гараж','Изменить цвет кузова',style)
  }
  function route(i,kind='pin',extra={}){
+  if(purse()?.cargo){
+   const b=shell('Груз в пути',null,main)
+   hint(b,'Сначала отвези оплаченный груз.');delivery(b);return
+  }
+  const l=StreetPlay.state
+  if(l?.shore)ShoreTrip.finish(l)
+  cancelTask()
   task={id,i,kind,...extra}
   dlg.close()
   if(!StreetPlay.state)StreetPlay.open()
-  note('На карте · '+addr(i))
  }
  function resolve(){
   const q=purse()?.cargo
@@ -39254,22 +40035,30 @@ const MayorDesk=(()=>{
    return
   }
   if(!owner(to)){task=null;return}
-  const src=pick?life.source(cur(),E.stats(cur(),s),g):null
+  const a=E.stats(cur(),s),m=purse()
+  const count=pick?dest.count||1:Math.max(1,Math.round(m.cargo.qty/life.pack[g]))
+  const order=pick?life.quote(cur(),m,a,to,g,count,'pickup'):null
+  const src=pick?order.vendor:null
   if(pick&&src&&src.i!==i){task.i=src.i;return delivery(b)}
   const r=node(b,'cdItem')
-  node(r,'cdItemHead','<strong>'+life.goods[g]+' × '+life.pack[g]+'</strong><span>'+addr(i)+'</span>')
-  if(pick&&!src)hint(r,'Поставщик временно недоступен. Проверь дорогу, питание и наличие склада.')
-  else if(closeTo(l,i)){
-   tap(r,pick?'Забрать за '+money(src?.unit):'Разгрузить',()=>post('mayorOrder',to,{g,mode:kind,from:i},()=>{
-    task=null;WorldAudio.play('crate')
+  const qty=pick?count*life.pack[g]:m.cargo.qty
+  node(r,'cdItemHead','<strong>'+life.goods[g]+' · '+qty+(g===3?' л':' шт.')+'</strong><span>'+addr(i)+'</span>')
+  if(pick&&order.error){
+   hint(r,order.error)
+   if(count>1)tap(r,'Уменьшить до одной партии',()=>{task.count=1;task.quoted=null;navigate()},'cdSoft','smaller')
+  }else if(closeTo(l,i)){
+   if(pick&&dest.quoted!=null&&order.total!==dest.quoted)hint(r,'Цена изменилась. Было '+money(dest.quoted)+', сейчас '+money(order.total)+'.')
+   const data=pick?{g,mode:kind,count,from:i,total:order.total,rev:order.rev}:{g,mode:kind,from:i}
+   tap(r,pick?'Забрать за '+money(order.total):'Разгрузить',()=>post('mayorOrder',to,data,()=>{
+    cancelTask()
     if(pick){dlg.close();note('Вези груз · '+addr(to))}
     else property(to)
    }),'cdPrimary',kind)
   }else{
-   hint(r,pick?'Подъедь к поставщику на машине и остановись.':'Остановись у своего здания с грузом. На АЗС подъезжай к колонкам.')
+   hint(r,pick?'Остановись у поставщика. К оплате '+money(order.total)+'.':'Остановись у своего здания с грузом. На АЗС подъезжай к колонкам.')
    tap(r,l?'Показать метку':'Выйти к машине',()=>{dlg.close();if(!l)StreetPlay.open()},'cdSoft')
   }
-  if(pick)tap(r,'Отменить маршрут',()=>{task=null;property(to)},'cdQuiet')
+  if(pick)tap(r,'Отменить маршрут',()=>{cancelTask();property(to)},'cdQuiet')
  }
  function target(l){
   const q=resolve()
@@ -39346,22 +40135,114 @@ const MayorDesk=(()=>{
   }
   return g.route
  }
+ function directions(l){
+  if(!l?.ready||l.shore||l.transition||dlg.open)return
+  if(Rooms.active){
+   if(task?.id===l.id&&task.kind==='pin'&&here(task.i))cancelTask()
+   return
+  }
+  const dest=target(l)
+  if(!dest){l.guidance=null;return}
+  const {q}=dest,range=cur().lots[q.i]?.[0]===34?12:28
+  const inRange=q.kind!=='pin'&&(l.driving?distance(l,q.i,true)<range:closeTo(l,q.i))
+  Wayfinder.advance(l,dest,()=>trail(l,l.car,dest),range,inRange)
+ }
+ function cancelTask(){
+  task=null
+  const l=StreetPlay.state
+  if(l){l.guidance=null;l.guide=null;l.hudAt=null;l.mapTime=-1}
+ }
+ function places(){
+  const l=StreetPlay.state
+  if(!l?.ready||Rooms.active||l.transition)return
+  const t=cur(),a=E.stats(t,s),routeJob=resolve(),b=shell('Навигатор',null)
+  if(routeJob&&['pickup','unload'].includes(routeJob.kind)){
+   delivery(b)
+   if(routeJob.kind==='unload'){hint(b,'Сначала отвези оплаченный груз. Он останется в багажнике даже при выходе из игры.');return}
+  }
+  const tags=node(b,'cdWays')
+  const input=node(b,'cdFind','','input')
+  input.type='search';input.placeholder='Название или номер участка'
+  input.setAttribute('aria-label','Поиск по городу')
+  const list=node(b,'cdPlaces')
+  const stops=[]
+  for(let i=0;i<t.lots.length;i++){
+   const k=t.lots[i][0]
+   if(!k||!l.d.lots[i]?.v)continue
+   const mine=owner(i),play=isPark(k),job=life.work[k],f=t.properties?.[i]
+   // Council previews render starter roads before a player adopts the town.
+   // Their empty gate table means access is assumed. Only -1 is a cut road.
+   const connected=a.gates[i]!==-1,electric=a.electric.served[i]!==false
+   let detail=play?'Прогулка':!connected?'Нет подъезда':!electric?'Нет света':job?job[0]:mine?'Мой адрес':k===1?'Жильё':k===3?'Электроэнергия':'Уровень '+t.lots[i][1]
+   if(k===34&&f&&connected&&electric)detail=f.stock[3]+' л · '+(f.stock[3]>=5?'У колонки':'Ждут топливо')
+   const iconKey=play?'sun':symbol(k)
+   const info={i,k,mine,play,job,detail,iconKey,name:addr(i),direct:Math.round(distance(l,i))}
+   stops.push(info)
+  }
+  stops.sort((x,y)=>x.direct-y.direct||x.i-y.i)
+  const filters=[['Рядом',()=>true],['Работа',x=>x.job],['Отдых',x=>x.play||x.k===5],['Мои',x=>x.mine]]
+  const choices=[]
+  let groupIndex=0
+  const show=()=>{
+   const term=input.value.trim().toLocaleLowerCase('ru').replace(/^№\s*/,'')
+   for(const [i,btn] of choices)btn.setAttribute('aria-pressed',String(i===groupIndex))
+   list.replaceChildren()
+   const matches=stops.filter(x=>filters[groupIndex][1](x)&&(!term||(/^\d+$/.test(term)?String(x.i+1)===term:x.name.toLocaleLowerCase('ru').includes(term))))
+   if(!matches.length){hint(list,'Здесь нет такого адреса. Измени поиск или категорию.');return}
+   group(list,'По прямой · '+matches.length)
+   let offset=0
+   function more(){
+    for(const x of matches.slice(offset,offset+12)){
+     line(list,x.iconKey,x.name,x.detail,()=>route(x.i,x.k===34&&purse()&&t.properties?.[x.i]?'fuel':'pin'),x.direct+' м','go'+x.i)
+    }
+    offset+=12
+    if(offset<matches.length){
+     const next=tap(list,'Ещё места',()=>{next.remove();more()},'cdSoft')
+    }
+   }
+   more()
+  }
+  for(const [i,[name,filter]] of filters.entries()){
+   if(i&&!stops.some(filter))continue
+   const btn=tap(tags,name,()=>{groupIndex=i;show()},'','category'+i)
+   choices.push([i,btn])
+  }
+  input.oninput=show;show()
+ }
+ function routeCard(l,q){
+  const b=shell('Маршрут',null),t=cur(),k=t.lots[q.i][0],g=l.guidance
+  node(b,'cdWelcome',icon(isPark(k)?'sun':symbol(k))+'<div><h3>'+addr(q.i)+'</h3><p>'+esc(g?.title||'Ищу путь')+(g?.metres?' · '+g.metres+' м':'')+'</p></div>')
+  if(q.kind==='fuel'&&t.properties?.[q.i]){
+   const i=q.i
+   if(closeTo(l,i))tap(b,'Заправиться',()=>owner(i)?car():shopping(i),'cdPrimary','atFuel')
+   else hint(b,'Подъедь к колонке и остановись в пределах 12 м.')
+  }else if(l.driving)hint(b,'Остановись у края дороги. Дальше пройдём пешком.')
+  else if(g?.door)hint(b,'Посмотри на дверь и нажми «Войти».')
+  if(own()&&(owner(q.i)||life.work[k]))atLot(b,q.i,E.stats(t,s))
+  tap(b,'Продолжить путь',()=>dlg.close(),'cdPrimary','resumeRoute')
+  const options=node(b,'cdPair')
+  tap(options,'Другое место',places,'cdSoft','places')
+  tap(options,'Убрать метку',()=>{cancelTask();dlg.close()},'cdSoft','finishRoute')
+ }
  function routeLine(l,c,p,scale){
   if(l.shore)return ShoreTrip.draw(l.shore,c,p,scale)
   const dest=target(l)
   if(!dest)return
-  const line=trail(l,p,dest)
-  if(!line)return
-  const path=line.path,paint=(tone,w)=>{
+  const g=l.guidance
+  const path=l.driving&&!g?.approach?trail(l,p,dest)?.path:g?.path
+  if(!path?.length||g?.active)return
+  const paint=(tone,w)=>{
    c.lineWidth=w/scale;c.strokeStyle=tone;c.stroke()
   }
   c.save()
-  c.beginPath();c.moveTo(path[0].x,path[0].z)
-  for(let j=1;j<path.length;j++)c.lineTo(path[j].x,path[j].z)
+  c.beginPath()
+  const start=l.driving&&!g?.approach?path[0]:p
+  c.moveTo(start.x,start.z)
+  for(const q of path)c.lineTo(q.x,q.z)
   c.lineJoin='round';paint('#523e23',10);paint('#ffd47a',6)
   c.setLineDash([4/scale,7/scale])
   c.beginPath();c.moveTo(p.x,p.z);c.lineTo(path[0].x,path[0].z)
-  c.moveTo(path.at(-1).x,path.at(-1).z);c.lineTo(dest.v.x,dest.v.z)
+  if(l.driving){c.moveTo(path.at(-1).x,path.at(-1).z);c.lineTo(dest.v.x,dest.v.z)}
   paint('#ffefbd',4)
   c.restore()
  }
@@ -39369,7 +40250,9 @@ const MayorDesk=(()=>{
   if(l.shore)return ShoreTrip.draw(l.shore,ctx,p,scale,true)
   const dest=target(l)
   if(!dest)return
-  const dx=dest.v.x-p.x,dz=dest.v.z-p.z,r=Math.min(136/Math.max(.001,Math.hypot(dx,dz)),scale)
+  if(l.guidance?.board)return
+  const v=l.guidance?.marker||dest.v
+  const dx=v.x-p.x,dz=v.z-p.z,r=Math.min(136/Math.max(.001,Math.hypot(dx,dz)),scale)
   const x=(-Math.cos(p.yaw)*dx+Math.sin(p.yaw)*dz)*r,y=(-Math.sin(p.yaw)*dx-Math.cos(p.yaw)*dz)*r
   ctx.save()
   ctx.translate(x,y);ctx.rotate(Math.PI/4)
@@ -39401,14 +40284,12 @@ const MayorDesk=(()=>{
    return
   }
   if(q&&q.id===id){
-   if(q.kind==='fuel')return car()
+   if(q.kind==='fuel'&&closeTo(l,q.i))return owner(q.i)?car():shopping(q.i)
    if(q.kind==='unload'||q.kind==='pickup'){
     const b=shell('Маршрут',null,main)
     delivery(b);return
    }
-   if(owner(q.i))return property(q.i)
-   if(life.work[cur().lots[q.i]?.[0]])return job(q.i)
-   task=null
+   if(l)return routeCard(l,q)
   }
   if(l?.driving&&fuelSite(l)>=0){const i=fuelSite(l);return owner(i)?car():shopping(i)}
   main()
@@ -39524,23 +40405,32 @@ const MayorDesk=(()=>{
   const m=purse(),dest=target(l),station=fuelSite(l)
   let summary=m&&l.driving?Math.max(0,m.fuel-remaining*.0001).toFixed(1)+' л':own()?'Мэр':invitation()
   if(quick.last!==summary){quick.innerHTML=(m&&l.driving?icon('pump'):m&&own()?avatar(m.look):icon('mayor'))+summary;quick.last=summary}
-  let label='',active=false
+  let label='',detail='',glyph='',active=false
   if(l.shore&&!Rooms.active){
    label=l.shore.label||'Ищем берег…';active=!!l.shore.arrived
-  }else if(dest&&!Rooms.active){
-   const {q}=dest
-   active=closeTo(l,q.i)
-   label=(q.kind==='unload'?'Разгрузить':q.kind==='pickup'?'Забрать':q.kind==='fuel'?'Заправить':'Цель')+' · № '+(q.i+1)
-   if(!active){
-    const direct=distance(l,q.i),guide=l.driving&&direct>28?trail(l,l.car,dest):null
-    label+=' · '+(guide?.metres??Math.round(direct))+' м'
-   }
+  }else if(dest&&!Rooms.active&&!l.transition){
+   const {q}=dest,g=l.guidance
+   const title=q.kind==='unload'?'Разгрузить':q.kind==='pickup'?'Забрать':q.kind==='fuel'?'Заправить':'Цель'
+   const here=g&&g.index===q.i&&g.drive===l.driving&&g.kind===q.kind
+   active=!!(here&&g.active)
+   const toCar=here&&g.board
+   const name=addr(q.i)
+   const where=q.kind==='pin'&&name.length<=16?name:title+' № '+(q.i+1)
+   detail=(toCar?'К машине':where)+(here&&g.metres?' · '+g.metres+' м':'')
+   label=active&&!toCar&&q.kind!=='pin'?title:here?g.title:'Ищу путь…'
+   glyph=here&&g.key||'straight'
+   if(active&&!toCar&&q.kind!=='pin')detail=name
   }else if(station>=0&&!Rooms.active){label='Заправиться';active=true}
-  if(m&&l.driving&&empty()){label='Бак пуст · канистра';active=true}
+  if(m&&l.driving&&empty()){label='Бак пуст · канистра';active=true;glyph=detail=''}
   nav.hidden=!label
-  if(nav.last!==label){
-   nav.innerHTML=label&&!handheld?'<kbd>Y</kbd>'+esc(label):esc(label)
-   nav.last=label
+  const stamp=label+'|'+detail+'|'+glyph
+  if(nav.last!==stamp){
+   const key=label&&!handheld?'<kbd>Y</kbd>':''
+   const arrow=glyph?'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+Wayfinder.signs[glyph][1]+'"/></svg>':''
+   nav.innerHTML=arrow+(detail?'<span><b>'+esc(label)+'</b><small>'+esc(detail)+'</small></span>':esc(label))+key
+   nav.title=detail?label+' · '+detail:label
+   nav.classList.toggle('guided',!!detail)
+   nav.last=stamp
   }
   nav.classList.toggle('near',active)
   nav.classList.toggle('shore',!!l.shore)
@@ -39655,6 +40545,7 @@ const MayorDesk=(()=>{
    node(b,'cdWeather',skyline()+'<div><b>'+Climate.title+'</b><span>День '+t.day+'</span></div>')
    facts(b,[['Ветер',w.wind>.7?'Сильный':w.wind>.36?'Умеренный':'Слабый'],['Дорога',w.snow>.1?'Снег':w.wet>.61?'Лужи':w.wet>.22?'Влажная':'Сухая'],['Обзор',w.mist>.42?'Туман':w.mist>.18?'Дымка':'Ясно']])
   }
+  if(l?.ready&&!Rooms.active)line(b,'pin','Навигатор','Выбери место для прогулки или поездки',places,'Y','places')
   const deck=node(b,'cdDesk'),options=node(deck,'cdOptions')
   const row=node(options,'cdPair')
   const audio=tap(row,'',()=>{WorldAudio.toggleMute();paint();sync()},'cdSoft','volume')
@@ -39693,9 +40584,10 @@ const MayorDesk=(()=>{
    }
    group(b,'Управление')
    const keys=handheld?[...(l.driving?[['←  →','Руль'],['↑','Вперёд'],['↓','Тормоз, затем задний ход'],['↑ + ↓','Удерживать на месте'],['Скольжение','Переводи палец на соседнюю стрелку']]:[['Стик','Слегка — шаг, до края — бег']]),['Свайп','Осмотреться'],['Мини-карта','Масштаб или план этажа'],['Мэр','Личные дела и заказы']]:
-    [['WASD',l.driving?'Газ, реверс и руль':'Идти'],['E','Действовать'],['Пробел',l.driving?'Тормозить':'Прыгнуть'],['Shift',l.driving?'Ручной тормоз':'Бежать'],['B','Записная книжка'],['Y','Действие по маршруту'],['M','Мини-карта или план'],['Tab','Захватить или отпустить курсор']]
+    [['WASD',l.driving?'Газ, реверс и руль':'Идти'],['E','Действовать'],['Пробел',l.driving?'Тормозить':'Прыгнуть'],['Shift',l.driving?'Ручной тормоз':'Бежать'],['B','Записная книжка'],...(Rooms.active?[['H','Выбрать этаж'],['L','Свет']]:[['Y','Навигатор и действия по маршруту']]),['M','Мини-карта или план'],['Tab','Захватить или отпустить курсор']]
    if(!handheld&&l.driving)keys.splice(4,0,['N','Окна'],['V','Камера'],['Q','Оглянуться'])
-   if(l.driving)keys.push(['Парковка','При движении назад из салона видны траектория и расстояние до препятствия'],['Обзор','Внешнюю камеру можно повернуть вокруг машины'])
+   if(l.driving)keys.push([handheld?'Спидометр':'H','Сигнал. При остановке встречный водитель попробует сдать назад.'],['Парковка','При движении назад из салона видны траектория и расстояние до препятствия'],['Обзор','Внешнюю камеру можно повернуть вокруг машины'])
+   if(!Rooms.active)keys.push(['Маршрут','Жёлтые стрелки ведут к адресу. Бирюзовые — к воде.'])
    const area=node(b,'cdControls')
    for(const [key,txt] of keys)node(area,'','<kbd>'+key+'</kbd><span>'+txt+'</span>')
    tap(b,'Вернуться',()=>dlg.close(),'cdPrimary','backToGame')
@@ -39724,7 +40616,7 @@ const MayorDesk=(()=>{
    if(chip){
     const icon={sun:'M7 12a5 5 0 1 0 10 0 5 5 0 1 0-10 0M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5',moon:'M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11ZM16 4v5m-2.5-2.5h5',rain:'M6 14a4 4 0 0 1 0-8 6 6 0 0 1 11 2 3 3 0 0 1 1 6ZM8 17l-1 3m6-3-1.5 4m6-4-1 3',snow:'M12 2v20M3 7l18 10M3 17 21 7M9 4l3 3 3-3M9 20l3-3 3 3M4 10l3-1-1-3m12 12-1-3 3-1M6 18l1-3-3-1m16-4-3-1 1-3',mist:'M4 7h15M2 12h14M6 17h16M20 12h2'}
     chip.querySelector('i').innerHTML='<svg viewBox="0 0 24 24" width="22" height="22" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7"><path d="'+icon[glyph]+'"/></svg>'
-    chip.title=info+' · Звук и управление'
+    chip.title=info+' · Навигатор, звук и управление'
    }
    lastWeather=tag
   }
@@ -39739,8 +40631,8 @@ const MayorDesk=(()=>{
  function hotPanel(el){
   el.setAttribute('role','button')
   el.setAttribute('tabindex','0')
-  el.title='Погода, звук и настройки'
-  el.setAttribute('aria-label','Погода, звук и настройки')
+  el.title='Погода, навигатор и настройки'
+  el.setAttribute('aria-label',el.id==='walkTown'?'Навигатор, погода, звук и управление':'Погода, звук и настройки')
   el.addEventListener('click',almanac)
   el.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();almanac()}})
  }
@@ -40083,7 +40975,7 @@ const MayorDesk=(()=>{
   const ro=new ResizeObserver(()=>{if(!canvas.isConnected)ro.disconnect();else draw()})
   ro.observe(canvas)
  }
- return {install,main,almanac,screenGuide,panelData,shopping,nozzle,dispenser,attach,discard,style,property,design,jobs,job,car,ring,register,supply,pipes,hud,pin,trail,roadGuide,routeLine,travelCost,empty,resident,damage,accident,
+ return {install,main,trades,firstSale,almanac,screenGuide,panelData,shopping,nozzle,dispenser,attach,discard,style,property,design,jobs,job,car,ring,register,supply,pipes,hud,pin,places,directions,trail,roadGuide,routeLine,travelCost,empty,resident,damage,accident,
   get bodywork(){return (purse()||preview).bodywork},
   get wear(){const b=(purse()||preview).bodywork;return b?Math.min(100,b.front+b.rear):0},
   get paint(){return paints[purse()?.paint]||null},get dye(){return dyes[purse()?.look]||null},get skin(){return skinTone(purse()?.look??0)},get hair(){return hairTone(purse()?.look??0)},get task(){return resolve()}}
@@ -40343,11 +41235,16 @@ const StreetPeople=(()=>{
  const hairline=profile([[-.04,17.7,20.8],[0,19.65,22.2],[.19,20.8,23.2],[.42,20,22.9],[.63,17,19],[.85,11.8,13.4],[1,.01,.01]],24,
   (x,s,z,c,j,a)=>{
    const low=-15+30*smoothValue(-.59,.86,c)+.9*Math.sin(5*a)
-   // Keep the crown above the skull on the back of a turning head.
+   // The back starts below the ears. Ease these rows over the round
+   // crown before tapering the tips, without adding another hair mesh.
    const back=1-smoothValue(-.68,.04,c)
-   const w=j===0?.91:1+.036*back
+   const dome=Math.sin(Math.PI*s)*(1-smoothValue(-.37,.53,c))
+   const w=j===0?.91:1+.036*back+.035*dome
    const lock=.56*Math.sin(12*a+3.1*s)+.49*Math.cos(8*a-2.1*s)
-   return [w*x-1.6*s+lock,low+(28-low)*s+lock*.78,w*z-2.24+lock*c-1.48*back*Math.sin(Math.PI*s),.79+.18*s+.085*Math.sin(6*a+1.4*s)+.046*lock]
+   return [w*x-(1.6-1.45*back)*s+lock*(1-.82*dome),
+    low+(28-low)*s+lock*.78+3.4*dome,
+    w*z-2.24+lock*c-1.62*back*Math.sin(Math.PI*s),
+    .79+.18*s+.085*Math.sin(6*a+1.4*s)+.046*lock]
   })
  function smoothValue(a,b,t){t=Math.max(0,Math.min(1,(t-a)/(b-a)));return t*t*(3-2*t)}
  const jacket=profile([
@@ -43194,7 +44091,7 @@ function customHouse(p,l,i,c,v=cafeStyle(c)){
   ][yard===3?3:yard===0?v:1]
   if(coast)Verandas.gardenPalm(p,side*.806,.743,tall+.117,seed*.013)
   else{
-  b('#694832',side*.786,.417*tall,.685,.025,.751*tall,.025,cyl)
+  b('#694832',side*.786,.417*tall,.685,.025,.751*tall,.025,cyl).userData.supportKind='tree'
   if(!compact)for(let j=0;j<5;j++){
    const a=j*2.4
    const limb=b('#714936',side*.786+.075*Math.sin(a),.601*tall+.012*j,.685+.075*Math.cos(a),.016,.338*tall,.016,cyl)
@@ -44853,28 +45750,87 @@ choices.forEach((v,i)=>btn(dlg,(t.skills.includes(i)?'✓ ':'')+v,async()=>{if(a
 btn(dlg,'Фестиваль · +14 опыта',async()=>{if(await act('invest'))skills()})
 dlg.insertAdjacentHTML('beforeend','<p>Фестиваль требует 10 зерна, 6 деталей и 5 текстиля.</p>')
 btn(dlg,'Задания города →',quests)}
+// Keep a live book only for the currently mounted window. Local ticks
+// and server polls share send(). A later callback must never reopen it.
+function watchTrade(other){
+ const bar=$('#tradeStatus'),city=id
+ const stamp=()=>{
+  const t=cur(),peer=s.towns[other],key=other==null?null:airKey(id,other)
+  return JSON.stringify([t.day,t.cash,t.treasury?.seq,t.goods,t.output,t.inbound,
+   other==null?Object.keys(s.towns).map(i=>[i,playerName(E.owner(s,i)),!!s.air?.[airKey(id,i)],s.cargo?.[airKey(id,i)]?.mode,t.routes?.includes(+i)])
+    :[peer?.goods,t.visits[other]?.days,t.orders.includes(other),!!s.air?.[key],s.cargo?.[key]?.mode,t.routes?.includes(other)]])
+ }
+ const start=stamp()
+ bar.sync=()=>{
+  if(id!==city||!own()){dlg.close();return}
+  if(stamp()===start)return
+  const scroll=dlg.scrollTop,focus=document.activeElement?.dataset.tradeAction
+  if(other==null||!s.towns[other])market()
+  else partner(other)
+  if(focus)dlg.querySelector('[data-trade-action="'+focus+'"]')?.focus({preventScroll:true})
+  dlg.scrollTop=scroll
+ }
+}
+function tradeStatus(t,heading,other){
+ const rows=new Map()
+ for(const p of t.inbound||[]){
+  if(other!=null&&p.from!==other)continue
+  const key=[p.from,p.k,p.due].join('/')
+  if(!rows.has(key))rows.set(key,{...p,qty:0})
+  rows.get(key).qty+=p.qty
+ }
+ const list=[...rows.values()].sort((a,b)=>a.due-b.due).map(p=>'<div class="tradeParcel"><span>'+E.goods[p.k]+' × '+p.qty+(other==null?'<small>'+nameOf(p.from)+'</small>':'')+'</span><strong>День '+p.due+'</strong></div>').join('')
+ return '<section id="tradeStatus"><div><span>'+heading+'</span><strong>'+t.cash+' ◈</strong></div><small>Городская казна · День '+t.day+'</small>'+
+  (list?'<section aria-live="polite"><small>В пути</small>'+list+'</section>':'')+'</section>'
+}
 function market(){
-if(!requireTown())return
-let t=cur(),prod=E.rate(t)
-box('Торговая палата','<small>'+nameOf(id)+' · '+t.cash+' ◈</small><div class="goods">'+E.goods.map((g,i)=>'<div>'+g+'<strong>'+t.goods[i]+'</strong>'+(prod[i]>0?'+':'')+prod[i]+' в день</div>').join('')+'</div><p>Зерно дают фермы, детали — заводы со сталью, текстиль — офисы и рынки. Вместимость каждого склада 100 единиц. Цена у продавца растёт при дефиците.</p>')
-for(let p of t.inbound||[])dlg.insertAdjacentHTML('beforeend','<p>В пути из '+nameOf(p.from)+' · '+E.goods[p.k]+' × '+p.qty+' · прибытие в день '+p.due+'</p>')
-btn(dlg,'Производство и грузовые линии',logistics,'action')
-for(let i of Object.keys(s.towns).map(Number))if(i!==id)btn(dlg,'<div>'+nameOf(i)+'<br><span class=muted>'+playerName(E.owner(s,i))+'</span></div><b>'+(s.air?.[airKey(id,i)]?'✈ Рейс':s.cargo?.[airKey(id,i)]?.mode===2?'Морская линия':t.routes?.includes(i)?'Трасса':'Связаться')+'</b>',()=>partner(i))
-btn(dlg,'Соседние города ↗',neighborsMenu)
-btn(dlg,'Энергосеть и железная дорога',union)}
+ if(!requireTown())return
+ const t=cur(),prod=E.rate(t)
+ box('Торговая палата',tradeStatus(t,nameOf(id))+'<div class="goods">'+E.goods.map((g,i)=>'<div>'+g+'<strong>'+t.goods[i]+'</strong>'+(prod[i]>0?'+':'')+prod[i]+' в день</div>').join('')+'</div><p>Зерно дают фермы, детали — заводы со сталью, текстиль — офисы и рынки. На складе по 100 мест для каждого товара. Заказанные партии уже занимают место.</p>')
+ btn(dlg,'Производство и грузовые линии',logistics,'action').dataset.tradeAction='logistics'
+ for(const i of Object.keys(s.towns).map(Number))if(i!==id){
+  const key=airKey(id,i),mode=s.cargo?.[key]?.mode
+  const label=mode===2?'Морская линия':s.air?.[key]||mode===1?'✈ Рейс':mode===0?'Поезд':t.routes?.includes(i)?'Трасса':'Связаться'
+  btn(dlg,'<div>'+nameOf(i)+'<br><span class=muted>'+playerName(E.owner(s,i))+'</span></div><b>'+label+'</b>',()=>partner(i)).dataset.tradeAction='to'+i
+ }
+ btn(dlg,'Соседние города ↗',neighborsMenu).dataset.tradeAction='neighbors'
+ btn(dlg,'Энергосеть и железная дорога',union).dataset.tradeAction='union'
+ watchTrade()
+}
 function partner(i){
-let t=cur(),b=s.towns[i],air=s.air?.[airKey(id,i)],direct=t.routes?.includes(i),adjacent=currentCell.near.includes(byId.get(i)),regular=t.orders.includes(i)
-let days=(t.visits[i]?.days||[]).filter(d=>d>t.day-7).length
-box(nameOf(i),'<small>'+playerName(E.owner(s,i))+' · '+nation(rOf(i))+'</small><p>Казна отправителя '+t.cash+' ◈. '+(air?'Авиалиния открыта.':'Помоги городу в три разных дня за неделю. Прогресс '+days+' / 3. После этого откроется прямой рейс.')+'</p>')
-let action=(label,op,k)=>btn(dlg,label,async()=>{if(await act(op,i,k))partner(i)})
-action('Отправить 20 ◈','aid').disabled=t.cash<20
-action(regular?'Отключить ежедневную помощь':'Включить помощь · 20 ◈ в день','order')
-if(adjacent&&!direct)action('Открыть трассу · '+E.laneCost(t)+' ◈','route')
-if(air||direct){
-dlg.insertAdjacentHTML('beforeend','<p>Купить 5 единиц. Партнёр получает оплату сразу. Доставка по воздуху занимает день, по земле два, по морю три.</p>')
-E.goods.forEach((g,k)=>{let cost=E.quote(b,k)*5;action(g+' · запас '+b.goods[k]+'<b>'+cost+' ◈</b>','trade',k).disabled=t.cash<cost||b.goods[k]<5||t.goods[k]>95})}
-if(air)btn(dlg,'Показать рейс ✈',()=>{dlg.close();let a=byId.get(id).v,b=byId.get(i).v;fly(mix(a,b,.5).normalize(),Math.min(130,1.5/a.angleTo(b)))})
-btn(dlg,'← Все партнёры',market)}
+ const t=cur(),b=s.towns[i],air=s.air?.[airKey(id,i)],direct=t.routes?.includes(i),adjacent=currentCell.near.includes(byId.get(i)),regular=t.orders.includes(i)
+ const days=(t.visits[i]?.days||[]).filter(d=>d>t.day-7)
+ const link=air?'Авиалиния открыта.':'Помоги в три разных дня за неделю, чтобы открыть рейс. '+days.length+' / 3'+(days.includes(t.day)?' · Сегодня учтено':'')
+ box(nameOf(i),tradeStatus(t,nameOf(id),i)+'<p>'+playerName(E.owner(s,i))+' · '+nation(rOf(i))+'<br>'+link+'</p>')
+ const panel=$('#tradeStatus')
+ function action(label,op,k){
+  const button=btn(dlg,label,async()=>{
+   if(!panel.isConnected||!dlg.open||button.disabled)return
+   button.disabled=true
+   try{await act(op,i,k)}finally{if(panel.isConnected)button.disabled=false}
+  })
+  button.dataset.tradeAction=op+(k?.item??'')
+  return button
+ }
+ action('Отправить 20 ◈','aid').disabled=t.cash<20
+ action(regular?'Отключить ежедневную помощь':'Включить помощь · 20 ◈ в день','order')
+ if(adjacent&&!direct)action('Открыть трассу · '+E.laneCost(t)+' ◈','route')
+ if(air||direct){
+  const offers=E.goods.map((g,k)=>E.importOffer(s,t,i,k))
+  const {via,due}=offers[0].order
+  const route={sea:'Морем',rail:'Поездом',air:'Самолётом',road:'По трассе'}[via]
+  dlg.insertAdjacentHTML('beforeend','<section class="tradeETA"><strong>Купить 5 ед.</strong><span>'+route+' · день '+due+'</span></section>')
+  E.goods.forEach((g,k)=>{
+   const {order,reason,free}=offers[k]
+   const button=action('<span>'+g+'<small>'+(reason||'В продаже '+b.goods[k]+' · мест '+free)+'</small></span><b>'+order.cost+' ◈</b>','trade',order)
+   button.className='tradeItem'
+   button.disabled=!!reason
+  })
+ }
+ if(air)btn(dlg,'Показать рейс ✈',()=>{dlg.close();let a=byId.get(id).v,b=byId.get(i).v;fly(mix(a,b,.5).normalize(),Math.min(130,1.5/a.angleTo(b)))}).dataset.tradeAction='view'
+ btn(dlg,'← Все партнёры',market).dataset.tradeAction='all'
+ watchTrade(i)
+}
 function addUI(){
 demoWorld()
 let bar=$('nav')
@@ -49487,22 +50443,32 @@ for(let axis of [p.f,p.r,q.f,q.r]){
 let span=(v.l*Math.abs(axis.dot(p.f))+v.w*Math.abs(axis.dot(p.r))+u.l*Math.abs(axis.dot(q.f))+u.w*Math.abs(axis.dot(q.r)))*.5
 if(Math.abs(delta.dot(axis))>span+margin){clear=true;break}}
 if(!clear){
- // After yielding in reverse, the follower can be inside the comfort
- // buffer. Allow the lead car to pull away only if it increases the
- // existing separating-axis gap. Never waive the physical collision test.
- if(grid===occupancy&&!forecast&&v.pose&&!v.reverseLeft&&v.pose.f.dot(q.f)>.58&&
-    delta.dot(v.pose.f)>.135&&delta.dot(q.f)>.135){
+ // A driver can be inside the comfort buffer after yielding, or after a
+ // player stops across the lane. Keep one physical separating axis on
+ // the same side throughout the manoeuvre. Check every other neighbour.
+ if(grid===occupancy&&!forecast&&v.pose&&(
+    u.streetDriver&&u.speed<.05||
+    !v.reverseLeft&&v.pose.f.dot(q.f)>.58&&delta.dot(v.pose.f)>.135&&delta.dot(q.f)>.135)){
   const prior=v.pose,old=V().subVectors(prior,q)
   const wid=(a,b,l,w)=>Math.abs(a.dot(b.f))*l*.5+Math.abs(a.dot(b.r))*w*.5
   let out=false
   for(const axis of [prior.f,q.f,prior.r,q.r]){
    const fixed=wid(axis,q,u.l,u.w)
-   const before=Math.abs(old.dot(axis))-wid(axis,prior,v.l,v.w)-fixed
-   if(before<0)continue
-   const after=Math.abs(delta.dot(axis))-wid(axis,p,v.l,v.w)-fixed
-   if(after>before+1e-7){out=true;break}
+   const signed=old.dot(axis),before=Math.abs(signed)-wid(axis,prior,v.l,v.w)-fixed
+   if(before< -1e-6)continue
+   const after=Math.sign(signed)*delta.dot(axis)-wid(axis,p,v.l,v.w)-fixed
+   if(after>Math.max(0,before)+1e-7){out=true;break}
   }
   if(out)continue
+ }
+ // A short toot asks the driver facing a stopped player to give way.
+ // advanceLane still checks the lane, pedestrians, signals and junctions.
+ if(grid===occupancy&&u.streetDriver&&u.requesting&&u.speed<.05&&v.pose&&
+    v.speed<.12&&!v.reverseLeft&&!(v.retryAt>simTime)&&!v.pose.backing&&
+    v.depot==null&&!v.turnIn?.active&&!v.merge?.active&&v.pose.distanceToSquared(q)<.44&&
+    V().subVectors(q,v.pose).dot(v.pose.f)>.1){
+  v.reverseLeft=.46;v.cooperateUntil=simTime+1.8;v.retryAt=simTime+4.6
+  makeRoomBehind(v)
  }
  // Two left-turning drivers can face one another before either
  // bonnet enters the box. Give the first one to stop a free exit.
@@ -52075,7 +53041,7 @@ filter();input.focus()}
 
 function fieldGuide(){
  const t=own()?cur():null
- box('Что попробовать','<p>Выбери маршрут. Под каждой кнопкой написано, как понять, что всё получилось.</p>')
+ box('Что попробовать','<p>Выбери занятие. Начать можно прямо отсюда.</p>')
  function card(title,detail,action){
   const b=btn(dlg,'<b>'+title+' ↗</b><span>'+detail+'</span>',action,'playRoute')
   return b
@@ -52083,13 +53049,16 @@ function fieldGuide(){
  const riverTown=ShoreTrip.town(currentCell)
  if(riverTown)card('Прогулка к воде · '+nameOf(riverTown.id),'Иди по бирюзовым стрелкам или часть пути проедь на машине. У берега выйди и подойди к воде.',()=>StreetPlay.shore(riverTown)).id='shoreWalk'
  card('Река, озеро и пляж','Выбери воду в поиске. От устья веди карту вглубь суши через границы городов.',find)
- if(currentCell.r>=0)card('На улицу · от первого лица','Подойди к своей машине по метке «P». Нажми E или «За руль». Остановись перед выходом. Вернуться можно по кнопке «К карте».',StreetPlay.open)
+ if(currentCell.r>=0)card('На улицу · от первого лица',(matchMedia('(pointer:coarse)').matches?'Коснись названия города':'Нажми Y или название города')+' и выбери адрес. Золотые стрелки ведут до двери. У метки «P» можно сесть в машину.',StreetPlay.open)
  card('Луна и затмения','Выбери орбиту, фазу или затмение. Перетащи ползунок, чтобы рассмотреть момент встречи дисков.',()=>{dayTour=null;Skywatch.open()})
  if(!t){
   card('Стать мэром','Выбери свободный город. Для пляжа нужен берег. В гостевом режиме строительство закрыто.',()=>{dlg.close();openMayor()})
   return
  }
- card('Первая улица · '+Math.min(5,t.streetStep||0)+'/5','Открой просьбу. Нажми на участок и проверь, получит ли дом доступ. Затем нажми «Строить».',chapterWindow)
+ const a=E.stats(t,s),first=MayorDesk.firstSale(a),step=E.streetChapter(t,a)
+ if(first)card('Первая продажа · '+first.cta,first.text,first.run)
+ else card('Лавка или АЗС','Открой своё дело. Сравни цены на доставку и самовывоз в разделе «Закупка и цены».',MayorDesk.trades)
+ card('Первая улица · '+(step?step.step+1:5)+'/5','Открой просьбу. Нажми на участок и проверь, получит ли дом доступ. Затем нажми «Строить».',chapterWindow)
  card('Поля и дороги','В «Зонах» засевай землю у дороги. В «Улицах» протяни линию через поле и сравни потерю площади с обходом.',()=>{planMenu();$('#choices').children[1].click()})
  card('Жители','Выбери человека и проследи его маршрут. В дневнике останется запись о выполненной просьбе.',()=>{dlg.close();district(currentCell);if(!people.length)spawnPeople();residents()})
  card('Поставки','Проверь задержки грузов. Для морской линии нужны два действующих порта и 100 ◈. Товар заказывают в торговле.',logistics)
@@ -52099,13 +53068,36 @@ function fieldGuide(){
  card('Снести и заменить дорогу','Выбери сегмент на карте. Перед сносом проверь, у каких зданий пропадёт доступ к сетям.',()=>Works.start('strip'))
  card('Что мешает росту','В мэрии проверь жильё, еду и сети. Вкладка «Цели» показывает условия следующего этапа.',()=>{dlg.close();openMayor();mayorTab=2;panel()})
 }
-function info(){box('Одна планета','<p>Поворот камеры · зажми правую кнопку мыши и веди влево или вправо. Клавиши Q и E поворачивают на 30°. На телефоне поверни два пальца на карте.</p><p><b>На улицу · α</b> — прогулка без покупки города. WASD отвечает за движение, Shift за бег. Тяни мышью или пальцем для обзора. E у машины открывает дверь, пробел тормозит, S включает задний ход, V меняет камеру. R возвращает к старту, Esc к карте. Поездка ограничена одним городом.</p><p>Начни с «Плана города». Жёлтые точки — перекрёстки. Выбери «С сетями» и соедини действующую улицу со свободным участком. Затем выбери «Жильё» и закрась землю у дороги. Бирюзовые участки подключены к трубам. Для перемещения удерживай Shift, для выхода нажми Esc.</p><p>Службы и логистика открывают финансирование, склады и повышение плотности. При новом масштабе один житель представляет группу.</p><p>Колесо, жест двумя пальцами или ползунок приближают карту. Потяни за землю, чтобы перейти границу. Нажми на название через поиск, чтобы пролететь к месту.</p><p>На близком масштабе нажми на здание или свободную землю. Для изменений возьми управление городом. В начале игры в городе от 218 до 1 230 участков. На окраинах можно прокладывать улицы и делить свободную землю. Нажми «Рост», чтобы выбрать постоянное улучшение. В «Торговле» ежедневная помощь в три разных дня за неделю открывает прямой авиарейс. Нажми на жителя или выбери его из списка, чтобы узнать маршрут или включить вид с улицы (клавиша V).</p><p>Губернатор может развивать множество городов одной страны, мэр выбирает до двух в любых странах. Через «Союз» открой общую энергосеть и торговые линии.</p><p>Клавиши: +, − масштаб · Пробел пауза (в соло) · M звук · V вид с улицы при следовании.</p>');let tour=btn(dlg,'Что попробовать · путеводитель ↗',fieldGuide,'action');tour.id='playGuide';dlg.querySelector('.row').after(tour);const toggle=btn(dlg,'Графика · '+StreetLens.label,()=>{
- StreetLens.toggle()
- toggle.textContent='Графика · '+StreetLens.label
-},'slim')
-toggle.id='qualityMode'
-toggle.title='Лёгкая графика уменьшает разрешение на экранах высокой плотности и убирает мелкую растительность и дополнительные эффекты света'
-if(typeof MayorOnboarding!=='undefined')btn(dlg,'🧭 Показать обучение («Первый день мэра»)',()=>MayorOnboarding.reset(),'action')}
+function info(){
+ const touch=matchMedia('(pointer:coarse)').matches
+ const basics=touch?[
+  ['Карта','Перемещай одним пальцем. Двумя меняй масштаб и поворачивай карту. Нажми на участок, чтобы узнать, что здесь можно построить.'],
+  ['Прогулка','Поверни телефон. Слева тяни стик до края для бега. Справа веди пальцем для обзора. Коснись названия города, чтобы выбрать адрес.'],
+  ['За рулём','Слева повороты, справа ход вперёд и назад. Удерживай обратную стрелку, чтобы остановиться и сменить направление. Двойное касание вернёт взгляд вперёд. Нажми на спидометр для сигнала.']
+ ]:[
+  ['Карта','Двигай мышью с зажатой левой кнопкой. Поворачивай правой или Q и E. Колесо меняет масштаб. В соло пробел ставит игру на паузу. M управляет звуком.'],
+  ['Прогулка','Мышь меняет направление взгляда. Tab переключает обзор и курсор. WASD — ходьба, Shift — бег, пробел — прыжок. E для входа и действий, B для записной книжки. Нажми Y и выбери адрес.'],
+  ['За рулём','W и S управляют движением, A и D поворачивают. Пробел тормозит, V меняет камеру, C возвращает взгляд вперёд. H подаёт сигнал. R вернёт к старту.']
+ ]
+ const more=[
+  ['Первые постройки','Стань мэром и открой «План города». Жёлтые точки отмечают перекрёстки. Выбери «С сетями» и соедини улицу со свободным участком. Выбери «Жильё» и закрась землю у дороги. Бирюзовые участки подключены к трубам.'],
+  ['Работа и своё дело','Открой «Мэр» и найди работу. В записной книжке можно купить лавку или АЗС. Для первой продажи закажи товар, дождись покупателя и прими оплату. Личные деньги и казна города учитываются отдельно.'],
+  ['Путь по городу','Золотые стрелки ведут к адресу. Для самовывоза сначала найди машину у метки «P». В лавке кольцо на плане этажа покажет, где забрать коробку, выложить товар и встать за кассу.'],
+  ['Жители и развитие','Выбери жителя из списка и проследи его маршрут. По мере роста один житель представляет группу. В «Росте» выбери постоянное улучшение. Службы и логистика открывают финансирование, склады и повышение плотности.'],
+  ['Соседние города','Мэр выбирает до двух городов в любых странах. Губернатор может развивать несколько городов одной страны. Через «Союз» открой общую энергосеть и торговые линии. Помощь в три разных дня за неделю открывает прямой авиарейс.']
+ ]
+ box('Как играть','<section class="quickGuide">'+basics.map(([title,detail])=>'<p><b>'+title+'</b> '+detail+'</p>').join('')+
+  more.map(([title,detail])=>'<details><summary>'+title+'</summary><p>'+detail+'</p></details>').join('')+'</section>')
+ const tour=btn(dlg,'Что попробовать · путеводитель ↗',fieldGuide,'action')
+ tour.id='playGuide';dlg.querySelector('.row').after(tour)
+ const toggle=btn(dlg,'Графика · '+StreetLens.label,()=>{
+  StreetLens.toggle()
+  toggle.textContent='Графика · '+StreetLens.label
+ },'slim')
+ toggle.id='qualityMode'
+ toggle.title='Лёгкая графика уменьшает разрешение на экранах высокой плотности и убирает мелкую растительность и дополнительные эффекты света'
+ if(typeof MayorOnboarding!=='undefined')btn(dlg,'Повторить обучение · Первый день мэра',()=>MayorOnboarding.reset(),'action')
+}
 function timeButtons(){
  const bar=$('#clock');bar.innerHTML='<span id=time></span>'
  if(online)bar.insertAdjacentHTML('beforeend','<span class=shared>Общее время</span>')
@@ -52563,7 +53555,7 @@ if(!a)return
 let b=a.b
 box(b.name,'<p>'+ (b.star?'Звезда':b.id==='moon'?'Спутник Селены':b.gas?'Газовый гигант':b.atm?'Каменистая планета с атмосферой':'Каменистая планета без атмосферы')+'</p><p>Радиус '+Math.round(b.r/1000)+' км · '+(b.mu/b.r**2).toFixed(2)+' м/с²</p>'+(b.au?'<p>Орбита '+b.au+' а.е.</p>':''))
 if(targets.some(t=>t.id===b.id))btn(dlg,'Открыть телескоп',()=>telescope(targets.find(t=>t.id===b.id)),'action')
-if(!b.star&&!b.gas&&b.id!=='earth')btn(dlg,'🏗 3D-колония на '+b.name,()=>{dlg.close();openColony(b.id)},'action')
+if(!b.star&&!b.gas&&b.id!=='earth')btn(dlg,'🏗 3D-колония · '+b.name,()=>{dlg.close();openColony(b.id)},'action')
 btn(dlg,'Вернуться к Селене',()=>{dlg.close();fly(center,1)},'action')}
 // Local orrery clock. Never mutate a mission, city tick or server time.
 let systemTime=0,orbitRate=1,atlasPreview=null
@@ -54948,9 +55940,22 @@ let bracket=new T.Mesh(new T.BoxGeometry(w*.47,h*.105,w*.29),M.amber)
 bracket.position.set(-w*.32,h*.29*sign,0);pn.add(bracket)}
 let hinge=new T.Group();hinge.position.set(-w*.22,-h*.42,0)
 let legBox=new T.Mesh(new T.BoxGeometry(w*.34,h*.88,w*.34),M.metalDark);pn.add(legBox)
-let strut=new T.Mesh(new T.CylinderGeometry(CELL*.08,CELL*.06,h*1.12,8),M.metal);strut.position.set(0,h*.48,0);hinge.add(strut)
-let foot=new T.Mesh(new T.BoxGeometry(CELL*.42,CELL*.1,CELL*.42),M.nozzle);foot.position.set(0,h*1.05,0);hinge.add(foot)
-pn.add(hinge);legs.push({pivot:hinge,left:false,h})
+// Fold against the tank, then swing out and down. The centre of each
+// pad ends one half-thickness above the same local floor as the terrain.
+const padH=CELL*.12,down=cl((maxY-gy-def.h*.92)*CELL+.45-padH*.5,h*.52,h*1.6)
+const reach=h*.89,span=Math.hypot(reach,down),open=-Math.atan2(reach,-down)
+const beam=new T.Group()
+hinge.add(beam)
+const strut=new T.Mesh(new T.CylinderGeometry(CELL*.062,CELL*.085,1,9),M.metal)
+strut.position.y=.5;beam.add(strut)
+const sleeve=new T.Mesh(new T.CylinderGeometry(CELL*.102,CELL*.11,.48,10),M.shroud)
+sleeve.position.y=.24;beam.add(sleeve)
+const band=new T.Mesh(new T.CylinderGeometry(CELL*.11,CELL*.11,.055,10),M.amber)
+band.position.y=.466;beam.add(band)
+beam.scale.y=h*.85
+const foot=new T.Mesh(new T.CylinderGeometry(CELL*.22,CELL*.36,padH,12),M.nozzle)
+foot.name='Landing foot';foot.position.y=h*.85;hinge.add(foot)
+pn.add(hinge);legs.push({pivot:hinge,beam,foot,span,open,h})
 }else if(id==='drill_s'||id==='drill_l'){
 let boxM=new T.Mesh(new T.CylinderGeometry(r*.92,r*.92,h*.74,16),M.metalDark);boxM.position.set(0,h*.12,0);pn.add(boxM)
 let stripe=new T.Mesh(new T.CylinderGeometry(r*.95,r*.95,h*.2,16),id==='drill_l'?M.drillOff:M.drillOn);stripe.position.set(0,h*.22,0);pn.add(stripe)
@@ -55020,11 +56025,28 @@ else if(kind==='venus'){let d=Math.hypot(x+560,z-730);elev+=mask*260*Math.exp(-(
 else for(let [u,v,w] of [[-230,-140,100],[120,195,80],[680,-480,310],[-800,420,245],[1500,2120,720]]){
 let t=Math.hypot(x-u,z-v)/w
 elev+=w*(.17*Math.exp(-(((t-1)*6)**2))-.28*Math.max(0,1-t*t))*mask}}
+// A clear central touchdown zone, a few impact bowls and broken ridges.
+if(kind==='moon'){
+ const scatter=cl((r-5)/32,0,1)
+ elev+=scatter*(.28*Math.sin(x*.29-z*.16)*Math.cos(z*.39)+.47*Math.sin(x*.16+z*.055))
+ for(const [u,v,w] of [[-18,-12,6],[23,-41,12],[-60,-66,22],[48,19,15],[18,43,7]]){
+  const t=Math.hypot(x-u,z-v)/w
+  if(t<1.75)elev+=w*(.1*Math.exp(-(((t-1)*5)**2))-.18*Math.max(0,1-t*t))
+ }
+ // Broad crater walls with eroded spurs. Bend the ridges before adding
+ // finer frequencies so they never line up into a regular grid.
+ const u=x+160*Math.sin(z*.0028+x*.0013),v=z+172*Math.sin(x*.0027-z*.0007)
+ const bowl=.5+.5*Math.cos(u*.0024+v*.0015)
+ const ridge=1-Math.abs(.59*Math.sin(u*.0041-v*.0023)+.41*Math.sin(u*.0017+v*.006))
+ const spurs=17*Math.cos(x*.015+v*.009)+9*Math.sin(z*.018+u*.026)
+ elev+=smooth(320,1540,r)*(22+ridge*(49+67*bowl)+spurs)
+}
 return {elev,y:-.45+elev-(r*r)/175000}}
 
 function buildTerrain(kind,port){
 terrainSite=port?.key||''
 if(!terrainGroup){terrainGroup=new T.Group();scene.add(terrainGroup)}
+terrainGroup.userData={}
 disposeGroupGeos(terrainGroup)
 while(terrainGroup.children.length)terrainGroup.remove(terrainGroup.children[0])
 let bKind=(E.bodyOf?E.bodyOf(kind).kind:null)||kind
@@ -55036,10 +56058,10 @@ if(port){
 let tex=makeLandscapeTex(bKind)
 
 // 14 km curved radial Polar Terrain Dome (dense detail at pad, rolling mountains to horizon)
-const RINGS=84,SEGS=112,R_MAX=14000
+const plain=bKind==='earth',RINGS=plain?84:handheld?96:134,SEGS=plain?112:handheld?160:232,R_MAX=14000
 let vCnt=1+RINGS*SEGS,posArr=new Float32Array(vCnt*3),colArr=new Float32Array(vCnt*3),uvArr=new Float32Array(vCnt*2),idx=[]
-let cLow=new T.Color(bKind==='mars'?0xb55a36:bKind==='moon'?0x808690:bKind==='venus'?0xcba058:bKind==='rock'?0x8b8178:0xa6cf8e)
-let cMid=new T.Color(bKind==='mars'?0x8c3c20:bKind==='moon'?0x686e78:bKind==='venus'?0x9f763c:bKind==='rock'?0x6b635b:0x63945d)
+let cLow=new T.Color(bKind==='mars'?0xb55a36:bKind==='moon'?0xd1ced0:bKind==='venus'?0xcba058:bKind==='rock'?0x8b8178:0xa6cf8e)
+let cMid=new T.Color(bKind==='mars'?0x8c3c20:bKind==='moon'?0x97979f:bKind==='venus'?0x9f763c:bKind==='rock'?0x6b635b:0x63945d)
 let cRock=new T.Color(bKind==='mars'?0x622918:bKind==='moon'?0x50555e:0x8a929a)
 let cSnow=new T.Color(0xeef5ff),cTmp=new T.Color()
 const foot=-.45
@@ -55047,12 +56069,13 @@ posArr[0]=0;posArr[1]=foot;posArr[2]=0;uvArr[0]=0;uvArr[1]=0
 colArr[0]=cLow.r;colArr[1]=cLow.g;colArr[2]=cLow.b
 let v=1
 for(let ri=1;ri<=RINGS;ri++){
-let rad=R_MAX*Math.pow(ri/RINGS,1.88)
+let rad=R_MAX*Math.pow(ri/RINGS,bKind==='earth'?1.88:3.2)
 for(let si=0;si<SEGS;si++){
 let a=(si/SEGS)*tau,x=Math.cos(a)*rad,z=Math.sin(a)*rad
 let {elev,y}=terElevAt(x,z,bKind)
 posArr[v*3]=x;posArr[v*3+1]=y;posArr[v*3+2]=z
-uvArr[v*2]=x/145;uvArr[v*2+1]=z/145
+const tile=plain?145:19+18*Math.log1p(rad/75)
+uvArr[v*2]=x/tile;uvArr[v*2+1]=z/tile
 if(bKind==='earth'){
 if(elev>245)cTmp.copy(cRock).lerp(cSnow,cl((elev-245)/95,0,1))
 else if(elev>125)cTmp.copy(cMid).lerp(cRock,cl((elev-125)/120,0,1))
@@ -55072,16 +56095,39 @@ geo.setAttribute('position',new T.BufferAttribute(posArr,3))
 geo.setAttribute('color',new T.BufferAttribute(colArr,3))
 geo.setAttribute('uv',new T.BufferAttribute(uvArr,2))
 geo.setIndex(idx);geo.computeVertexNormals()
-terrainMesh=new T.Mesh(geo,new T.MeshLambertMaterial({map:tex,color:0xffffff,vertexColors:true,transparent:false,depthWrite:true,opacity:1}))
-terrainGroup.add(terrainMesh)}
+const dust=bKind!=='earth'&&!E.bodyOf(kind).gas&&kind!=='sun'
+const surface=dust?new T.MeshPhongMaterial({map:tex,bumpMap:tex,bumpScale:.045,specular:0x080807,shininess:8,vertexColors:true})
+ :new T.MeshLambertMaterial({map:tex,vertexColors:true})
+terrainMesh=new T.Mesh(geo,surface)
+terrainMesh.name='Local terrain';terrainMesh.receiveShadow=dust
+terrainGroup.add(terrainMesh)
+// Rock instances share the surface palette and only exist off the launch site.
 if(kind!=='earth'&&!E.bodyOf(kind).gas&&kind!=='sun'){
-let rock=new T.InstancedMesh(new T.DodecahedronGeometry(1,0),new T.MeshLambertMaterial({flatShading:true}),540)
-let pt=new T.Object3D()
+// One instanced draw for gravel and boulders. Displace equal positions
+// equally so the joined faces keep the silhouette watertight.
+const geoRock=new T.IcosahedronGeometry(1,1),p=geoRock.attributes.position
+for(let i=0;i<p.count;i++){
+ const x=p.getX(i),y=p.getY(i),z=p.getZ(i)
+ const s=1+.13*Math.sin(5*x+7*z)*Math.cos(6*y-3*x)+.09*Math.sin(4*y-6*z)
+ p.setXYZ(i,(x+.14*y)*s,y*s,(z-.11*x)*s)
+}
+geoRock.computeVertexNormals()
+const rock=new T.InstancedMesh(geoRock,new T.MeshLambertMaterial(),640)
+rock.castShadow=rock.receiveShadow=true
+const pt=new T.Object3D()
 for(let i=0;i<rock.count;i++){
-let angle=i*2.39996,rad=12+430*(i/rock.count)**1.9,x=Math.cos(angle)*rad,z=Math.sin(angle)*rad,size=.23+(1+Math.sin(i*46))**3*(.19+rad*.003)
-pt.position.set(x,terElevAt(x,z,bKind).y,z);pt.rotation.set(.07*i,angle,.2*Math.sin(i));pt.scale.set(size*1.4,size*(kind==='p2'?1.8:.72),size)
-pt.updateMatrix();rock.setMatrixAt(i,pt.matrix);rock.setColorAt(i,cTmp.copy(cMid).lerp(cLow,(i%12)/12).multiplyScalar(.65+(i%7)*.1))}
+ const angle=i*2.39996,rad=4.4+435*(i/rock.count)**2.41
+ const x=Math.cos(angle)*rad,z=Math.sin(angle)*rad
+ const size=.057+(.52+.48*Math.sin(i*46))**4*Math.min(rad*.063,.5+rad*.009)
+ pt.position.set(x,terElevAt(x,z,bKind).y-size*.13,z)
+ pt.rotation.set(.39*Math.sin(i*.7),angle,.29*Math.sin(i))
+ pt.scale.set(size*1.42,size*(kind==='p2'?1.35:.71),size)
+ pt.updateMatrix()
+ rock.setMatrixAt(i,pt.matrix)
+ rock.setColorAt(i,cTmp.copy(cMid).lerp(cLow,(i%12)/12).multiplyScalar(.24+(i%7)*.078))
+}
 terrainGroup.add(rock)}
+}
 
 if(kind==='earth'){
 padGroup=null
@@ -55339,6 +56385,11 @@ if(earth){
 }else{
  sun.position.set(160,180,200);sun.color.copy(highSun);sun.intensity=2;amb.intensity=1.45
 }
+if(m.body==='moon'&&alt<7400){
+ const low=1-smooth(1700,7400,alt)
+ sun.position.set(160-348*low,180-78*low,200-108*low)
+ sun.intensity+=low*1.53;amb.intensity-=low*.86
+}
 if(m.body==='mars')_bgWork.lerp(_bgMars,atmoFrac*.72)
 else if(!earth&&b.atm>0&&b.color)_bgWork.lerp(new T.Color(b.color),atmoFrac*.55)
 renderer.setClearColor(_bgWork,1)
@@ -55379,8 +56430,12 @@ for(let di=0;di<fl.diamonds.length;di++){
 let d=fl.diamonds[di];d.visible=!vac
 if(!vac){let pulse=1+.14*Math.sin(nowMs*.06-di*1.4);d.material.opacity=cl((.85-di*.2)*thr,0,1);d.scale.setScalar(.8*pulse*(.65+.45*thr))}}}}}
 for(let lg of shipMeta.legs){
-let targ=m.legsOpen?-1.08:0
-lg.pivot.rotation.z+=(targ-lg.pivot.rotation.z)*Math.min(1,dt*8)}
+const seated=m.phase==='landed'||m.phase==='drill'||m.phase==='loaded'
+const angle=m.legsOpen?lg.open:0
+lg.pivot.rotation.z+=(angle-lg.pivot.rotation.z)*(seated?1:Math.min(1,dt*8))
+const unfolding=lg.pivot.rotation.z/lg.open
+lg.beam.scale.y=lg.foot.position.y=lg.h*.85+(lg.span-lg.h*.85)*unfolding
+lg.foot.rotation.z=-lg.pivot.rotation.z}
 shipMeta.chuteGrp.visible=(m.chute||0)>=2
 if(shipMeta.chuteGrp.visible){let cs=m.chute>=3?1.25:.6;shipMeta.chuteGrp.scale.setScalar(cs)}
 let showPlasma=(m.speed||0)>650&&(m.heat||0)>.18
@@ -55440,7 +56495,21 @@ let showTer=useDome&&alt<7400
 terrainGroup.visible=showTer
 if(showTer){
 let hDist=wrapPi(radAng-Math.PI*.5+(m.body==='earth'?surfaceSpin(m):0))*b.r,zDist=-mz
-terrainGroup.position.set(cl(hDist,-1200,1200),-alt-belowCom,cl(zDist,-1200,1200))
+// The local patch represents the landing region. Its origin is the
+// arrival longitude, not a fixed point on the launch planet.
+if(!earth){
+ const site=terrainGroup.userData
+ if(site.lon==null){site.lon=radAng;site.z=mz}
+ hDist=wrapPi(radAng-site.lon)*b.r
+ zDist=site.z-mz
+ // Keep the final few metres free of rocks on a manual approach.
+ const limit=1+188*smooth(0,180,alt)
+ const scale=Math.min(1,limit/Math.max(.001,Math.hypot(hDist,zDist)))
+ hDist*=scale;zDist*=scale
+}
+const dx=cl(hDist,-1200,1200),dz=cl(zDist,-1200,1200)
+const offset=earth?0:terElevAt(-dx,-dz,b.kind||m.body).y+.45
+terrainGroup.position.set(dx,-alt-belowCom-offset,dz)
 let terFade=cl(1-(alt-2600)/3400,0,1)
 if(terrainMesh?.material){
 let mat=terrainMesh.material,needTrans=terFade<.995
@@ -55455,16 +56524,23 @@ for(let bc of padGroup.userData.beacons)bc.visible=blink>.45}}}}
 
 if(port)LaunchGround.show(port,m,terrainGroup,day,dt)
 const nearPad=!!port&&day>.1&&alt<790
-if(nearPad){
- const r=Math.round(108+alt*.41),light=sun.shadow
+const surfaceShadow=!earth&&useDome&&alt<85
+if(nearPad||surfaceShadow){
+ const r=surfaceShadow?Math.round(27+alt*.75):Math.round(108+alt*.41),light=sun.shadow
  light.mapSize.set(handheld?768:1536,handheld?768:1536)
- light.normalBias=.1;light.bias=-.00025;light.radius=2
- Object.assign(light.camera,{left:-r,right:r,top:r,bottom:-r,near:1,far:1100})
+ light.normalBias=surfaceShadow?.024:.1;light.bias=surfaceShadow?-.000026:-.00025;light.radius=2
+ Object.assign(light.camera,{left:-r,right:r,top:r,bottom:-r,near:1,far:surfaceShadow?635:1100})
  light.camera.updateProjectionMatrix()
- sun.target.position.copy(terrainGroup.position);sun.target.updateMatrixWorld()
+ if(surfaceShadow)sun.target.position.set(0,-alt-belowCom,0)
+ else sun.target.position.copy(terrainGroup.position)
+ sun.target.updateMatrixWorld()
  sun.position.add(sun.target.position)
 }else{sun.target.position.set(0,0,0);sun.target.updateMatrixWorld()}
-renderer.shadowMap.enabled=sun.castShadow=nearPad
+renderer.shadowMap.enabled=sun.castShadow=nearPad||surfaceShadow
+if(shipGroup&&shipGroup.userData.surfaceShadow!==surfaceShadow){
+ shipGroup.userData.surfaceShadow=surfaceShadow
+ shipGroup.traverse(o=>{if(o.isMesh&&!o.material.transparent)o.castShadow=surfaceShadow})
+}
 renderer.shadowMap.type=T.PCFShadowMap
 // Pooled debris in local horizon space
 for(let [idx,db] of (m.debris||[]).entries()){
@@ -55517,6 +56593,12 @@ if(!freeCamera){
   camPitch=.222+.36*smooth(9,194,alt)+.581*smooth(178,1270,alt)
   portRange=camDist=cl(Math.max(span*1.81+6,port.half*2.18)+23*lift+46*away,42,230)
   if(!portCamera){portCamera=true;camDistCur=camDist}
+ }else if(!earth&&useDome&&alt<4900){
+  const wide=smooth(20,4900,alt)
+  const span=shipMeta?(shipMeta.maxY-shipMeta.minY)*CELL:7
+  camPitch=.153+.385*smooth(2,260,alt)-.32*wide
+  camDist=cl(3.28*span+1.4,21,80)*(1-wide)+46*wide
+  if(m.phase==='landed'||m.phase==='loaded'||m.phase==='drill')camDistCur=camDist
  }else if(portCamera&&earth&&alt>=3200){
   // Use height rather than wall time. A player speeding up the ascent
   // sees the same arc over the horizon as one flying at real time.
@@ -56267,12 +57349,11 @@ function activeMission(){return flightPage?.sandbox?testFlightTown.mission:cur()
 const flightTitles={out:'Полёт к Лунаре',landed:'Лунара · посадка',drill:'Лунара · добыча',loaded:'Лунара · груз готов',back:'Возврат на Селену'}
 const shortSub={pad:'На столе',ascent:'Взлёт',circ:'Выход в НОО',leo:'НОО (ожидание)',tli:'Разгон к цели',coast_moon:'Перелёт',helio:'Орбита Соляриса',loi:'Торможение LOI',descent:'Посадка',landed:'Посадка',drill:'Бурение',loaded:'Готов к старту',moon_ascent:'Взлёт',coast_earth:'К Селене',reentry:'Атмосфера',chute:'Парашют',done:'На Селене',lost:'Завершён'}
 const flightTitleFor=m=>{
-let tgtName=E.bodyOf?(E.bodyOf(m?.target||'moon').name):'Лунары'
 if(m?.target==='mars')return ({out:'Полёт к Охрии',landed:'Охрия · посадка',drill:'Охрия · добыча',loaded:'Охрия · груз готов',back:'Возврат на Селену'}[m.phase]||'Полёт к Охрии')
-return flightTitles[m?.phase]||('Полёт к '+tgtName)}
+return flightTitles[m?.phase]||flightTitles.out}
 const subLabelFor=m=>{
-let tgtN=E.bodyOf?E.bodyOf(m?.target||'moon').name:'Лунаре',bName=E.bodyOf?E.bodyOf(m?.body||'earth').name:'Селене'
-return ({pad:'На столе',ascent:'Взлёт',circ:'Выход в НОО',leo:'НОО (ожидание)',tli:m?.target==='mars'?'Отлёт к Охрии':'Разгон к '+tgtN,coast_moon:'К '+tgtN,helio:'Межпланетный перелёт',loi:'Торможение у '+bName,descent:'Посадка',landed:'На '+bName,drill:'Бурение',loaded:'Готов к старту',moon_ascent:'Взлёт с '+bName,coast_earth:'К Селене',reentry:'Атмосфера',chute:'Парашют',done:'На Селене',lost:'Завершён'}[m?.sub]||m?.sub||'')}
+const tgtN=m?.target==='mars'?'Охрии':'Лунаре'
+return ({pad:'На столе',ascent:'Взлёт',circ:'Выход в НОО',leo:'НОО (ожидание)',tli:m?.target==='mars'?'Отлёт к Охрии':'Разгон к '+tgtN,coast_moon:'К '+tgtN,helio:'Межпланетный перелёт',loi:'Торможение',descent:'Посадка',landed:'На поверхности',drill:'Бурение',loaded:'Готов к старту',moon_ascent:'Обратный старт',coast_earth:'К Селене',reentry:'Атмосфера',chute:'Парашют',done:'На Селене',lost:'Завершён'}[m?.sub]||m?.sub||'')}
 const WARP_STEPS=[1,5,25,100,500,2500,10000,50000]
 const fmtAlt=m=>!isFinite(m)?'∞':Math.abs(m)>=10000?(m/1000).toFixed(1)+' км':Math.round(m)+' м'
 const fmtTime=sec=>{let s=Math.max(0,Math.floor(sec)),h=Math.floor(s/3600),m=Math.floor((s%3600)/60),r=s%60;return 'T+ '+(h?h+':'+String(m).padStart(2,'0')+':':'')+String(m).padStart(2,'0')+':'+String(r).padStart(2,'0')}
@@ -56456,6 +57537,7 @@ function spaceProgram(sandbox=false){
 sandbox=sandbox===true
 if(!sandbox&&(!own()||currentCell.r<0)){mine();return}
 let t=sandbox?testFlightTown:cur(),m=t.mission,site=sandbox?0:t.lots.findIndex(b=>b[0]===29)
+flightPage?.disposeVab?.()
 flightPage=null
 if(!sandbox&&site<0){
 let net=E.network(t),gMap=E.groundMap(t),g=E.streetGraph(gMap),quote=E.padQuote(t,s)
@@ -56609,7 +57691,10 @@ for(let item of arr)if(overlaps3d(list[i],item))return false
 for(let j=i+1;j<list.length;j++)if(overlaps3d(list[i],list[j]))return false}
 return true}
 
+const editor=flightPage
+function editing(){return flightPage===editor&&editor.renderVab===paintVabGrid&&dlg.open&&stageEl.isConnected}
 function paintVabGrid(dt=.033){
+if(!editing())return
 let r=vCanvas.getBoundingClientRect(),dpr=Math.min(devicePixelRatio||1,2)
 let w=Math.max(240,Math.round(r.width)),h=Math.max(200,Math.round(r.height))
 if(vCanvas.width!==w*dpr||vCanvas.height!==h*dpr){vCanvas.width=w*dpr;vCanvas.height=h*dpr}
@@ -56709,6 +57794,20 @@ listEl.querySelectorAll('.partCard').forEach(el=>el.classList.toggle('sel',el===
 sfsDrag={mode:'pendingNew',id:part.id,pid:ev.pointerId,sx:ev.clientX,sy:ev.clientY,pt:ev.pointerType,moved:false}}
 listEl.append(card)}}
 
+// Paying out a landed mission must not reload the previous craft over
+// an unsaved blueprint that the player has already started editing.
+let selling=false
+async function sellCargo(k){
+ if(selling||sandbox)return
+ selling=true
+ try{
+  if(await act('expedition','use',k)&&dlg.open&&deck.isConnected){
+   t=cur();m=t.mission
+   sfsPresetOpen=false
+   syncAll()
+  }
+ }finally{selling=false}
+}
 function renderPresetPop(){
 presetPop.innerHTML='<small>ЧЕРТЁЖ</small>'
 btn(presetPop,'↶ Отменить',()=>restore(cursor-1)).disabled=cursor<=0
@@ -56716,7 +57815,6 @@ btn(presetPop,'↷ Повторить',()=>restore(cursor+1)).disabled=cursor>=h
 if(sandbox)for(let body of [Space.MOON,Space.MARS,...Space.PLANETS.slice(0,2)]){
 btn(presetPop,'Посадка · '+body.name+'<b>450 м</b>',()=>{
 if(!E.design(vabCfg).valid)return note('Сначала заверши сборку')
-if(typeof Vab3D!=='undefined')Vab3D.dispose()
 let sm=Space.createMission(vabCfg,false)
 Object.assign(sm,{homeId:id,body:body.id,target:body.id,sub:'descent',y:body.r+450,vy:-8,height:450,speed:8,legsOpen:sm.hasLegs,throttleSet:.35,path:[[0,body.r+450]]})
 sm.milestones.liftoff=true;testFlightTown.craft=vabCfg;testFlightTown.mission=sm;spaceView='3d';sfsPresetOpen=false;spaceProgram(true)})}
@@ -56729,7 +57827,7 @@ btn(presetPop,'Очистить чертёж<b>Сброс</b>',()=>{bp=[['pod',-
 if(!sandbox){
 btn(presetPop,'Учебный старт без затрат',()=>{testFlightTown.craft=E.normalizeConfig(vabCfg);testFlightTown.mission=null;sfsPresetOpen=false;spaceProgram(true)})
 btn(presetPop,'Космоцентр на карте ↗',()=>{dlg.close();if(!current())district(currentCell);let pt=globalPoint(currentCell,current().lots[site].v);fly(pt,610)})
-for(let k of [0,1])if(t.minerals?.[k])btn(presetPop,(k?'Продать кристаллы':'Продать руду')+' ×'+t.minerals[k]+'<b>+'+(t.minerals[k]*(k?14:55))+(k?' очк':' ◈')+'</b>',()=>cmd('use',k))}}
+for(let k of [0,1])if(t.minerals?.[k])btn(presetPop,(k?'Продать кристаллы':'Продать руду')+' ×'+t.minerals[k]+'<b>+'+(t.minerals[k]*(k?14:55))+(k?' очк':' ◈')+'</b>',()=>sellCargo(k))}}
 
 let history=[],cursor=-1
 function restore(i){
@@ -56744,10 +57842,24 @@ let d=E.compileBlueprint(vabCfg)
 lastValid=d.valid&&d.liftoffTwr>=1.01
 lastLaunchCost=d.cost
 let twrCol=d.liftoffTwr>=1.01?'#8ef2cc':'#ff7d7d'
-let warnLine=!d.valid?`<div style="color:#ff8994">⚠ ${d.error}</div>`:d.warnings.length?`<div style="color:#ffcb7d">! ${d.warnings[0]}</div>`:m?`<div style="color:#9df5da">${phase==='done'?'✓ Прошлый рейс: +'+m.cargo+' ед.':m.reason}</div>`:''
+let warnLine=!d.valid?`<div style="color:#ff8994">⚠ ${d.error}</div>`:d.warnings.length?`<div style="color:#ffcb7d">! ${d.warnings[0]}</div>`:m?`<div style="color:#9df5da">${phase==='done'?(t.minerals?.[m.ore]?'✓ Груз доставлен':'✓ Груз сдан')+' · '+m.cargo+' ед.':m.reason}</div>`:''
 $('#sfsVabBR').innerHTML=
 `<div>Масса <b>${d.totalMass.toFixed(1)} т</b> · Тяга <b style="color:${twrCol}">${d.force} кН (${d.liftoffTwr.toFixed(2)})</b></div>`+
 `<div>Δv <b>${Math.round(d.totalDv)} м/с</b> (${d.stages.length} ст.) · Бур <b>${d.capacity?d.capacity+' ед.':'Нет'}</b></div>`+warnLine
+// Offer the recovered cargo in the hangar as soon as the crew returns.
+if(!sandbox&&phase==='done'&&t.minerals?.[m.ore]){
+ const k=m.ore,qty=t.minerals[k]
+ const label=(k?'Кристаллы':'Руда')+' × '+qty+' · +'+qty*(k?14:55)+(k?' очк.':' ◈')
+ const sale=btn($('#sfsVabBR'),label,async()=>{
+  if(sale.disabled)return
+  sale.disabled=true
+  try{await sellCargo(k)}finally{sale.disabled=false}
+ },'pillBtn action')
+ sale.id='flightTrade'
+ sale.title=k?'Передать кристаллы учёным':'Продать руду в казну города'
+ sale.setAttribute('aria-label',sale.title+' · '+label)
+ $('#sfsVabBR').prepend(sale)
+}
 if(d.valid){
 let target=launchTarget==='mars'?Space.MARS:Space.MOON,upper=d.stages.at(-1)
 let landing=upper.thrust/(upper.m0*target.mu/target.r**2)
@@ -56774,11 +57886,10 @@ if(vab3dBtn)vab3dBtn.onclick=()=>{vabMode=vabMode==='3d'?'2d':'3d';if(vabMode===
 if(comBtn)comBtn.onclick=()=>{vabCoM=!vabCoM;syncChrome();paintVabGrid()}
 $('#sfsZoomOut').onclick=()=>{if(vabMode==='3d'&&typeof Vab3D!=='undefined')Vab3D.zoomBy(1/1.25);else sfsZoom=Math.max(.55,+(sfsZoom-.18).toFixed(2));paintVabGrid()}
 $('#sfsZoomIn').onclick=()=>{if(vabMode==='3d'&&typeof Vab3D!=='undefined')Vab3D.zoomBy(1.25);else sfsZoom=Math.min(2.4,+(sfsZoom+.18).toFixed(2));paintVabGrid()}
-$('#sfsCloseBtn').onclick=()=>{if(typeof Vab3D!=='undefined')Vab3D.dispose();dlg.close()}
+$('#sfsCloseBtn').onclick=()=>dlg.close()
 launchBtn.onclick=async()=>{
 let d2=E.design(vabCfg)
 if(!d2.valid||d2.liftoffTwr<1.01)return note(d2.error||'TWR < 1.01')
-if(typeof Vab3D!=='undefined')Vab3D.dispose()
 shipZoom=1;mapScale=1;mapPan={x:0,y:0};spaceView=typeof Flight3D!=='undefined'?lastShipView:'ship'
 if(typeof FlightAudio!=='undefined')FlightAudio.unlock()
 if(sandbox){
@@ -56843,7 +57954,7 @@ let tr=trashEl.getBoundingClientRect()
 return x>=tr.left-12&&x<=tr.right+12&&y>=tr.top-12&&y<=tr.bottom+12}
 
 let onMove=ev=>{
-if(!$('#vabCanvas'))return
+if(!editing())return
 if(vabPointers.has(ev.pointerId)){
 let p=vabPointers.get(ev.pointerId)
 if(vabPointers.size===2){
@@ -56892,6 +58003,7 @@ sfsHover=pos.inside&&!overTrash(ev.clientX,ev.clientY)?{id:sfsDrag.id,gx:pos.gx,
 paintVabGrid()}}
 
 let onUp=ev=>{
+if(!editing())return
 vabPointers.delete(ev.pointerId)
 drawerEl.classList.remove('dragging')
 let discarded=overTrash(ev.clientX,ev.clientY);trashEl.hidden=true
@@ -56930,12 +58042,25 @@ if(canPlaceList(bp,list)){bp.push(...list);selectedIdx=bp.length-1;syncAll()}els
 window.addEventListener('pointermove',onMove)
 window.addEventListener('pointerup',onUp)
 window.addEventListener('pointercancel',onUp)
-let ro=new ResizeObserver(()=>paintVabGrid());ro.observe(stageEl)
-let oldClose=dlg.onclose
-flightPage.renderVab=paintVabGrid
-dlg.onclose=()=>{window.removeEventListener('pointermove',onMove);window.removeEventListener('pointerup',onUp);window.removeEventListener('pointercancel',onUp);ro.disconnect();if(typeof Vab3D!=='undefined')Vab3D.dispose();if(oldClose)oldClose()}
-
-renderPalette();syncAll();requestAnimationFrame(paintVabGrid);return}
+// Launch replaces the deck inside the open dialog. Retire this editor
+// before the next canvas exists, including its queued resize callbacks.
+const ro=new ResizeObserver(()=>{
+ if(!stageEl.isConnected)editor.disposeVab?.()
+ else paintVabGrid()
+})
+editor.renderVab=paintVabGrid
+editor.disposeVab=()=>{
+ delete editor.renderVab
+ delete editor.disposeVab
+ ro.disconnect()
+ window.removeEventListener('pointermove',onMove)
+ window.removeEventListener('pointerup',onUp)
+ window.removeEventListener('pointercancel',onUp)
+ vabPointers.clear();sfsDrag=null;sfsHover=null
+ if(typeof Vab3D!=='undefined')Vab3D.dispose()
+}
+ro.observe(stageEl)
+renderPalette();syncAll();return}
 
 deck.innerHTML=`<div id=flightStage>
 <canvas id=flight3dCanvas></canvas>
@@ -57082,7 +58207,7 @@ hudRight.hidden=hudBC.hidden=true;surfDock.hidden=false
 surfDock.innerHTML='<div style="min-width:220px"><div id=drillStat style="font-size:12px;margin-bottom:4px;text-align:center">Бурение…</div><div class=fuelTrack><div id=drillBar></div></div></div>'
 }else if(phase==='loaded'){
 hudRight.hidden=hudBC.hidden=true;surfDock.hidden=false
-btn(surfDock,'🚀 Старт с '+(E.bodyOf?E.bodyOf(m.body).name:'Лунары')+' к Селене · '+m.cargo+' ед.',()=>cmd('return'),'pillBtn action')
+btn(surfDock,'🚀 Вернуться на Селену · '+m.cargo+' ед.',()=>cmd('return'),'pillBtn action')
 if(typeof openColony==='function')btn(surfDock,'🏗 3D-колония',()=>openColony(m.body||'moon',sandbox),'pillBtn')
 }else{
 surfDock.hidden=true;hudRight.hidden=hudBC.hidden=false
@@ -57494,7 +58619,9 @@ if(['ShiftLeft','ShiftRight','ControlLeft','ControlRight'].includes(e.code))hold
 if(holdPitch&&['KeyW','ArrowUp','KeyS','ArrowDown'].includes(e.code)){holdPitch=0;pilotCmd({pitchIn:0})}
 if(holdRoll&&['KeyQ','KeyE'].includes(e.code)){holdRoll=0;pilotCmd({rollIn:0})}
 if(holdTurn&&['KeyA','ArrowLeft','KeyD','ArrowRight'].includes(e.code)){holdTurn=0;pilotCmd({turn:0})}})
-dlg.addEventListener('close',()=>{flightPage=null;holdThr=0;if(holdTurn){holdTurn=0;pilotCmd({turn:0})}if(holdPitch){holdPitch=0;pilotCmd({pitchIn:0})}if(holdRoll){holdRoll=0;pilotCmd({rollIn:0})}if(typeof FlightAudio!=='undefined')FlightAudio.stop();if(typeof Flight3D!=='undefined')Flight3D.dispose()})
+dlg.addEventListener('close',()=>{if(dlg.open)return
+flightPage?.disposeVab?.()
+flightPage=null;holdThr=0;if(holdTurn){holdTurn=0;pilotCmd({turn:0})}if(holdPitch){holdPitch=0;pilotCmd({pitchIn:0})}if(holdRoll){holdRoll=0;pilotCmd({rollIn:0})}if(typeof FlightAudio!=='undefined')FlightAudio.stop();if(typeof Flight3D!=='undefined')Flight3D.dispose()})
 
 function missionFrame(ms,dt){
 if(holdThr&&dlg.open&&$('#spaceDeck')&&flightPage){
@@ -57772,17 +58899,27 @@ let cashTxt=isSandbox?'Песочница (бесплатно)':((typeof cur==='
 let bHtml=BODIES.map(bid=>{
 let b=Space.BODY_BY_ID?.[bid],has=!!getColony(bid,isSandbox)
 return `<button type=button class="pillBtn colBodyBtn ${bid===activeBody?'on':''}" data-body="${bid}">${has?'● ':'○ '}${b?.name||bid}</button>`}).join('')
-let stHtml=col?`<span>⚡ ${st.power>=0?'+':''}${st.power}</span><span>👩‍🚀 ${st.crew}</span><span>⛏ ${col.storage.ore||0} руды · ${col.storage.he3||0} He-3 · ${col.storage.fuel||0} топл.</span><span>💧 ${cashTxt}</span>`:`<span>${bodyDef.name} · орбита ${bodyDef.au||1} а.е. · ${cashTxt}</span>`
+const stores=c=>'⛏ '+(c.storage.ore||0)+' руды · '+(c.storage.he3||0)+' He-3 · '+(c.storage.fuel||0)+' топл.'
+let stHtml=(col?`<span>⚡ ${st.power>=0?'+':''}${st.power}</span><span>👩‍🚀 ${st.crew}</span><span class=colSupply>${stores(col)}</span>`:`<span>${bodyDef.name} ·</span>`)+`<span class=colCash>${cashTxt}</span>`
 let dockHtml=''
 if(!col){
 let tNow=!isSandbox&&typeof cur==='function'?cur():null
 let landedHere=tNow?.mission&&['landed','loaded'].includes(tNow.mission.phase)&&(tNow.mission.body||'moon')===activeBody
 let fCost=isSandbox||landedHere&&activeBody==='moon'?0:180
-dockHtml=`<button type=button id=colFoundBtn class="pillBtn action" style="flex:1 1 auto;padding:11px">🚀 Основать аванпост на ${bodyDef.name} (${fCost?fCost+' ◈':'бесплатно'})</button>`
+dockHtml=`<button type=button id=colFoundBtn class="pillBtn action" style="flex:1 1 auto;padding:11px">🚀 Основать аванпост · ${bodyDef.name} (${fCost?fCost+' ◈':'бесплатно'})</button>`
 }else{
 dockHtml=Object.entries(E.COLONY_MODULES).map(([mk,md])=>`<button type=button class="colModBtn ${!removeMode&&selectedMod===mk?'on':''}" data-mod="${mk}"><b>${md.name} · ${isSandbox?0:md.cost} ◈</b><span>⚡ ${md.solar?Math.round(md.power*st.solarFactor):md.power} · ${md.desc}</span></button>`).join('')
 +`<button type=button class="colModBtn ${removeMode?'on':''}" id=colRemoveMode><b>🧹 Снос / осмотр</b><span>Вернуть 50% стоимости модуля</span></button>`}
 deck.innerHTML=`<div id=colonyTop><div id=colonyBodies>${bHtml}</div><div id=colonyStats class=sfsReadout>${stHtml}${col?` <button type=button id=colShipBtn class="pillBtn action" style="margin-left:6px">🚀 Отправить груз</button>`:''}</div></div><div id=colonyStage><canvas id=colonyCanvas></canvas><div id=colonyHint>${col?(removeMode?'Нажми на построенный модуль, чтобы разобрать':'Выбери модуль внизу и нажми на свободную клетку сетки 7×7'):'Основай первый жилой купол и солнечную ферму на поверхности'}</div></div><div id=colonyDock>${dockHtml}</div>`
+const counters=deck.querySelector('#colonyStats')
+const spec=JSON.stringify(col?.modules)
+counters.sync=op=>{
+ if(isSandbox||op==='colony')return
+ const latest=getColony(activeBody,false)
+ if(spec!==JSON.stringify(latest?.modules)){renderDeck();return}
+ counters.querySelector('.colCash').textContent=cur().cash+' ◈'
+ if(latest)counters.querySelector('.colSupply').textContent=stores(latest)
+}
 let cvEl=document.querySelector('#colonyCanvas')
 initScene(cvEl,activeBody)
 rebuildModules(col,activeBody)
@@ -57792,7 +58929,7 @@ let rmB=document.querySelector('#colRemoveMode');if(rmB)rmB.onclick=()=>{removeM
 let fBtn=document.querySelector('#colFoundBtn')
 if(fBtn)fBtn.onclick=async()=>{
 if(isSandbox){sandboxCols[activeBody]={body:activeBody,owner:'sandbox',modules:[{gx:0,gz:0,kind:'hab'},{gx:1,gz:0,kind:'solar'}],storage:{ore:8,he3:3,fuel:5},totalShipped:0};if(typeof WorldAudio!=='undefined')WorldAudio.play('build');renderDeck();return}
-if(await act('colony','found',activeBody)){note('Аванпост основан на '+bodyDef.name);renderDeck()}}
+if(await act('colony','found',activeBody)){note('Аванпост основан · '+bodyDef.name);renderDeck()}}
 let shBtn=document.querySelector('#colShipBtn')
 if(shBtn)shBtn.onclick=async()=>{
 if(isSandbox){let c0=sandboxCols[activeBody];if(c0){c0.storage.ore=0;c0.storage.he3=0;shuttleAnim=1;if(typeof WorldAudio!=='undefined')WorldAudio.play('launch');note('Грузовой челнок отправлен на Селену!');setTimeout(renderDeck,450)}return}
@@ -57890,6 +59027,10 @@ if(!m||!m.shifts&&!m.sales&&!m.firstHome&&!m.firstStop&&!m.firstShop){
   text:'В книжке мэра выбери «Найти работу». Можно сразу купить квартиру или открыть свою лавку.',
   cta:own()?'Записная книжка':'В свой город',run:()=>own()?MayorDesk.main():travel(me().ids[0],122)}
 }
+if(!hasSpace){
+ const intro=MayorDesk.firstSale()
+ if(intro)return intro
+}
 if(!zoomed)return {step:3,total:4,title:'Шаг 3/4 · Улицы вблизи',text:'Приблизь город до уровня улиц, чтобы увидеть транспорт, фонари и жителей.',cta:'Приблизить к улицам',run:()=>{
 let myId=me()?.ids?.[0]
 if(myId!=null&&typeof travel==='function')travel(myId,240)}}
@@ -57907,7 +59048,7 @@ lastSig='done';el.hidden=true;saveDismiss();dismissed=true
 if(typeof note==='function')note('🎉 Обучение пройдено! Все инструменты открыты.')
 if(typeof WorldAudio!=='undefined')WorldAudio.play('level')}
 return}
-let sig=st.step+'|'+st.title+'|'+st.cta
+let sig=[id,st.step,st.title,st.cta,st.text].join('|')
 if(sig===lastSig&&!el.hidden)return
 lastSig=sig
 el.hidden=false

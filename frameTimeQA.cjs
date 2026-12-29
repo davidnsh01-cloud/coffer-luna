@@ -27,11 +27,14 @@ run(async({page,init})=>{
  await tap(start)
  const stats=await page.evaluate(()=>{
   const sample=StreetPlay.sampleFrame
-  let time=previous
-  sample(time)
+  // Crossing 16384 ms from this fractional timestamp used to produce
+  // an extra sample. Repeated or stale callbacks must not move time back.
+  let time=13050.005
+  sample(time);sample(time-10);sample(time)
   for(let i=0;i<695;i++)sample(time+=20)
   for(let i=0;i<20;i++)sample(time+=45)
   sample(time+=200)
+  if(StreetPlay.state.measure.running)throw Error('Missed the 15 second boundary')
   tickCity(4,50)
   return StreetPlay.state.measure
  })

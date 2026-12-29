@@ -87,8 +87,8 @@ run(async({page,init,save})=>{
   assert(await page.locator('#roomPanel').isVisible())
   await page.waitForFunction(()=>!document.pointerLockElement&&!document.body.classList.contains('mouseHeld'))
   await hit('#roomClose')
-  await page.keyboard.press('Tab')
-  await page.waitForFunction(()=>document.pointerLockElement===$('#streetLook'))
+  // Closing an overlay entered from free look restores that exact intent.
+  await page.waitForFunction(()=>document.pointerLockElement===$('#streetLook')&&document.body.classList.contains('mouseHeld'))
   await page.keyboard.press('Tab')
   await page.waitForFunction(()=>!document.pointerLockElement&&!document.body.classList.contains('mouseHeld'))
  }
@@ -98,7 +98,12 @@ run(async({page,init,save})=>{
   const p=$('#roomPanel section').getBoundingClientRect(),b=$('#roomClose').getBoundingClientRect()
   return b.bottom<=innerHeight&&p.top>=0&&p.left>=0&&p.right<=innerWidth&&$('.planRooms .current')&&$('#roomContent').scrollWidth<=$('#roomContent').clientWidth+1
  }))
- await hit('#roomClose');await hit('#walkReset');await tick(8)
+ await hit('#roomClose')
+ if(!mobile){
+  await tick(2)
+  assert.ok(await page.evaluate(()=>!document.pointerLockElement&&!document.body.classList.contains('mouseHeld')),'Tab keeps the cursor free across the plan')
+ }
+ await hit('#walkReset');await tick(8)
  await hit('#walkReset');await tick(5)
  const info=await page.evaluate(()=>{
   const s=StreetPlay.state,c=s.car,M=StreetUnits.metres

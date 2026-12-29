@@ -25,6 +25,13 @@ run(async({page,init})=>{
      loop.push(D.foot(pos.x,pos.z,car))
    }
    const a=D.sites.find(x=>x.i===1),walk=[]
+   // Derive the right-hand trunk from the actual model, independently
+   // of the collision index. Its narrow silhouette crosses one sample.
+   const tree=d.lots[a.i].shell.find(part=>part.geo===cyl&&part.kindHint==='tree')
+   const stem=d.works.find(w=>w.index===a.i).base.clone().multiply(tree.local).elements
+   const radius=Math.hypot(stem[0],stem[2])
+   if(!D.fixtures.some(b=>b.site?.i===a.i&&b.kind==='tree'&&Math.hypot(b.x-stem[12],b.z-stem[14])<1e-5))
+    throw Error('Trunk missing in the yard')
    for(const turn of [-.74,-.48,0,.48,.74]){
     const line=[]
     for(let j=0;j<23;j++){
@@ -33,8 +40,9 @@ run(async({page,init})=>{
      // There is a physical bicycle in the left yard. Confirm it blocks
      // both samples that actually cross its footprint, and only those.
      const bike=D.fixtures.find(b=>b.kind==='bike'&&b.site.i===a.i&&Math.abs((x-b.x)*b.ux+(z-b.z)*b.uz)<b.h+.02&&Math.abs((x-b.x)*b.uz-(z-b.z)*b.ux)<b.w+.02)
+     const trunk=Math.hypot(x-stem[12],z-stem[14])<radius+StreetUnits.local(.227)
      const open=D.foot(x,z,car)
-     line.push(bike?(open?'!':'B'):open?'.':D.walls(x,z,.02)?'#':'*')
+     line.push(bike||trunk?(open?'!':trunk?'T':'B'):open?'.':D.walls(x,z,.02)?'#':'*')
     }
     walk.push(line.join(''))
    }
@@ -124,7 +132,7 @@ run(async({page,init})=>{
  for(const side of m.side)assert.ok(Math.abs(side-.18)<1e-6)
  // The path extends inside the old rectangular parcel, up to the solid door.
  for(const [i,path] of m.walk.entries()){
-  assert.equal(path.slice(0,10),i===1?'.....BB...':'..........')
+  assert.equal(path.slice(0,10),i===1?'.....BB...':i===4?'........T.':'..........')
   assert(path.endsWith('#')&&!path.includes('!'))
  }
  assert.ok(garage&&['closed','a','b','back','open','safe','close'].every(k=>garage[k]))

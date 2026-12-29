@@ -19,6 +19,10 @@ const Rooms=(()=>{
   }
   s.gates={works,count:works.length,district:s.district,list};return list
  }
+ function approach(s,index){
+  const g=gates(s).find(g=>g.index===index)
+  if(g)return {origin:g.origin,spot:threshold(s,g)}
+ }
  function near(s){
   if(!s?.ready||s.driving||s.jump||s.transition||s.crossing||active)return null
   const p=s.player,dx=Math.sin(p.yaw),dz=Math.cos(p.yaw)
@@ -249,11 +253,14 @@ const Rooms=(()=>{
   ui.hud.classList.remove('inside')
   ui.panel.hidden=true;ui.content.replaceChildren()
   ui.light.hidden=ui.cam.hidden=true
+  ui.cam.innerHTML='Камера <span class="kb">V</span>'
+  r.s.hudMinute=null
   ui.reset.innerHTML='К старту <span class="kb">R</span>';ui.reset.title='Вернуться к машине'
   ui.leave.innerHTML='К карте <span class="kb">Esc</span>'
   ui.town.textContent=nameOf(r.s.id);ui.time.textContent=''
   ui.map.setAttribute('aria-label','Масштаб карты улиц');ui.map.title='Масштаб карты · M'
   ui.place.textContent=''
+  ui.place.classList.remove('shopTask')
   ui.act.dataset.prompt=''
   renderer.shadowMap.needsUpdate=true
   host.release();host.refresh()
@@ -385,7 +392,7 @@ const Rooms=(()=>{
   read(title+' · '+nameOf(r.id),lines.length?lines:['Сейчас нет активных маршрутов'])
  }
  function panel(title){
-  StreetPlay.unlock()
+  if(ui.panel.hidden)StreetPlay.pauseFor(ui.panel)
   ui.panel.classList.remove('blueprint');ui.content.replaceChildren()
   ui.heading.textContent=title;ui.panel.hidden=false;ui.content.scrollTop=0
   host.release();active.p.forward=active.p.strafe=0
@@ -536,6 +543,32 @@ const Rooms=(()=>{
   const p=r.sitting||r.p
   return r.rooms.find(a=>p.x>=a.x0&&p.x<=a.x1&&p.z>=a.y0&&p.z<=a.y1)||r.rooms.at(-1)
  }
+ // The counter, shelf and hatch already know their interactive positions.
+ // Only the owner gets a work marker. Never add targets to the simulation.
+ function shopTask(r){
+  if(!r.spec.custom||r.sitting||!r.K.register)return
+  const f=cur().properties?.[r.g.index]
+  if(f?.owner!==uid)return
+  const sale=!!(f.open&&f.queue?.length&&!f.auto&&r.spec.powered)
+  const role=r.parcel?'stock':sale?'till':f.byHand&&f.boxed?.some(Boolean)?'box':''
+  if(!role)return
+  const p=r.p
+  let o,closest=Infinity
+  for(const q of r.K.points)if(q.role===role){
+   const d=(q.x-p.x)**2+(q.z-p.z)**2
+   if(d<closest){o=q;closest=d}
+  }
+  if(!o)return
+  const desk=role==='till'&&r.K.clerkPoint
+  const atDesk=desk&&Math.hypot(desk.x-p.x,desk.z-p.z)<.55
+  const marker=desk&&!atDesk?desk:o
+  const x=marker.x-p.x,z=marker.z-p.z
+  const dir=Math.round((p.yaw-Math.atan2(x,z))*4/pi)
+  const name=role==='box'?'Коробки':role==='stock'?'Стеллаж':desk&&!atDesk?'За кассу':'Касса'
+  const ready=r.target===o&&marker===o
+  return {marker,name,caption:ready?role==='till'?'Касса · '+f.queue.length+' в очереди':name+' · рядом':
+   '↑↗→↘↓↙←↖'[dir&7]+' '+name+' · '+Math.max(1,Math.round(Math.hypot(x,z)))+' м'}
+ }
  function floorMap(){
   const r=active
   if(!r)return
@@ -557,14 +590,22 @@ const Rooms=(()=>{
   const foot=document.createElement('div')
   foot.className='planMarks'
   foot.innerHTML='<span>Вы здесь</span><span>Действие</span><span>'+(r.level===1?'Выход':'Лифт')+'</span>'
+  const job=shopTask(r)
+  if(job){
+   const marker=document.createElement('span')
+   marker.className='shopTask';marker.textContent=job.name
+   foot.lastElementChild.before(marker)
+  }
   ui.content.append(note,canvas,legend,foot)
-  hudMap(r,canvas)
+  hudMap(r,canvas,job)
  }
- function hudMap(r,canvas=ui.map){
+ function hudMap(r,canvas=ui.map,job=shopTask(r)){
   const large=canvas!==ui.map,c=canvas.getContext('2d'),w=canvas.width,here=locate(r)
   if(!large){
-   const title=here.name+'  ·  '+r.spec.area+' м²'
-   if(ui.place.textContent!==title)ui.place.textContent=title
+   const title=job?.caption||here.name+'  ·  '+r.spec.area+' м²'
+   if(ui.place.textContent!==title){
+    ui.place.textContent=title;ui.place.classList.toggle('shopTask',!!job)
+   }
   }
   const spec=r.spec,{depth:Z,width:W,mid,rightEdge:R,returnZ:back,foot}=spec
   const factor=(w-43)/(2*Math.max(W,Z))
@@ -593,6 +634,12 @@ const Rooms=(()=>{
    c.beginPath();c.arc(x,y,.435,0,pi*2);c.fillStyle=here===place?'#9df1d8':'#e1efee';c.fill()
    c.fillStyle='#102d3b';c.font='bold .52px system-ui';c.textAlign='center';c.textBaseline='middle';c.fillText(i+1,x,y)
   })
+  if(job){
+   const {x,z}=job.marker
+   c.beginPath();c.arc(x,z,Math.max(.28,w*.055/factor),0,2*pi)
+   c.strokeStyle='#192e3e';c.lineWidth=w*.042/factor;c.stroke()
+   c.strokeStyle='#ffcf73';c.lineWidth=w*.024/factor;c.stroke()
+  }
   c.translate(p.x,p.z);c.rotate(-p.yaw)
   c.fillStyle='#a3ffe224';c.beginPath();c.moveTo(0,0);c.arc(0,0,2.18,.929,2.213);c.fill()
   c.beginPath();c.moveTo(0,.45);c.lineTo(-.293,-.218);c.lineTo(0,-.111);c.lineTo(.293,-.218)
@@ -660,5 +707,5 @@ const Rooms=(()=>{
   $('#roomClose').onclick=closePanel
   ui.panel.onclick=e=>{if(e.target===ui.panel)closePanel()}
  }
- return {supply,refreshGuest,floorMap,install,near,request,advance,teardown,leave,aim,back,light,lift,jump,action,step,draw,canStand,nearby,get active(){return active}}
+ return {supply,refreshGuest,floorMap,install,near,approach,request,advance,teardown,leave,aim,back,light,lift,jump,action,step,draw,canStand,nearby,get active(){return active}}
 })()

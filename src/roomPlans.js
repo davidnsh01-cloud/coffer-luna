@@ -31,7 +31,8 @@ const RoomPlans=(()=>{
   const bias=[0,.616,-.496,.43,-.643,.566][layout]
   // Keep a 21 cm reveal outside each door jamb even when upper-floor
   // tenants add one or two wings to the shortest structural grid.
-  const wing=layout>=4&&rightEdge-cx>5.34
+  // A market needs a sight line from the entrance to the till.
+  const wing=layout>=4&&rightEdge-cx>5.34&&!(k===11&&level===1)
   const roomMargin=wing?Math.min(1,(rightEdge-cx-5.23)/.67):Math.min(1,Math.max(0,(rightEdge-cx-4.51)/.72))
   const divider=cx+bias*roomMargin
   const wingLeft=Math.min(-width+3.78,divider-1.884),wingRight=Math.max(rightEdge-3.94,divider+1.884)
@@ -262,8 +263,12 @@ const RoomPlans=(()=>{
    for(let i=-3;i<=3;i++)box('#adb5ba',X+span*i/7,H-.13,(z+Z)*.5,.027,.017,run,'steel',false)
   }
   if(stairs)staircase(K,F,wall,slab)
-  F.pendant(X-1.146,(z+Z)*.5-.173,true)
-  F.pendant(X+2.295,(z+Z)*.5+.085,false,8.06)
+  if(spec.k===11&&level===1){
+   for(const side of [-1,1])F.pendant(X+side*.871,(z+Z)*.5-.536,true)
+  }else{
+   F.pendant(X-1.146,(z+Z)*.5-.173,true)
+   F.pendant(X+2.295,(z+Z)*.5+.085,false,8.06)
+  }
   F.pendant(X-(R-X)*.5,z-1.708,false,7.14)
   F.pendant(X+(R-X)*.5,z-1.656,false,7.32)
   F.clock(D,1.934,z+.083)
@@ -458,6 +463,79 @@ const RoomPlans=(()=>{
    },2.175,'blossom')
   }
  }
+ // Keep both ends of the centre aisle clear, including the recessed entry.
+ // All the crates share the floor's instancing batches. Only the two fabric
+ // labels need their own textures. A stall and its uprights use one collider.
+ function market(K,F){
+  const {spec,theme:t,box,part,ball,action,sign}=K
+  const {cx,hall,depth,rightEdge,address}=spec
+  const z=hall+(depth-hall)*.575,offset=Math.max(2.173,(rightEdge-cx)*.292)
+  for(const side of [-1,1]){
+   const x=cx+side*offset,fruit=side<0,trim=fruit?'#376554':'#9d462f'
+   F.table(x,z,1.914,.889,.786)
+   for(const end of [-1,1]){
+    box(t.oak,x+end*.861,1.55,z-.289,.064,1.572,.064,'oak')
+    box(t.wood,x,.424,z+end*.384,1.751,.531,.043,'oak')
+    box(t.oak,x,.687,z+end*.393,1.799,.075,.064,'oak')
+    box(t.wood,x+end*.867,.424,z,.052,.527,.752,'oak')
+   }
+   for(let j=0;j<11;j++){
+    const u=x+(j-5)*.186,c=j%2?t.milk:trim
+    part('box',c,u,2.285,z,.186,.052,1.037,.196,0,0,'linen')
+    box(c,u,2.106,z+.506,.186,.174,.038,'linen')
+   }
+   // Keep the names below the sight line and away from the top HUD.
+   box(t.oak,x,.439,z+.417,1.155,.323,.039,'oak')
+   sign(x,.439,z+.439,1.118,.289,0,fruit?'Фрукты':'Выпечка',trim,'#fff1d0')
+   for(const a of [-1,1])for(const b of [-1,1])ball(t.gold,x+a*.522,.439+b*.102,z+.441,.03,.03,.017)
+   for(let j=-1;j<=1;j++){
+    const u=x+.594*j
+    box(t.oak,u,.822,z,.565,.071,.725,'oak')
+    for(const b of [-1,1]){
+     box(t.wood,u,.907,z+b*.347,.565,.102,.026,'oak')
+     box(t.wood,u+b*.269,.907,z,.026,.104,.671,'oak')
+    }
+    if(fruit){
+     const color=['#b8312b','#abc54e','#ed8627'][j+1]
+     for(let row=-1;row<=1;row++)for(let i=-1;i<=1;i++){
+      const v=u+i*.149,w=z+row*.179
+      part('leaf',color,v,.942,w,.153,.169,.156,0,.321*row,0)
+      if(i===j||row===-i)part('leaf','#516c28',v+.031,1.019,w,.082,.025,.047,0,row,.45)
+     }
+     for(const b of [-1,1])part('leaf',color,u+.071*b,1.055,z-.088*b,.15,.168,.151,0,0,0)
+    }else{
+     for(const b of [-1,1]){
+      const v=u+b*.126
+      ball(j===1?'#ac5c32':'#d38b42',v,.962,z,.24,.226,.599)
+      for(let i=-1;i<=1;i++)part('leaf','#f1bd70',v,1.063-.015*i*i,z+.132*i,.142,.025,.043,0,-.424,0)
+     }
+    }
+   }
+   if(fruit){
+    action(x,1.038,z+.391,E.life.work[11][0],()=>MayorDesk.job(address),1.677,'job')
+   }else{
+    action(x,1.038,z+.391,'Узнать условия поставки',r=>{
+     const town=cur(),life=E.life
+     // Unclaimed towns have no player warehouse inventory or price yet.
+     if(!town.roads){
+      const depot=town.lots.findIndex(([k])=>k===12)
+      return r.read('Хлеб для магазина',[
+       depot<0?'Для закупок нужно построить грузовой терминал.':E.types[12][0]+' № '+(depot+1),
+       'Партия хлеба · '+life.pack[0]+' шт.',
+       'Прими город, чтобы узнать цену и заказать хлеб для лавки.'
+      ])
+     }
+     const v=life.source(town,E.stats(town,s),0)
+     r.read('Хлеб для магазина',v?[
+      E.types[town.lots[v.i][0]][0]+' № '+(v.i+1)+' · '+(v.local?'местный хлеб':'привозной хлеб'),
+      'Самовывоз · '+life.pack[0]+' шт. за '+v.unit+' ◈',
+      'С доставкой · '+(v.unit+1)+' ◈ за партию',
+      'Свой магазин → «Закупка и цены»'
+     ]:['Для поставок нужен склад с дорогой и электричеством.'])
+    },1.677,'paper')
+   }
+  }
+ }
  function fit(K,F){
   const {spec,theme:t,action,box,soft,part,rod,ball,tube,sign,obstacle,animated,ticks}=K
   const {width:W,depth:Z,hall:z,cx:X,rightEdge:R,k,kind,level,seed,stairs}=spec
@@ -555,19 +633,20 @@ const RoomPlans=(()=>{
     for(let j=0;j<5;j++)for(let n=0;n<3;n++){
      const u=xl+(j-2)*.363,v=z+2.081+.223*(n-1)
      if(k===11){
-      for(let m=0;m<3;m++)ball(j%3===0?'#b54730':j%3===1?'#bfcd61':'#e9a044',u+.099*(m-1),.832,v,.131,.138,.143)
+      for(let m=0;m<3;m++)part('leaf',j%3===0?'#b54730':j%3===1?'#bfcd61':'#e9a044',u+.099*(m-1),.832,v,.131,.138,.143)
      }else ball(n%2?t.sun:'#c37843',u,.844,v,.309,.157,.173,0,.063)
     }
     action(xl,1.093,z+2.44,k===11?'Посмотреть поставки':'Посмотреть рецепт',s=>s.read(k===11?'Снабжение':'Хлеб на закваске',k===11?news().slice(3):['Мука  ·  500 г','Вода  ·  350 мл','Закваска  ·  100 г','Соль  ·  10 г']),1.893,'paper')
    }
    if(k!==11)service()
    else{
+    market(K,F)
     F.shelves(xr,z+.274,2.618,2.234,1)
     F.cabinet(xr,z+2.133,2.48,.948,.737)
-    const till=F.board(xr-.474,1.29,z+2.217,.794,'SOL',n=>n%2?news().slice(3):[city,'Открыто'],'screen')
-    soft(t.ink,xr-.474,1.001,z+2.217,.663,.099,.333)
-    for(let j=0;j<4;j++)F.cup(xr+.438+j*.132,.959,z+2.211,F.pick())
-    action(xr-.447,1.311,z+2.46,'Проверить поставки',()=>till.next(),1.784,'screen')
+    const till=F.board(xr+.618,1.29,z+2.217,.794,'SOL',n=>n%2?news().slice(3):[city,'Открыто'],'screen')
+    soft(t.ink,xr+.618,1.001,z+2.217,.663,.099,.333)
+    for(let j=0;j<4;j++)F.cup(xr-.992+j*.132,.959,z+2.211,F.pick())
+    action(xr+.618,1.311,z+2.46,'Проверить поставки',()=>till.next(),1.784,'screen')
    }
    rearBreak();F.shelves(b,back-.319,2.64,2.044,k===18?2:1)
    F.cabinet(b+.649,back+1.617,1.484,.861,.784)

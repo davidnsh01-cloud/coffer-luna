@@ -115,7 +115,33 @@ function municipalLife({book,types,graph,network,price,logTx,points,peopleOf,soc
   if(log.at(-1)?.day!==t.day)log.push({day:t.day,paid:0,goods:0,tax:0,wages:0,checks:0,units:[0,0,0,0]})
   return log.at(-1)
  }
- function deliver(t,m,a,i,f,g,mode,from){
+ // Price a whole trip without changing any stock. A terminal can fill
+ // the last crates with imported goods. A well cannot sell terminal fuel.
+ const maxPacks=3
+ const salesTax=(f,gross)=>Math.floor((f.gross+gross)/8)-Math.floor(f.gross/8)
+ function quote(t,m,a,i,g,count,mode){
+  const f=t.properties?.[i],pickup=mode==='pickup'
+  if(!f||!Number.isInteger(g)||!supported(f,g))return {error:'Нет такого товара'}
+  if(!Number.isInteger(count)||count<1||count>maxPacks)return {error:'Проверь количество партий'}
+  if(!pickup&&mode!=='courier')return {error:'Выбери способ доставки'}
+  const vendor=source(t,a,g)
+  if(!vendor||a.gates[i]<0)return {error:'Проверь питание и дорогу до склада'}
+  const qty=pack[g]*count
+  const available=!vendor.local?0:g===3?Math.floor(t.workshop.petrol/5):
+   g===0?t.inv[vendor.i][1]-1:g===1?t.goods[0]-2:t.goods[2]-1
+  const local=Math.max(0,Math.min(count,Math.floor(available)))
+  if(g===3&&vendor.local&&local<count)return {error:'На промысле осталось '+local*5+' л'}
+  const cost=count*wholesale[g]-local,total=cost+(pickup?0:count)
+  const checks=g===3?count:qty,paid=checks*f.price[g]
+  const tax=salesTax(f,paid),wages=f.auto?checks:0
+  const q={vendor,count,qty,total,local,tax,wages,cost,paid,expected:paid-tax-wages-total,rev:f.orderRev||0}
+  if(pickup&&m.cargo)q.error='Сначала отвези груз из багажника'
+  else if(m.cargo?.id===t.id&&m.cargo.to===i&&m.cargo.g===g)q.error='Этот заказ уже в багажнике'
+  else if(stored(f,g)+qty>capacity(t,i,g))q.error='Нет места. Уменьши партию или улучши здание'
+  else if(m.wallet<total)q.error='Не хватает '+(total-m.wallet)+' ◈'
+  return q
+ }
+ function deliver(t,m,a,i,f,g,mode,from,order){
   if(!supported(f,g))return 'Нет такого товара'
   if(mode==='unload'){
    const q=m.cargo
@@ -123,25 +149,27 @@ function municipalLife({book,types,graph,network,price,logTx,points,peopleOf,soc
    if(stored(f,g)+q.qty>capacity(t,i,g))return 'Освободи место'
    receive(f,g,q.qty);delete m.cargo;return ''
   }
-  const vendor=source(t,a,g),pickup=mode==='pickup'
-  if(!pickup&&mode!=='courier')return 'Выбери способ доставки'
-  if(!vendor||a.gates[i]<0)return 'Проверь питание и дорогу до склада'
+  const count=order?.count===undefined?1:order.count,pickup=mode==='pickup'
+  const q=quote(t,m,a,i,g,count,mode)
+  if(q.error)return q.error
+  const {vendor,total,qty,local,rev}=q
   if(pickup&&from!==vendor.i)return 'Забери груз у поставщика № '+(vendor.i+1)
-  if(pickup&&m.cargo)return 'Сначала отвези груз из багажника'
-  if(m.cargo?.id===t.id&&m.cargo.to===i&&m.cargo.g===g)return 'Этот заказ уже в багажнике'
-  if(stored(f,g)+pack[g]>capacity(t,i,g))return 'Нет места. Добавь стеллаж или улучши здание'
-  const total=vendor.unit+(pickup?0:1)
-  if(m.wallet<total)return 'Недостаточно личных средств'
-  if(vendor.local){
-   if(g===3)t.workshop.petrol-=pack[g]
-   else if(g===0)t.inv[vendor.i][1]--
-   else t.goods[g===1?0:2]--
-   t.cash+=vendor.unit
-   logTx(t,'trade',vendor.unit,(pickup?'Самовывоз':'Поставка')+' · '+goods[g])
+  // Legacy single orders and the morning standing order have no client
+  // quote. A new receipt must match the latest price and purchase number.
+  if((count>1||order?.rev!==undefined||order?.total!==undefined)&&
+     (order?.rev!==rev||order?.total!==total||from!==vendor.i))return 'Поставка изменилась. Проверь сумму ещё раз'
+  if(local){
+   if(g===3)t.workshop.petrol-=local*pack[g]
+   else if(g===0)t.inv[vendor.i][1]-=local
+   else t.goods[g===1?0:2]-=local
+   const credit=local*vendor.unit
+   t.cash+=credit
+   logTx(t,'trade',credit,(pickup?'Самовывоз':'Поставка')+' · '+goods[g])
   }
-  if(pickup)m.cargo={id:t.id,to:i,g,qty:pack[g],from:vendor.i}
-  else receive(f,g,pack[g])
-  journal(m,t,-total,goods[g]+' × '+pack[g]+(pickup?' · склад':' · доставка'))
+  f.orderRev=rev+1
+  if(pickup)m.cargo={id:t.id,to:i,g,qty,from:vendor.i}
+  else receive(f,g,qty)
+  journal(m,t,-total,goods[g]+' × '+qty+(pickup?' · склад':' · доставка'))
   f.cost+=total;till(t,f).goods+=total
   return ''
  }
@@ -199,7 +227,7 @@ function municipalLife({book,types,graph,network,price,logTx,points,peopleOf,soc
  // Both a resident and a visiting player settle through this ledger. There
  // is no second payment on the seller's client or when a till is reopened.
  function recordSale(t,i,f,m,q,fee){
-  const cost=q.bill,tax=Math.floor((f.gross+cost)/8)-Math.floor(f.gross/8)
+  const cost=q.bill,tax=salesTax(f,cost)
   f.stock[q.g]-=q.qty
   f.gross+=cost;f.sales++;m.sales++
   const today=till(t,f)
@@ -505,7 +533,7 @@ function municipalLife({book,types,graph,network,price,logTx,points,peopleOf,soc
   }
   if(!trade(kind))return 'Выбери лавку или АЗС'
   if(op==='mayorOrder'){
-   const error=deliver(t,m,a,n,item,k?.g,k?.mode,k?.from)
+   const error=deliver(t,m,a,n,item,k?.g,k?.mode,k?.from,k)
    if(error)return error
   }else if(op==='mayorRepeat'){
    if(t.lots[n][1]<2)return 'Регулярные поставки доступны со второго уровня'
@@ -539,6 +567,6 @@ function municipalLife({book,types,graph,network,price,logTx,points,peopleOf,soc
   if(!t.properties)return
   for(const i in t.properties)if(trade(t.properties[i].kind))queue(t,a,+i)
  }
- return {goods,retail,pack,wholesale,work,bagLimit,bagSize,buyAt,profile,story,impact,condition,dent,setupTown,motorist,errand,appearance,personal,buy,suggest,capacity,stored,source,ready,command,day,refresh,book}
+ return {goods,retail,pack,wholesale,work,bagLimit,bagSize,buyAt,profile,story,impact,condition,dent,setupTown,motorist,errand,appearance,personal,buy,suggest,capacity,stored,source,maxPacks,quote,ready,command,day,refresh,book}
 }
 if(typeof module!=='undefined')module.exports=municipalLife

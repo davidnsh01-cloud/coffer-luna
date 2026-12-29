@@ -64,3 +64,39 @@ module.exports=async function run(test,options={}){
   if(errors.length)throw Error(errors[0])
  }finally{await browser.close()}
 }
+
+// Pass to page.evaluate. Only the aim and keys are scripted. A bridge
+// checkpoint stops on the real span so the second leg resumes in place.
+module.exports.walkRoute=function({limit=2600,bridge=false,traffic=false}={}){
+ const l=StreetPlay.state,p=l.player,dist=q=>Math.hypot(q.x-p.x,q.z-p.z),keys=new Set()
+ const send=(code,down)=>{if(down===keys.has(code))return;document.dispatchEvent(new KeyboardEvent(down?'keydown':'keyup',{code,bubbles:true}));if(down)keys.add(code);else keys.delete(code)}
+ let n=0,still=0,total=0,stop,overWater=0,kerb=0
+ for(;n<limit;n++){
+  const g=l.guidance
+  if(g?.failed){stop='failed';break}
+  if(!g||g.work){send('KeyW',false);StreetPlay.step(.04);continue}
+  if(g.active||g.title==='К двери'){
+   stop=g.title
+   p.yaw=Math.atan2(g.marker.x-p.x,g.marker.z-p.z)
+   break
+  }
+  const q=g.path?.find(q=>dist(q)>.037)||g.goal
+  if(!q){stop='no goal';break}
+  p.yaw=Math.atan2(q.x-p.x,q.z-p.z)
+  const old={x:p.x,z:p.z}
+  if(traffic&&n%2===0)animatePeople(.1,StreetPlay.localEye()||cam)
+  send('KeyW',true);send('ShiftLeft',g.metres>9&&dist(q)>.16)
+  StreetPlay.step(.05)
+  total+=dist(old)
+  if(dist(old)<.0006)still++;else still=0
+  if(waterGap(l.d,p.x,p.z,.9)<0){
+   overWater++
+   if(l.district.contact(p.x,p.z).kind==='curb')kerb++
+   if(bridge&&overWater===18){stop='bridge';break}
+  }
+  if(still>27){stop='blocked';break}
+ }
+ for(const k of keys)send(k,false)
+ for(let i=0;i<6;i++)StreetPlay.step(.04)
+ return {n,stop,overWater,kerb,metres:Math.round(total*StreetUnits.metres),next:l.guidance?.path?.[0],p}
+}

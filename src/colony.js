@@ -140,17 +140,27 @@ let cashTxt=isSandbox?'Песочница (бесплатно)':((typeof cur==='
 let bHtml=BODIES.map(bid=>{
 let b=Space.BODY_BY_ID?.[bid],has=!!getColony(bid,isSandbox)
 return `<button type=button class="pillBtn colBodyBtn ${bid===activeBody?'on':''}" data-body="${bid}">${has?'● ':'○ '}${b?.name||bid}</button>`}).join('')
-let stHtml=col?`<span>⚡ ${st.power>=0?'+':''}${st.power}</span><span>👩‍🚀 ${st.crew}</span><span>⛏ ${col.storage.ore||0} руды · ${col.storage.he3||0} He-3 · ${col.storage.fuel||0} топл.</span><span>💧 ${cashTxt}</span>`:`<span>${bodyDef.name} · орбита ${bodyDef.au||1} а.е. · ${cashTxt}</span>`
+const stores=c=>'⛏ '+(c.storage.ore||0)+' руды · '+(c.storage.he3||0)+' He-3 · '+(c.storage.fuel||0)+' топл.'
+let stHtml=(col?`<span>⚡ ${st.power>=0?'+':''}${st.power}</span><span>👩‍🚀 ${st.crew}</span><span class=colSupply>${stores(col)}</span>`:`<span>${bodyDef.name} ·</span>`)+`<span class=colCash>${cashTxt}</span>`
 let dockHtml=''
 if(!col){
 let tNow=!isSandbox&&typeof cur==='function'?cur():null
 let landedHere=tNow?.mission&&['landed','loaded'].includes(tNow.mission.phase)&&(tNow.mission.body||'moon')===activeBody
 let fCost=isSandbox||landedHere&&activeBody==='moon'?0:180
-dockHtml=`<button type=button id=colFoundBtn class="pillBtn action" style="flex:1 1 auto;padding:11px">🚀 Основать аванпост на ${bodyDef.name} (${fCost?fCost+' ◈':'бесплатно'})</button>`
+dockHtml=`<button type=button id=colFoundBtn class="pillBtn action" style="flex:1 1 auto;padding:11px">🚀 Основать аванпост · ${bodyDef.name} (${fCost?fCost+' ◈':'бесплатно'})</button>`
 }else{
 dockHtml=Object.entries(E.COLONY_MODULES).map(([mk,md])=>`<button type=button class="colModBtn ${!removeMode&&selectedMod===mk?'on':''}" data-mod="${mk}"><b>${md.name} · ${isSandbox?0:md.cost} ◈</b><span>⚡ ${md.solar?Math.round(md.power*st.solarFactor):md.power} · ${md.desc}</span></button>`).join('')
 +`<button type=button class="colModBtn ${removeMode?'on':''}" id=colRemoveMode><b>🧹 Снос / осмотр</b><span>Вернуть 50% стоимости модуля</span></button>`}
 deck.innerHTML=`<div id=colonyTop><div id=colonyBodies>${bHtml}</div><div id=colonyStats class=sfsReadout>${stHtml}${col?` <button type=button id=colShipBtn class="pillBtn action" style="margin-left:6px">🚀 Отправить груз</button>`:''}</div></div><div id=colonyStage><canvas id=colonyCanvas></canvas><div id=colonyHint>${col?(removeMode?'Нажми на построенный модуль, чтобы разобрать':'Выбери модуль внизу и нажми на свободную клетку сетки 7×7'):'Основай первый жилой купол и солнечную ферму на поверхности'}</div></div><div id=colonyDock>${dockHtml}</div>`
+const counters=deck.querySelector('#colonyStats')
+const spec=JSON.stringify(col?.modules)
+counters.sync=op=>{
+ if(isSandbox||op==='colony')return
+ const latest=getColony(activeBody,false)
+ if(spec!==JSON.stringify(latest?.modules)){renderDeck();return}
+ counters.querySelector('.colCash').textContent=cur().cash+' ◈'
+ if(latest)counters.querySelector('.colSupply').textContent=stores(latest)
+}
 let cvEl=document.querySelector('#colonyCanvas')
 initScene(cvEl,activeBody)
 rebuildModules(col,activeBody)
@@ -160,7 +170,7 @@ let rmB=document.querySelector('#colRemoveMode');if(rmB)rmB.onclick=()=>{removeM
 let fBtn=document.querySelector('#colFoundBtn')
 if(fBtn)fBtn.onclick=async()=>{
 if(isSandbox){sandboxCols[activeBody]={body:activeBody,owner:'sandbox',modules:[{gx:0,gz:0,kind:'hab'},{gx:1,gz:0,kind:'solar'}],storage:{ore:8,he3:3,fuel:5},totalShipped:0};if(typeof WorldAudio!=='undefined')WorldAudio.play('build');renderDeck();return}
-if(await act('colony','found',activeBody)){note('Аванпост основан на '+bodyDef.name);renderDeck()}}
+if(await act('colony','found',activeBody)){note('Аванпост основан · '+bodyDef.name);renderDeck()}}
 let shBtn=document.querySelector('#colShipBtn')
 if(shBtn)shBtn.onclick=async()=>{
 if(isSandbox){let c0=sandboxCols[activeBody];if(c0){c0.storage.ore=0;c0.storage.he3=0;shuttleAnim=1;if(typeof WorldAudio!=='undefined')WorldAudio.play('launch');note('Грузовой челнок отправлен на Селену!');setTimeout(renderDeck,450)}return}

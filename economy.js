@@ -54,6 +54,23 @@ function points(t,n){t.science=(t.science||0)+n;t.xp+=n}
 function price(t,k,l){return Math.ceil(types[k][1]*(l+1)*(kindOf(t.id)===3?1.08:1))}
 function laneCost(t){return Math.ceil(95)}
 function quote(t,k){return Math.max(1,Math.ceil(prices[k]*(1.6-Math.min(90,t.goods[k])/90)))}
+// A consignment occupies warehouse space from the time it is paid for.
+// The receipt also ties a UI click to one buyer, route, day and ledger entry.
+function importOffer(s,t,n,k){
+ if(!Number.isInteger(n)||n===t.id||!s.towns[n]||!Number.isInteger(k)||!goods[k])return null
+ const b=s.towns[n],key=[n,t.id].sort((a,b)=>a-b).join(':')
+ const air=s.air?.[key],line=s.cargo?.[key]?.mode
+ const via=line===2?'sea':air||line===1?'air':line===0?'rail':'road'
+ const qty=5,cost=quote(b,k)*qty,due=t.day+(via==='sea'?3:via==='air'?1:2)
+ const reserved=(t.inbound||[]).reduce((v,p)=>p.k===k?v+(p.qty??qty):v,0)
+ const free=100-t.goods[k]-reserved
+ const reason=!air&&!t.routes?.includes(n)?'Сначала нужна наземная линия или рейс'
+  :free<qty?'На складе свободно '+Math.max(0,free)+' из нужных '+qty
+  :b.goods[k]<qty?'У поставщика меньше '+qty+' ед.'
+  :t.cash<cost?'Не хватает '+(cost-t.cash)+' ◈':''
+ const order={buyer:t.id,from:n,item:k,cost,due,via,seq:t.treasury?.seq||0}
+ return {order,qty,free,reserved,reason}
+}
 function deliver(t,b,s){
 if(t.cash<20)return false
 t.cash-=20;b.cash+=20;t.grants++
@@ -74,12 +91,17 @@ if(!Number.isInteger(n)||!s.towns[n]||t.id===n)return 'Выбери другой
 if(t.orders.includes(n))t.orders=t.orders.filter(x=>x!==n);else t.orders.push(n)
 return ''}
 if(op==='trade'){
-if(!Number.isInteger(n)||!s.towns[n]||n===t.id||!Number.isInteger(k)||!goods[k])return 'Проверь направление'
-let b=init(s.towns[n]),air=s.air?.[[n,t.id].sort((a,b)=>a-b).join(':')]
-if(!air&&!t.routes?.includes(n))return 'Сначала нужна наземная линия или рейс'
-let cost=quote(b,k)*5
-if(t.cash<cost||b.goods[k]<5||t.goods[k]+5*(t.inbound||[]).filter(p=>p.k===k).length>95)return 'Не хватает денег, товара или места'
-b.goods[k]-=5;let line=s.cargo?.[[t.id,n].sort((a,b)=>a-b).join(':')];(t.inbound??=[]).push({from:n,k,qty:5,sea:line?.mode===2,due:t.day+(line?.mode===2?3:air||line?.mode===1?1:2)});b.cash+=cost;t.cash-=cost
+ const ticket=k&&typeof k==='object'?k:null
+ if(ticket)k=ticket.item
+ const offer=importOffer(s,t,n,k)
+ if(!offer)return 'Проверь направление'
+ const {order,qty,reason}=offer
+ if(ticket&&Object.keys(order).some(key=>ticket[key]!==order[key]))return 'Заказ устарел. Сверь цену и срок доставки.'
+ if(reason)return reason
+ const b=init(s.towns[n]),{cost,due,via}=order
+ b.goods[k]-=qty
+ ;(t.inbound??=[]).push({from:n,k,qty,sea:via==='sea',due})
+ b.cash+=cost;t.cash-=cost
 logTx(t,'trade',-cost,'Импорт: '+goods[k]);logTx(b,'trade',cost,'Экспорт: '+goods[k])
 if(t.dealDay!==t.day){points(t,4);t.dealDay=t.day}
 return ''}
@@ -2538,6 +2560,6 @@ if(t.cash>24||a.income>0||t.relief===t.day)return 'Резерв доступен
 t.relief=t.day;t.cash+=60;logTx(t,'tax',60,'Резерв бюджета')
 }else return advanced(s,p,t,op,n,k)
 return ''}
-return {life,pipes,municipalLots,padQuote,electricity,gridTransit,wirePlan,tieCost,inheritedLines,coreCapacity,coreRadius,mapRadius,extendWorld,polyFit,hub,railOffer,corridor,streetChapter,fieldLoss,fieldSupply,serviceFit:(t,i)=>graph(t).fit[i]>=.52,streetRequest,canWork,canOpenShop,jobSeeker,workStatus,shopStyles,trait,socialKey,socialTraits,aspirations,tenders,councilTown,councilRound,suppliers,priority,shareReserve,busUpgrade,busOptions,charters,neighbourhoods,blockPlans,districtPreview,homePrice,closed,parcel,strata,densityPlan,mayorAdvice,suggestLot,programmes,mayorPath,cityOrder,expansion,survey,groundMap,navigatorFor,commute,streetGraph,starter,proposal,impact,layout,design,previewFlight,runFlights,flightLive,lunarBody,earthBody,rocketParts:S.PARTS,sfsParts:S.SFS_PARTS,partById:S.PART_BY_ID,compileBlueprint:S.compileBlueprint,rocketPresets:S.PRESETS,orbitInfo:S.orbitInfo,predictEncounter:S.predictEncounter,conicPoints:S.conicPoints,normalizeConfig:S.normalizeConfig,G0:S.G0,AU_M:S.AU_M,SUN:S.SUN,PLANETS:S.PLANETS,BODY_BY_ID:S.BODY_BY_ID,MOON:S.MOON,MARS:S.MARS,EARTH:S.EARTH,CELL_M:S.CELL_M,marsBody:S.marsBody,planetPos:S.planetPos,targetBody:S.targetBody,bodyOf:S.bodyOf,qRot:S.qRot,qConj:S.qConj,computeInertia:S.computeInertia,migrateWorld,COLONY_MODULES,colonyStats,spaceportAllowed,extent,zoneReason,configure,advance,network,link,plan,population,locks,locked,demand,resources,recipe,peopleOf,scales,hiring,tier,capacity,kindOf,districts,price,laneCost,goods,quote,rate,town,resident,rawPower,act,fresh,cities,stats,tasks,ready,types,owner,governor,count}
+return {life,pipes,municipalLots,padQuote,electricity,gridTransit,wirePlan,tieCost,inheritedLines,coreCapacity,coreRadius,mapRadius,extendWorld,polyFit,hub,railOffer,corridor,streetChapter,fieldLoss,fieldSupply,serviceFit:(t,i)=>graph(t).fit[i]>=.52,streetRequest,canWork,canOpenShop,jobSeeker,workStatus,shopStyles,trait,socialKey,socialTraits,aspirations,tenders,councilTown,councilRound,suppliers,priority,shareReserve,busUpgrade,busOptions,charters,neighbourhoods,blockPlans,districtPreview,homePrice,closed,parcel,strata,densityPlan,mayorAdvice,suggestLot,programmes,mayorPath,cityOrder,expansion,survey,groundMap,navigatorFor,commute,streetGraph,starter,proposal,impact,layout,design,previewFlight,runFlights,flightLive,lunarBody,earthBody,rocketParts:S.PARTS,sfsParts:S.SFS_PARTS,partById:S.PART_BY_ID,compileBlueprint:S.compileBlueprint,rocketPresets:S.PRESETS,orbitInfo:S.orbitInfo,predictEncounter:S.predictEncounter,conicPoints:S.conicPoints,normalizeConfig:S.normalizeConfig,G0:S.G0,AU_M:S.AU_M,SUN:S.SUN,PLANETS:S.PLANETS,BODY_BY_ID:S.BODY_BY_ID,MOON:S.MOON,MARS:S.MARS,EARTH:S.EARTH,CELL_M:S.CELL_M,marsBody:S.marsBody,planetPos:S.planetPos,targetBody:S.targetBody,bodyOf:S.bodyOf,qRot:S.qRot,qConj:S.qConj,computeInertia:S.computeInertia,migrateWorld,COLONY_MODULES,colonyStats,spaceportAllowed,extent,zoneReason,configure,advance,network,link,plan,population,locks,locked,demand,resources,recipe,peopleOf,scales,hiring,tier,capacity,kindOf,districts,price,laneCost,goods,quote,importOffer,rate,town,resident,rawPower,act,fresh,cities,stats,tasks,ready,types,owner,governor,count}
 })()
 if(typeof module!=='undefined')module.exports=Engine
