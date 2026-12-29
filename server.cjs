@@ -2,16 +2,44 @@ const http=require('http'),fs=require('fs'),crypto=require('crypto'),path=requir
 const planet=require('./src/geo.js'),T=require('./src/three.js'),{byId}=planet(T)
 E.configure(id=>planet.streetMap(T,E,byId.get(id)),byId)
 const file=path.join(__dirname,'world-selene.json'),data=fs.existsSync(file)?JSON.parse(fs.readFileSync(file,'utf8')):{code:crypto.randomBytes(16).toString('hex'),s:E.fresh(),last:{}}
-function save(){fs.writeFileSync(file+'.tmp',JSON.stringify(data));fs.renameSync(file+'.tmp',file)}
+// Keep the last complete world readable while Windows has a reader on it.
+// A retry always serializes current state. A newer save supersedes it.
+const busy=e=>['EPERM','EACCES','EBUSY'].includes(e.code)
+const retryDelays=[10,25,50,100,200,400,800,1000]
+let pendingSave
+function commitWorld(){
+ fs.writeFileSync(file+'.tmp',JSON.stringify(data))
+ fs.renameSync(file+'.tmp',file)
+ clearTimeout(pendingSave)
+ pendingSave=null
+}
+function save(){
+ // Startup and player commands acknowledge only a completed replacement.
+ const delays=[5,15,30,60]
+ for(let i=0;;i++){
+  try{return commitWorld()}catch(e){
+   if(!busy(e)||i>=delays.length)throw e
+   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,delays[i])
+  }
+ }
+}
+function saveCheckpoint(i=0){
+ try{commitWorld()}catch(e){
+  if(!busy(e))throw e
+  if(i>=retryDelays.length){console.error('World checkpoint still locked',e.code);return}
+  clearTimeout(pendingSave)
+  pendingSave=setTimeout(()=>saveCheckpoint(i+1),retryDelays[i]).unref()
+ }
+}
 E.migrateWorld(data.s)
 save()
 const root='/session/'+data.code+'/',html=fs.readFileSync(path.join(__dirname,'Selene.html')),port=Number(process.env.PORT||48639)
 const presence=new Map()
 let clock=Date.now()
-setInterval(()=>{if(Date.now()-clock>=48000){clock=Date.now();if(Object.keys(data.s.towns).length){E.advance(data.s);save()}}},500).unref()
+setInterval(()=>{if(Date.now()-clock>=48000){clock=Date.now();if(Object.keys(data.s.towns).length){E.advance(data.s);saveCheckpoint()}}},500).unref()
 let previousFlight=Date.now(),checkpoint=0
 setInterval(()=>{let now=Date.now(),dt=(now-previousFlight)/1000;previousFlight=now
-if(Object.values(data.s.towns).some(t=>E.flightLive(t.mission))&&(E.runFlights(data.s,Math.min(4,dt))||now-checkpoint>=3000)){save();checkpoint=now}},100).unref()
+if(Object.values(data.s.towns).some(t=>E.flightLive(t.mission))&&(E.runFlights(data.s,Math.min(4,dt))||now-checkpoint>=3000)){saveCheckpoint();checkpoint=now}},100).unref()
 const srv=http.createServer((req,res)=>{
 res.setHeader('Cache-Control','no-store');res.setHeader('Referrer-Policy','no-referrer')
 function fail(code){res.writeHead(code);res.end()}

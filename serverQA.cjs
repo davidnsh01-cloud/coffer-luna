@@ -2,7 +2,7 @@ const fs=require('fs'),assert=require('assert/strict'),{spawn}=require('child_pr
 const dir=fs.mkdtempSync('../qa-server-')
 for(let f of ['server.cjs','economy.js','neighbors.json','src','Selene.html'])fs.cpSync(f,path.join(dir,f),{recursive:true})
 let srv,url
-async function start(){srv=spawn(process.execPath,['server.cjs'],{cwd:dir,env:{...process.env,PORT:48719,HOST:'127.0.0.1'},windowsHide:true})
+async function start(){srv=spawn(process.execPath,['server.cjs'],{cwd:dir,env:{...process.env,PORT:'0',HOST:'127.0.0.1'},windowsHide:true})
 srv.stderr.on('data',v=>console.log(String(v).slice(0,140)))
 url=await new Promise((resolve,reject)=>{srv.stdout.once('data',s=>resolve(String(s).trim().split(' ').at(-1)));srv.once('exit',()=>reject(Error('exit')))})}
 async function call(who,op,id,n,k){let a=await fetch(url+'sync',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:who.repeat(48),x:{op,id,n,k}})})
