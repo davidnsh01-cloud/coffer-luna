@@ -62,7 +62,7 @@ const StreetPlay=(()=>{
  const heading=y=>V(Math.sin(y),0,Math.cos(y)),left=y=>V(Math.cos(y),0,-Math.sin(y))
  // A single intent for every entry point, including the city panel, routes
  // and business cards. A rejected request still allows button-free look.
- let wantsMouse=false,lastPointer='',gesture=null,lastX=null,lastY=null
+ let wantsMouse=false,lastPointer='',gesture=null,lastX=null,lastY=null,edgeTurn=0
  let live,hud,enter,map,ctx,look,handle,rig,vehicle,sky,traces,parking
  const msg=(text,t=2)=>{if(live){live.message=text;live.until=live.elapsed+t}}
  const localEye=()=>live?.ready?camera:null
@@ -199,7 +199,7 @@ const StreetPlay=(()=>{
   installPair('#driveLeft','#driveRight')
   installPair('#driveBack','#driveForward')
   document.addEventListener('pointerlockchange',()=>{
-   handle=null
+   handle=null;resetEdge()
    if(document.pointerLockElement===look){
     if(!wantsMouse||!live||dlg.open||!$('#roomPanel').hidden)unlock()
    }else if(wantsMouse){
@@ -207,15 +207,25 @@ const StreetPlay=(()=>{
     unlock()
    }
   })
+  document.addEventListener('mouseleave',resetEdge)
   document.addEventListener('mousemove',e=>{
    if(!wantsMouse||!live?.ready||live.transition||dlg.open||!$('#roomPanel').hidden)return
    const locked=document.pointerLockElement===look
-   if(!locked&&!look.contains(e.target)){lastX=lastY=null;return}
+   if(!locked&&!hud.contains(e.target)){resetEdge();return}
    // Without pointer lock some browsers report zero or no movementX.
+   const first=lastX==null
    const dx=locked?e.movementX:e.clientX-(lastX??e.clientX)
    const dy=locked?e.movementY:e.clientY-(lastY??e.clientY)
    lastX=locked?null:e.clientX;lastY=locked?null:e.clientY
    if(Number.isFinite(dx+dy))turnLook(dx,dy,.00245)
+   // Embedded browsers can reject pointer lock. At a physical screen edge
+   // no further mousemove events arrive, so keep turning on the game clock.
+   // Stop on the first inward motion, even within the edge band.
+   const edge=Math.min(32,innerWidth*.05)
+   const sign=e.clientX<edge?-1:e.clientX>innerWidth-edge?1:0
+   const amount=sign<0?edge-e.clientX:e.clientX-innerWidth+edge
+   if(locked||!sign||dx*sign<0)edgeTurn=0
+   else if(first||dx*sign>0)edgeTurn=sign*3.1*smooth(0,edge-1,amount)
   })
   look.onpointerdown=e=>{
    if(handle||!live?.ready||document.pointerLockElement===look)return
@@ -232,28 +242,20 @@ const StreetPlay=(()=>{
    handle.moved+=Math.hypot(dx,dy);handle.x=e.clientX;handle.y=e.clientY
    turnLook(dx,dy,.008)
   }
-  function turnLook(dx,dy,mult){
-   if(Rooms.active){Rooms.aim(dx*mult,dy*mult);return}
-   if(live.parking)return
-   if(live.driving){
-    const yaw=live.glance-dx*mult
-    if(live.chase){
-     live.glance=delta(0,yaw)
-     live.orbitUntil=live.elapsed+1.5
-    }else live.glance=clamp(yaw,-1.63,1.63)
-    live.seatPitch=clamp(live.seatPitch-dy*mult,-.56,.45)
-   }else{
-    live.player.yaw-=dx*mult;live.player.pitch=clamp(live.player.pitch-dy*mult,-1.18,1.12)
-   }
-  }
   look.onpointerup=look.onpointercancel=look.onlostpointercapture=e=>{
    if(handle?.id!==e.pointerId)return
    const tap=e.type==='pointerup'&&e.pointerType!=='mouse'&&handle.moved<10&&performance.now()-handle.at<320
    handle=null
    // A swipe only aims. Never eject a driver on a stray tap.
-   if(tap&&live?.ready&&!live.driving&&!live.transition&&!$('#walkAct').hidden)action()
+   if(tap&&live?.ready&&!live.transition){
+    if(live.driving){
+     const now=performance.now()
+     if(now-(live.lastTap??-Infinity)<340){centerView();live.lastTap=null}
+     else live.lastTap=now
+    }else if(!$('#walkAct').hidden)action()
+   }
   }
-  const codes=['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','ShiftLeft','ShiftRight','Space','KeyE','KeyF','KeyR','Escape','KeyQ','KeyV','KeyG','KeyL','KeyH','KeyM','KeyB','KeyN','KeyY','Tab']
+  const codes=['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','ShiftLeft','ShiftRight','Space','KeyE','KeyF','KeyR','Escape','KeyQ','KeyV','KeyC','KeyG','KeyL','KeyH','KeyM','KeyB','KeyN','KeyY','Tab']
   const keyboard=e=>{
    if(!live||e.metaKey||e.ctrlKey)return
    if(dlg.open){if(e.type==='keyup')keys.delete(e.code);return}
@@ -281,13 +283,36 @@ const StreetPlay=(()=>{
    if(e.code==='KeyG')quality.click()
    if(e.code==='KeyN'&&live?.driving){live.windows=!live.windows;WorldAudio.play('glass')}
    if(e.code==='KeyV')toggleCamera()
+   if(e.code==='KeyC')centerView()
   }
   window.addEventListener('keydown',keyboard,true);window.addEventListener('keyup',keyboard,true)
   window.addEventListener('blur',()=>{if(wantsMouse)unlock();else release()})
   document.addEventListener('visibilitychange',()=>{if(document.hidden)release()})
  }
+ function resetEdge(){lastX=lastY=null;edgeTurn=0}
+ function centerView(){
+  if(!live?.driving||live.transition)return
+  if(live.parking){stopReverse(live);live.manualRear=true}
+  live.glance=live.seatPitch=0
+  live.rearYaw=live.boom=null
+  resetEdge()
+ }
+ function turnLook(dx,dy,mult){
+  if(Rooms.active){Rooms.aim(dx*mult,dy*mult);return}
+  if(live.driving){
+   if(live.parking){
+    // Looking around overrides the reversing aid until the pedal is released.
+    if((Math.abs(dx)+Math.abs(dy))*mult<.004)return
+    stopReverse(live);live.manualRear=true;live.glance=pi
+   }
+   live.glance=delta(0,live.glance-dx*mult)
+   live.seatPitch=clamp(live.seatPitch-dy*mult,-.56,.45)
+  }else{
+   live.player.yaw-=dx*mult;live.player.pitch=clamp(live.player.pitch-dy*mult,-1.18,1.12)
+  }
+ }
  function mouseMode(on){
-  wantsMouse=on;handle=null;lastX=lastY=null
+  wantsMouse=on;handle=null;resetEdge()
   document.body.classList.toggle('mouseHeld',on)
   const hint=$('#mouseHint')
   if(hint)hint.textContent=on?'освободить мышь':'вернуть обзор'
@@ -327,7 +352,7 @@ const StreetPlay=(()=>{
  }
  function release(){
   if(live?.measure?.running)live.measure.last=null
-  keys.clear();clearTouches()
+  keys.clear();clearTouches();resetEdge()
   if(live){live.speed=live.forward=live.strafe=0;DrivePhysics.pause(live)}
  }
  function primeRig(){
@@ -404,7 +429,7 @@ const StreetPlay=(()=>{
   if(s.shore)s.shore={id:s.id}
   stopReverse(s);release()
   Object.assign(s,slot,{speed:0,steer:0,forward:0,strafe:0,steps:0,glance:0,seatPitch:0,driving:false,
-   chase:false,jump:null,onCar:false,nextRub:0,nextImpact:0,hitFlash:0,damage:MayorDesk.wear,landing:0,transition:null,travel:0,mileage:0,until:0,mapTime:-1,ready:true})
+   chase:false,manualRear:false,lastTap:null,jump:null,onCar:false,nextRub:0,nextImpact:0,hitFlash:0,damage:MayorDesk.wear,landing:0,transition:null,travel:0,mileage:0,until:0,mapTime:-1,ready:true})
   if(s.car&&innerWidth<innerHeight){
    // On narrow screens the nearer bumper takes more space than the far one.
    // Centre the angular extent of the parked car while keeping the same lens.
@@ -564,14 +589,14 @@ const StreetPlay=(()=>{
    if(!exit){msg('Нужен свободный край дороги');return}
    s.player=exit
   }
-  s.onCar=false;s.walkY=null;s.glance=s.seatPitch=s.steer=s.speed=s.forward=s.strafe=0;s.chase=false;s.until=0
+  s.onCar=false;s.walkY=null;s.glance=s.seatPitch=s.steer=s.speed=s.forward=s.strafe=0;s.chase=s.manualRear=false;s.lastTap=null;s.until=0;resetEdge()
   DrivePhysics.pause(s);s.rearYaw=null
   WorldAudio.play('cab');s.transition={entering:!s.driving,age:0}
  }
  function refresh(){
   const s=live,drive=s.driving
   map.hidden=$('#walkKeys').hidden=false
-  const hints=drive?[['WS','газ и реверс'],['AD','руль'],['Пробел','тормоз'],['V','камера'],['N','окна']]:[['WASD','идти'],['Shift','бежать'],['Пробел','прыжок'],['B','мэр']]
+  const hints=drive?[['WS','газ и реверс'],['AD','руль'],['Пробел','тормоз'],['V','камера'],['C','прямо'],['N','окна']]:[['WASD','идти'],['Shift','бежать'],['Пробел','прыжок'],['B','мэр']]
   hints.push(['Tab','<span id="mouseHint">'+(wantsMouse?'освободить мышь':'вернуть обзор')+'</span>'])
   $('#walkKeys').innerHTML=hints.map(([k,t])=>'<span><kbd>'+k+'</kbd> '+t+'</span>').join('')
   $('#walkAct').innerHTML='<span class="kb">E · </span>'+(drive?'Выйти':'За руль')
@@ -586,6 +611,10 @@ const StreetPlay=(()=>{
   $('#walkSpeed').hidden=$('#walkCam').hidden=!drive
   $('#walkJump').hidden=drive
  }
+ const obstacleName={rock:'Камень',tree:'Дерево',log:'Ствол',lamp:'Фонарь',signal:'Светофор',
+  utility:'Опора',vehicle:'Машина',bench:'Скамья',table:'Стол',gate:'Ворота',building:'Здание',
+  greenhouse:'Теплица',tunnel:'Тоннель',rail:'Ограждение',wall:'Стена',fountain:'Фонтан',post:'Столб',
+  tank:'Резервуар',seat:'Сиденье',swing:'Качели',slide:'Горка',carousel:'Карусель',fence:'Забор',bike:'Велосипед',pot:'Вазон'}
  function contactEvent(s,hit){
   const f=s.chassis,h=f.strike
   if(!h||f.contact?.person||(hit!=='solid'&&hit!=='traffic'))return false
@@ -607,7 +636,7 @@ const StreetPlay=(()=>{
   if(changed){
    s.damage=MayorDesk.wear
    s.hitFlash=s.elapsed+.37
-   msg('Удар · '+km+' км/ч · '+(s.damage?'Кузов '+(100-s.damage)+'%':'Проверь кузов'),2.2)
+   msg((obstacleName[f.contact?.kind]||'Удар')+' · '+km+' км/ч · '+(s.damage?'Кузов '+(100-s.damage)+'%':'Проверь кузов'),2.2)
    return true
   }
   return false
@@ -652,7 +681,8 @@ const StreetPlay=(()=>{
   const hit=s.chassis.hit
   if(hit&&contactEvent(s,hit))return
   if(hit&&!s.chassis.gliding&&s.until<s.elapsed){
-   const text=hit==='traffic'?'Уступи дорогу':hit==='coast'||hit==='water'?'Здесь вода':hit==='slope'?'Слишком крутой склон':s.chassis.into<0?'Препятствие сзади':'Препятствие впереди'
+   const name=obstacleName[s.chassis.contact?.kind]
+   const text=hit==='traffic'?'Уступи дорогу':name?name+(s.chassis.into<0?' сзади':' впереди'):hit==='coast'||hit==='water'?'Здесь вода':hit==='slope'?'Слишком крутой склон':s.chassis.into<0?'Препятствие сзади':'Препятствие впереди'
    msg(text,1.04)
   }
  }
@@ -681,8 +711,7 @@ const StreetPlay=(()=>{
  function toggleCamera(){
   if(!live?.driving||live.transition)return
   live.chase=!live.chase
-  live.orbitUntil=live.seatPitch=live.glance=0
-  live.rearYaw=live.boom=null
+  centerView()
  }
  function stopReverse(s){
   s.parking=false;s.gap=null;s.rearHold=0
@@ -694,7 +723,8 @@ const StreetPlay=(()=>{
   // A brake press at positive speed and passive rollback on a slope
   // must not change the view. Stay in the camera briefly at a stop.
   const down=pressed('KeyS','ArrowDown'),manual=pressed('KeyQ')
-  const allowed=c&&s.driving&&!s.transition&&!s.chase&&!manual
+  if(!down)s.manualRear=false
+  const allowed=c&&s.driving&&!s.transition&&!s.chase&&!manual&&!s.manualRear
   const reversing=down&&(s.speed<local(-.065)||s.chassis?.hit&&s.chassis.into<0&&!s.chassis.brake)
   if(reversing||s.parking&&(down||s.speed<local(-.04)))s.rearHold=s.elapsed+.55
   const back=allowed&&(s.parking?s.elapsed<s.rearHold&&s.speed<=0:reversing)
@@ -703,7 +733,7 @@ const StreetPlay=(()=>{
    return
   }
   if(!s.parking){
-   s.parking=true;s.glance=s.seatPitch=0
+   s.parking=true;resetEdge();s.lastTap=null
    hud.classList.add('parking');cv.classList.add('seleneRear')
   }
   s.gap=parking.update(s,c,c.steer??s.steer)
@@ -720,9 +750,6 @@ const StreetPlay=(()=>{
   s.roof=MountainRoad.shelter(s.d.pass,focus.x,focus.z)
   const blend=s.transition?clamp(s.transition.entering?s.transition.age/1.04:1-s.transition.age/1.04,0,1):+s.driving
   const open=smooth(.10,.45,blend)*(1-smooth(.75,1,blend))
-  if(!handle&&!(s.chase&&s.orbitUntil>s.elapsed&&Math.abs(s.speed)<local(1.7))){
-   s.glance*=Math.exp(-dt*4.5);s.seatPitch*=Math.exp(-dt*4.5)
-  }
   const foot=district.floor(p.x,p.z)
   if(s.onCar)foot.y=deck(s,p.x,p.z,local(.08))??foot.y
   s.walkY=s.walkY==null?foot.y:s.walkY+(foot.y-s.walkY)*(1-Math.exp(-dt*13))
@@ -752,7 +779,16 @@ const StreetPlay=(()=>{
    s.lookingBack=s.parking||!!pressed('KeyQ')
    if(blend>0){
     const portrait=1-smooth(.64,1.05,innerWidth/innerHeight)
-    const seat=V(.042+frame.ay*.00034,form.cabin(.158-.003*portrait),-.036+.014*portrait-frame.ax*.00039+frame.shock*.004).multiply(V(form.cross,form.cross,form.body)).applyQuaternion(vehicle.root.quaternion).add(ground)
+    // Lean into the gap between the two headrests when looking aft.
+    // The eye path is continuous across ±π, including in portrait mode.
+    const turn=Math.abs(s.glance),leanBack=smooth(1.2,2.68,turn)
+    // A brief lift over the near seat during the shoulder check. Settle
+    // between the headrests again once facing the rear window.
+    const shoulder=smooth(1.15,2.15,turn)*(1-smooth(2.27,3.05,turn))
+    const seat=V(.042*(1-leanBack)+frame.ay*.00034,
+     form.cabin(.158-.003*portrait+.01*leanBack+.016*shoulder),
+     -.036+.014*portrait-.031*leanBack-.009*shoulder-frame.ax*.00039+frame.shock*.004)
+    seat.multiply(V(form.cross,form.cross,form.body)).applyQuaternion(vehicle.root.quaternion).add(ground)
     const stand=ground.clone().addScaledVector(side,form.w/2+local(.92)).addScaledVector(along,-.084*form.body)
     stand.y+=local(1.53)
     const f=smooth(0,.46,blend),g=smooth(.4,.87,blend)
@@ -762,7 +798,7 @@ const StreetPlay=(()=>{
     // The camera already uses radial up. Subtract the local tangent
     // exactly once, keeping the real slope and spring movement.
     const incline=slope-frame.levelPitch
-    pitch+=(-.109+incline*.79+s.seatPitch-pitch)*smooth(.35,.9,blend)-.15*Math.sin(pi*blend)
+    pitch+=(-.109+.103*shoulder+incline*.79+s.seatPitch-pitch)*smooth(.35,.9,blend)-.15*Math.sin(pi*blend)
     const reverse=s.driving&&pressed('KeyQ')
     if(s.parking){
      // Mount the lens inside the bumper outline. Even when pressed
@@ -774,7 +810,7 @@ const StreetPlay=(()=>{
     }else if((s.chase||reverse)&&s.driving){
      if(s.rearYaw==null)s.rearYaw=c.yaw
      s.rearYaw+=delta(s.rearYaw,c.yaw)*(1-Math.exp(-dt*6.4))
-     yaw=s.rearYaw+s.glance+(reverse?pi:0)
+     yaw=s.rearYaw+(reverse?pi:s.glance)
      const ray=heading(yaw),length=reverse?1.06+Math.abs(s.speed)*.074:.63+.11*portrait+Math.abs(s.speed)*.064
      let span=length
      for(let a=.27;a<length;a+=.074){
@@ -1061,6 +1097,8 @@ const StreetPlay=(()=>{
    if(!live)return
   }
   if(hud.classList.contains('entering'))hud.classList.remove('entering')
+  if(edgeTurn&&wantsMouse&&!document.pointerLockElement&&!document.hidden&&!s.transition&&!dlg.open&&$('#roomPanel').hidden)
+   turnLook(edgeTurn*Math.min(.075,dt),0,1)
   if(s.shore&&!Rooms.active&&!s.transition&&!dlg.open)ShoreTrip.update(s)
   if(s.hudAt==null||s.elapsed-s.hudAt>.15||s.hudAt>s.elapsed){s.hudAt=s.elapsed;MayorDesk.hud(s)}
   if(Rooms.active){

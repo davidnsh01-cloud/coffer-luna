@@ -84,6 +84,35 @@ run(async({page,init})=>{
  assert.deepEqual(await page.evaluate(()=>[document.documentElement.dataset.ink,localStorage.getItem('cw-ui-ink'),JSON.parse(localStorage.getItem('cw-street-levels')).feet]),['night','night',99])
  await tap('[data-cd=ink-dawn]');await tap('[data-cd=backToGame]')
  assert.equal(await page.locator('#driveMode,#driveGas,#walkBrake').count(),0)
+ // Use actual touch events. Lift between strokes, turn the view through
+ // two full circles each way and check that a swipe never becomes an exit.
+ const view=()=>page.evaluate(()=>{
+  StreetPlay.step(.016)
+  const s=StreetPlay.state,inv=s.d.root.matrix.clone().invert()
+  const v=StreetPlay.localEye().getWorldDirection(V()).transformDirection(inv)
+  return Math.atan2(v.x,v.z)
+ })
+ const turn=(a,b)=>Math.atan2(Math.sin(b-a),Math.cos(b-a))
+ for(const dir of [1,-1]){
+  let prev=await view(),sum=0
+  for(let i=0;i<6;i++){
+   const x=420-dir*155
+   await touch('touchStart',[x,176])
+   for(let k=1;k<=3;k++){
+    await touch('touchMove',[x+k*dir*103,176])
+    const a=await view();sum-=dir*turn(prev,a);prev=a
+   }
+   await touch('touchEnd')
+  }
+  await move(96)
+  assert(sum>4*Math.PI&&Math.abs(turn(prev,await view()))<.025,'Touch rotation '+sum)
+ }
+ await touch('touchStart',[370,176])
+ await touch('touchMove',[487,187])
+ await touch('touchEnd')
+ assert(Math.abs(await page.evaluate(()=>StreetPlay.state.glance))>.6)
+ for(let i=0;i<2;i++)await page.touchscreen.tap(424,178)
+ assert.deepEqual(await page.evaluate(()=>{const s=StreetPlay.state;return [s.driving,s.glance,s.seatPitch]}),[true,0,0])
  const up=await mid('#driveForward'),down=await mid('#driveBack')
  async function change(direction,from){
   await touch('touchStart',direction)

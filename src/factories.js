@@ -45,6 +45,7 @@ function dispatch(time,job){
  return job
 }
 const pi=Math.PI,flat=new T.PlaneGeometry(),round=new T.CylinderGeometry(1,1,1,16)
+round.userData.support=true
 const taper=new T.CylinderGeometry(.78,1,1,20),cap=new T.SphereGeometry(1,12,5,0,pi*2,0,pi/2)
 const elbow=new T.TorusGeometry(1,.38,8,10,pi/2),ring=new T.TorusGeometry(1,.14,6,16)
 function prism(points){
@@ -232,6 +233,11 @@ function plan(k,l,v,features,metric){
   fine(()=>box(color,x,y+.056,z,w,.009,.011))
   for(let j=0;j<=n;j++)box(color,x+w*(j/n-.5),y+.054,z,.012,.117,.013)
  }
+ // Keep furniture and low railings independent of detail levels.
+ function solid(kind,x,y,z,w,h,depth,angle=0,occupied=null,oval=false){
+  const m=M().makeRotationY(angle).scale(V(w,h,depth)).setPosition(x,y,z)
+  props.push({kind,local:m.premultiply(basis),occupied,oval})
+ }
  function lampAt(x,y,z){
   box(ink,x,y+.041,z+.03,.019,.083,.023)
   box(ink,x,y+.079,z+.077,.018,.023,.108)
@@ -257,6 +263,7 @@ function plan(k,l,v,features,metric){
  function tree(x,z,r,evergreen=false){
   shade(x,deck+.002,z,r*.49,r*.38)
   tube('#6c432c',x,deck+r*.174,z,r*.036,r*.345)
+  parts.at(-1).kindHint='tree'
   if(evergreen){
    add('#58862c',firLeaves,x,deck+.097,z,.192*r,.618*r,.192*r,0,x*11,0,foliageMat)
    add('#3b692d',cone,x,deck+r*.32,z,.138*r,.518*r,.138*r)
@@ -656,11 +663,6 @@ function plan(k,l,v,features,metric){
    box(...args)
    parts[parts.length-1].platform=true
   }
-  // Explicit furniture footprints survive LOD, part batching and different plot sizes.
-  function solid(kind,x,y,z,w,h,depth,angle=0,occupied=null){
-   const m=M().makeRotationY(angle).scale(V(w,h,depth)).setPosition(x,y,z)
-   props.push({kind,local:m.premultiply(basis),occupied})
-  }
   const d={solid,features,metric,k,l,v,A,B,C,deck,small,plus,full,retain,platform,threshold,steel,ink,deep,silver,chalk,ochre,red,yellow,teal,copper,wood,
    add,box,panel,drum,disc,ball,tube,glow,shade,pool,place,fine,motion:localMotion,glass,rail,lampAt,warning,
    brick,plant,tree,worker,crate,pallet,clock,ivy,turbine,stack,van,guard,bollard,sideWindow,ducts,dispatch,ramp,
@@ -753,6 +755,7 @@ function plan(k,l,v,features,metric){
   for(let j=0;j<2;j++)drum(B?steel:ink,x,deck+h*(.35+j*.48),z,.022,.027)
  }
  function guard(x,z,w){
+  solid('rail',x,.15,z,w+.036,.157,.04)
   for(const u of [x-w/2,x+w/2])bollard(u,z,.107)
   drum(yellow,x,.17,z,.021,w,0,pi/2)
   for(let i=-1;i<=1;i++)drum(ink,x+i*w*.316,.17,z,.022,w*.132,0,pi/2)
@@ -1203,7 +1206,7 @@ function plan(k,l,v,features,metric){
   for(let j=0;j<=1;j++)cabinet(service+j*.189-.153,-.781,.286+j*.132)
  }
  const h=Math.max(...flues.map(f=>f.y))
- const result={k,v,parts,joints,flues,h,dispatch,hasClock,production:true,entryPlan,entrance:!!entryPlan}
+ const result={k,v,parts,joints,props,flues,h,dispatch,hasClock,production:true,entryPlan,entrance:!!entryPlan}
  plans.set(key,result)
  return result
 }

@@ -8,23 +8,29 @@ const MotorCabin=(()=>{
   const ball=new T.SphereGeometry(1,detailed?13:9,detailed?10:6)
   const box=(c,x,y,z,w,h,l)=>shape(model,c,x,y,z,w,h,l)
   const bead=(c,x,y,z,w,h,l)=>shape(model,c,x,y,z,w,h,l,ball)
-  // Recessed black floor, dash, parcel shelf, rear squab and split headrests.
+  // Split seats sit forward of the tailgate. Carry the backrest up to
+  // the head restraints, leaving a shelf only behind the second row.
+  const back=Math.max(-.073,rear+.046),span=roof-H
+  const chair=(c,x,y,z,w,h,l)=>detailed?
+   shape(model,c,x,y,z,1,1,1,SurfaceKit.roundBox(w,h,l,Math.min(.0044,.42*l))):box(c,x,y,z,w,h,l)
   box(deep,0,H+.00155,(front+rear)/2,2*(W-.008),.0016,front-rear-.022)
   box(mat,0,H+.003,front-.024,.103,.006,.024)
-  box('#222d38',0,H+.004,rear+.021,.098,.006,.021)
-  box(leather,0,H+.004,rear+.032,.094,.015,.012).rotation.x=-.22
+  box('#303842',0,H+.004,(rear+back+.01)/2,.098,.006,back-rear-.01)
+  chair(leather,0,H+.005,back,.099,.02,.012).rotation.x=-.15
   box(deep,0,roof-.007,front-.042,.02,.006,.003)
   for(const s of [-1,1]){
    const x=.026*s
-   bead(leather,x,H+.013,rear+.034,.01,.007,.005)
-   bead(leather,x,H+.006,-.007,.021,.015,.006).rotation.x=-.115
-   bead(leather,x,H+.019,-.009,.011,.008,.005)
+   chair(leather,x,H+.017,back-.002,.022,.013,.009)
+   chair(leather,x,H+.006,-.007,.039,.022,.01).rotation.x=-.115
+   chair(leather,x,H+span*.461,-.009,.023,.015,.01)
+   box(leather,x,H+.003,back+.008,.046,.011,.004)
+   box(mat,s*(W-.012),H+.003,back/2,.004,.005,-back+.032)
    if(detailed){
     for(const k of [-1,1]){
-     box('#8e9699',x+.005*k,H+.014,-.009,.001,.007,.001)
-     bead(seam,x+.015*k,H+.006,-.005,.002,.012,.003)
+     box('#8e9699',x+.005*k,H+.015,-.009,.001,.007,.001)
+     bead(seam,x+.015*k,H+.006,-.003,.002,.011,.002)
+     box(seam,x+.012*k,H+.005,back+.0102,.0008,.009,.0008)
     }
-    box(deep,s*(W-.013),H+.002,.006,.003,.002,.078)
     box('#b8b9aa',s*.039,roof-.003,.022,.015,.003,.008)
    }
   }

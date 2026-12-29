@@ -78,7 +78,7 @@ const CarImpact=(()=>{
   // Never trap a driver if a moving body or streamed prop entered the car.
   // An outward increment is legal, but cannot cross the obstacle.
   function contact(o,x,z,s,c,old){
-   const test=o.ux!=null&&o.w!=null&&o.h!=null?box:round
+   const test=!o.short&&o.ux!=null&&o.w!=null&&o.h!=null?box:round
    const h=test(o,x,z,s,c)
    if(!h)return
    if(old){

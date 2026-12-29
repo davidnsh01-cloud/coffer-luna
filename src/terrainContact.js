@@ -85,7 +85,8 @@ function terrainContact(d,soilOnly=false){
     out.tag=uv?uv[a+2]:0
     out.natural=geo===soil
     if(soilOnly&&out.face){const f=out.face;f.a=a;f.b=b;f.c=c;f.s=s;f.t=t}
-    if(geo===green)out.park=geo.grass&&geo.grass[a]>geo.grass[a+1]?'dirt':'grass'
+    if(geo===green)out.park=out.tag===7?(uv[a+1]?'snow':'dirt'):
+      geo.grass&&geo.grass[a]>geo.grass[a+1]?'dirt':'grass'
    }
   }
  }
@@ -101,9 +102,11 @@ function terrainContact(d,soilOnly=false){
  }
  const landY=groundSampler(d)
  const trunks=[...(d.streetTrunks||[]),...(d.forestTrunks||[])]
- const obstacles=[...trunks,...(d.deadwood||[]),...(d.plotTimber||[]),...(d.boulders||[]),...(d.gardenStones||[]),...(d.parkObstacles||[])]
- for(const o of obstacles){
-  const r=o.r+.22
+ const hull=StreetUnits.car,pad=.001+Math.hypot(hull.w,hull.l)*.5
+ for(const [list,kind] of [[trunks,'tree'],[d.deadwood,'log'],[d.plotTimber,'log'],
+    [d.boulders,'rock'],[d.gardenStones,'rock'],[d.parkObstacles,'park']])for(const o of list||[]){
+  o.kind??=kind
+  const r=Math.max(o.r,o.short||0)+pad
   for(let u=lo(o.x-r);u<=lo(o.x+r);u++)for(let w=lo(o.z-r);w<=lo(o.z+r);w++)
    entry(u*65536+w).solid.push(o)
  }

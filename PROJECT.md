@@ -42,7 +42,9 @@ src/ + economy.js + selene.svg
 | Дома, дворы и бизнес | [homes.js](src/homes.js), [yards.js](src/yards.js), [mainStreet.js](src/mainStreet.js), [factories.js](src/factories.js) |
 | Редактор, планы этажей и интерьеры | [plotBook.js](src/plotBook.js), [roomPlans.js](src/roomPlans.js), [rooms.js](src/rooms.js), [tenant.js](src/tenant.js) |
 | Жители и занятия | [streetPeople.js](src/streetPeople.js), [neighbours.js](src/neighbours.js), [roomHost.js](src/roomHost.js) |
-| Управление от первого лица, границы городов | [streetPlay.js](src/streetPlay.js), [streetWorld.js](src/streetWorld.js), [terrainContact.js](src/terrainContact.js) |
+| Поворот камеры, управление, границы города | [streetPlay.js](src/streetPlay.js), [streetWorld.js](src/streetWorld.js), [terrainContact.js](src/terrainContact.js) |
+| План парка, камни и препятствия | [parkland.js](src/parkland.js), [parks.js](src/parks.js), [fragment.js](src/fragment.js), [factories.js](src/factories.js) |
+| Транспорт между городами, преобразование координат | [orbit.js](src/orbit.js), [streetWorld.js](src/streetWorld.js), [проверка Рейнтауна](trafficSpaceQA.cjs) |
 | Разворот экрана, одиночная копия | [fullView.js](src/fullView.js), [mayorDesk.js](src/mayorDesk.js) |
 | Парковка и стекло | [parkGuide.js](src/parkGuide.js), [vehicleGlass.js](src/vehicleGlass.js) |
 | Прогулка, вода и открытка | [shoreTrip.js](src/shoreTrip.js), [waters.js](src/waters.js), [streetLens.js](src/streetLens.js) |

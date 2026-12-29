@@ -64,6 +64,16 @@ function frond(){
  return g
 }
 const palmLeaf=frond()
+// Use the same local frame for a round footprint and its visual mesh.
+// Nested place() transforms, parcel rotation and regional scale are applied once.
+function oval(d,kind,x,y,z,rx,h,rz=rx,turn=0){
+ d.solid(kind,x,y,z,2*rx,h,2*rz,turn,null,true)
+}
+function boulder(d,color,x,y,z,rx,ry,rz,turn){
+ const geo=Math.sin(turn*8.7)>0?schist:flint
+ d.retain(()=>d.add(color,geo,x,y,z,rx,ry,rz,0,turn,0,stoneFinish),1)
+ oval(d,'rock',x,y,z,rx*.927,ry*1.56,rz*.932,turn)
+}
 function garden(d){
  const {A,B,C,k,l,v,small,plus,full,shade,post,flower,detail,bench,box,tube,ball,beam,pine,glow,
  add,place,cream}=d
@@ -193,10 +203,13 @@ function commons(d,g){
   disk('#ebba76',0,.137,0,.526,.016)
   // A-frame and hanging seat, with a slowly varying swing amplitude.
   const seat=green,x=.199,z=-.037,h=.58
+  oval(d,'deck',0,.135,0,.527,.02)
+  d.solid('swing',x,.287,z,.169,.136,.102)
   disk('#ca7152',x,.15,z,.257,.012)
   for(const s of [-1,1]){
    for(const j of [-1,1]){
     const a=x+s*.153
+    d.solid('post',a,.248,z+j*.166,.043,.21,.088)
     beam(wood,a,.144,z+j*.197,a,h,z,.035)
     box(green,a,.169,z+j*.19,.052,.06,.052)
    }
@@ -214,6 +227,9 @@ function commons(d,g){
   })
   // Little lookout tower and a shallow curved chute with raised sides.
   place(-.22,0,-.122,0,()=>{
+   d.solid('slide',0,.306,0,.251,.294,.231)
+   d.solid('slide',0,.265,.261,.187,.212,.353)
+   d.solid('slide',0,.246,-.19,.245,.205,.176)
    box(wood,0,.413,0,.253,.047,.224)
    for(const s of [-1,1])for(const j of [-1,1]){
     box(green,s*.111,.39,j*.095,.032,.507,.031)
@@ -249,6 +265,7 @@ function commons(d,g){
   // The platform coasts to a stop for boarding. Cabin lights and the
   // marquee stay on the stationary canopy above the rotating horses.
   const skirt=.71+.018*l
+  oval(d,'carousel',0,.169,0,.541,.11)
   disk(green,0,.125,0,.551,.051)
   disk(brass,0,.161,0,.496,.027)
   disk('#894429',0,.191,0,.475,.041)
@@ -314,11 +331,12 @@ function commons(d,g){
   water(0,.147,0,.529,waterColor)
   for(let j=0;j<26;j++){
    const a=j*pi/13
-   ball(j%3?'#8c7965':'#bba381',.526*Math.sin(a),.154,.526*Math.cos(a),.068,.042+.019*Math.cos(3*a),.069)
+   const x=.526*Math.sin(a),z=.526*Math.cos(a)
+   if(Math.abs(z-.049)>.13)boulder(d,j%3?'#8c7965':'#bba381',x,.154,z,.065+.014*Math.cos(3*a),.056+.016*Math.cos(3*a),.063,a)
   }
   for(let j=0;j<3;j++){
    const r=.184-j*.024,h=.193+j*.101,x=-.12+.071*j,z=-.243-.058*j
-   ball('#666962',x,h-.053,z,r*1.27,.137,r*.93)
+   boulder(d,'#777e71',x,h-.053,z,r*1.27,.137,r*.93,j*.471)
    disk(j%2?'#8f9790':'#9e9b8a',x,h+.034,z,r,.045)
    water(x,h+.058,z,r*.91,waterColor)
    const bottom=j?h-.056:.144
@@ -331,6 +349,7 @@ function commons(d,g){
   for(const s of [-1,1]){
    const x=s*.263,z=-.266,h=.35+(s>0?.16:0)+l*.041
    tube(wood,x,h*.5+.103,z,.029,h)
+   oval(d,'tree',x,h*.5+.103,z,.029,h)
    for(let j=0;j<3;j++){
     const u=x+(j%2?.088:-.06)
     beam(wood,x,h-.071+j*.067,z,u,h+j*.067,z-.025,.021)
@@ -341,6 +360,8 @@ function commons(d,g){
   const deck=j=>.202+.112*(1-(j/6)**2)
   for(let j=-6;j<=6;j++){
    const x=j*.063,h=deck(j)
+   d.solid('deck',x,h,.049,.064,.031,.164)
+   if(j%3===0)for(const s of [-1,1])d.solid('post',x,h+.045,.049+s*.078,.022,.164,.026)
    box(wood,x,h,.049,.063,.031,.164,0,0,-j*.095)
    for(const s of [-1,1]){
     if(j%3===0){
@@ -380,6 +401,7 @@ DistrictPlans.register(6,['Сквер у воды','Цветущий сквер'
  const {wood,path,trim,gold,base,waterColor,jet,disk}=garden(d)
  if(d.features?.form&&d.features.form!=='fountain')return commons(d,{wood,path,trim,gold,base,waterColor,jet,disk})
  const r=.295+.041*l
+ oval(d,'fountain',0,.164,0,r+.025,.123)
  disk(trim,0,.138,0,r+.017,.076)
  disk(path,0,.164,0,r+.008,.071)
  disk(B?gold:trim,0,.195,0,r+.017,.027)
@@ -406,7 +428,7 @@ DistrictPlans.register(6,['Сквер у воды','Цветущий сквер'
   // Bamboo cascade, stepping rocks and a lit stone lantern.
   for(let i=0;i<8;i++){
    const a=i*2.4015,R=.067+.072*(i%3)
-   add(i%2?'#757267':'#9c9a86',sphere,R*Math.cos(a),.241,R*Math.sin(a)-.046,.096,.057+i*.024,.098,0,a,.094)
+   boulder(d,i%2?'#757267':'#9c9a86',R*Math.cos(a),.241,R*Math.sin(a)-.046,.096,.057+i*.024,.098,a)
   }
   const h=.36+l*.111,x=.081,z=-.064
   add('#b2a68c',taper,x,h*.5+.113,z,.084,h-.21,.086)
@@ -516,7 +538,7 @@ DistrictPlans.register(30,['Парк отдыха','Садовый павиль�
   water(0,.186,0,.509,'#319f9d')
   for(let i=0;i<20;i++){
    const a=.267+i*(2*pi-.534)/19
-   ball(i%3?'#746e58':'#8c886c',.534*Math.sin(a),.187,.534*Math.cos(a),.063,.047+(i%3)*.019,.061)
+   boulder(d,i%3?'#777569':'#968a75',.534*Math.sin(a),.187,.534*Math.cos(a),.069,.056+(i%3)*.017,.061,a)
   }
   for(let s of [-1,1]){
    for(let j=0;j<4;j++){
@@ -526,6 +548,7 @@ DistrictPlans.register(30,['Парк отдыха','Садовый павиль�
    }
    for(let j of [-1,1]){
     const x=s*.209,z=Z+.149*j
+    oval(d,'post',x,.27,z,.042,.22)
     d.retain(()=>tube(ink,x,.199,z,.049,.166))
     tube(red,x,(h+.261)*.5,z,.029,h-.261)
     for(let y of [.32,h-.047])tube(gold,x,y,z,.036,.029)
@@ -541,12 +564,14 @@ DistrictPlans.register(30,['Парк отдыха','Садовый павиль�
   }
   box(black,0,.247,Z,.553,.044,.404)
   box(wood,0,.279,Z,.561,.029,.417)
+  d.solid('deck',0,.279,Z,.561,.04,.417)
   detail(()=>{for(let i=0;i<11;i++)box('#bf7853',0,.294,Z-.185+.037*i,.551,.011,.031)})
   fence(0,.301,Z-.17,.442,6,red,.127)
   if(!small){
    const x=-.08
    drum(black,x,.344,Z,.033,.091)
    drum('#c78751',x,.391,Z,.095,.017)
+   oval(d,'table',x,.35,Z,.095,.091)
    for(let a of [-1,1])drum(cream,x+a*.046,.415,Z,.014,.029)
    for(let a of [-1,1])box('#e4a848',x+a*.145,.319,Z,.082,.039,.111)
   }
@@ -554,6 +579,8 @@ DistrictPlans.register(30,['Парк отдыха','Садовый павиль�
   const bridge=i=>[.181+.127*i+.077*Math.sin(i*pi),.561-.532*i]
   for(let i=0;i<12;i++){
    const [y,z]=bridge((i+.5)/12),[dy,dz]=bridge(i/12)
+   d.solid('deck',0,y,z,.232,.033,.046)
+   for(const s of [-1,1])d.solid('rail',s*.116,y+.066,z,.022,.13,.046)
    d.retain(()=>box('#ca7741',0,y,z,.232,.033,.043,Math.atan2(y-dy,dz-z)))
    for(let s of [-1,1]){
     const x=s*.116,[a,b]=bridge((i+1)/12)
@@ -587,8 +614,11 @@ DistrictPlans.register(30,['Парк отдыха','Садовый павиль�
   const h=.673+.071*l,r=.361
   for(let i=0;i<3;i++)add(i===1?'#b58962':path,oct,0,.139+.059*i,0,.526-i*.031,.063,.526-i*.031,0,pi/8)
   add('#a9693c',oct,0,.285,0,.411,.033,.411,0,pi/8)
+  for(let j=0;j<3;j++)oval(d,'deck',0,.139+.059*j,0,.51-j*.031,.063)
+  oval(d,'deck',0,.285,0,.401,.033)
   for(let i=0;i<8;i++)place(0,0,0,i*pi/4,()=>{
    const x=.141,z=.341
+   oval(d,'post',x,.366,z,.037,.224)
    tube(green,x,.277+(h-.277)*.5,z,.025,h-.246)
    add(cream,taper,x,.356,z,.042,.147,.042)
    for(let u of [.438,h-.112,h-.036])tube(brass,x,u,z,.033,.029)
@@ -642,10 +672,13 @@ DistrictPlans.register(30,['Парк отдыха','Садовый павиль�
  disk('#8c755b',0,.132,0,.54,.061)
  disk('#d8c3a0',0,.164,0,.519,.026)
  box(wood,0,.21,-.201,.766,.118,.354)
+ oval(d,'deck',0,.164,0,.519,.026)
+ d.solid('deck',0,.21,-.201,.766,.15,.354)
  for(let i=-5;i<=5;i++)box(i%2?'#d99a58':'#b87540',i*.069,.276,-.2,.064,.019,.352)
  for(let s of [-1,1]){
   for(let j of [-1,1]){
    const x=.443*s,z=-.129+.241*j,y=h+s*j*.144
+   oval(d,'post',x*.833,.31,z,.044,.286)
    beam(trim,x*.876,.218,z,x,y,z,.037)
    beam(path,x*.729,.238,z,x,y-.012,z,.029)
    tube(ink,x,y,z,.023,.099)
@@ -685,6 +718,7 @@ DistrictPlans.register(30,['Парк отдыха','Садовый павиль�
   const y=.209+j*.052,r=.309+j*.144
   for(let i=-4;i<=4;i++)place(0,0,0,i*.289,()=>{
    const w=r*.266
+   d.solid('seat',0,y+.018,r,w+.009,.12,.112)
    box(cream,0,y-.003,r,w+.009,.091+j*.077,.103)
    box(wood,0,y+.059,r,w,.034,.112)
    if(plus)box(i%3?'#df9653':teal,0,y+.096,r+.049,w,.074,.022)
@@ -778,6 +812,7 @@ DistrictPlans.register(31,['Сад редких растений','Оранже�
   // Curved timber-and-glass houses linked by side galleries.
   function vault(x,z,r,h,depth,main){
    const y=.163+h,F=z+depth/2
+   d.solid('greenhouse',x,.196+h*.5,z,2*r+.011,h,depth+.01)
    box(c,x,.19,z,r*2+.013,.064,depth+.025)
    add(sky,barrel,x,y,z,r,depth,r,0,pi/2,pi/2,gardenGlass)
    for(let s of [-1,1]){
@@ -835,6 +870,7 @@ DistrictPlans.register(31,['Сад редких растений','Оранже�
   // A Victorian palm house. The cast iron ribs follow the glass, leaving
   // clear sightlines to the indoor palms, large ferns and lantern.
   const r=.226+.025*l,y=.393+.071*l,z=-.066
+  oval(d,'greenhouse',0,.296,z,r+.022,.24)
   disk(cream,0,.228,z,r+.027,.126)
   disk(c,0,.274,z,r+.031,.049)
   add(sky,greenhouseWall,0,(y+.251)*.5,z,r,y-.251,r,0,0,0,gardenGlass)
@@ -895,6 +931,7 @@ DistrictPlans.register(31,['Сад редких растений','Оранже�
  // Climate domes. Build triangular glass cells between staggered rings.
  function domeCell(x,z,r,h,b,smallDome){
   const rows=smallDome?3:4,sides=smallDome?8:12
+  oval(d,'greenhouse',x,b,z,r+.01,h)
   const color=smallDome?'#7dcdbf':sky
   const frame=smallDome?'#d1ddc0':c
   disk(light,x,(.158+b)/2,z,r+.012,b-.151)

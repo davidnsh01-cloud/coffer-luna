@@ -134,11 +134,61 @@ const Parkland=(()=>{
     face(point(0,0,0,.435),point(b,.34,0,.144),point(b-full/n,.34,0,.144),variant===2?'#8a4721':'#ffbd38')
    }
   }
+  return flowerMesh(variant,pos,colors)
+ }
+ function flowerMesh(variant,pos,colors){
   const g=new T.BufferGeometry()
   g.setAttribute('position',new T.Float32BufferAttribute(pos,3));g.setAttribute('color',new T.Float32BufferAttribute(colors,3))
   g.computeVertexNormals()
   g.userData.cityEffect=flowerMaterial??=StreetLamps.lit(new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide}))
   flowerModels.set(variant,g);return g
+ }
+ // Shared mesh per aquatic species. Each blade is folded along a vein,
+ // and pads and blooms rest on the same plane as the pond, even on slopes.
+ function aquatic(kind){
+  if(flowerModels.has(kind))return flowerModels.get(kind)
+  const pos=[],colors=[],color=new T.Color()
+  function face(a,b,c,hex,gain=1){
+   pos.push(...a,...b,...c);color.set(hex).multiplyScalar(gain)
+   for(let j=0;j<3;j++)colors.push(color.r,color.g,color.b)
+  }
+  function tip(t,r,y,w=0){return [Math.sin(t)*r+Math.cos(t)*w,y,Math.cos(t)*r-Math.sin(t)*w]}
+  function blade(origin,t,r,w,y,bow,hex){
+   const l=tip(t,.53*r,y*.55+bow,w),c=tip(t,.53*r,y*.61+bow),q=tip(t,.53*r,y*.55+bow,-w),end=tip(t,r,y)
+   face(origin,l,c,hex,.838);face(origin,c,q,hex,.963)
+   face(l,end,c,hex,1.06);face(c,end,q,hex,1.21)
+  }
+  if(kind==='lily'){
+   const n=handheld?14:24,edge=i=>tip(.186+(full-.372)*i/n,.928+.067*Math.sin(i*2.95),.049+.024*Math.cos(i*1.79))
+   for(let i=0;i<n;i++)face([0,.015,0],edge(i),edge(i+1),i%3?'#5f903f':'#73a547')
+   for(let j=0;j<3;j++)for(let i=0;i<8-j;i++){
+    const t=full*i/(8-j)+.57*j
+    blade([0,.039,0],t,.674-.202*j,.16-.032*j,.22+.116*j+.067*Math.cos(t*3),-.033,['#f397aa','#ffc6cb','#fff4da'][j])
+    if(j===2)face([0,.29,0],tip(t,.154,.18),tip(t+full/6,.154,.18),'#ffc53a')
+   }
+  }else{
+   for(let i=0;i<(handheld?11:17);i++){
+    const t=i*2.4,r=.296+.632*Math.sin(i*11.89)**2
+    blade([0,-.09,0],t,r,.041+.052*Math.cos(t)**2,.92-r*.498+.183*Math.sin(i*4),.175,
+     ['#638940','#6b9036','#9bac44','#95ae51'][i%4])
+   }
+   for(let i=0;i<3;i++){
+    const t=2.4*i,top=.827+.118*Math.cos(t+3)
+    const stem=(from,to,r,hex)=>{
+     function pt(j,y){
+      const a=full*j/6
+      return tip(t,.124+.197*y+r*Math.sin(a),y,r*Math.cos(a))
+     }
+     for(let j=0;j<6;j++){
+      const u=pt(j,from),v=pt(j+1,from),p=pt(j,to),q=pt(j+1,to)
+      face(u,v,p,hex);face(p,v,q,hex)
+      if(to===top)face(p,q,tip(t,.124+.197*top,top+.017),'#905539')
+     }
+    }
+    stem(-.09,top-.14,.01,'#868c3c');stem(top-.149,top,.034,'#84452c')
+   }
+  }
+  return flowerMesh(kind,pos,colors)
  }
  function build(tile,lot,p,k,l,id){
   wash.userData.cityEffect=Industry.aura
@@ -147,9 +197,10 @@ const Parkland=(()=>{
    shape(root,'#ffffff',x,y,z,r,r,.013,light?wash:occlusion).rotation.x=-Math.PI/2
   }
   const g=layout(tile,lot),{rim,radius,size,rise,yaw,c}=g
+  g.walkways=[]
   const style=cafeStyle(tile.c),botany=k===31,park=k===30,blue=style===0
   const hash=j=>stoneHash(tile.c.i,id,j+141)
-  const {P,C}=tile.parkBeds??={P:[],C:[]}
+  const {P,C,ponds}=tile.parkBeds??={P:[],C:[],ponds:[]}
   const sc=Math.sin(yaw),co=Math.cos(yaw),tints=new Map()
   function xyz(x,z,y){
    return [c.x+size*(x*co+z*sc),g.level+rise*y,c.z+size*(z*co-x*sc)]
@@ -208,8 +259,8 @@ const Parkland=(()=>{
     border(a,b-da*.023,r0-.097,r1-.097,.194,.093,i%3?sand:'#e4c29d')
     if(i%3===0&&g.detour[i]>.412){
      const t=station(b,r1+.134)
-     shape(t,'#518349',0,.073,0,.043,.062,.047,oakLeaves)
-     shape(t,palette[family][i%3],0,.117,0,.023,.022,.024,sphere)
+     shrub(t,0,0,.073,.119,.07,i+.16)
+     if(i%2)flowers(t,.024,-.008,.056,family+i,i)
     }
    }
   }
@@ -232,16 +283,17 @@ const Parkland=(()=>{
    root.rotation.y=a
    return root
   }
-  function obstacle(a,r,u,rad,tree=false){
+  function obstacle(a,r,u,rad,kind='post'){
    const [x,,z]=xyz(Math.sin(a)*r+Math.cos(a)*u,Math.cos(a)*r-Math.sin(a)*u,0)
-   const collection=tree?tile.streetTrunks:tile.parkObstacles
-   if(collection)collection.push({x,z,r:rad*size})
+   const collection=kind==='tree'?tile.streetTrunks:tile.parkObstacles
+   if(!collection)return
+   collection.push({x,z,r:rad*size,kind})
   }
   function seat(a,r,extra=0){
    // Anchor the feet in the actual terrace finish. A seated pose uses
    // this same 46 cm height, even in the narrowest fitted park.
    const X=StreetUnits.local(1)/size,Y=StreetUnits.local(1)/rise
-   for(let i=-2;i<=2;i++)obstacle(a,r,i*.368*X,.255*X)
+   for(let i=-2;i<=2;i++)obstacle(a,r,i*.368*X,.255*X,'bench')
    const [cx,cy,cz]=polar(a,r,.094+extra)
    const seat={a,r,x:cx,z:cz,y:cy+StreetUnits.local(.46),ux:-Math.sin(a+yaw),uz:-Math.cos(a+yaw)}
    ;(tile.parkSeats??=[]).push(seat)
@@ -266,7 +318,7 @@ const Parkland=(()=>{
    return seat
   }
   function light(a,r){
-   obstacle(a,r,0,.023)
+   obstacle(a,r,0,.026,'lamp')
    const m=station(a,r)
    const [x,y,z]=polar(a,r,.468)
    ;(tile.pathLights??=[]).push({x,y,z})
@@ -281,6 +333,17 @@ const Parkland=(()=>{
    shape(m,'#ffd089',0,.398,0,.04,.079,.041,cyl)
    shape(m,iron,0,.46,0,.069,.056,.069,cone)
    shape(m,'#d7984a',0,.492,0,.013,.022,.013,sphere)
+  }
+  // Planted beds share the street nursery. Scale to the mature span of
+  // the bed, keeping the root below the mulch even on raised terraces.
+  function shrub(m,x,z,w,h,depth,j,base=0){
+   const t=hash(914+Math.floor(j*61)),dry=tile.c._arid>.55
+   const kind=tile.c.snow?(t>.63?'rowan':'juniperSnow'):
+     dry?(t<.31?'sage':t<.61?'oleander':t<.87?'agave':'yucca'):
+     t<.14?'juniper':t<.284?'dogwood':t<.41?'rose':t<.54?'spirea':t<.714?'fern':t<.79?'sedge':'bush'
+   const plant=shape(m,tile.c.snow?'#ffffff':t<.47?'#e6f5dc':'#fafbe9',x,base,z,w,h*(.851+.259*t),depth,gardenShape(kind))
+   plant.rotation.y=hash(176+Math.floor(j*43))*full
+   return plant
   }
   function azalea(m,x,z,h,i){
    if(tile.c.snow){
@@ -304,7 +367,7 @@ const Parkland=(()=>{
    stem.rotation.y=seed*2.145
   }
   function grove(a,r,h,i){
-   obstacle(a,r,0,.049*h,true)
+   obstacle(a,r,0,.046*h,'tree')
    const m=station(a,r)
    glow(m,.036,.042,h*1.06)
    if(tile.c.snow)return SnowWorld.tree(m,0,0,h*1.19,hash(i)*6.28)
@@ -318,7 +381,7 @@ const Parkland=(()=>{
     leafyCrown(m,0,h*.796,0,h*(v===5?.285:.34),a,deep,bright)
    }
    if(i%2||botany)flowers(m,-.126,-.052,.112,family+i,i*9)
-   shape(m,'#619032',.093,.084,-.113,.112,.102,.115,oakLeaves)
+   shrub(m,.093,-.113,.112,.148,.115,a+5)
   }
   // Use the wider sides as groves and fit seating and clipped beds
   // independently. A narrow sidewalk edge never needs a tree there.
@@ -336,16 +399,28 @@ const Parkland=(()=>{
   function spur(a,start,end,wood){
    const m=station(a,start),len=end-start
    const planks=Math.ceil(len/(wood?.077:.113)),width=wood?.345:.267
+   // Record the walkable top and just the span occupied by each rail.
+   // The approach and the space between them are open in either direction.
+   const box=(u,v,halfW,halfL,h)=>{
+    const [x,y,z]=xyz(v*Math.sin(a)+u*Math.cos(a),v*Math.cos(a)-u*Math.sin(a),h)
+    return {x,y,z,ux:Math.sin(yaw+a),uz:Math.cos(yaw+a),w:halfW*size,h:halfL*size}
+   }
+   const bridge=box(0,start+len*.5,width*.5,len*.5,.102)
+   bridge.rails=[]
+   g.walkways.push(bridge)
    for(let j=0;j<planks;j++){
     const t=(j+.5)/planks
     const color=wood?(j%3?'#b87841':'#cd8b4c'):j%3?sand:'#e1b986'
     shape(m,color,0,.024,t*len,width,.016,len/planks-.005)
    }
    for(const s of [-1,1]){
-    if(wood)shape(m,'#503d2e',s*width*.412,.011,len*.51,.035,.014,len)
+    if(wood){
+     bridge.rails.push(box(s*.159,start+len*.577,.01,len*.325,.185))
+     shape(m,'#503d2e',s*width*.412,.002,len*.50,.035,.032,len)
+    }
     for(let j=0;j<2;j++)if(wood){
      const z=len*(j?.866:.287)
-     shape(m,iron,s*.159,.061,z,.019,.104,.019)
+     shape(m,iron,s*.159,.049,z,.019,.128,.019)
      shape(m,'#ecb456',s*.159,.119,z,.025,.016,.025)
     }
     if(wood)shape(m,cedar,s*.159,.108,len*.577,.016,.014,len*.65)
@@ -365,6 +440,7 @@ const Parkland=(()=>{
    for(const s of [-1,1]){
     for(const k of [-1,1]){
      const x=s*.308,z=k*.194
+     obstacle(a,r+z,x,.043,'post')
      shape(m,'#ebca9d',x,.069,z,.083,.106,.082)
      shape(m,cedar,x,.27,z,.044,.365,.045)
      shape(m,iron,x,.126,z,.056,.024,.055)
@@ -424,14 +500,30 @@ const Parkland=(()=>{
     const t=opening[j],u=opening[(j+1)%16]
     const [x,z]=edge(t)
     const plot=(v,l,y)=>{const [x,z]=edge(v,l);return xyz(Math.cos(a)*x+Math.sin(a)*(r+z),Math.cos(a)*(r+z)-Math.sin(a)*x,y)}
-    tri(polar(a,r,.096),plot(u,.69,.096),plot(t,.69,.096),tile.c.snow?(j%4?'#9ac0d4':'#a5c9da'):'#368f94')
-    quad(plot(u,.69,.096),plot(u,1,.101),plot(t,1,.101),plot(t,.69,.096),tile.c.snow?'#cee4ec':'#5ebbb0')
-    const rock=shape(m,['#bcaf87','#92847a','#817d6a'][j%3],x,.026,z,.123,.046+.04*hash(j),.079,sphere)
-    rock.rotation.y=-Math.atan2(w*Math.cos(t),-span*Math.sin(t))
-    if(j%3===1)flowers(m,x,.003+z,.079,j+family,j*7)
+    const ice=tile.c.snow,water=.078
+    // Tag water in the existing bed, sharing a radial depth for shading
+    // with the grass exclusion and the physical surface sample.
+    ponds.push(P.length)
+    tri(polar(a,r,water),plot(u,.69,water),plot(t,.69,water),ice?'#a6c8d8':'#327e87')
+    quad(plot(u,.69,water),plot(u,1,.064),plot(t,1,.064),plot(t,.69,water),ice?'#cee4ec':'#528e7f')
+    // The stones follow the irregular bank, with an opening for the jetty.
+    // One placement drives both the mineral mesh and the contact ellipse.
+    const wide=.078+.064*hash(j+378),thick=wide*(.624+.274*hash(j+77))
+    const turn=-Math.atan2(w*Math.cos(t),-span*Math.sin(t))+.49*(hash(j+38)-.5)
+    const rear=z<0&&Math.abs(x)<.183+wide
+    if(!rear){
+     const y=.011+.015*hash(j+44),height=wide*(.501+.452*hash(j+61))
+     const rock=shape(m,['#aea389','#a19987','#7e8379','#8e8276'][j%4],x,y,z,wide,height,thick,j%3?schist:flint)
+     rock.rotation.y=turn
+     rock.userData.bankStone=true
+     glow(m,x,z,wide*2.86,false,.017)
+    }
+    if(!rear&&j%3===1)flowers(m,x*1.146,.003+z*1.146,.079,j+family,j*7)
+    if(!rear&&j%4===0)shrub(m,x*1.149,z*1.17,.103,.169,.103,j+22)
     if(!tile.c.snow&&[2,6,11,13].includes(j)){
-     shape(m,'#96bd36',x*.528,.035,z*.493,.057,.005,.063,cyl)
-     shape(m,'#ffb1bb',x*.528,.062,z*.493,.027,.034,.03,sphere)
+     const pad=Math.min(.046,StreetUnits.local(.21)/size)*(.885+.216*hash(j+4))
+     const bud=shape(m,'#fffdf8',x*.528,water-.069,z*.493,pad,pad*size/rise,pad,aquatic('lily'))
+     bud.rotation.y=4*j
     }
    }
    // The decking hides the edge of the rock rim behind the last plank.
@@ -439,16 +531,11 @@ const Parkland=(()=>{
    spur(a,at(radius,a)+.127,deck,true)
    g.jetty=deck-.068
    for(let j=0;j<(handheld?4:8);j++){
-    const t=opening[(j+2)%16],u=opening[(j+3)%16]
-    const [x,z]=edge(t,.96)
-    for(let n=0;n<3;n++){
-     const h=.096+hash(j*9+n)*.135
-     const stem=shape(m,n===1?'#b3c451':'#789137',x+(n-1)*.029,h*.5,z,.012,h,.012)
-     stem.rotation.z=.354*(1-n)
-    }
-    if(j%2===0)shape(m,'#8f5338',x,.174,z,.018,.064,.018,cyl)
-    const [x1,z1]=edge(u,.46)
-    shape(m,'#78cfc0',x1,.0288,z1,.066,.002,.008).rotation.y=t+1.57
+    const t=opening[(j+2)%16]
+    const [x,z]=edge(t,.916)
+    const h=Math.min((.127+.087*hash(j+33))*rise,StreetUnits.local(1.44))
+    const tuft=shape(m,tile.c.snow?'#dfbb95':'#fcffda',x,.001,z,.519*h/size,h/rise,.519*h/size,aquatic('reed'))
+    tuft.rotation.y=t+3.21*j
    }
    break
   }
@@ -496,11 +583,12 @@ const Parkland=(()=>{
      quad(petal(t,.651,.086),petal(t,.694,.086),petal(b,.694,.086),petal(b,.651,.086),'#d6b789')
      const angle=t+1.20/count
      const x=side*.531*Math.sin(angle),z=.531*Math.cos(angle)
-     shape(m,i%3?'#568838':'#78a749',x,.057,z,.128,.108,.119,oakLeaves).rotation.y=t
+     shrub(m,x,z,.128,.148,.119,i+side*18+.2)
      if(i%3===1)azalea(m,x,z,.199,family+(side>0?1:0))
     }
    }
    const trunk=.419
+   obstacle(a,r+trunk,0,.071,'tree')
    glow(m,.008,trunk,.662)
    shape(m,'#75442c',0,.354,trunk,.073,.732,.069,cyl)
    for(const s of [-1,1])shape(m,'#8c5735',s*.121,.537,trunk,.037,.481,.035,cyl).rotation.z=-s*.644
@@ -523,10 +611,10 @@ const Parkland=(()=>{
    const n=handheld?5:8
    for(let j=0;j<n;j++){
     const q=3.95*j/n,x=.72*s*Math.cos(q),z=.43*s*Math.sin(q)
-    shape(m,j%2?'#638d37':'#4e843c',x,.047,z,.134,.093,.117,oakLeaves).rotation.y=q
+    shrub(m,x,z,.134,.134,.117,j+planted*42+.3)
     if(j%3===1)azalea(m,x,z,.166+hash(i*7+j)*.047,family+planted)
    }
-   shape(m,'#367443',.025,.136,-.068,s*.43,.211,s*.497,oakLeaves)
+   shrub(m,.025,-.068,s*.43,.309,s*.497,planted+21)
    planted++
   }
   // Narrow paving stones lead through the inner lawn up to a front door.
@@ -539,7 +627,7 @@ const Parkland=(()=>{
    if(!i||r-at(g.detour,a)<1.173)continue
    const m=station(a,.655)
    if(i%3===2)flowers(m,0,0,.09,family+i,i*4)
-   else shape(m,i%3?'#51904c':'#72a337',0,.065,0,.101,.082,.094,oakLeaves)
+   else shrub(m,0,0,.119,.142,.104,i+.1)
   }
   // Shape an inner border to suit the largest open lawn. Leave the
   // foreground and the swept space for the two walking lanes open.
@@ -565,11 +653,10 @@ const Parkland=(()=>{
     for(const side of [-1,1])quad(arc(p,side*1.09,.085),arc(p,side,.085),arc(q,side,.085),arc(q,side*1.09,.085),side>0?'#9f7e54':'#d6b687')
     const {a,r,w}=curve(j+.5),m=station(a,r,.083)
     if(j%3===1){
-     shape(m,j%2?'#54823c':'#82a737',0,.112,0,.119,.188,.112,oakLeaves)
-     if(!handheld)shape(m,'#85af47',.016,.231,-.009,.079,.095,.082,oakLeaves)
+     shrub(m,0,0,.139,.269,.121,j+94)
     }else{
      const q=w*.97
-     shape(m,j%2?'#60893e':'#498534',0,.041,0,.115,.079,q,oakLeaves)
+     shrub(m,0,0,.128,.156,q,j+12)
      if(j%3===0)azalea(m,0,0,.151+.024*hash(328+j),family+1)
     }
    }
@@ -586,7 +673,7 @@ const Parkland=(()=>{
    m.rotation.y+=.84*(hash(n+91)-.5)
    for(let j=-1;j<=1;j++){
     const y=hash(59+n+j)
-    shape(m,j===0?'#3e7338':'#67953c',j*.114,.038,y*.113-.071,.126,.097+y*.062,.113,oakLeaves)
+    shrub(m,j*.114,y*.113-.071,.126,.144+y*.089,.113,n*5+j+7)
    }
    for(const j of [-1,1])azalea(m,.109*j,-.035,.188+.075*hash(105+n+j),family+n)
   }
@@ -608,21 +695,21 @@ const Parkland=(()=>{
    if(j&&inner>.671&&Math.abs(g.detour[j]-.289)>.227&&space(a,inner,.085)){
     const m=station(a,inner,.078)
     if(j%4===0||botany)flowers(m,0,0,.104,(family+Math.floor(j/15))%4,j)
-    else shape(m,'#88ad36',0,.056,0,.122,.102,.101,oakLeaves).rotation.y=a
+    else shrub(m,0,0,.122,.163,.101,a+87)
    }
    const outer=radius[j]+.302+hash(j+270)*.075
    if(!room(a,outer,.121))continue
    const m=station(a,outer)
-   if(j%4===0)shape(m,'#4f8d4c',0,.114,0,.132,.185,.13,oakLeaves).rotation.y=a
+   if(j%4===0)shrub(m,0,0,.132,.259,.13,a)
    else flowers(m,0,0,.128,family+Math.floor(j/11)+1,j)
   }
   for(let j=1;j<40;j++){
    const a=j*da*2,r=rim[j*2]-.166
    if(r-radius[j*2]<.344||!room(a,r,.144))continue
    const m=station(a,r)
-   shape(m,j%2?'#6e9d34':'#48884b',0,.079,0,.172,.173,.148,oakLeaves)
+   shrub(m,0,0,.172,.228,.148,a+123)
    if(j%3===0)flowers(m,.06,-.081,.107,family+j,j)
-   if(j%3===1&&j>3)shape(m,'#a8bb58',-.081,.054,.045,.109,.061,.107,oakLeaves)
+   if(j%3===1&&j>3)shrub(m,-.081,.045,.109,.1,.107,j/3+47)
   }
   // Stone gate piers and a timber rose arbour above walking clearance.
   if(exit-front>.178){
@@ -651,7 +738,14 @@ const Parkland=(()=>{
  function finish(d,m){
   if(!d.parkBeds)return
   const ground=mesh(m,d.parkBeds.P,d.parkBeds.C,true)
-  ground.geometry.setAttribute('street',new T.Float32BufferAttribute(new Float32Array(d.parkBeds.P.length),3))
+  const layer=new Float32Array(d.parkBeds.P.length)
+  for(const start of d.parkBeds.ponds){
+   let j=start
+   for(const r of [0,.69,.69,.69,1,1,1,.69,.69]){
+    layer[j++]=r;layer[j++]=d.c.snow?1:0;layer[j++]=7
+   }
+  }
+  ground.geometry.setAttribute('street',new T.BufferAttribute(layer,3))
   groundDetail(ground.material,!!d.c?.snow)
   d.parkSurface=ground.geometry
   if(typeof StreetLamps!=='undefined'&&typeof StreetPlay!=='undefined')StreetLamps.lit(ground.material,true)

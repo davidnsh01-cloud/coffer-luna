@@ -226,9 +226,9 @@ function natureLayer(){
      if((site.lake||site.channel)&&waterGap(site,x,z,.12)<.187)continue
      const wild=q.natural&&district.terrain.wooded(x,z),f=rng(X,Z,1777+k)
      const variation=.74+.28*Math.sin(x*3.47+z*5.8)*Math.cos(z*4.27)
-     const h=(wild?.014+.022*f:.0068+.0148*f)*variation
+     const h=(wild?.017+.026*f:q.park?.008+.011*f:.0098+.0193*f)*variation
      const tone=arid?0xc5a24f:wild?f<.21?0x7c913c:0x4a7c33:f<.28?0x87a339:f<.7?0x658c37:0x82a349
-     const w=.028+f*.028
+     const w=.036+f*.03
      rotation.setFromAxisAngle(up,6.28*rng(Z,X,k+186))
      matrix.compose(v.set(x,q.y-.00065,z),rotation,scale.set(w,h,w))
      patch.push({x,z,mat:matrix.clone(),tint:new T.Color(tone).multiplyScalar(.86+.21*variation)})
@@ -263,16 +263,18 @@ function natureLayer(){
   for(const group of [tile.woodsGroup,tile.buildings,tile.gardens])if(group)for(const mesh of group.children){
    const needle=mesh.geometry===firLeaves,ball=mesh.geometry===sphere
    const garden=group===tile.gardens&&!mesh.userData.soil
-   const bush=garden&&mesh.name==='bush',grass=garden&&mesh.name==='grass'
+   const plant=mesh.userData.plant||mesh.geometry?.userData.species
+   const bush=garden?mesh.name==='bush':!!plant,grass=garden&&mesh.name==='grass'
    if(!mesh.isInstancedMesh||!mesh.instanceColor||!needle&&!ball&&!bush&&!grass&&mesh.geometry!==oakLeaves)continue
    for(let k=0;k<mesh.instanceMatrix.count;k++){
     mesh.getMatrixAt(k,matrix);mesh.getColorAt(k,rgb)
     matrix.decompose(v,rotation,scale)
     const r=Math.max(Math.abs(scale.x),Math.abs(scale.z)),h=Math.abs(scale.y)
     if(bush){
-     const cone=mesh.userData.plant==='juniper'
-     if(!['juniper','rose','bush','sage','oleander'].includes(mesh.userData.plant))continue
-     mark({x:v.x,y:v.y+h*(cone?.87:.626),z:v.z,r:r*.833,h:h*(cone?.823:.607),bush,c:new T.Color(cone?0x437443:mesh.userData.plant==='rose'?0x557638:0x688c37)})
+     const cone=plant==='juniper'
+     if(!['juniper','rose','bush','sage','oleander','spirea','dogwood'].includes(plant))continue
+     const tint=cone?0x397460:plant==='rose'?0x407743:plant==='sage'?0x8fa35a:plant==='spirea'?0x789638:0x548439
+     if(mesh.geometry.userData.shoots)mark({x:v.x,y:v.y,z:v.z,r,h,bush,mesh,slot:k,c:new T.Color(tint)})
     }else if(grass){
      if(mesh.userData.plant==='grass')mark({x:v.x,y:v.y,z:v.z,r,h,grass,c:new T.Color(0x94a944)})
     }else{
@@ -316,8 +318,8 @@ function natureLayer(){
    }
   }
   visible.sort((a,b)=>a.d-b.d)
-  const q=oak.geometry.attributes.quadrant
-  for(const {x,y,z,r,h,needle,c,bush,ball,grass} of visible){
+  const q=oak.geometry.attributes.quadrant,stem=new T.Matrix4()
+  for(const {x,y,z,r,h,needle,c,bush,ball,grass,mesh,slot} of visible){
    if(grass){
     if(clumps.count<clumps.instanceMatrix.count){
      rotation.setFromAxisAngle(up,x*17-z*8)
@@ -328,14 +330,37 @@ function natureLayer(){
    }
    if(oak.count>=oak.instanceMatrix.count)break
    const phase=x*17-z*29
-   const num=needle?112:bush?37:ball?(r>.119?21:r>.066?13:7):r<.123?19:Math.min(110,Math.round(40+147*r))
-   const quadrant=needle?3:bush||ball&&r<.07?1:Math.sin(phase)>.04?1:2
+   if(bush){
+    // Attach the near leaf fan to a particular joint. Uniform spherical
+    // scatter used to leave foliage outside the low, arched stems.
+    const shoots=mesh.geometry.userData.shoots
+    mesh.getMatrixAt(slot,stem)
+    const e=stem.elements,twist=Math.atan2(e[2],e[0])
+    const limit=Math.min(handheld?14:25,shoots.length)
+    for(let j=0;j<limit&&oak.count<oak.instanceMatrix.count;j++){
+     const [u,b,w,angle,t,s]=shoots[Math.floor(j*shoots.length/limit)]
+     const d=rng(j,71),a=angle+twist+(j%2?1:-1)*(.17+.67*d)
+     const width=r*(.397+.138*d)*s,length=width*(.82+.28*t)
+     rotation.setFromEuler(euler.set(1.29-t*.78+.34*d,1.571-a,(d-.5)*1.41,'YXZ'))
+     matrix.compose(v.set(u,b,w).applyMatrix4(stem),rotation,scale.set(width,length,width))
+     // The stem in the atlas starts at the centre of the lower UV edge.
+     matrix.elements[12]+=matrix.elements[4]*.43
+     matrix.elements[13]+=matrix.elements[5]*.43
+     matrix.elements[14]+=matrix.elements[6]*.43
+     oak.setMatrixAt(oak.count,matrix);q.setXY(oak.count,.5,0)
+     rgb.copy(c).multiplyScalar(.546+t*.26+.278*d+.231*b)
+     oak.setColorAt(oak.count++,rgb)
+    }
+    continue
+   }
+   const num=needle?112:ball?(r>.119?21:r>.066?13:7):r<.123?19:Math.min(110,Math.round(40+147*r))
+   const quadrant=needle?3:ball&&r<.07?1:Math.sin(phase)>.04?1:2
    if(needle&&r>.166)for(let k=0;k<13;k++){
     const a=phase+k*2.4,s=Math.sin(a),f=Math.cos(a),t=.156+k*.048
     const extent=r*(.711-.63*t)
     limb(x,y+t*h,z,extent*f,h*(.024+.061*t),extent*s,.025*r)
    }
-   if(!needle&&!ball&&!bush&&r>.257)for(let i=0;i<6;i++){
+   if(!needle&&!ball&&r>.257)for(let i=0;i<6;i++){
     const a=phase+i*2.4,s=Math.sin(a),f=Math.cos(a)
     const dx=f*r*.397,dz=s*r*.397,dy=h*(.26+.057*(i%4)),sy=y-h*(.872-.073*(i%3))
     limb(x,sy,z,dx,dy,dz,r*.072)
@@ -347,7 +372,7 @@ function natureLayer(){
     const radius=r*(needle?(1.-t*.88)*(.756+.272*d):Math.sqrt(1-(t*1.86-.933)**2)*(.861+.188*d))
     const px=x+radius*Math.cos(a),pz=z+radius*Math.sin(a)
     const py=y+h*(needle?.122+t*.915+.046*d:t*1.84-.844)
-    const w=r*(needle?.893-.683*t:ball?1.356:bush?.976:.762)*(.81+.4*d)
+    const w=r*(needle?.893-.683*t:ball?1.356:.762)*(.81+.4*d)
     const len=w*(needle?1.05:.969)
     rotation.setFromEuler(euler.set(needle?2.18+d*.43:1.43-t*1.19+.42*d,1.571-a,(d-.5)*1.91,'YXZ'))
     matrix.compose(v.set(px,py,pz),rotation,scale.set(w,len,w))
@@ -384,12 +409,12 @@ function natureLayer(){
      if((site.channel||site.lake)&&waterGap(site,x,z,.12)<.184)continue
      const damp=.68+.43*Math.sin(x*3.82-z*1.5)*Math.cos(z*2.14+x*.67)
      const wild=q.natural&&district.terrain.wooded(x,z)
-     const size=(.015+p*.018)*damp*(arid?.82:wild?1.55:1)
+     const size=(.021+p*.021)*damp*(arid?.84:wild?1.42:1)
      if(size<.011)continue
-     const hue=arid?0xb49753:p>.924?0xac9541:p<.236?0x85a052:p<.62?0x628638:0x789342
+     const hue=arid?0xb49753:p>.957?0xb19c4c:p<.236?0x88a653:p<.62?0x517733:0x689242
      rgb.setHex(hue).multiplyScalar(.68+.29*damp)
      rotation.setFromAxisAngle(up,41*damp+p*16)
-     matrix.compose(v.set(x,q.y-(wild?.0041:.0016),z),rotation,scale.set(.092+p*.027,size,wild?.138:.103))
+     matrix.compose(v.set(x,q.y-(wild?.0041:.0016),z),rotation,scale.set(.054+p*.032,size,wild?.083:.067))
      tuft.push({mat:matrix.clone(),color:rgb.clone()})
     }
    }

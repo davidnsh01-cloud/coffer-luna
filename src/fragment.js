@@ -167,11 +167,18 @@ function glazing(p,x,y,z,w,h,yaw=0,lit=false,display=false,round=false){
  m.rotation.y=yaw
  if(!display&&!round&&typeof Fascia!=='undefined')Fascia.sill(p,x,y,z,w,h,yaw)
 }
-function batch(root){let sets=new Map();root.updateWorldMatrix(true,true);let inv=root.matrixWorld.clone().invert()
+function batch(root,tile){let sets=new Map();root.updateWorldMatrix(true,true);let inv=root.matrixWorld.clone().invert()
+ // Register every rock from its final rendered transform, including
+ // small outcrops at tree roots and stones under a rotated parent.
+ const district=tile?.root.matrixWorld.clone().invert()
 root.traverse(m=>{if(!m.isMesh)return;let key=m.geometry.id+':'+(m.material.emissive?.getHex()?m.material.id:'solid');if(!sets.has(key))sets.set(key,[]);sets.get(key).push(m)})
-root.clear();for(let ms of sets.values()){let solid=!ms[0].material.emissive?.getHex(),m=new T.InstancedMesh(ms[0].geometry,ms[0].geometry.userData.cityEffect||(ms[0].geometry.userData.crag?stoneFinish:ms[0].geometry.userData.bole?(handheld?mobileLeaves:woodMat):(ms[0].geometry===paneGeo||ms[0].geometry===roundPane)?windowMat:ms[0].geometry===shopSpill?shopSpillMat:ms[0].geometry===greenhousePane?greenhouseMat:ms[0].geometry===displayGeo?displayMat:ms[0].geometry.attributes.color?foliageMat:solid?cityMaterial:ms[0].material),ms.length),matrix=new T.Matrix4()
+root.clear();for(let ms of sets.values()){let solid=!ms[0].material.emissive?.getHex(),m=new T.InstancedMesh(ms[0].geometry,ms[0].geometry.userData.cityEffect||(ms[0].geometry.userData.crag?stoneFinish:ms[0].geometry.userData.species?gardenMat:ms[0].geometry.userData.bole?(handheld?mobileLeaves:woodMat):(ms[0].geometry===paneGeo||ms[0].geometry===roundPane)?windowMat:ms[0].geometry===shopSpill?shopSpillMat:ms[0].geometry===greenhousePane?greenhouseMat:ms[0].geometry===displayGeo?displayMat:ms[0].geometry.attributes.color?foliageMat:solid?cityMaterial:ms[0].material),ms.length),matrix=new T.Matrix4()
 ms.forEach((v,i)=>{
  m.setMatrixAt(i,matrix.multiplyMatrices(inv,v.matrixWorld))
+ if(district&&v.geometry.userData.crag){
+  const list=v.userData.bankStone?tile.parkObstacles:tile.gardenStones
+  list.push(Botany.rockFoot(matrix.multiplyMatrices(district,v.matrixWorld)))
+ }
  if(!solid)return
  m.setColorAt(i,v.userData.coldPane?new T.Color(0):v.material.color)
  if((v.geometry===cube||v.geometry.userData.facade)&&v.parent?.finish){
@@ -216,15 +223,16 @@ function crownMesh(pine){
    }
   }
  }else for(let layer=0;layer<6;layer++){
-  const t=layer/5,n=small?7:11,rad=1-.78*t,y=.18+t*.72
+  const t=layer/5,n=(small?8:12)-Math.floor(4*t),rad=1-.72*t-.118*t*t,y=.168+t*.726
   for(let i=0;i<n;i++){
    const a=6.283185*i/n+layer*2.4,s=Math.sin(a),c=Math.cos(a)
-   const f=.5+.5*Math.sin(i*37+layer*21),w=rad*(small?.47:.325),r=rad*(.8+.24*f)
-   const point=(d,h,l)=>[d*c-l*s,y+h,d*s+l*c]
-   const root=point(0,.24,0),tip=point(r,-.08-.04*f,0)
-   const crest=point(.68*r,.082,0),k=(.45+.86*t)*(.81+.37*f)
+   const f=.5+.5*Math.sin(i*37+layer*21),w=rad*(3.91+.407*f)/n
+   const r=rad*(.669+.47*f),tilt=.055*Math.sin(3*i+2.14*layer)
+   const point=(d,h,l)=>[d*c-l*s+.047*t,y+h+tilt*d,d*s+l*c-.025*t]
+   const root=point(0,.22,.01),tip=point(r,-.095+.118*t-.041*f,0)
+   const crest=point(.581*r,.041+.036*f,0),k=(.45+.86*t)*(.81+.37*f)
    for(const sign of [-1,1]){
-    const edge=point(.63*r,-.024,w*sign),lip=point(.88*r,-.072,w*sign*.29)
+    const edge=point(.56*r,-.036+.023*sign,w*sign),lip=point((.761+.063*sign)*r,-.071+.073*t,w*sign*.485)
     half(root,edge,crest,lip,tip,k*.79,k,k*1.13)
    }
   }
@@ -264,7 +272,8 @@ function leafyCrown(g,x,y,z,r,phase,base,light){
 }
 function fir(g,x,z,h,phase){
  shape(g,'#745239',x,0,z,h,h,h,Botany.bole).rotation.y=phase
- shape(g,phase<3?'#619345':'#48876a',x,h*.15,z,h*.38,h*.98,h*.38,firLeaves).rotation.y=phase
+ const width=h*(.375+.054*Math.sin(phase*3))
+ shape(g,phase<3?'#619345':'#48876a',x,h*.14,z,width,h,width*.937,firLeaves).rotation.y=phase
 }
 
 function tree(g,x,z,r=1){
@@ -542,6 +551,7 @@ function cropMesh(kind){
 }
 const siloDome=new T.SphereGeometry(1,16,6,0,Math.PI*2,0,Math.PI/2)
 const siloBody=new T.CylinderGeometry(1,1,1,16)
+siloBody.userData.support=true
 const cottageGable=new T.Shape()
 cottageGable.moveTo(-.421,0);cottageGable.lineTo(0,.278);cottageGable.lineTo(.421,0);cottageGable.closePath()
 const stoneGable=new T.ExtrudeGeometry(cottageGable,{depth:1,bevelEnabled:false})
@@ -1090,13 +1100,11 @@ function siteKit(p,i,v,region){
   }
  }
  function tree(x,z,h=1,type=v){
-  post('#643f2c',x,.052+.244*h,z,.029*h,.49*h)
+  post('#643f2c',x,.052+.244*h,z,.029*h,.49*h).userData.supportKind='tree'
   if(type===2){
-   for(let k=0;k<4;k++){
-    const r=h*(.156-.027*k)
-    b(['#255849','#347056','#48805a','#6b964f'][k],x,.068+h*(.329+k*.116),z,r,.351*h,r,cone)
-   }
+   b('#568850',x,.164*h,z,h*.209,h*.598,h*.222,firLeaves).rotation.y=x*11+z*37
   }else{
+   b(type?'#8aaa3d':'#ec83aa',x,.531*h,z,h*.236,h*.255,h*.219,oakLeaves).rotation.y=x*7
    for(let j=0;j<(fine?13:6);j++){
     const t=j*2.4,r=h*(.116-j*.005)
     orb((type===0?['#c94570','#eb7199','#ffa7ba']:['#658732','#89a83a','#b1bf46'])[j%3],x+r*Math.sin(t),.067+h*(.407+.016*j),z+r*Math.cos(t),h*.106,h*.127)
@@ -1104,7 +1112,7 @@ function siteKit(p,i,v,region){
   }
  }
  function light(x,z){
-  post(ink,x,.266,z,.013,.422);post(lamp,x,.491,z,.032,.09);post(ink,x,.545,z,.045,.021)
+  post(ink,x,.266,z,.013,.422).userData.supportKind='lamp';post(lamp,x,.491,z,.032,.09);post(ink,x,.545,z,.045,.021)
   b('#ffffff',x,.07,z,.321,.39,1,shopSpill).rotation.x=-pi/2
  }
  function lobby(x,z,w,h){
@@ -2139,12 +2147,13 @@ function marketShop(p,l,i,v,region){
   }
  }
  function pot(x,z,c){
-  post('#ae5836',x,.137,z,.092,.163);post('#dc8a55',x,.207,z,.108,.044)
+  post('#ae5836',x,.137,z,.092,.163).userData.supportKind='pot';post('#dc8a55',x,.207,z,.108,.044)
   flowers(x,.269,z,.114,c)
  }
  function tree(x,z,pink){
   b('#86654e',x,.073,z,.324,.068,.333)
-  post('#624028',x,.52,z,.038,.91)
+  post('#624028',x,.52,z,.038,.91).userData.supportKind='tree'
+  b(pink?'#ff92b6':'#8ca933',x,1.066,z,.324,.371,.317,oakLeaves).rotation.y=z*37
   for(let j=0;j<4;j++)stem('#63402a',x,.53+j*.081,x+(j%2?1:-1)*.156,.84+j*.092,z,.034)
   const colors=pink?['#c24570','#ed7895','#f892aa','#ffbcc3']:['#487129','#6f9227','#92b928','#b7ce43']
   for(let j=0;j<(fine?28:13);j++){

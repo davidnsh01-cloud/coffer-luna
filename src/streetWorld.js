@@ -6,13 +6,14 @@
 // cannot resize or move a collision body.
 // Register furniture before the original meshes are merged. Decorative
 // slats, feet and handles never determine whether a solid exists.
-function yardFixture(root,kind,x,y,z,width,height,depth,turn=0){
+function yardFixture(root,kind,x,y,z,width,height,depth,turn=0,oval=false){
  const local=new T.Matrix4().makeRotationY(turn).scale(V(width,height,depth)).setPosition(x,y,z)
- ;(root.yardItems??=[]).push({kind,local})
+ ;(root.yardItems??=[]).push({kind,local,oval})
 }
 function streetShell(root){
- const list=[...(root.yardItems||[])]
+ const list=[]
  function visit(parent,frame){
+  for(const item of parent.yardItems||[])list.push(frame?{...item,local:item.local.clone().premultiply(frame)}:item)
   for(const child of parent.children){
    if(root.shutters?.includes(child)){
     // The batched shutter has an identity instance transform. Its own
@@ -21,10 +22,11 @@ function streetShell(root){
       .setPosition(child.position.x,.309,child.position.z)
     list.push({geo:cube,local,shutter:child})
    }else if(child.isMesh){
-    if(child.userData.entrySkin||child.geometry!==cube&&!child.geometry?.userData.facade)continue
-    if(child.position.y>1||child.scale.y<.008||Math.max(child.scale.x,child.scale.z)<.07)continue
+    const column=child.geometry===cyl||child.geometry?.userData.support
+    if(child.userData.entrySkin||!column&&child.geometry!==cube&&!child.geometry?.userData.facade)continue
+    if(child.position.y>1||child.scale.y<.008||!column&&Math.max(child.scale.x,child.scale.z)<.07)continue
     child.updateMatrix()
-    list.push({geo:cube,tread:!!child.userData.tread,local:frame?child.matrix.clone().premultiply(frame):child.matrix.clone()})
+    list.push({geo:column?child.geometry:cube,kindHint:child.userData.supportKind,tread:!!child.userData.tread,local:frame?child.matrix.clone().premultiply(frame):child.matrix.clone()})
    }else if(child.children.length){
     child.updateMatrix()
     visit(child,frame?frame.clone().multiply(child.matrix):child.matrix)
@@ -40,7 +42,9 @@ function streetDistrict(d){
  // arrays can be swapped after entry while the player is still moving.
  const range=d.range.geometry,woods=d.woodsGroup,roadMesh=d.pavement,park=d.parkSurface
  const garden=d.gardens,gardenCount=d.gardenStones?.length,build=d.buildings
- const exits=d.exits.slice(),changed=()=>garden!==d.gardens||gardenCount!==d.gardenStones?.length||build!==d.buildings||range!==d.range?.geometry||woods!==d.woodsGroup||roadMesh!==d.pavement||park!==d.parkSurface||
+ const lamps=d._fx?.roadPts,signals=d.signalLamps,gridPosts=d.gridArt?.visible,guards=d.bridgeGuards
+ const exits=d.exits.slice(),changed=()=>lamps!==d._fx?.roadPts||signals!==d.signalLamps||gridPosts!==d.gridArt?.visible||guards!==d.bridgeGuards||
+  garden!==d.gardens||gardenCount!==d.gardenStones?.length||build!==d.buildings||range!==d.range?.geometry||woods!==d.woodsGroup||roadMesh!==d.pavement||park!==d.parkSurface||
   exits.length!==d.exits.length||d.exits.some((p,i)=>p!==exits[i])
  const grid=new Map(),roads=[],sites=[],bodies=[],moving=[],inverse=d.root.matrix.clone().invert()
  const track=(a,b,level,ramp=false)=>{
@@ -81,7 +85,16 @@ function streetDistrict(d){
  // Use the same transforms as the ground floor in the building batch.
  // A plot is a legal boundary, not a wall. Keep openings between wings,
  // low walkable steps and raised canopies clear, even on rotated parcels.
- const envelopes=new Map((d.works||[]).map(w=>[w.index,w]))
+ const envelopes=new Map()
+ for(const work of d.works||[]){
+  let base=work.base
+  if(work.pop&&d.popGroup){
+   // The parcel being upgraded lives under a translated parent. Include
+   // its address, never the transient bounce scale applied to the parent.
+   base=base.clone().setPosition(V().setFromMatrixPosition(base).add(d.popGroup.position))
+  }
+  envelopes.set(work.index,{base,model:work.model})
+ }
  const wallsBySite=[],steps=[],benches=[],fixtures=[],M=new T.Matrix4()
  function block(site,x,z,ux,uz,w,h){
   const b={x,z,ux,uz,w,h,r:Math.hypot(w,h),site}
@@ -92,9 +105,14 @@ function streetDistrict(d){
   const e=M.multiplyMatrices(work.base,part.local).elements
   const w=Math.hypot(e[0],e[2])*.5,h=Math.hypot(e[8],e[10])*.5
   if(!h||!w)return
-  const b=block(site,e[12],e[14],e[8]/(2*h),e[10]/(2*h),w,h)
-  b.kind=part.kind;b.occupied=part.occupied
-  b.y=e[13]+Math.abs(e[5])*.5
+  const ux=e[8]/(2*h),uz=e[10]/(2*h),x=e[12],z=e[14],y=e[13]+Math.abs(e[5])*.5
+  // Boardwalk and pavilion decks support feet at the rendered height.
+  // Their legs and guard rails are separate solids.
+  const deck=part.kind==='deck'
+  const b=deck?{x,z,ux,uz,w,h,site,stair:true}:block(site,x,z,ux,uz,w,h)
+  if(part.oval)Object.assign(b,Botany.ellipse(x,z,Math.max(w,h),Math.min(w,h),Math.atan2(ux,uz)+(h>w?Math.PI/2:0)))
+  b.kind=part.kind;b.occupied=part.occupied;b.y=y
+  if(deck){steps.push(b);return}
   fixtures.push(b)
   if(b.kind==='bench')benches.push(b)
  }
@@ -102,13 +120,29 @@ function streetDistrict(d){
   const at=wallsBySite.length
   if(work)for(const part of [...(d.lots[site.i].shell||[]),...work.model.parts,...(work.model.props||[])]){
    if(part.kind&&part.local){furniture(site,work,part);continue}
-   if(part.joint||part.geo!==cube||part.lod===2)continue
+   const column=part.geo===cyl||part.geo?.userData.support
+   if(part.joint||!column&&(part.geo!==cube||part.lod===2))continue
    M.multiplyMatrices(work.base,part.local)
    const e=M.elements
    const bottom=e[13]-Math.abs(e[5])*.5-terrain.base(e[12],e[14])
    if(bottom>StreetUnits.local(1.6)||Math.abs(e[1])+Math.abs(e[9])>.012)continue
-   const w=Math.hypot(e[0],e[2])*.5,h=Math.hypot(e[8],e[10])*.5
    const height=Math.abs(e[5]),top=bottom+height
+   if(column){
+    // Cylinders use radius, boxes use full width. Only upright,
+    // grounded columns or tanks should block a person. Ignore horizontal
+    // pipes, roof fittings, bottles, lamp lenses and flat circular steps.
+    if(bottom>StreetUnits.local(.51)||top<StreetUnits.local(.51)||height<StreetUnits.local(.25)||
+       Math.abs(e[4])+Math.abs(e[6])>height*.12)continue
+    const w=Math.hypot(e[0],e[2]),h=Math.hypot(e[8],e[10])
+    if(Math.min(w,h)<.0035||Math.max(w,h)>height*1.38)continue
+    const x=e[12],z=e[14],ux=e[8]/h,uz=e[10]/h
+    const b=block(site,x,z,ux,uz,w,h)
+    Object.assign(b,Botany.ellipse(x,z,Math.max(w,h),Math.min(w,h),Math.atan2(ux,uz)+(h>w?Math.PI/2:0)))
+    b.y=e[13]+height*.5;b.kind=part.kindHint||(w>.093?'tank':'post')
+    fixtures.push(b)
+    continue
+   }
+   const w=Math.hypot(e[0],e[2])*.5,h=Math.hypot(e[8],e[10])*.5
    if(Math.min(w,h)<.004||Math.max(w,h)<.026||top<StreetUnits.local(.012)&&!part.tread)continue
    const ux=e[8]/(2*h),uz=e[10]/(2*h)
    const riser=part.tread
@@ -139,7 +173,16 @@ function streetDistrict(d){
   const site={i,k:p.k,x:v.x,z:v.z,r,ux:Math.sin(angle),uz:Math.cos(angle),w:r*.86,h:r*.82,park:isPark(p.k)}
   sites.push(site)
   if(!site.park)footprint(site,envelopes.get(i))
-  else if(envelopes.has(i))for(const prop of envelopes.get(i).model.props||[])furniture(site,envelopes.get(i),prop)
+  else{
+   if(envelopes.has(i))for(const prop of envelopes.get(i).model.props||[])furniture(site,envelopes.get(i),prop)
+   for(const deck of p.green?.walkways||[]){
+    steps.push({...deck,site,stair:true})
+    for(const r of deck.rails){
+     const b=block(site,r.x,r.z,r.ux,r.uz,r.w,r.h)
+     b.kind='rail';b.y=r.y;fixtures.push(b)
+    }
+   }
+  }
  }
  for(const seat of d.parkSeats||[]){
   const b=block(null,seat.x,seat.z,seat.ux,seat.uz,StreetUnits.local(.98),StreetUnits.local(.269))
@@ -165,12 +208,13 @@ function streetDistrict(d){
   const n=Math.ceil(h/.85)
   for(let i=0;i<n;i++){
    const t=h*((2*i+1)/n-1)
-   block(null,x+ux*t,z+uz*t,ux,uz,w,h/n)
+   block(null,x+ux*t,z+uz*t,ux,uz,w,h/n).kind='rail'
   }
  }
  const form=StreetUnits.car
  const insideBox=(x,z,b,r)=>{
   const dx=x-b.x,dz=z-b.z
+  if(b.short)return ((dx*b.cs-dz*b.sn)/(b.r+r))**2+((dz*b.cs+dx*b.sn)/(b.short+r))**2<1
   const u=Math.max(0,Math.abs(dx*b.uz-dz*b.ux)-b.w)
   const v=Math.max(0,Math.abs(dx*b.ux+dz*b.uz)-b.h)
   return u*u+v*v<=r*r
@@ -193,8 +237,12 @@ function streetDistrict(d){
   }
   return true
  }
- const poles=[...(d._fx?.roadPts||[]),...(d.signalLamps||[]).map(s=>s.base)]
- for(const o of d.gridArt?.visible||[])if(!o.buried){
+ // Replace the entire index when a street is redrawn. Appending lamps
+ // left the old poles solid even after moving or removing a road.
+ const poles=[]
+ for(const p of lamps||[])poles.push({x:p.x,z:p.z,kind:'lamp'})
+ for(const {base:p} of signals||[])poles.push({x:p.x,z:p.z,kind:'signal'})
+ for(const o of gridPosts||[])if(!o.buried){
   if(o.big){
    const r=.92/StreetUnits.metres
    for(const a of [-1,1])for(const b of [-1,1])poles.push({x:o.p.x+r*(o.cross.x*a-o.cross.z*b),z:o.p.z+r*(o.cross.z*a+o.cross.x*b),radius:.021})
@@ -235,14 +283,10 @@ function streetDistrict(d){
     objects.get(k).push(o)
    }
  }
- for(const b of wallsBySite)remember(b,b.r+.21)
- for(const b of steps){b.step=true;remember(b,Math.hypot(b.w,b.h)+(b.platform?.21:.059))}
- let storedPoles=0
- function indexPoles(){
-  for(const p of poles)remember({x:p.x,z:p.z,radius:p.radius,pole:true},.25)
-  storedPoles=poles.length
- }
- indexPoles()
+ const extent=.001+Math.hypot(form.w,form.l)*.5
+ for(const b of wallsBySite)remember(b,b.r+extent)
+ for(const b of steps){b.step=true;remember(b,Math.hypot(b.w,b.h)+(b.platform?extent:.059))}
+ for(const p of poles)remember({...p,kind:p.kind||'utility',pole:true},extent+(p.radius??.009))
  const empty=[]
  // Plants have wider tops than their roots. Keep the entire tuft clear
  // of solid stair treads and terraces without adding a player collider.
@@ -263,31 +307,31 @@ function streetDistrict(d){
  }
  function traffic(){
   moving.length=bodies.length=0
-  if(d._fx?.roadPts?.length&&(d._fx.roadPts.length+(d.signalLamps?.length||0))!==storedPoles){
-   for(const p of d._fx.roadPts)if(!poles.includes(p)){
-    poles.push(p);remember({x:p.x,z:p.z,pole:true},.25)
-   }
-   storedPoles=poles.length
-  }
   for(const p of d.fleet?.people||[])if(p.visible){
    bodies.push({x:p.v.x,z:p.v.z,r:p.child?.016:.022,person:true})
    const dog=p.parkTrip?.dog&&p.dogPosition
    if(dog)bodies.push({x:dog.x,z:dog.z,r:StreetUnits.local(.182),person:true})
   }
   for(const p of bodies)moving.push(p)
-  for(const v of [...(d.fleet?.vehicles||[]),...worldVehicles]){
-   const p=v.pose||v.visitPose
-   if(!p||v.parked&&!v.visitPose||v.indoor&&!v.visitPose||p.distanceToSquared(target)>6400)continue
-   const q=p.local||p.clone().applyMatrix4(inverse)
-   const f=p.f.clone().transformDirection(inverse)
-   const radius=(v.w||.16)*.5,span=Math.max(0,(v.l||.44)-radius*1.72)
-   const n=Math.max(2,Math.ceil(span/radius)+1)
-   const len=Math.hypot(f.x,f.z)||1,h=(v.l||.44)*.5
-   moving.push({x:q.x,z:q.z,ux:f.x/len,uz:f.z/len,w:radius,h,r:Math.hypot(radius,h),vx:f.x*(v.speed||0),vz:f.z*(v.speed||0)})
-   for(let i=0;i<n;i++){
-    const t=(i/(n-1)-.5)*span
-    bodies.push({x:q.x+t*f.x,z:q.z+t*f.z,r:radius,vx:f.x*(v.speed||0),vz:f.z*(v.speed||0)})
-   }
+  for(const v of d.fleet?.vehicles||[])vehicle(v,false)
+  for(const v of worldVehicles)vehicle(v,true)
+ }
+ // A highway pose can have a .local belonging to the *other* endpoint.
+ // Match the rendered world transform, including both legs of a junction.
+ // Never key physics off the camera frustum. A real car behind us is solid.
+ function vehicle(v,intercity){
+  const p=v.pose||v.visitPose
+  if(!p||v.parked||v.wait>0&&!v.visitPose||p.distanceToSquared(d.c.origin)>6400)return
+  if(intercity&&v.meta?.ids&&!v.meta.ids.some(id=>cache.get(id)?.root.visible))return
+  const q=intercity||!p.local?p.clone().applyMatrix4(inverse):p.local
+  const f=p.f.clone().transformDirection(inverse)
+  const radius=(v.w||.16)*.5,span=Math.max(0,(v.l||.44)-radius*1.72)
+  const n=Math.max(2,Math.ceil(span/radius)+1)
+  const len=Math.hypot(f.x,f.z)||1,h=(v.l||.44)*.5
+  moving.push({kind:'vehicle',x:q.x,z:q.z,ux:f.x/len,uz:f.z/len,w:radius,h,r:Math.hypot(radius,h),vx:f.x*(v.speed||0),vz:f.z*(v.speed||0)})
+  for(let i=0;i<n;i++){
+   const t=(i/(n-1)-.5)*span
+   bodies.push({x:q.x+t*f.x,z:q.z+t*f.z,r:radius,vx:f.x*(v.speed||0),vz:f.z*(v.speed||0)})
   }
  }
  function busy(x,z,r,old){
@@ -352,11 +396,11 @@ function streetDistrict(d){
   for(const o of walls){
    if(o.step&&!o.platform||o.gate&&o.gate.open>=.75)continue
    const h=collide(o,x,z,sn,cs,old)
-   if(h){barrier.contact=h;return 'solid'}
+   if(h){h.kind=o.kind||(o.gate?'gate':o.site?'building':'wall');barrier.contact=h;return 'solid'}
   }
   for(const o of terrain.solids(x,z)){
    const h=collide(o,x,z,sn,cs,old)
-   if(h){barrier.contact=h;return 'solid'}
+   if(h){h.kind=o.kind;barrier.contact=h;return 'solid'}
   }
   if(d.pass){
    if(!lining||wingCount!==d.pass.wings?.length){
@@ -364,12 +408,12 @@ function streetDistrict(d){
    }
    for(const o of lining){
     const h=collide(o,x,z,sn,cs,old)
-    if(h){barrier.contact=h;return 'solid'}
+    if(h){h.kind='tunnel';barrier.contact=h;return 'solid'}
    }
   }
   for(const o of moving){
    const h=collide(o,x,z,sn,cs,old)
-   if(h){barrier.contact=h;return 'traffic'}
+   if(h){h.kind=o.kind;barrier.contact=h;return 'traffic'}
   }
   if(d.channel||d.lake)for(const t of samples){
    const a=x+t*sn,b=z+t*cs

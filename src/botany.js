@@ -55,7 +55,18 @@ const Botany=(()=>{
   return false
  }
  function ellipse(x,z,r,short,a){return {x,z,r,short,sn:Math.sin(a),cs:Math.cos(a)}}
- function cultivar(kind,face,mound,leaf,rand){
+ // Project a scaled, rotated rock onto the ground. A planted stone can
+ // inherit a second non-uniform scale from a garden or fallen trunk.
+ function rockFoot(matrix){
+  const e=matrix.elements
+  const a=e[0]*e[0]+e[8]*e[8],b=e[0]*e[2]+e[8]*e[10],c=e[2]*e[2]+e[10]*e[10]
+  const gap=Math.hypot(a-c,2*b)
+  const o=ellipse(e[12],e[14],.927*Math.sqrt((a+c+gap)*.5),
+   .924*Math.sqrt(Math.max(0,(a+c-gap)*.5)),.5*Math.atan2(-2*b,a-c))
+  o.kind='rock'
+  return o
+ }
+ function cultivar(kind,face,mound,leaf,rand,shoots=[]){
   const at=(x,z,a,r,y,w=0)=>[x+r*Math.cos(a)-w*Math.sin(a),y,z+r*Math.sin(a)+w*Math.cos(a)]
   // Arch a blade around its midrib. The tip turns down independently.
   function blade(x,y,z,a,w,h,d,lift,col){
@@ -66,7 +77,102 @@ const Botany=(()=>{
     face(b,outer,ridge,col,s<0?.68:.79);face(ridge,outer,lip,col,s<0?.85:1.08);face(lip,t,ridge,col,s<0?1.07:1.26)
    }
   }
-  if(kind==='heliconia'||kind==='canna'){
+  // The crown is made of arching shoots. Each pair of leaves attaches
+  // to one stem. Keep the ground visible through the lower branches.
+  if(['bush','rose','juniper','spirea','dogwood','sage','oleander'].includes(kind)){
+   const pine=kind==='juniper',rose=kind==='rose',spirea=kind==='spirea'
+   const desert=kind==='sage'||kind==='oleander',red=kind==='dogwood'
+   const leaves=pine?['#174b41','#266452','#408361','#73a76c']:
+    desert?['#476541','#69804d','#819d5d','#b6b772']:
+    red?['#274d35','#456c38','#718d43','#9eac5c']:
+    spirea?['#34551e','#537632','#7e9636','#b3c952']:
+    rose?['#194e37','#2e653e','#4e8b44','#7ba54f']:['#23512e','#3f7438','#62963d','#99b948']
+   const n=small?7:11,layers=small?3:4
+   for(let i=0;i<n;i++){
+    const a=i*2.399+.38*rand(),t=(i+rand())/n
+    const r=.688*Math.sqrt(1-t)*(.89+.27*rand()),h=(pine?1.39:red?1.17:desert?.93:1.04)*(.37+.72*t+.184*rand())
+    const bend=(pine?.041:spirea?.474:.293)*(.5+rand())
+    const pt=(u,w=0)=>at(0,0,a,r*u,.019+(h+.045)*u+bend*u*(1-u)*2.37-.052,w)
+    for(let j=0;j<layers;j++){
+     const v=j/layers,u=(j+1)/layers,b=pt(v),end=pt(u)
+     const w=(pine?.018:.014)*(1-.64*v)
+     // Socket of the fine leaf spray, in the same space as the stem.
+     // Both mesh levels share it, even on a rotated and squashed hedge.
+     if(j>0)shoots.push([b[0],b[1],b[2],a,.48+.52*t,1-v*.43])
+     face(pt(v,w),pt(v,-w),end,red?'#8d3929':'#684730')
+     face(b,pt(u,w*.83),pt(u,-w*.83),red?'#b5532f':'#735535')
+     for(const s of [-1,1]){
+      const az=a+s*(.51+1.08*rand())+.13*j
+      const [x,y,z]=pt(v+(s>0?.71:.94)/layers)
+      const span=(.249+.099*rand())*(1.06-.193*u)
+      const tone=leaves[Math.min(3,Math.floor(.54+t*1.49+u*1.42+.51*(rand()-.5)))]
+      if(pine){
+       for(let needle=-1;needle<=1;needle++)leaf(x,y,z,az+.38*needle,.043,.104+.147*rand(),span,tone)
+      }else{
+       const width=span*(desert?.208:red?.369:.339)
+       blade(x,y,z,az,width,(.26+.54*u)*span-bend*.463,span,.056+.079*rand(),tone)
+      }
+     }
+    }
+    const [x,y,z]=pt(1)
+    if(rose&&i%3!==0||kind==='oleander'&&i%2||spirea&&i%2===0){
+     const count=spirea?4:1
+     for(let k=0;k<count;k++){
+      const [u,b,v]=at(x,z,a+k*2.4,spirea?.093:0,y+k*.018)
+      if(spirea)face([x,y-.006,z],[u,b-.027,v],[u+.008,b-.018,v+.006],'#729442')
+      for(let j=0;j<5;j++){
+       const az=j*1.257+a,r=spirea?.065:.119
+       const tone=rose?(i%2?'#ed5768':'#ffadb1'):spirea?'#fff2d6':'#ff967f'
+       const end=at(u,v,az,r,b+.29*r)
+       const left=at(u,v,az,.697*r,b+.496*r,r*.478),right=at(u,v,az,.697*r,b+.496*r,-r*.478)
+       face([u,b-.027,v],left,right,tone,.849);face(left,end,right,tone,1.19)
+      }
+      if(!spirea)mound(u,b-.018,v,.042,.07,rose?'#ffb23e':'#f8d458')
+     }
+    }else if(red&&i%2===0){
+     for(let j=0;j<4;j++){
+      const [u,b,v]=at(x,z,a+j*2.399,.056,y-.044+j*.013)
+      face([x,y-.006,z],[u,b+.02,v],[u+.012,b+.02,v+.003],'#92492a')
+      mound(u,b,v,.039,.078,j%2?'#cd3f25':'#f46434')
+     }
+    }else blade(x,y,z,a,.085,.124+.076*rand(),.189,.062,leaves[2+(i%2)])
+   }
+  }else if(kind==='woodruff'){
+   // Ground cover is one instanced rosette per cluster. Pigment is local
+   // to each patch, with bright ridges and darker folded undersides.
+   for(let i=0;i<(small?8:13);i++){
+    const a=i*2.4+.23*rand(),k=rand(),h=.34+.612*k
+    blade(0,-.056,0,a,.146+.059*rand(),h,.95-.43*k,.256,'#ffffff')
+   }
+  }else if(kind==='wildflower'){
+   for(let i=0;i<(small?3:4);i++){
+    const a=2.4*i+.36*rand(),h=.84+.357*rand(),r=.23+.37*rand()
+    const tip=at(0,0,a,r,h)
+    face([0,-.025,0],at(0,0,a,r,h,.019),at(0,0,a,r,h,-.019),'#647234')
+    for(let j=0;j<5;j++){
+     const b=a+1.257*j,d=.186+.053*rand()
+     const end=at(tip[0],tip[2],b,d,h+.084)
+     const l=at(tip[0],tip[2],b,d*.61,h+.037,.087),w=at(tip[0],tip[2],b,d*.61,h+.037,-.087)
+     face(tip,l,w,'#ffead0');face(w,l,end,'#ffffff',1.44)
+    }
+   }
+  }else if(kind==='grass'||kind==='sedge'){
+   const sedge=kind==='sedge',n=small?17:29
+   for(let i=0;i<n;i++){
+    const a=i*2.4,t=Math.sqrt(rand()),k=rand()
+    const [x,y,z]=at(0,0,a,(sedge?.23:.52)*t,-.039)
+    const h=(sedge?1.22:.94)*(.84+.39*k-.47*t),span=(sedge?.6:.393)*(.33+.65*t)
+    const tone=sedge?(i%3?'#718733':'#a7ad57'):['#527733','#779334','#92a547','#b4b85d'][i%4]
+    const w=.016+.023*k,b=at(x,z,a,.37*span,.672*h,w),c=at(x,z,a,.37*span,.672*h,-w)
+    face(at(x,z,a,0,y,w),at(x,z,a,0,y,-w),b,tone,.586)
+    face(at(x,z,a,0,y,-w),c,b,tone,.826)
+    face(b,c,at(x,z,a,span,h),tone,1.216)
+    if(sedge&&i%6===1){
+     const [u,b,v]=at(x,z,a,span,h)
+     leaf(u,b-.015,v,a,.035,.22,.046,'#b58936')
+    }
+   }
+  }else if(kind==='heliconia'||kind==='canna'){
    const high=kind==='heliconia',n=small?9:13
    for(let j=0;j<n;j++){
     const t=j/n,a=2.4*j+.14*rand(),d=.94-.55*t+.11*rand(),h=.16+t*(high?1.23:.77)
@@ -112,5 +218,5 @@ const Botany=(()=>{
   }else return false
   return true
  }
- return {bole:bole(),floorPlan,ellipse,collides,cultivar}
+ return {bole:bole(),floorPlan,ellipse,rockFoot,collides,cultivar}
 })()

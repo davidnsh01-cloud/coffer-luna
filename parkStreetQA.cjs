@@ -70,7 +70,7 @@ run(async({page,init})=>{
      const v=at(i+(2.15-dist)/m)
      if(d.barrier(v.x,v.z,yaw,a))break
     }
-    if(dist<1.6||dist>2.16)continue
+    if(dist<1.6||dist>2.16||d.barrier.contact?.kind!=='building')continue
     Object.assign(l.car,a)
     l.chassis=DrivePhysics.create(d,l.car)
     Object.assign(l,{speed:0,steer:0,carry:0,prior:null,glance:0,seatPitch:0})
@@ -94,7 +94,7 @@ run(async({page,init})=>{
  assert(near<0&&warning.warn&&warning.gap<.75,JSON.stringify(warning))
  await shot('warn')
  const stop=await frame(7,60)
- active(stop,true);assert(stop.speed===0&&stop.text==='СТОП'&&stop.gap<.045&&stop.info==='Препятствие сзади',JSON.stringify(stop))
+ active(stop,true);assert(stop.speed===0&&stop.text==='СТОП'&&stop.gap<.045&&stop.info==='Здание сзади',JSON.stringify(stop))
  await shot('stop')
  await input([]);await input(['Forward'])
  const leave=await frame(6,55)

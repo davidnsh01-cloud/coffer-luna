@@ -80,6 +80,18 @@ run(async({page,init,save})=>{
  const room=await page.evaluate(()=>[Rooms.active.floors,Rooms.active.spec.area])
  assert.deepEqual(card.slice(1),room)
  await shot('house',true)
+ if(!mobile){
+  // A trusted desktop entry captures the pointer. M must release it
+  // for the plan. Tab gives access to the same map by mouse.
+  await page.keyboard.press('m');await tick(2)
+  assert(await page.locator('#roomPanel').isVisible())
+  await page.waitForFunction(()=>!document.pointerLockElement&&!document.body.classList.contains('mouseHeld'))
+  await hit('#roomClose')
+  await page.keyboard.press('Tab')
+  await page.waitForFunction(()=>document.pointerLockElement===$('#streetLook'))
+  await page.keyboard.press('Tab')
+  await page.waitForFunction(()=>!document.pointerLockElement&&!document.body.classList.contains('mouseHeld'))
+ }
  await hit('#walkMap');await tick(2)
  await shot('blueprint',true)
  assert(await page.evaluate(()=>{

@@ -76,7 +76,34 @@ function makeStreetCar(){
  const round=(c,x,y,z,r,h,rx=0,rz=0,m=0)=>part(new T.CylinderGeometry(r,r,h,r>=.016?segments:r>=.006?24:12),c,x,y,z,rx,0,rz,m)
  // Continuous curved bodywork instead of flat panels at eye height.
  // Rows run from back to front, each row rolls away at the shoulders.
- function skin(rows,tint){
+ // Roll the shoulders down to each wheel opening. The edge row is shared
+ // with the hood profile, so even a local dent cannot tear a hole there.
+ function quarter(rows,q,end){
+  const geom=new T.BufferGeometry(),points=[],faces=[]
+  const profile=[0,.053,.14,.248,.389,.586,.76,.91,1]
+  const n=profile.length
+  for(const [z,y,w,drop] of rows){
+   const radial=(z-.147*end)*form.body/form.cross
+   const arch=Math.sqrt(Math.max(0,.0488**2-radial**2))
+   const bottom=Math.max(.043,.04+arch),top=y-drop
+   const raised=arch/.0488,cap=1-Math.min(1,Math.max(0,(z*end-.196)/.029))**2
+   const waist=(.10749+.00306*raised)*cap+(w+.0003)*(1-cap)
+   for(const t of profile){
+    const f=1-(1-t)**7
+    const edge=w+(waist-w)*f+cap*(.00087*Math.sin(t*6.22)-.0032*t**5)
+    const k=points.length/3
+    points.push(q*edge,top+(bottom-top)*t,z)
+    if(k>=n&&t){
+     const a=k-n-1,b=k-1,c=k,d=k-n
+     if(q>0)faces.push(a,b,c,a,c,d)
+     else faces.push(a,c,b,a,d,c)
+    }
+   }
+  }
+  geom.setAttribute('position',new T.Float32BufferAttribute(points,3));geom.setIndex(faces);geom.computeVertexNormals()
+  part(geom,body,0,0,0)
+ }
+ function skin(rows,tint,end=0){
   const g=new T.BufferGeometry(),pos=[],idx=[],n=fine?28:16
   const grid=[rows[0]]
   for(let j=1;j<rows.length;j++){
@@ -86,12 +113,15 @@ function makeStreetCar(){
   for(const [z,height,width,drop] of grid){
    for(let i=0;i<=n;i++){
     const f=2*i/n-1,k=pos.length/3
-    pos.push(width*f,height-drop*(.39*f*f+.61*f**6),z)
+    const shoulder=Math.exp(-((Math.abs(f)-.715)**2)*95)*(1-f*f)
+    const press=end===1?.0042*shoulder*Math.sin(Math.PI*(z-.082)/.144):0
+    pos.push(width*f,height-drop*(.39*f*f+.61*f**6)+press,z)
     if(k>n&&i)idx.push(k-n-2,k-1,k,k,k-n-1,k-n-2)
    }
   }
   g.setAttribute('position',new T.Float32BufferAttribute(pos,3));g.setIndex(idx);g.computeVertexNormals()
   part(g,tint,0,0,0)
+  if(end)for(const side of [-1,1])quarter(grid,side,end)
  }
  // Separate compound curves on the door and fixed quarter panel. Their
  // highlights move with the opening door. The sill, glass and wheel stay put.
@@ -116,12 +146,15 @@ function makeStreetCar(){
   g.setAttribute('position',new T.Float32BufferAttribute(pos,3));g.setIndex(idx);g.computeVertexNormals()
   part(g,body,0,0,0)
  }
- skin([[.096,.114,.096,.004],[.105,.116,.103,.006],[.122,.116,.107,.007],[.179,.1125,.108,.007],[.211,.108,.105,.007],[.22,.104,.102,.006],[.225,.098,.096,.003],[.226,.093,.092,.002]],body)
+ skin([[.0828,.1149,.098,.002],[.104,.116,.102,.005],[.124,.116,.103,.006],
+  [.173,.1135,.105,.006],[.199,.1105,.104,.006],[.211,.107,.102,.006],
+  [.219,.103,.098,.006],[.224,.098,.093,.003],[.226,.093,.089,.002]],body,1)
  skin([[-.134,.197,.082,.002],[-.125,.204,.091,.006],[-.084,.207,.092,.007],[-.036,.2075,.092,.008],[.029,.206,.092,.007],[.053,.201,.09,.004],[.055,.198,.088,.002]],0xf5edda)
  for(const q of [-1,1]){
-  bar(0x0d4048,V(q*.078,.1139,.107),V(q*.074,.1099,.179),.00114)
-  bar(0x0d4048,V(q*.074,.1099,.179),V(q*.069,.1063,.211),.00114)
-  bar(0x478784,V(q*.069,.115,.108),V(q*.063,.107,.211),.00094)
+  // A narrow panel gap and the sill continue the line of the front door.
+  box(0x0d4048,.1069*q,.078,.0823,.002,.061,.0016)
+  bar(0x53787c,V(.1081*q,.098,.084),V(.1086*q,.097,.11),.001)
+  box(body,.097*q,.084,.088,.014,.053,.012)
   for(const z of [-.147,.147]){
    // The arch stays with the fender while tyres steer and roll.
    part(rim(.0445,.0048,6,29,Math.PI),0x101c24,q*.108,.04,z,0,Math.PI/2)
@@ -130,18 +163,29 @@ function makeStreetCar(){
   }
   box(ink,.104*q,.037,0,.013,.012,.202)
   box(0x63838b,.111*q,.039,0,.001,.003,.19)
-  for(const [x,r] of [[.079,.0095],[.061,.007]]){
-   part(new T.TorusGeometry(r,.00107,6,22),0xbfd0cd,q*x,.086,.2277)
-   round(0x524636,q*x,.086,.2284,r*.51,.00082,Math.PI/2)
-   round(0xfffcf4,q*x,.086,.229,r*.37,.00071,Math.PI/2,0,1)
+  // Recessed projectors, dark optical bowls and a paired running light.
+  for(const [x,r] of [[.0795,.0093],[.0607,.00748]]){
+   const cx=q*x
+   round(0x111f28,cx,.0855,.2262,r+.00071,.0025,Math.PI/2)
+   part(new T.TorusGeometry(r,.0011,6,24),0x889799,cx,.0855,.2277)
+   round(0x415669,cx,.0855,.2279,r*.879,.001,Math.PI/2)
+   part(new T.TorusGeometry(r*.774,.00086,5,24),0xfff0d3,cx,.0855,.229,0,0,0,1)
+   round(0x122937,cx,.0855,.2292,r*.573,.00082,Math.PI/2)
+   round(0xc1dbe0,cx,.0855,.2297,r*.356,.0006,Math.PI/2)
+   round(0xfff6df,cx-.0006,.0869,.23,r*.204,.00058,Math.PI/2,0,1)
   }
-  round(0x354950,q*.08,.048,.227,.0077,.003,Math.PI/2)
-  round(0xe0edef,q*.08,.048,.229,.00556,.002,Math.PI/2)
+  round(0x0c1621,q*.08,.048,.2272,.0083,.003,Math.PI/2)
+  part(new T.TorusGeometry(.0062,.00078,5,19),0x7c9098,q*.08,.048,.2292)
+  round(0x455561,q*.08,.048,.2291,.00542,.001,Math.PI/2)
+  box(0xf9edd3,q*.08,.048,.2298,.0075,.0016,.0007,0,0,0,1)
   bar(chrome,V(.079*q,.198,.049),V(.101*q,.109,.104),.00154)
-  box(chrome,.105*q,.094,-.155,.003,.002,.1,-.059)
-  bar(0x4b8989,V(.101*q,.104,-.164),V(.102*q,.102,-.204),.001)
+  bar(0x1b3438,V(.089*q,.195,.044),V(.086*q,.195,-.116),.0036)
+  bar(chrome,V(.0905*q,.194,.045),V(.087*q,.194,-.119),.00148)
  }
  box(0x111f27,0,.084,.2235,.103,.022,.006)
+ box(0x8fa5a8,0,.0967,.2249,.099,.0018,.003)
+ box(body,0,.07,.222,.201,.0055,.007)
+ box(0x70868d,0,.068,.226,.128,.0014,.0013)
  for(let i=-6;i<=6;i++)box(0x455e66,.0074*i,.084,.227,.00115,.017,.0014)
  for(let i=-1;i<=1;i++)box(0x54737b,0,.084+.007*i,.227,.093,.001,.0016)
  round(0xc8dad6,0,.085,.228,.008,.003,Math.PI/2)
@@ -154,10 +198,10 @@ function makeStreetCar(){
  // Keep the floor, engine bay and boot separate, with a real footwell.
  box(ink,0,.044,0,.201,.012,.343,0,0,0,2)
  box(0x28343d,0,.0505,-.034,.187,.004,.237,0,0,0,2)
- box(body,0,.071,-.185,.206,.059,.072)
+ box(body,0,.071,-.182,.196,.059,.074)
  box(ink,0,.101,-.176,.186,.011,.055,0,0,0,2)
  box(ink,0,.107,-.144,.18,.007,.03,0,0,0,2)
- box(body,0,.069,.151,.207,.053,.131)
+ box(body,0,.069,.15,.196,.053,.126)
  box(dark,0,.071,.081,.18,.056,.02,0,0,0,2)
  for(const q of [-1,1]){
   const center=q*.045
@@ -183,10 +227,10 @@ function makeStreetCar(){
   // Rear cushion, narrow headrest posts and shoulder belt.
   box(0x603e31,center,.063,-.117,.083,.021,.059,0,0,0,2)
   box(tan,center,.075,-.114,.084,.016,.06,.012,0,0,2)
-  box(0xa05d44,center,.105,-.135,.086,.069,.014,.14,0,0,2)
+  box(0xa05d44,center,.105,-.132,.086,.069,.014,.14,0,0,2)
   box(tan,center,.105,-.1278,.068,.064,.009,.14,0,0,2)
-  box(tan,center,.155,-.143,.041,.024,.016,.12,0,0,2)
-  for(const side of [-1,1])box(0x6b7274,center+side*.012,.141,-.142,.002,.015,.003,.12,0,0,2)
+  box(tan,center,.154,-.119,.041,.024,.015,.126,0,0,2)
+  for(const side of [-1,1])box(0x6b7274,center+side*.012,.141,-.123,.002,.015,.003,.12,0,0,2)
   bar(0x292e30,V(.082*q,.151,-.14),V(.022*q,.082,-.116),.0041,2)
   box(0x232427,.014*q,.078,-.051,.005,.017,.006,-.29,0,0,2)
   box(0xcf453a,.014*q,.087,-.048,.004,.002,.005,-.29,0,0,2)
@@ -232,7 +276,8 @@ function makeStreetCar(){
  skin([[-.159,.195,.078,.004],[-.15,.197,.088,.005],[-.135,.199,.091,.005],[-.123,.201,.09,.004]],body)
  box(ink,0,.191,-.137,.172,.004,.036)
  box(body,0,.194,-.135,.18,.006,.035)
- skin([[-.223,.104,.089,.005],[-.22,.111,.097,.007],[-.209,.114,.105,.009],[-.183,.116,.105,.008],[-.161,.117,.101,.007]],body)
+ skin([[-.224,.099,.089,.004],[-.221,.108,.096,.006],[-.209,.113,.103,.009],
+  [-.183,.116,.104,.008],[-.161,.117,.102,.007],[-.127,.1146,.101,.0024]],body,-1)
  // Rear apron, lower grille and fluted corners.
  box(0x14222c,0,.038,-.214,.173,.015,.029)
  for(const s of [-1,1]){
@@ -264,25 +309,18 @@ function makeStreetCar(){
   for(const end of [-1,1])box(ink,.074*sign,.205,-.037+end*.072,.01,.01,.024)
  }
  box(0xde4533,0,.19,-.154,.072,.004,.004,0,0,0,1)
- box(body,0,.09,.155,.201,.032,.133,.075)
- box(body,0,.101,-.188,.2,.029,.058,-.088)
+ box(body,0,.088,.153,.19,.031,.131,.077)
+ box(body,0,.098,-.188,.19,.024,.061,-.088)
  box(ink,0,.060,.221,.175,.029,.008)
  box(ink,0,.045,-.221,.193,.013,.012)
  for(let i=0;i<4;i++)box(0x46606a,0,.053+i*.005,.2255,.117,.0011,.003)
  for(const q of [-1,1]){
-  box(body,.100*q,.072,-.139,.009,.049,.148)
-  box(body,.100*q,.072,.151,.009,.049,.127)
-  box(ink,.105*q,.062,-.132,.002,.004,.137)
-  box(0x2c5355,.105*q,.079,-.062,.001,.048,.002)
-  box(body,.104*q,.095,.16,.009,.026,.12,.065)
-  box(body,.104*q,.099,-.17,.009,.021,.094,-.074)
-  box(chrome,.104*q,.108,-.116,.004,.003,.098)
-  box(chrome,.104*q,.108,.125,.004,.003,.079)
+  box(ink,.101*q,.073,-.122,.006,.063,.091,0,0,0,2)
+  box(ink,.104*q,.072,-.061,.002,.049,.002)
   box(ink,.075*q,.086,.219,.055,.022,.012)
-  round(0xe2dcc6,.079*q,.086,.226,.0085,.004,Math.PI/2,0,1)
-  round(0xffedcd,.061*q,.086,.226,.0064,.004,Math.PI/2,0,1)
-  box(0xffedd9,.075*q,.095,.226,.05,.002,.004,0,.06*q,0,1)
-  box(0xf0a23c,.101*q,.086,.219,.008,.012,.009,0,.08*q,0,1)
+  box(0xfff6dd,.075*q,.0966,.2265,.049,.00141,.0015,0,.025*q,0,1)
+  bar(0xffb135,V(q*.094,.0961,.225),V(q*.102,.095,.215),.0016,1)
+  for(let i=-1;i<=1;i++)box(0xf39c34,.103*q,.085+i*.003,.218,.004,.0017,.009,0,.09*q,0,1)
   box(0x3a1b26,.077*q,.089,-.222,.053,.022,.01,0,-.07*q,0)
   box(0x931d19,.077*q,.089,-.225,.048,.016,.007,0,-.07*q,0,1)
   box(0xff5746,.077*q,.095,-.2289,.045,.002,.002,0,-.07*q,0,1)
@@ -293,12 +331,12 @@ function makeStreetCar(){
    const x=.079+i*.0038
    box(i%2?0xff866a:0xfa4437,x*q,.084,-.229+i*.00023,.00182,.0038,.00075,0,-.07*q,0,1)
   }
-  part(new T.TorusGeometry(.00778,.00052,5,segments),0x6c9392,q*.079,.086,.228,0,0,0)
-  box(body,.099*q,.061,.210,.014,.022,.026)
+  box(body,.096*q,.057,.212,.022,.029,.024)
+  box(0x131c23,q*.096,.052,.2245,.0095,.015,.003)
+  for(let j=0;j<3;j++)box(0x43505c,q*.096,.047+j*.004,.226,.008,.001,.0008)
   box(0x152633,.098*q,.042,.201,.015,.011,.041)
   bar(0x4e8582,V(.103*q,.071,.19),V(.103*q,.067,.22),.00136)
   box(dark,.080*q,.047,.226,.024,.009,.003)
-  box(chrome,.044*q,.11,.08,.007,.004,.052,.08)
   box(ink,.099*q,.044,0,.015,.008,.226)
   for(const j of [-1,1]){
    const ax=new T.Group()
@@ -306,7 +344,16 @@ function makeStreetCar(){
    const spinGroup=new T.Group()
    spinGroup.name=ax.name;ax.name+='Mount'
    ax.scale.z=form.cross/form.body
-   ax.add(spinGroup);axles.push({ax,spinGroup})
+   ax.add(spinGroup)
+   // The caliper steers with the knuckle but does not spin with the disc.
+   const caliper=fine?new T.Group():null
+   if(caliper){
+    ax.add(caliper);parent=caliper
+    box(0x933d2c,q*.01816,.002,-j*.0176,.0019,.014,.0067)
+    box(0x55291e,q*.01843,.002,-j*.0184,.0018,.006,.0058)
+    box(0xcd6b4b,q*.01912,.002,-j*.0169,.00056,.009,.0008)
+   }
+   axles.push({ax,spinGroup,caliper})
    parent=spinGroup
    round(0x0a0e13,0,0,0,.0397,.029,0,Math.PI/2,2)
    for(const k of [-1,0,1])round(0x151b21,.009*k,0,0,.04,.0074,0,Math.PI/2,2)
@@ -325,15 +372,15 @@ function makeStreetCar(){
    round(0x222a32,.016*q,0,0,.027,.003,0,Math.PI/2)
    round(0x53616b,.0177*q,0,0,.020,.001,0,Math.PI/2)
    round(0x24333e,.0181*q,0,0,.0123,.001,0,Math.PI/2)
-   round(chrome,.018*q,0,0,.0095,.003,0,Math.PI/2)
+   round(0x81929b,.018*q,0,0,.0095,.003,0,Math.PI/2)
+   for(const s of [-1,1])part(castSpokes(q,.04,5,s),s===1?0xdde4e4:0x899da6,q*.02076,0,0)
    for(let k=0;k<5;k++){
     const angle=k*Math.PI*.4
-    const spoke=(a,r)=>V(q*.0197,Math.sin(a)*r,Math.cos(a)*r)
-    for(const s of [-1,1])bar(s===1?0xc4cecf:0x91a3ab,spoke(angle,.007),spoke(angle+s*.257,.025),.0027)
     box(0x242d35,q*.0184,.015*Math.sin(angle+.63),.015*Math.cos(angle+.63),.0009,.0033,.0013,-angle-.63)
     round(0x53616c,.0206*q,.0062*Math.sin(2*k*Math.PI/5),.0062*Math.cos(2*k*Math.PI/5),.0012,.0016,0,Math.PI/2)
    }
-   round(ink,.020*q,0,0,.004,.002,0,Math.PI/2)
+   round(ink,.020*q,0,0,.0046,.002,0,Math.PI/2)
+   box(chrome,.02112*q,0,0,.0003,.005,.0013,-.68)
    parent=root
    part(rim(.046,.0034,6,24,Math.PI),0x162730,.106*q,.041,.147*j,0,Math.PI/2)
    part(rim(.048,.0017,6,24,Math.PI),body,.106*q,.042,.147*j,0,Math.PI/2)
@@ -756,10 +803,11 @@ function makeStreetCar(){
    group.quaternion.setFromUnitVectors(armAxis,toward.normalize())
   }
   spin=(spin+distance/form.radius)%(Math.PI*2)
-  for(const {ax,spinGroup} of axles){
+  for(const {ax,spinGroup,caliper} of axles){
    const {x,z}=ax.position,t=Math.tan(steer)
    const angle=z>0?Math.atan2(2*form.axle*t,2*form.axle-x*form.cross*t):0
    spinGroup.rotation.set(spin,angle,0,'YXZ')
+   if(caliper)caliper.rotation.y=angle
    const index=(z>0?0:2)+(x>0?0:1),tyre=frame.tyres[index]
    const travel=(tyre.y+.0006-frame.y-z*form.body*Math.sin(frame.pitch))/form.cross-x*Math.sin(frame.roll)
    ax.position.y=.04+Math.min(.024,Math.max(-.029,travel))

@@ -6747,11 +6747,18 @@ function glazing(p,x,y,z,w,h,yaw=0,lit=false,display=false,round=false){
  m.rotation.y=yaw
  if(!display&&!round&&typeof Fascia!=='undefined')Fascia.sill(p,x,y,z,w,h,yaw)
 }
-function batch(root){let sets=new Map();root.updateWorldMatrix(true,true);let inv=root.matrixWorld.clone().invert()
+function batch(root,tile){let sets=new Map();root.updateWorldMatrix(true,true);let inv=root.matrixWorld.clone().invert()
+ // Register every rock from its final rendered transform, including
+ // small outcrops at tree roots and stones under a rotated parent.
+ const district=tile?.root.matrixWorld.clone().invert()
 root.traverse(m=>{if(!m.isMesh)return;let key=m.geometry.id+':'+(m.material.emissive?.getHex()?m.material.id:'solid');if(!sets.has(key))sets.set(key,[]);sets.get(key).push(m)})
-root.clear();for(let ms of sets.values()){let solid=!ms[0].material.emissive?.getHex(),m=new T.InstancedMesh(ms[0].geometry,ms[0].geometry.userData.cityEffect||(ms[0].geometry.userData.crag?stoneFinish:ms[0].geometry.userData.bole?(handheld?mobileLeaves:woodMat):(ms[0].geometry===paneGeo||ms[0].geometry===roundPane)?windowMat:ms[0].geometry===shopSpill?shopSpillMat:ms[0].geometry===greenhousePane?greenhouseMat:ms[0].geometry===displayGeo?displayMat:ms[0].geometry.attributes.color?foliageMat:solid?cityMaterial:ms[0].material),ms.length),matrix=new T.Matrix4()
+root.clear();for(let ms of sets.values()){let solid=!ms[0].material.emissive?.getHex(),m=new T.InstancedMesh(ms[0].geometry,ms[0].geometry.userData.cityEffect||(ms[0].geometry.userData.crag?stoneFinish:ms[0].geometry.userData.species?gardenMat:ms[0].geometry.userData.bole?(handheld?mobileLeaves:woodMat):(ms[0].geometry===paneGeo||ms[0].geometry===roundPane)?windowMat:ms[0].geometry===shopSpill?shopSpillMat:ms[0].geometry===greenhousePane?greenhouseMat:ms[0].geometry===displayGeo?displayMat:ms[0].geometry.attributes.color?foliageMat:solid?cityMaterial:ms[0].material),ms.length),matrix=new T.Matrix4()
 ms.forEach((v,i)=>{
  m.setMatrixAt(i,matrix.multiplyMatrices(inv,v.matrixWorld))
+ if(district&&v.geometry.userData.crag){
+  const list=v.userData.bankStone?tile.parkObstacles:tile.gardenStones
+  list.push(Botany.rockFoot(matrix.multiplyMatrices(district,v.matrixWorld)))
+ }
  if(!solid)return
  m.setColorAt(i,v.userData.coldPane?new T.Color(0):v.material.color)
  if((v.geometry===cube||v.geometry.userData.facade)&&v.parent?.finish){
@@ -6796,15 +6803,16 @@ function crownMesh(pine){
    }
   }
  }else for(let layer=0;layer<6;layer++){
-  const t=layer/5,n=small?7:11,rad=1-.78*t,y=.18+t*.72
+  const t=layer/5,n=(small?8:12)-Math.floor(4*t),rad=1-.72*t-.118*t*t,y=.168+t*.726
   for(let i=0;i<n;i++){
    const a=6.283185*i/n+layer*2.4,s=Math.sin(a),c=Math.cos(a)
-   const f=.5+.5*Math.sin(i*37+layer*21),w=rad*(small?.47:.325),r=rad*(.8+.24*f)
-   const point=(d,h,l)=>[d*c-l*s,y+h,d*s+l*c]
-   const root=point(0,.24,0),tip=point(r,-.08-.04*f,0)
-   const crest=point(.68*r,.082,0),k=(.45+.86*t)*(.81+.37*f)
+   const f=.5+.5*Math.sin(i*37+layer*21),w=rad*(3.91+.407*f)/n
+   const r=rad*(.669+.47*f),tilt=.055*Math.sin(3*i+2.14*layer)
+   const point=(d,h,l)=>[d*c-l*s+.047*t,y+h+tilt*d,d*s+l*c-.025*t]
+   const root=point(0,.22,.01),tip=point(r,-.095+.118*t-.041*f,0)
+   const crest=point(.581*r,.041+.036*f,0),k=(.45+.86*t)*(.81+.37*f)
    for(const sign of [-1,1]){
-    const edge=point(.63*r,-.024,w*sign),lip=point(.88*r,-.072,w*sign*.29)
+    const edge=point(.56*r,-.036+.023*sign,w*sign),lip=point((.761+.063*sign)*r,-.071+.073*t,w*sign*.485)
     half(root,edge,crest,lip,tip,k*.79,k,k*1.13)
    }
   }
@@ -6844,7 +6852,8 @@ function leafyCrown(g,x,y,z,r,phase,base,light){
 }
 function fir(g,x,z,h,phase){
  shape(g,'#745239',x,0,z,h,h,h,Botany.bole).rotation.y=phase
- shape(g,phase<3?'#619345':'#48876a',x,h*.15,z,h*.38,h*.98,h*.38,firLeaves).rotation.y=phase
+ const width=h*(.375+.054*Math.sin(phase*3))
+ shape(g,phase<3?'#619345':'#48876a',x,h*.14,z,width,h,width*.937,firLeaves).rotation.y=phase
 }
 
 function tree(g,x,z,r=1){
@@ -7122,6 +7131,7 @@ function cropMesh(kind){
 }
 const siloDome=new T.SphereGeometry(1,16,6,0,Math.PI*2,0,Math.PI/2)
 const siloBody=new T.CylinderGeometry(1,1,1,16)
+siloBody.userData.support=true
 const cottageGable=new T.Shape()
 cottageGable.moveTo(-.421,0);cottageGable.lineTo(0,.278);cottageGable.lineTo(.421,0);cottageGable.closePath()
 const stoneGable=new T.ExtrudeGeometry(cottageGable,{depth:1,bevelEnabled:false})
@@ -7670,13 +7680,11 @@ function siteKit(p,i,v,region){
   }
  }
  function tree(x,z,h=1,type=v){
-  post('#643f2c',x,.052+.244*h,z,.029*h,.49*h)
+  post('#643f2c',x,.052+.244*h,z,.029*h,.49*h).userData.supportKind='tree'
   if(type===2){
-   for(let k=0;k<4;k++){
-    const r=h*(.156-.027*k)
-    b(['#255849','#347056','#48805a','#6b964f'][k],x,.068+h*(.329+k*.116),z,r,.351*h,r,cone)
-   }
+   b('#568850',x,.164*h,z,h*.209,h*.598,h*.222,firLeaves).rotation.y=x*11+z*37
   }else{
+   b(type?'#8aaa3d':'#ec83aa',x,.531*h,z,h*.236,h*.255,h*.219,oakLeaves).rotation.y=x*7
    for(let j=0;j<(fine?13:6);j++){
     const t=j*2.4,r=h*(.116-j*.005)
     orb((type===0?['#c94570','#eb7199','#ffa7ba']:['#658732','#89a83a','#b1bf46'])[j%3],x+r*Math.sin(t),.067+h*(.407+.016*j),z+r*Math.cos(t),h*.106,h*.127)
@@ -7684,7 +7692,7 @@ function siteKit(p,i,v,region){
   }
  }
  function light(x,z){
-  post(ink,x,.266,z,.013,.422);post(lamp,x,.491,z,.032,.09);post(ink,x,.545,z,.045,.021)
+  post(ink,x,.266,z,.013,.422).userData.supportKind='lamp';post(lamp,x,.491,z,.032,.09);post(ink,x,.545,z,.045,.021)
   b('#ffffff',x,.07,z,.321,.39,1,shopSpill).rotation.x=-pi/2
  }
  function lobby(x,z,w,h){
@@ -8719,12 +8727,13 @@ function marketShop(p,l,i,v,region){
   }
  }
  function pot(x,z,c){
-  post('#ae5836',x,.137,z,.092,.163);post('#dc8a55',x,.207,z,.108,.044)
+  post('#ae5836',x,.137,z,.092,.163).userData.supportKind='pot';post('#dc8a55',x,.207,z,.108,.044)
   flowers(x,.269,z,.114,c)
  }
  function tree(x,z,pink){
   b('#86654e',x,.073,z,.324,.068,.333)
-  post('#624028',x,.52,z,.038,.91)
+  post('#624028',x,.52,z,.038,.91).userData.supportKind='tree'
+  b(pink?'#ff92b6':'#8ca933',x,1.066,z,.324,.371,.317,oakLeaves).rotation.y=z*37
   for(let j=0;j<4;j++)stem('#63402a',x,.53+j*.081,x+(j%2?1:-1)*.156,.84+j*.092,z,.034)
   const colors=pink?['#c24570','#ed7895','#f892aa','#ffbcc3']:['#487129','#6f9227','#92b928','#b7ce43']
   for(let j=0;j<(fine?28:13);j++){
@@ -9252,7 +9261,18 @@ const Botany=(()=>{
   return false
  }
  function ellipse(x,z,r,short,a){return {x,z,r,short,sn:Math.sin(a),cs:Math.cos(a)}}
- function cultivar(kind,face,mound,leaf,rand){
+ // Project a scaled, rotated rock onto the ground. A planted stone can
+ // inherit a second non-uniform scale from a garden or fallen trunk.
+ function rockFoot(matrix){
+  const e=matrix.elements
+  const a=e[0]*e[0]+e[8]*e[8],b=e[0]*e[2]+e[8]*e[10],c=e[2]*e[2]+e[10]*e[10]
+  const gap=Math.hypot(a-c,2*b)
+  const o=ellipse(e[12],e[14],.927*Math.sqrt((a+c+gap)*.5),
+   .924*Math.sqrt(Math.max(0,(a+c-gap)*.5)),.5*Math.atan2(-2*b,a-c))
+  o.kind='rock'
+  return o
+ }
+ function cultivar(kind,face,mound,leaf,rand,shoots=[]){
   const at=(x,z,a,r,y,w=0)=>[x+r*Math.cos(a)-w*Math.sin(a),y,z+r*Math.sin(a)+w*Math.cos(a)]
   // Arch a blade around its midrib. The tip turns down independently.
   function blade(x,y,z,a,w,h,d,lift,col){
@@ -9263,7 +9283,102 @@ const Botany=(()=>{
     face(b,outer,ridge,col,s<0?.68:.79);face(ridge,outer,lip,col,s<0?.85:1.08);face(lip,t,ridge,col,s<0?1.07:1.26)
    }
   }
-  if(kind==='heliconia'||kind==='canna'){
+  // The crown is made of arching shoots. Each pair of leaves attaches
+  // to one stem. Keep the ground visible through the lower branches.
+  if(['bush','rose','juniper','spirea','dogwood','sage','oleander'].includes(kind)){
+   const pine=kind==='juniper',rose=kind==='rose',spirea=kind==='spirea'
+   const desert=kind==='sage'||kind==='oleander',red=kind==='dogwood'
+   const leaves=pine?['#174b41','#266452','#408361','#73a76c']:
+    desert?['#476541','#69804d','#819d5d','#b6b772']:
+    red?['#274d35','#456c38','#718d43','#9eac5c']:
+    spirea?['#34551e','#537632','#7e9636','#b3c952']:
+    rose?['#194e37','#2e653e','#4e8b44','#7ba54f']:['#23512e','#3f7438','#62963d','#99b948']
+   const n=small?7:11,layers=small?3:4
+   for(let i=0;i<n;i++){
+    const a=i*2.399+.38*rand(),t=(i+rand())/n
+    const r=.688*Math.sqrt(1-t)*(.89+.27*rand()),h=(pine?1.39:red?1.17:desert?.93:1.04)*(.37+.72*t+.184*rand())
+    const bend=(pine?.041:spirea?.474:.293)*(.5+rand())
+    const pt=(u,w=0)=>at(0,0,a,r*u,.019+(h+.045)*u+bend*u*(1-u)*2.37-.052,w)
+    for(let j=0;j<layers;j++){
+     const v=j/layers,u=(j+1)/layers,b=pt(v),end=pt(u)
+     const w=(pine?.018:.014)*(1-.64*v)
+     // Socket of the fine leaf spray, in the same space as the stem.
+     // Both mesh levels share it, even on a rotated and squashed hedge.
+     if(j>0)shoots.push([b[0],b[1],b[2],a,.48+.52*t,1-v*.43])
+     face(pt(v,w),pt(v,-w),end,red?'#8d3929':'#684730')
+     face(b,pt(u,w*.83),pt(u,-w*.83),red?'#b5532f':'#735535')
+     for(const s of [-1,1]){
+      const az=a+s*(.51+1.08*rand())+.13*j
+      const [x,y,z]=pt(v+(s>0?.71:.94)/layers)
+      const span=(.249+.099*rand())*(1.06-.193*u)
+      const tone=leaves[Math.min(3,Math.floor(.54+t*1.49+u*1.42+.51*(rand()-.5)))]
+      if(pine){
+       for(let needle=-1;needle<=1;needle++)leaf(x,y,z,az+.38*needle,.043,.104+.147*rand(),span,tone)
+      }else{
+       const width=span*(desert?.208:red?.369:.339)
+       blade(x,y,z,az,width,(.26+.54*u)*span-bend*.463,span,.056+.079*rand(),tone)
+      }
+     }
+    }
+    const [x,y,z]=pt(1)
+    if(rose&&i%3!==0||kind==='oleander'&&i%2||spirea&&i%2===0){
+     const count=spirea?4:1
+     for(let k=0;k<count;k++){
+      const [u,b,v]=at(x,z,a+k*2.4,spirea?.093:0,y+k*.018)
+      if(spirea)face([x,y-.006,z],[u,b-.027,v],[u+.008,b-.018,v+.006],'#729442')
+      for(let j=0;j<5;j++){
+       const az=j*1.257+a,r=spirea?.065:.119
+       const tone=rose?(i%2?'#ed5768':'#ffadb1'):spirea?'#fff2d6':'#ff967f'
+       const end=at(u,v,az,r,b+.29*r)
+       const left=at(u,v,az,.697*r,b+.496*r,r*.478),right=at(u,v,az,.697*r,b+.496*r,-r*.478)
+       face([u,b-.027,v],left,right,tone,.849);face(left,end,right,tone,1.19)
+      }
+      if(!spirea)mound(u,b-.018,v,.042,.07,rose?'#ffb23e':'#f8d458')
+     }
+    }else if(red&&i%2===0){
+     for(let j=0;j<4;j++){
+      const [u,b,v]=at(x,z,a+j*2.399,.056,y-.044+j*.013)
+      face([x,y-.006,z],[u,b+.02,v],[u+.012,b+.02,v+.003],'#92492a')
+      mound(u,b,v,.039,.078,j%2?'#cd3f25':'#f46434')
+     }
+    }else blade(x,y,z,a,.085,.124+.076*rand(),.189,.062,leaves[2+(i%2)])
+   }
+  }else if(kind==='woodruff'){
+   // Ground cover is one instanced rosette per cluster. Pigment is local
+   // to each patch, with bright ridges and darker folded undersides.
+   for(let i=0;i<(small?8:13);i++){
+    const a=i*2.4+.23*rand(),k=rand(),h=.34+.612*k
+    blade(0,-.056,0,a,.146+.059*rand(),h,.95-.43*k,.256,'#ffffff')
+   }
+  }else if(kind==='wildflower'){
+   for(let i=0;i<(small?3:4);i++){
+    const a=2.4*i+.36*rand(),h=.84+.357*rand(),r=.23+.37*rand()
+    const tip=at(0,0,a,r,h)
+    face([0,-.025,0],at(0,0,a,r,h,.019),at(0,0,a,r,h,-.019),'#647234')
+    for(let j=0;j<5;j++){
+     const b=a+1.257*j,d=.186+.053*rand()
+     const end=at(tip[0],tip[2],b,d,h+.084)
+     const l=at(tip[0],tip[2],b,d*.61,h+.037,.087),w=at(tip[0],tip[2],b,d*.61,h+.037,-.087)
+     face(tip,l,w,'#ffead0');face(w,l,end,'#ffffff',1.44)
+    }
+   }
+  }else if(kind==='grass'||kind==='sedge'){
+   const sedge=kind==='sedge',n=small?17:29
+   for(let i=0;i<n;i++){
+    const a=i*2.4,t=Math.sqrt(rand()),k=rand()
+    const [x,y,z]=at(0,0,a,(sedge?.23:.52)*t,-.039)
+    const h=(sedge?1.22:.94)*(.84+.39*k-.47*t),span=(sedge?.6:.393)*(.33+.65*t)
+    const tone=sedge?(i%3?'#718733':'#a7ad57'):['#527733','#779334','#92a547','#b4b85d'][i%4]
+    const w=.016+.023*k,b=at(x,z,a,.37*span,.672*h,w),c=at(x,z,a,.37*span,.672*h,-w)
+    face(at(x,z,a,0,y,w),at(x,z,a,0,y,-w),b,tone,.586)
+    face(at(x,z,a,0,y,-w),c,b,tone,.826)
+    face(b,c,at(x,z,a,span,h),tone,1.216)
+    if(sedge&&i%6===1){
+     const [u,b,v]=at(x,z,a,span,h)
+     leaf(u,b-.015,v,a,.035,.22,.046,'#b58936')
+    }
+   }
+  }else if(kind==='heliconia'||kind==='canna'){
    const high=kind==='heliconia',n=small?9:13
    for(let j=0;j<n;j++){
     const t=j/n,a=2.4*j+.14*rand(),d=.94-.55*t+.11*rand(),h=.16+t*(high?1.23:.77)
@@ -9309,7 +9424,7 @@ const Botany=(()=>{
   }else return false
   return true
  }
- return {bole:bole(),floorPlan,ellipse,collides,cultivar}
+ return {bole:bole(),floorPlan,ellipse,rockFoot,collides,cultivar}
 })()
 // Fronts share the underlying doors and windows. Keep overhangs and
 // balconies above head height and mount planters outside the glass.
@@ -13648,6 +13763,16 @@ function frond(){
  return g
 }
 const palmLeaf=frond()
+// Use the same local frame for a round footprint and its visual mesh.
+// Nested place() transforms, parcel rotation and regional scale are applied once.
+function oval(d,kind,x,y,z,rx,h,rz=rx,turn=0){
+ d.solid(kind,x,y,z,2*rx,h,2*rz,turn,null,true)
+}
+function boulder(d,color,x,y,z,rx,ry,rz,turn){
+ const geo=Math.sin(turn*8.7)>0?schist:flint
+ d.retain(()=>d.add(color,geo,x,y,z,rx,ry,rz,0,turn,0,stoneFinish),1)
+ oval(d,'rock',x,y,z,rx*.927,ry*1.56,rz*.932,turn)
+}
 function garden(d){
  const {A,B,C,k,l,v,small,plus,full,shade,post,flower,detail,bench,box,tube,ball,beam,pine,glow,
  add,place,cream}=d
@@ -13777,10 +13902,13 @@ function commons(d,g){
   disk('#ebba76',0,.137,0,.526,.016)
   // A-frame and hanging seat, with a slowly varying swing amplitude.
   const seat=green,x=.199,z=-.037,h=.58
+  oval(d,'deck',0,.135,0,.527,.02)
+  d.solid('swing',x,.287,z,.169,.136,.102)
   disk('#ca7152',x,.15,z,.257,.012)
   for(const s of [-1,1]){
    for(const j of [-1,1]){
     const a=x+s*.153
+    d.solid('post',a,.248,z+j*.166,.043,.21,.088)
     beam(wood,a,.144,z+j*.197,a,h,z,.035)
     box(green,a,.169,z+j*.19,.052,.06,.052)
    }
@@ -13798,6 +13926,9 @@ function commons(d,g){
   })
   // Little lookout tower and a shallow curved chute with raised sides.
   place(-.22,0,-.122,0,()=>{
+   d.solid('slide',0,.306,0,.251,.294,.231)
+   d.solid('slide',0,.265,.261,.187,.212,.353)
+   d.solid('slide',0,.246,-.19,.245,.205,.176)
    box(wood,0,.413,0,.253,.047,.224)
    for(const s of [-1,1])for(const j of [-1,1]){
     box(green,s*.111,.39,j*.095,.032,.507,.031)
@@ -13833,6 +13964,7 @@ function commons(d,g){
   // The platform coasts to a stop for boarding. Cabin lights and the
   // marquee stay on the stationary canopy above the rotating horses.
   const skirt=.71+.018*l
+  oval(d,'carousel',0,.169,0,.541,.11)
   disk(green,0,.125,0,.551,.051)
   disk(brass,0,.161,0,.496,.027)
   disk('#894429',0,.191,0,.475,.041)
@@ -13898,11 +14030,12 @@ function commons(d,g){
   water(0,.147,0,.529,waterColor)
   for(let j=0;j<26;j++){
    const a=j*pi/13
-   ball(j%3?'#8c7965':'#bba381',.526*Math.sin(a),.154,.526*Math.cos(a),.068,.042+.019*Math.cos(3*a),.069)
+   const x=.526*Math.sin(a),z=.526*Math.cos(a)
+   if(Math.abs(z-.049)>.13)boulder(d,j%3?'#8c7965':'#bba381',x,.154,z,.065+.014*Math.cos(3*a),.056+.016*Math.cos(3*a),.063,a)
   }
   for(let j=0;j<3;j++){
    const r=.184-j*.024,h=.193+j*.101,x=-.12+.071*j,z=-.243-.058*j
-   ball('#666962',x,h-.053,z,r*1.27,.137,r*.93)
+   boulder(d,'#777e71',x,h-.053,z,r*1.27,.137,r*.93,j*.471)
    disk(j%2?'#8f9790':'#9e9b8a',x,h+.034,z,r,.045)
    water(x,h+.058,z,r*.91,waterColor)
    const bottom=j?h-.056:.144
@@ -13915,6 +14048,7 @@ function commons(d,g){
   for(const s of [-1,1]){
    const x=s*.263,z=-.266,h=.35+(s>0?.16:0)+l*.041
    tube(wood,x,h*.5+.103,z,.029,h)
+   oval(d,'tree',x,h*.5+.103,z,.029,h)
    for(let j=0;j<3;j++){
     const u=x+(j%2?.088:-.06)
     beam(wood,x,h-.071+j*.067,z,u,h+j*.067,z-.025,.021)
@@ -13925,6 +14059,8 @@ function commons(d,g){
   const deck=j=>.202+.112*(1-(j/6)**2)
   for(let j=-6;j<=6;j++){
    const x=j*.063,h=deck(j)
+   d.solid('deck',x,h,.049,.064,.031,.164)
+   if(j%3===0)for(const s of [-1,1])d.solid('post',x,h+.045,.049+s*.078,.022,.164,.026)
    box(wood,x,h,.049,.063,.031,.164,0,0,-j*.095)
    for(const s of [-1,1]){
     if(j%3===0){
@@ -13964,6 +14100,7 @@ DistrictPlans.register(6,['Сквер у воды','Цветущий сквер'
  const {wood,path,trim,gold,base,waterColor,jet,disk}=garden(d)
  if(d.features?.form&&d.features.form!=='fountain')return commons(d,{wood,path,trim,gold,base,waterColor,jet,disk})
  const r=.295+.041*l
+ oval(d,'fountain',0,.164,0,r+.025,.123)
  disk(trim,0,.138,0,r+.017,.076)
  disk(path,0,.164,0,r+.008,.071)
  disk(B?gold:trim,0,.195,0,r+.017,.027)
@@ -13990,7 +14127,7 @@ DistrictPlans.register(6,['Сквер у воды','Цветущий сквер'
   // Bamboo cascade, stepping rocks and a lit stone lantern.
   for(let i=0;i<8;i++){
    const a=i*2.4015,R=.067+.072*(i%3)
-   add(i%2?'#757267':'#9c9a86',sphere,R*Math.cos(a),.241,R*Math.sin(a)-.046,.096,.057+i*.024,.098,0,a,.094)
+   boulder(d,i%2?'#757267':'#9c9a86',R*Math.cos(a),.241,R*Math.sin(a)-.046,.096,.057+i*.024,.098,a)
   }
   const h=.36+l*.111,x=.081,z=-.064
   add('#b2a68c',taper,x,h*.5+.113,z,.084,h-.21,.086)
@@ -14100,7 +14237,7 @@ DistrictPlans.register(30,['Парк отдыха','Садовый павиль�
   water(0,.186,0,.509,'#319f9d')
   for(let i=0;i<20;i++){
    const a=.267+i*(2*pi-.534)/19
-   ball(i%3?'#746e58':'#8c886c',.534*Math.sin(a),.187,.534*Math.cos(a),.063,.047+(i%3)*.019,.061)
+   boulder(d,i%3?'#777569':'#968a75',.534*Math.sin(a),.187,.534*Math.cos(a),.069,.056+(i%3)*.017,.061,a)
   }
   for(let s of [-1,1]){
    for(let j=0;j<4;j++){
@@ -14110,6 +14247,7 @@ DistrictPlans.register(30,['Парк отдыха','Садовый павиль�
    }
    for(let j of [-1,1]){
     const x=s*.209,z=Z+.149*j
+    oval(d,'post',x,.27,z,.042,.22)
     d.retain(()=>tube(ink,x,.199,z,.049,.166))
     tube(red,x,(h+.261)*.5,z,.029,h-.261)
     for(let y of [.32,h-.047])tube(gold,x,y,z,.036,.029)
@@ -14125,12 +14263,14 @@ DistrictPlans.register(30,['Парк отдыха','Садовый павиль�
   }
   box(black,0,.247,Z,.553,.044,.404)
   box(wood,0,.279,Z,.561,.029,.417)
+  d.solid('deck',0,.279,Z,.561,.04,.417)
   detail(()=>{for(let i=0;i<11;i++)box('#bf7853',0,.294,Z-.185+.037*i,.551,.011,.031)})
   fence(0,.301,Z-.17,.442,6,red,.127)
   if(!small){
    const x=-.08
    drum(black,x,.344,Z,.033,.091)
    drum('#c78751',x,.391,Z,.095,.017)
+   oval(d,'table',x,.35,Z,.095,.091)
    for(let a of [-1,1])drum(cream,x+a*.046,.415,Z,.014,.029)
    for(let a of [-1,1])box('#e4a848',x+a*.145,.319,Z,.082,.039,.111)
   }
@@ -14138,6 +14278,8 @@ DistrictPlans.register(30,['Парк отдыха','Садовый павиль�
   const bridge=i=>[.181+.127*i+.077*Math.sin(i*pi),.561-.532*i]
   for(let i=0;i<12;i++){
    const [y,z]=bridge((i+.5)/12),[dy,dz]=bridge(i/12)
+   d.solid('deck',0,y,z,.232,.033,.046)
+   for(const s of [-1,1])d.solid('rail',s*.116,y+.066,z,.022,.13,.046)
    d.retain(()=>box('#ca7741',0,y,z,.232,.033,.043,Math.atan2(y-dy,dz-z)))
    for(let s of [-1,1]){
     const x=s*.116,[a,b]=bridge((i+1)/12)
@@ -14171,8 +14313,11 @@ DistrictPlans.register(30,['Парк отдыха','Садовый павиль�
   const h=.673+.071*l,r=.361
   for(let i=0;i<3;i++)add(i===1?'#b58962':path,oct,0,.139+.059*i,0,.526-i*.031,.063,.526-i*.031,0,pi/8)
   add('#a9693c',oct,0,.285,0,.411,.033,.411,0,pi/8)
+  for(let j=0;j<3;j++)oval(d,'deck',0,.139+.059*j,0,.51-j*.031,.063)
+  oval(d,'deck',0,.285,0,.401,.033)
   for(let i=0;i<8;i++)place(0,0,0,i*pi/4,()=>{
    const x=.141,z=.341
+   oval(d,'post',x,.366,z,.037,.224)
    tube(green,x,.277+(h-.277)*.5,z,.025,h-.246)
    add(cream,taper,x,.356,z,.042,.147,.042)
    for(let u of [.438,h-.112,h-.036])tube(brass,x,u,z,.033,.029)
@@ -14226,10 +14371,13 @@ DistrictPlans.register(30,['Парк отдыха','Садовый павиль�
  disk('#8c755b',0,.132,0,.54,.061)
  disk('#d8c3a0',0,.164,0,.519,.026)
  box(wood,0,.21,-.201,.766,.118,.354)
+ oval(d,'deck',0,.164,0,.519,.026)
+ d.solid('deck',0,.21,-.201,.766,.15,.354)
  for(let i=-5;i<=5;i++)box(i%2?'#d99a58':'#b87540',i*.069,.276,-.2,.064,.019,.352)
  for(let s of [-1,1]){
   for(let j of [-1,1]){
    const x=.443*s,z=-.129+.241*j,y=h+s*j*.144
+   oval(d,'post',x*.833,.31,z,.044,.286)
    beam(trim,x*.876,.218,z,x,y,z,.037)
    beam(path,x*.729,.238,z,x,y-.012,z,.029)
    tube(ink,x,y,z,.023,.099)
@@ -14269,6 +14417,7 @@ DistrictPlans.register(30,['Парк отдыха','Садовый павиль�
   const y=.209+j*.052,r=.309+j*.144
   for(let i=-4;i<=4;i++)place(0,0,0,i*.289,()=>{
    const w=r*.266
+   d.solid('seat',0,y+.018,r,w+.009,.12,.112)
    box(cream,0,y-.003,r,w+.009,.091+j*.077,.103)
    box(wood,0,y+.059,r,w,.034,.112)
    if(plus)box(i%3?'#df9653':teal,0,y+.096,r+.049,w,.074,.022)
@@ -14362,6 +14511,7 @@ DistrictPlans.register(31,['Сад редких растений','Оранже�
   // Curved timber-and-glass houses linked by side galleries.
   function vault(x,z,r,h,depth,main){
    const y=.163+h,F=z+depth/2
+   d.solid('greenhouse',x,.196+h*.5,z,2*r+.011,h,depth+.01)
    box(c,x,.19,z,r*2+.013,.064,depth+.025)
    add(sky,barrel,x,y,z,r,depth,r,0,pi/2,pi/2,gardenGlass)
    for(let s of [-1,1]){
@@ -14419,6 +14569,7 @@ DistrictPlans.register(31,['Сад редких растений','Оранже�
   // A Victorian palm house. The cast iron ribs follow the glass, leaving
   // clear sightlines to the indoor palms, large ferns and lantern.
   const r=.226+.025*l,y=.393+.071*l,z=-.066
+  oval(d,'greenhouse',0,.296,z,r+.022,.24)
   disk(cream,0,.228,z,r+.027,.126)
   disk(c,0,.274,z,r+.031,.049)
   add(sky,greenhouseWall,0,(y+.251)*.5,z,r,y-.251,r,0,0,0,gardenGlass)
@@ -14479,6 +14630,7 @@ DistrictPlans.register(31,['Сад редких растений','Оранже�
  // Climate domes. Build triangular glass cells between staggered rings.
  function domeCell(x,z,r,h,b,smallDome){
   const rows=smallDome?3:4,sides=smallDome?8:12
+  oval(d,'greenhouse',x,b,z,r+.01,h)
   const color=smallDome?'#7dcdbf':sky
   const frame=smallDome?'#d1ddc0':c
   disk(light,x,(.158+b)/2,z,r+.012,b-.151)
@@ -14678,11 +14830,61 @@ const Parkland=(()=>{
     face(point(0,0,0,.435),point(b,.34,0,.144),point(b-full/n,.34,0,.144),variant===2?'#8a4721':'#ffbd38')
    }
   }
+  return flowerMesh(variant,pos,colors)
+ }
+ function flowerMesh(variant,pos,colors){
   const g=new T.BufferGeometry()
   g.setAttribute('position',new T.Float32BufferAttribute(pos,3));g.setAttribute('color',new T.Float32BufferAttribute(colors,3))
   g.computeVertexNormals()
   g.userData.cityEffect=flowerMaterial??=StreetLamps.lit(new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide}))
   flowerModels.set(variant,g);return g
+ }
+ // Shared mesh per aquatic species. Each blade is folded along a vein,
+ // and pads and blooms rest on the same plane as the pond, even on slopes.
+ function aquatic(kind){
+  if(flowerModels.has(kind))return flowerModels.get(kind)
+  const pos=[],colors=[],color=new T.Color()
+  function face(a,b,c,hex,gain=1){
+   pos.push(...a,...b,...c);color.set(hex).multiplyScalar(gain)
+   for(let j=0;j<3;j++)colors.push(color.r,color.g,color.b)
+  }
+  function tip(t,r,y,w=0){return [Math.sin(t)*r+Math.cos(t)*w,y,Math.cos(t)*r-Math.sin(t)*w]}
+  function blade(origin,t,r,w,y,bow,hex){
+   const l=tip(t,.53*r,y*.55+bow,w),c=tip(t,.53*r,y*.61+bow),q=tip(t,.53*r,y*.55+bow,-w),end=tip(t,r,y)
+   face(origin,l,c,hex,.838);face(origin,c,q,hex,.963)
+   face(l,end,c,hex,1.06);face(c,end,q,hex,1.21)
+  }
+  if(kind==='lily'){
+   const n=handheld?14:24,edge=i=>tip(.186+(full-.372)*i/n,.928+.067*Math.sin(i*2.95),.049+.024*Math.cos(i*1.79))
+   for(let i=0;i<n;i++)face([0,.015,0],edge(i),edge(i+1),i%3?'#5f903f':'#73a547')
+   for(let j=0;j<3;j++)for(let i=0;i<8-j;i++){
+    const t=full*i/(8-j)+.57*j
+    blade([0,.039,0],t,.674-.202*j,.16-.032*j,.22+.116*j+.067*Math.cos(t*3),-.033,['#f397aa','#ffc6cb','#fff4da'][j])
+    if(j===2)face([0,.29,0],tip(t,.154,.18),tip(t+full/6,.154,.18),'#ffc53a')
+   }
+  }else{
+   for(let i=0;i<(handheld?11:17);i++){
+    const t=i*2.4,r=.296+.632*Math.sin(i*11.89)**2
+    blade([0,-.09,0],t,r,.041+.052*Math.cos(t)**2,.92-r*.498+.183*Math.sin(i*4),.175,
+     ['#638940','#6b9036','#9bac44','#95ae51'][i%4])
+   }
+   for(let i=0;i<3;i++){
+    const t=2.4*i,top=.827+.118*Math.cos(t+3)
+    const stem=(from,to,r,hex)=>{
+     function pt(j,y){
+      const a=full*j/6
+      return tip(t,.124+.197*y+r*Math.sin(a),y,r*Math.cos(a))
+     }
+     for(let j=0;j<6;j++){
+      const u=pt(j,from),v=pt(j+1,from),p=pt(j,to),q=pt(j+1,to)
+      face(u,v,p,hex);face(p,v,q,hex)
+      if(to===top)face(p,q,tip(t,.124+.197*top,top+.017),'#905539')
+     }
+    }
+    stem(-.09,top-.14,.01,'#868c3c');stem(top-.149,top,.034,'#84452c')
+   }
+  }
+  return flowerMesh(kind,pos,colors)
  }
  function build(tile,lot,p,k,l,id){
   wash.userData.cityEffect=Industry.aura
@@ -14691,9 +14893,10 @@ const Parkland=(()=>{
    shape(root,'#ffffff',x,y,z,r,r,.013,light?wash:occlusion).rotation.x=-Math.PI/2
   }
   const g=layout(tile,lot),{rim,radius,size,rise,yaw,c}=g
+  g.walkways=[]
   const style=cafeStyle(tile.c),botany=k===31,park=k===30,blue=style===0
   const hash=j=>stoneHash(tile.c.i,id,j+141)
-  const {P,C}=tile.parkBeds??={P:[],C:[]}
+  const {P,C,ponds}=tile.parkBeds??={P:[],C:[],ponds:[]}
   const sc=Math.sin(yaw),co=Math.cos(yaw),tints=new Map()
   function xyz(x,z,y){
    return [c.x+size*(x*co+z*sc),g.level+rise*y,c.z+size*(z*co-x*sc)]
@@ -14752,8 +14955,8 @@ const Parkland=(()=>{
     border(a,b-da*.023,r0-.097,r1-.097,.194,.093,i%3?sand:'#e4c29d')
     if(i%3===0&&g.detour[i]>.412){
      const t=station(b,r1+.134)
-     shape(t,'#518349',0,.073,0,.043,.062,.047,oakLeaves)
-     shape(t,palette[family][i%3],0,.117,0,.023,.022,.024,sphere)
+     shrub(t,0,0,.073,.119,.07,i+.16)
+     if(i%2)flowers(t,.024,-.008,.056,family+i,i)
     }
    }
   }
@@ -14776,16 +14979,17 @@ const Parkland=(()=>{
    root.rotation.y=a
    return root
   }
-  function obstacle(a,r,u,rad,tree=false){
+  function obstacle(a,r,u,rad,kind='post'){
    const [x,,z]=xyz(Math.sin(a)*r+Math.cos(a)*u,Math.cos(a)*r-Math.sin(a)*u,0)
-   const collection=tree?tile.streetTrunks:tile.parkObstacles
-   if(collection)collection.push({x,z,r:rad*size})
+   const collection=kind==='tree'?tile.streetTrunks:tile.parkObstacles
+   if(!collection)return
+   collection.push({x,z,r:rad*size,kind})
   }
   function seat(a,r,extra=0){
    // Anchor the feet in the actual terrace finish. A seated pose uses
    // this same 46 cm height, even in the narrowest fitted park.
    const X=StreetUnits.local(1)/size,Y=StreetUnits.local(1)/rise
-   for(let i=-2;i<=2;i++)obstacle(a,r,i*.368*X,.255*X)
+   for(let i=-2;i<=2;i++)obstacle(a,r,i*.368*X,.255*X,'bench')
    const [cx,cy,cz]=polar(a,r,.094+extra)
    const seat={a,r,x:cx,z:cz,y:cy+StreetUnits.local(.46),ux:-Math.sin(a+yaw),uz:-Math.cos(a+yaw)}
    ;(tile.parkSeats??=[]).push(seat)
@@ -14810,7 +15014,7 @@ const Parkland=(()=>{
    return seat
   }
   function light(a,r){
-   obstacle(a,r,0,.023)
+   obstacle(a,r,0,.026,'lamp')
    const m=station(a,r)
    const [x,y,z]=polar(a,r,.468)
    ;(tile.pathLights??=[]).push({x,y,z})
@@ -14825,6 +15029,17 @@ const Parkland=(()=>{
    shape(m,'#ffd089',0,.398,0,.04,.079,.041,cyl)
    shape(m,iron,0,.46,0,.069,.056,.069,cone)
    shape(m,'#d7984a',0,.492,0,.013,.022,.013,sphere)
+  }
+  // Planted beds share the street nursery. Scale to the mature span of
+  // the bed, keeping the root below the mulch even on raised terraces.
+  function shrub(m,x,z,w,h,depth,j,base=0){
+   const t=hash(914+Math.floor(j*61)),dry=tile.c._arid>.55
+   const kind=tile.c.snow?(t>.63?'rowan':'juniperSnow'):
+     dry?(t<.31?'sage':t<.61?'oleander':t<.87?'agave':'yucca'):
+     t<.14?'juniper':t<.284?'dogwood':t<.41?'rose':t<.54?'spirea':t<.714?'fern':t<.79?'sedge':'bush'
+   const plant=shape(m,tile.c.snow?'#ffffff':t<.47?'#e6f5dc':'#fafbe9',x,base,z,w,h*(.851+.259*t),depth,gardenShape(kind))
+   plant.rotation.y=hash(176+Math.floor(j*43))*full
+   return plant
   }
   function azalea(m,x,z,h,i){
    if(tile.c.snow){
@@ -14848,7 +15063,7 @@ const Parkland=(()=>{
    stem.rotation.y=seed*2.145
   }
   function grove(a,r,h,i){
-   obstacle(a,r,0,.049*h,true)
+   obstacle(a,r,0,.046*h,'tree')
    const m=station(a,r)
    glow(m,.036,.042,h*1.06)
    if(tile.c.snow)return SnowWorld.tree(m,0,0,h*1.19,hash(i)*6.28)
@@ -14862,7 +15077,7 @@ const Parkland=(()=>{
     leafyCrown(m,0,h*.796,0,h*(v===5?.285:.34),a,deep,bright)
    }
    if(i%2||botany)flowers(m,-.126,-.052,.112,family+i,i*9)
-   shape(m,'#619032',.093,.084,-.113,.112,.102,.115,oakLeaves)
+   shrub(m,.093,-.113,.112,.148,.115,a+5)
   }
   // Use the wider sides as groves and fit seating and clipped beds
   // independently. A narrow sidewalk edge never needs a tree there.
@@ -14880,16 +15095,28 @@ const Parkland=(()=>{
   function spur(a,start,end,wood){
    const m=station(a,start),len=end-start
    const planks=Math.ceil(len/(wood?.077:.113)),width=wood?.345:.267
+   // Record the walkable top and just the span occupied by each rail.
+   // The approach and the space between them are open in either direction.
+   const box=(u,v,halfW,halfL,h)=>{
+    const [x,y,z]=xyz(v*Math.sin(a)+u*Math.cos(a),v*Math.cos(a)-u*Math.sin(a),h)
+    return {x,y,z,ux:Math.sin(yaw+a),uz:Math.cos(yaw+a),w:halfW*size,h:halfL*size}
+   }
+   const bridge=box(0,start+len*.5,width*.5,len*.5,.102)
+   bridge.rails=[]
+   g.walkways.push(bridge)
    for(let j=0;j<planks;j++){
     const t=(j+.5)/planks
     const color=wood?(j%3?'#b87841':'#cd8b4c'):j%3?sand:'#e1b986'
     shape(m,color,0,.024,t*len,width,.016,len/planks-.005)
    }
    for(const s of [-1,1]){
-    if(wood)shape(m,'#503d2e',s*width*.412,.011,len*.51,.035,.014,len)
+    if(wood){
+     bridge.rails.push(box(s*.159,start+len*.577,.01,len*.325,.185))
+     shape(m,'#503d2e',s*width*.412,.002,len*.50,.035,.032,len)
+    }
     for(let j=0;j<2;j++)if(wood){
      const z=len*(j?.866:.287)
-     shape(m,iron,s*.159,.061,z,.019,.104,.019)
+     shape(m,iron,s*.159,.049,z,.019,.128,.019)
      shape(m,'#ecb456',s*.159,.119,z,.025,.016,.025)
     }
     if(wood)shape(m,cedar,s*.159,.108,len*.577,.016,.014,len*.65)
@@ -14909,6 +15136,7 @@ const Parkland=(()=>{
    for(const s of [-1,1]){
     for(const k of [-1,1]){
      const x=s*.308,z=k*.194
+     obstacle(a,r+z,x,.043,'post')
      shape(m,'#ebca9d',x,.069,z,.083,.106,.082)
      shape(m,cedar,x,.27,z,.044,.365,.045)
      shape(m,iron,x,.126,z,.056,.024,.055)
@@ -14968,14 +15196,30 @@ const Parkland=(()=>{
     const t=opening[j],u=opening[(j+1)%16]
     const [x,z]=edge(t)
     const plot=(v,l,y)=>{const [x,z]=edge(v,l);return xyz(Math.cos(a)*x+Math.sin(a)*(r+z),Math.cos(a)*(r+z)-Math.sin(a)*x,y)}
-    tri(polar(a,r,.096),plot(u,.69,.096),plot(t,.69,.096),tile.c.snow?(j%4?'#9ac0d4':'#a5c9da'):'#368f94')
-    quad(plot(u,.69,.096),plot(u,1,.101),plot(t,1,.101),plot(t,.69,.096),tile.c.snow?'#cee4ec':'#5ebbb0')
-    const rock=shape(m,['#bcaf87','#92847a','#817d6a'][j%3],x,.026,z,.123,.046+.04*hash(j),.079,sphere)
-    rock.rotation.y=-Math.atan2(w*Math.cos(t),-span*Math.sin(t))
-    if(j%3===1)flowers(m,x,.003+z,.079,j+family,j*7)
+    const ice=tile.c.snow,water=.078
+    // Tag water in the existing bed, sharing a radial depth for shading
+    // with the grass exclusion and the physical surface sample.
+    ponds.push(P.length)
+    tri(polar(a,r,water),plot(u,.69,water),plot(t,.69,water),ice?'#a6c8d8':'#327e87')
+    quad(plot(u,.69,water),plot(u,1,.064),plot(t,1,.064),plot(t,.69,water),ice?'#cee4ec':'#528e7f')
+    // The stones follow the irregular bank, with an opening for the jetty.
+    // One placement drives both the mineral mesh and the contact ellipse.
+    const wide=.078+.064*hash(j+378),thick=wide*(.624+.274*hash(j+77))
+    const turn=-Math.atan2(w*Math.cos(t),-span*Math.sin(t))+.49*(hash(j+38)-.5)
+    const rear=z<0&&Math.abs(x)<.183+wide
+    if(!rear){
+     const y=.011+.015*hash(j+44),height=wide*(.501+.452*hash(j+61))
+     const rock=shape(m,['#aea389','#a19987','#7e8379','#8e8276'][j%4],x,y,z,wide,height,thick,j%3?schist:flint)
+     rock.rotation.y=turn
+     rock.userData.bankStone=true
+     glow(m,x,z,wide*2.86,false,.017)
+    }
+    if(!rear&&j%3===1)flowers(m,x*1.146,.003+z*1.146,.079,j+family,j*7)
+    if(!rear&&j%4===0)shrub(m,x*1.149,z*1.17,.103,.169,.103,j+22)
     if(!tile.c.snow&&[2,6,11,13].includes(j)){
-     shape(m,'#96bd36',x*.528,.035,z*.493,.057,.005,.063,cyl)
-     shape(m,'#ffb1bb',x*.528,.062,z*.493,.027,.034,.03,sphere)
+     const pad=Math.min(.046,StreetUnits.local(.21)/size)*(.885+.216*hash(j+4))
+     const bud=shape(m,'#fffdf8',x*.528,water-.069,z*.493,pad,pad*size/rise,pad,aquatic('lily'))
+     bud.rotation.y=4*j
     }
    }
    // The decking hides the edge of the rock rim behind the last plank.
@@ -14983,16 +15227,11 @@ const Parkland=(()=>{
    spur(a,at(radius,a)+.127,deck,true)
    g.jetty=deck-.068
    for(let j=0;j<(handheld?4:8);j++){
-    const t=opening[(j+2)%16],u=opening[(j+3)%16]
-    const [x,z]=edge(t,.96)
-    for(let n=0;n<3;n++){
-     const h=.096+hash(j*9+n)*.135
-     const stem=shape(m,n===1?'#b3c451':'#789137',x+(n-1)*.029,h*.5,z,.012,h,.012)
-     stem.rotation.z=.354*(1-n)
-    }
-    if(j%2===0)shape(m,'#8f5338',x,.174,z,.018,.064,.018,cyl)
-    const [x1,z1]=edge(u,.46)
-    shape(m,'#78cfc0',x1,.0288,z1,.066,.002,.008).rotation.y=t+1.57
+    const t=opening[(j+2)%16]
+    const [x,z]=edge(t,.916)
+    const h=Math.min((.127+.087*hash(j+33))*rise,StreetUnits.local(1.44))
+    const tuft=shape(m,tile.c.snow?'#dfbb95':'#fcffda',x,.001,z,.519*h/size,h/rise,.519*h/size,aquatic('reed'))
+    tuft.rotation.y=t+3.21*j
    }
    break
   }
@@ -15040,11 +15279,12 @@ const Parkland=(()=>{
      quad(petal(t,.651,.086),petal(t,.694,.086),petal(b,.694,.086),petal(b,.651,.086),'#d6b789')
      const angle=t+1.20/count
      const x=side*.531*Math.sin(angle),z=.531*Math.cos(angle)
-     shape(m,i%3?'#568838':'#78a749',x,.057,z,.128,.108,.119,oakLeaves).rotation.y=t
+     shrub(m,x,z,.128,.148,.119,i+side*18+.2)
      if(i%3===1)azalea(m,x,z,.199,family+(side>0?1:0))
     }
    }
    const trunk=.419
+   obstacle(a,r+trunk,0,.071,'tree')
    glow(m,.008,trunk,.662)
    shape(m,'#75442c',0,.354,trunk,.073,.732,.069,cyl)
    for(const s of [-1,1])shape(m,'#8c5735',s*.121,.537,trunk,.037,.481,.035,cyl).rotation.z=-s*.644
@@ -15067,10 +15307,10 @@ const Parkland=(()=>{
    const n=handheld?5:8
    for(let j=0;j<n;j++){
     const q=3.95*j/n,x=.72*s*Math.cos(q),z=.43*s*Math.sin(q)
-    shape(m,j%2?'#638d37':'#4e843c',x,.047,z,.134,.093,.117,oakLeaves).rotation.y=q
+    shrub(m,x,z,.134,.134,.117,j+planted*42+.3)
     if(j%3===1)azalea(m,x,z,.166+hash(i*7+j)*.047,family+planted)
    }
-   shape(m,'#367443',.025,.136,-.068,s*.43,.211,s*.497,oakLeaves)
+   shrub(m,.025,-.068,s*.43,.309,s*.497,planted+21)
    planted++
   }
   // Narrow paving stones lead through the inner lawn up to a front door.
@@ -15083,7 +15323,7 @@ const Parkland=(()=>{
    if(!i||r-at(g.detour,a)<1.173)continue
    const m=station(a,.655)
    if(i%3===2)flowers(m,0,0,.09,family+i,i*4)
-   else shape(m,i%3?'#51904c':'#72a337',0,.065,0,.101,.082,.094,oakLeaves)
+   else shrub(m,0,0,.119,.142,.104,i+.1)
   }
   // Shape an inner border to suit the largest open lawn. Leave the
   // foreground and the swept space for the two walking lanes open.
@@ -15109,11 +15349,10 @@ const Parkland=(()=>{
     for(const side of [-1,1])quad(arc(p,side*1.09,.085),arc(p,side,.085),arc(q,side,.085),arc(q,side*1.09,.085),side>0?'#9f7e54':'#d6b687')
     const {a,r,w}=curve(j+.5),m=station(a,r,.083)
     if(j%3===1){
-     shape(m,j%2?'#54823c':'#82a737',0,.112,0,.119,.188,.112,oakLeaves)
-     if(!handheld)shape(m,'#85af47',.016,.231,-.009,.079,.095,.082,oakLeaves)
+     shrub(m,0,0,.139,.269,.121,j+94)
     }else{
      const q=w*.97
-     shape(m,j%2?'#60893e':'#498534',0,.041,0,.115,.079,q,oakLeaves)
+     shrub(m,0,0,.128,.156,q,j+12)
      if(j%3===0)azalea(m,0,0,.151+.024*hash(328+j),family+1)
     }
    }
@@ -15130,7 +15369,7 @@ const Parkland=(()=>{
    m.rotation.y+=.84*(hash(n+91)-.5)
    for(let j=-1;j<=1;j++){
     const y=hash(59+n+j)
-    shape(m,j===0?'#3e7338':'#67953c',j*.114,.038,y*.113-.071,.126,.097+y*.062,.113,oakLeaves)
+    shrub(m,j*.114,y*.113-.071,.126,.144+y*.089,.113,n*5+j+7)
    }
    for(const j of [-1,1])azalea(m,.109*j,-.035,.188+.075*hash(105+n+j),family+n)
   }
@@ -15152,21 +15391,21 @@ const Parkland=(()=>{
    if(j&&inner>.671&&Math.abs(g.detour[j]-.289)>.227&&space(a,inner,.085)){
     const m=station(a,inner,.078)
     if(j%4===0||botany)flowers(m,0,0,.104,(family+Math.floor(j/15))%4,j)
-    else shape(m,'#88ad36',0,.056,0,.122,.102,.101,oakLeaves).rotation.y=a
+    else shrub(m,0,0,.122,.163,.101,a+87)
    }
    const outer=radius[j]+.302+hash(j+270)*.075
    if(!room(a,outer,.121))continue
    const m=station(a,outer)
-   if(j%4===0)shape(m,'#4f8d4c',0,.114,0,.132,.185,.13,oakLeaves).rotation.y=a
+   if(j%4===0)shrub(m,0,0,.132,.259,.13,a)
    else flowers(m,0,0,.128,family+Math.floor(j/11)+1,j)
   }
   for(let j=1;j<40;j++){
    const a=j*da*2,r=rim[j*2]-.166
    if(r-radius[j*2]<.344||!room(a,r,.144))continue
    const m=station(a,r)
-   shape(m,j%2?'#6e9d34':'#48884b',0,.079,0,.172,.173,.148,oakLeaves)
+   shrub(m,0,0,.172,.228,.148,a+123)
    if(j%3===0)flowers(m,.06,-.081,.107,family+j,j)
-   if(j%3===1&&j>3)shape(m,'#a8bb58',-.081,.054,.045,.109,.061,.107,oakLeaves)
+   if(j%3===1&&j>3)shrub(m,-.081,.045,.109,.1,.107,j/3+47)
   }
   // Stone gate piers and a timber rose arbour above walking clearance.
   if(exit-front>.178){
@@ -15195,7 +15434,14 @@ const Parkland=(()=>{
  function finish(d,m){
   if(!d.parkBeds)return
   const ground=mesh(m,d.parkBeds.P,d.parkBeds.C,true)
-  ground.geometry.setAttribute('street',new T.Float32BufferAttribute(new Float32Array(d.parkBeds.P.length),3))
+  const layer=new Float32Array(d.parkBeds.P.length)
+  for(const start of d.parkBeds.ponds){
+   let j=start
+   for(const r of [0,.69,.69,.69,1,1,1,.69,.69]){
+    layer[j++]=r;layer[j++]=d.c.snow?1:0;layer[j++]=7
+   }
+  }
+  ground.geometry.setAttribute('street',new T.BufferAttribute(layer,3))
   groundDetail(ground.material,!!d.c?.snow)
   d.parkSurface=ground.geometry
   if(typeof StreetLamps!=='undefined'&&typeof StreetPlay!=='undefined')StreetLamps.lit(ground.material,true)
@@ -16594,6 +16840,7 @@ function dispatch(time,job){
  return job
 }
 const pi=Math.PI,flat=new T.PlaneGeometry(),round=new T.CylinderGeometry(1,1,1,16)
+round.userData.support=true
 const taper=new T.CylinderGeometry(.78,1,1,20),cap=new T.SphereGeometry(1,12,5,0,pi*2,0,pi/2)
 const elbow=new T.TorusGeometry(1,.38,8,10,pi/2),ring=new T.TorusGeometry(1,.14,6,16)
 function prism(points){
@@ -16781,6 +17028,11 @@ function plan(k,l,v,features,metric){
   fine(()=>box(color,x,y+.056,z,w,.009,.011))
   for(let j=0;j<=n;j++)box(color,x+w*(j/n-.5),y+.054,z,.012,.117,.013)
  }
+ // Keep furniture and low railings independent of detail levels.
+ function solid(kind,x,y,z,w,h,depth,angle=0,occupied=null,oval=false){
+  const m=M().makeRotationY(angle).scale(V(w,h,depth)).setPosition(x,y,z)
+  props.push({kind,local:m.premultiply(basis),occupied,oval})
+ }
  function lampAt(x,y,z){
   box(ink,x,y+.041,z+.03,.019,.083,.023)
   box(ink,x,y+.079,z+.077,.018,.023,.108)
@@ -16806,6 +17058,7 @@ function plan(k,l,v,features,metric){
  function tree(x,z,r,evergreen=false){
   shade(x,deck+.002,z,r*.49,r*.38)
   tube('#6c432c',x,deck+r*.174,z,r*.036,r*.345)
+  parts.at(-1).kindHint='tree'
   if(evergreen){
    add('#58862c',firLeaves,x,deck+.097,z,.192*r,.618*r,.192*r,0,x*11,0,foliageMat)
    add('#3b692d',cone,x,deck+r*.32,z,.138*r,.518*r,.138*r)
@@ -17205,11 +17458,6 @@ function plan(k,l,v,features,metric){
    box(...args)
    parts[parts.length-1].platform=true
   }
-  // Explicit furniture footprints survive LOD, part batching and different plot sizes.
-  function solid(kind,x,y,z,w,h,depth,angle=0,occupied=null){
-   const m=M().makeRotationY(angle).scale(V(w,h,depth)).setPosition(x,y,z)
-   props.push({kind,local:m.premultiply(basis),occupied})
-  }
   const d={solid,features,metric,k,l,v,A,B,C,deck,small,plus,full,retain,platform,threshold,steel,ink,deep,silver,chalk,ochre,red,yellow,teal,copper,wood,
    add,box,panel,drum,disc,ball,tube,glow,shade,pool,place,fine,motion:localMotion,glass,rail,lampAt,warning,
    brick,plant,tree,worker,crate,pallet,clock,ivy,turbine,stack,van,guard,bollard,sideWindow,ducts,dispatch,ramp,
@@ -17302,6 +17550,7 @@ function plan(k,l,v,features,metric){
   for(let j=0;j<2;j++)drum(B?steel:ink,x,deck+h*(.35+j*.48),z,.022,.027)
  }
  function guard(x,z,w){
+  solid('rail',x,.15,z,w+.036,.157,.04)
   for(const u of [x-w/2,x+w/2])bollard(u,z,.107)
   drum(yellow,x,.17,z,.021,w,0,pi/2)
   for(let i=-1;i<=1;i++)drum(ink,x+i*w*.316,.17,z,.022,w*.132,0,pi/2)
@@ -17752,7 +18001,7 @@ function plan(k,l,v,features,metric){
   for(let j=0;j<=1;j++)cabinet(service+j*.189-.153,-.781,.286+j*.132)
  }
  const h=Math.max(...flues.map(f=>f.y))
- const result={k,v,parts,joints,flues,h,dispatch,hasClock,production:true,entryPlan,entrance:!!entryPlan}
+ const result={k,v,parts,joints,props,flues,h,dispatch,hasClock,production:true,entryPlan,entrance:!!entryPlan}
  plans.set(key,result)
  return result
 }
@@ -19842,23 +20091,29 @@ const MotorCabin=(()=>{
   const ball=new T.SphereGeometry(1,detailed?13:9,detailed?10:6)
   const box=(c,x,y,z,w,h,l)=>shape(model,c,x,y,z,w,h,l)
   const bead=(c,x,y,z,w,h,l)=>shape(model,c,x,y,z,w,h,l,ball)
-  // Recessed black floor, dash, parcel shelf, rear squab and split headrests.
+  // Split seats sit forward of the tailgate. Carry the backrest up to
+  // the head restraints, leaving a shelf only behind the second row.
+  const back=Math.max(-.073,rear+.046),span=roof-H
+  const chair=(c,x,y,z,w,h,l)=>detailed?
+   shape(model,c,x,y,z,1,1,1,SurfaceKit.roundBox(w,h,l,Math.min(.0044,.42*l))):box(c,x,y,z,w,h,l)
   box(deep,0,H+.00155,(front+rear)/2,2*(W-.008),.0016,front-rear-.022)
   box(mat,0,H+.003,front-.024,.103,.006,.024)
-  box('#222d38',0,H+.004,rear+.021,.098,.006,.021)
-  box(leather,0,H+.004,rear+.032,.094,.015,.012).rotation.x=-.22
+  box('#303842',0,H+.004,(rear+back+.01)/2,.098,.006,back-rear-.01)
+  chair(leather,0,H+.005,back,.099,.02,.012).rotation.x=-.15
   box(deep,0,roof-.007,front-.042,.02,.006,.003)
   for(const s of [-1,1]){
    const x=.026*s
-   bead(leather,x,H+.013,rear+.034,.01,.007,.005)
-   bead(leather,x,H+.006,-.007,.021,.015,.006).rotation.x=-.115
-   bead(leather,x,H+.019,-.009,.011,.008,.005)
+   chair(leather,x,H+.017,back-.002,.022,.013,.009)
+   chair(leather,x,H+.006,-.007,.039,.022,.01).rotation.x=-.115
+   chair(leather,x,H+span*.461,-.009,.023,.015,.01)
+   box(leather,x,H+.003,back+.008,.046,.011,.004)
+   box(mat,s*(W-.012),H+.003,back/2,.004,.005,-back+.032)
    if(detailed){
     for(const k of [-1,1]){
-     box('#8e9699',x+.005*k,H+.014,-.009,.001,.007,.001)
-     bead(seam,x+.015*k,H+.006,-.005,.002,.012,.003)
+     box('#8e9699',x+.005*k,H+.015,-.009,.001,.007,.001)
+     bead(seam,x+.015*k,H+.006,-.003,.002,.011,.002)
+     box(seam,x+.012*k,H+.005,back+.0102,.0008,.009,.0008)
     }
-    box(deep,s*(W-.013),H+.002,.006,.003,.002,.078)
     box('#b8b9aa',s*.039,roof-.003,.022,.015,.003,.008)
    }
   }
@@ -29217,7 +29472,34 @@ function makeStreetCar(){
  const round=(c,x,y,z,r,h,rx=0,rz=0,m=0)=>part(new T.CylinderGeometry(r,r,h,r>=.016?segments:r>=.006?24:12),c,x,y,z,rx,0,rz,m)
  // Continuous curved bodywork instead of flat panels at eye height.
  // Rows run from back to front, each row rolls away at the shoulders.
- function skin(rows,tint){
+ // Roll the shoulders down to each wheel opening. The edge row is shared
+ // with the hood profile, so even a local dent cannot tear a hole there.
+ function quarter(rows,q,end){
+  const geom=new T.BufferGeometry(),points=[],faces=[]
+  const profile=[0,.053,.14,.248,.389,.586,.76,.91,1]
+  const n=profile.length
+  for(const [z,y,w,drop] of rows){
+   const radial=(z-.147*end)*form.body/form.cross
+   const arch=Math.sqrt(Math.max(0,.0488**2-radial**2))
+   const bottom=Math.max(.043,.04+arch),top=y-drop
+   const raised=arch/.0488,cap=1-Math.min(1,Math.max(0,(z*end-.196)/.029))**2
+   const waist=(.10749+.00306*raised)*cap+(w+.0003)*(1-cap)
+   for(const t of profile){
+    const f=1-(1-t)**7
+    const edge=w+(waist-w)*f+cap*(.00087*Math.sin(t*6.22)-.0032*t**5)
+    const k=points.length/3
+    points.push(q*edge,top+(bottom-top)*t,z)
+    if(k>=n&&t){
+     const a=k-n-1,b=k-1,c=k,d=k-n
+     if(q>0)faces.push(a,b,c,a,c,d)
+     else faces.push(a,c,b,a,d,c)
+    }
+   }
+  }
+  geom.setAttribute('position',new T.Float32BufferAttribute(points,3));geom.setIndex(faces);geom.computeVertexNormals()
+  part(geom,body,0,0,0)
+ }
+ function skin(rows,tint,end=0){
   const g=new T.BufferGeometry(),pos=[],idx=[],n=fine?28:16
   const grid=[rows[0]]
   for(let j=1;j<rows.length;j++){
@@ -29227,12 +29509,15 @@ function makeStreetCar(){
   for(const [z,height,width,drop] of grid){
    for(let i=0;i<=n;i++){
     const f=2*i/n-1,k=pos.length/3
-    pos.push(width*f,height-drop*(.39*f*f+.61*f**6),z)
+    const shoulder=Math.exp(-((Math.abs(f)-.715)**2)*95)*(1-f*f)
+    const press=end===1?.0042*shoulder*Math.sin(Math.PI*(z-.082)/.144):0
+    pos.push(width*f,height-drop*(.39*f*f+.61*f**6)+press,z)
     if(k>n&&i)idx.push(k-n-2,k-1,k,k,k-n-1,k-n-2)
    }
   }
   g.setAttribute('position',new T.Float32BufferAttribute(pos,3));g.setIndex(idx);g.computeVertexNormals()
   part(g,tint,0,0,0)
+  if(end)for(const side of [-1,1])quarter(grid,side,end)
  }
  // Separate compound curves on the door and fixed quarter panel. Their
  // highlights move with the opening door. The sill, glass and wheel stay put.
@@ -29257,12 +29542,15 @@ function makeStreetCar(){
   g.setAttribute('position',new T.Float32BufferAttribute(pos,3));g.setIndex(idx);g.computeVertexNormals()
   part(g,body,0,0,0)
  }
- skin([[.096,.114,.096,.004],[.105,.116,.103,.006],[.122,.116,.107,.007],[.179,.1125,.108,.007],[.211,.108,.105,.007],[.22,.104,.102,.006],[.225,.098,.096,.003],[.226,.093,.092,.002]],body)
+ skin([[.0828,.1149,.098,.002],[.104,.116,.102,.005],[.124,.116,.103,.006],
+  [.173,.1135,.105,.006],[.199,.1105,.104,.006],[.211,.107,.102,.006],
+  [.219,.103,.098,.006],[.224,.098,.093,.003],[.226,.093,.089,.002]],body,1)
  skin([[-.134,.197,.082,.002],[-.125,.204,.091,.006],[-.084,.207,.092,.007],[-.036,.2075,.092,.008],[.029,.206,.092,.007],[.053,.201,.09,.004],[.055,.198,.088,.002]],0xf5edda)
  for(const q of [-1,1]){
-  bar(0x0d4048,V(q*.078,.1139,.107),V(q*.074,.1099,.179),.00114)
-  bar(0x0d4048,V(q*.074,.1099,.179),V(q*.069,.1063,.211),.00114)
-  bar(0x478784,V(q*.069,.115,.108),V(q*.063,.107,.211),.00094)
+  // A narrow panel gap and the sill continue the line of the front door.
+  box(0x0d4048,.1069*q,.078,.0823,.002,.061,.0016)
+  bar(0x53787c,V(.1081*q,.098,.084),V(.1086*q,.097,.11),.001)
+  box(body,.097*q,.084,.088,.014,.053,.012)
   for(const z of [-.147,.147]){
    // The arch stays with the fender while tyres steer and roll.
    part(rim(.0445,.0048,6,29,Math.PI),0x101c24,q*.108,.04,z,0,Math.PI/2)
@@ -29271,18 +29559,29 @@ function makeStreetCar(){
   }
   box(ink,.104*q,.037,0,.013,.012,.202)
   box(0x63838b,.111*q,.039,0,.001,.003,.19)
-  for(const [x,r] of [[.079,.0095],[.061,.007]]){
-   part(new T.TorusGeometry(r,.00107,6,22),0xbfd0cd,q*x,.086,.2277)
-   round(0x524636,q*x,.086,.2284,r*.51,.00082,Math.PI/2)
-   round(0xfffcf4,q*x,.086,.229,r*.37,.00071,Math.PI/2,0,1)
+  // Recessed projectors, dark optical bowls and a paired running light.
+  for(const [x,r] of [[.0795,.0093],[.0607,.00748]]){
+   const cx=q*x
+   round(0x111f28,cx,.0855,.2262,r+.00071,.0025,Math.PI/2)
+   part(new T.TorusGeometry(r,.0011,6,24),0x889799,cx,.0855,.2277)
+   round(0x415669,cx,.0855,.2279,r*.879,.001,Math.PI/2)
+   part(new T.TorusGeometry(r*.774,.00086,5,24),0xfff0d3,cx,.0855,.229,0,0,0,1)
+   round(0x122937,cx,.0855,.2292,r*.573,.00082,Math.PI/2)
+   round(0xc1dbe0,cx,.0855,.2297,r*.356,.0006,Math.PI/2)
+   round(0xfff6df,cx-.0006,.0869,.23,r*.204,.00058,Math.PI/2,0,1)
   }
-  round(0x354950,q*.08,.048,.227,.0077,.003,Math.PI/2)
-  round(0xe0edef,q*.08,.048,.229,.00556,.002,Math.PI/2)
+  round(0x0c1621,q*.08,.048,.2272,.0083,.003,Math.PI/2)
+  part(new T.TorusGeometry(.0062,.00078,5,19),0x7c9098,q*.08,.048,.2292)
+  round(0x455561,q*.08,.048,.2291,.00542,.001,Math.PI/2)
+  box(0xf9edd3,q*.08,.048,.2298,.0075,.0016,.0007,0,0,0,1)
   bar(chrome,V(.079*q,.198,.049),V(.101*q,.109,.104),.00154)
-  box(chrome,.105*q,.094,-.155,.003,.002,.1,-.059)
-  bar(0x4b8989,V(.101*q,.104,-.164),V(.102*q,.102,-.204),.001)
+  bar(0x1b3438,V(.089*q,.195,.044),V(.086*q,.195,-.116),.0036)
+  bar(chrome,V(.0905*q,.194,.045),V(.087*q,.194,-.119),.00148)
  }
  box(0x111f27,0,.084,.2235,.103,.022,.006)
+ box(0x8fa5a8,0,.0967,.2249,.099,.0018,.003)
+ box(body,0,.07,.222,.201,.0055,.007)
+ box(0x70868d,0,.068,.226,.128,.0014,.0013)
  for(let i=-6;i<=6;i++)box(0x455e66,.0074*i,.084,.227,.00115,.017,.0014)
  for(let i=-1;i<=1;i++)box(0x54737b,0,.084+.007*i,.227,.093,.001,.0016)
  round(0xc8dad6,0,.085,.228,.008,.003,Math.PI/2)
@@ -29295,10 +29594,10 @@ function makeStreetCar(){
  // Keep the floor, engine bay and boot separate, with a real footwell.
  box(ink,0,.044,0,.201,.012,.343,0,0,0,2)
  box(0x28343d,0,.0505,-.034,.187,.004,.237,0,0,0,2)
- box(body,0,.071,-.185,.206,.059,.072)
+ box(body,0,.071,-.182,.196,.059,.074)
  box(ink,0,.101,-.176,.186,.011,.055,0,0,0,2)
  box(ink,0,.107,-.144,.18,.007,.03,0,0,0,2)
- box(body,0,.069,.151,.207,.053,.131)
+ box(body,0,.069,.15,.196,.053,.126)
  box(dark,0,.071,.081,.18,.056,.02,0,0,0,2)
  for(const q of [-1,1]){
   const center=q*.045
@@ -29324,10 +29623,10 @@ function makeStreetCar(){
   // Rear cushion, narrow headrest posts and shoulder belt.
   box(0x603e31,center,.063,-.117,.083,.021,.059,0,0,0,2)
   box(tan,center,.075,-.114,.084,.016,.06,.012,0,0,2)
-  box(0xa05d44,center,.105,-.135,.086,.069,.014,.14,0,0,2)
+  box(0xa05d44,center,.105,-.132,.086,.069,.014,.14,0,0,2)
   box(tan,center,.105,-.1278,.068,.064,.009,.14,0,0,2)
-  box(tan,center,.155,-.143,.041,.024,.016,.12,0,0,2)
-  for(const side of [-1,1])box(0x6b7274,center+side*.012,.141,-.142,.002,.015,.003,.12,0,0,2)
+  box(tan,center,.154,-.119,.041,.024,.015,.126,0,0,2)
+  for(const side of [-1,1])box(0x6b7274,center+side*.012,.141,-.123,.002,.015,.003,.12,0,0,2)
   bar(0x292e30,V(.082*q,.151,-.14),V(.022*q,.082,-.116),.0041,2)
   box(0x232427,.014*q,.078,-.051,.005,.017,.006,-.29,0,0,2)
   box(0xcf453a,.014*q,.087,-.048,.004,.002,.005,-.29,0,0,2)
@@ -29373,7 +29672,8 @@ function makeStreetCar(){
  skin([[-.159,.195,.078,.004],[-.15,.197,.088,.005],[-.135,.199,.091,.005],[-.123,.201,.09,.004]],body)
  box(ink,0,.191,-.137,.172,.004,.036)
  box(body,0,.194,-.135,.18,.006,.035)
- skin([[-.223,.104,.089,.005],[-.22,.111,.097,.007],[-.209,.114,.105,.009],[-.183,.116,.105,.008],[-.161,.117,.101,.007]],body)
+ skin([[-.224,.099,.089,.004],[-.221,.108,.096,.006],[-.209,.113,.103,.009],
+  [-.183,.116,.104,.008],[-.161,.117,.102,.007],[-.127,.1146,.101,.0024]],body,-1)
  // Rear apron, lower grille and fluted corners.
  box(0x14222c,0,.038,-.214,.173,.015,.029)
  for(const s of [-1,1]){
@@ -29405,25 +29705,18 @@ function makeStreetCar(){
   for(const end of [-1,1])box(ink,.074*sign,.205,-.037+end*.072,.01,.01,.024)
  }
  box(0xde4533,0,.19,-.154,.072,.004,.004,0,0,0,1)
- box(body,0,.09,.155,.201,.032,.133,.075)
- box(body,0,.101,-.188,.2,.029,.058,-.088)
+ box(body,0,.088,.153,.19,.031,.131,.077)
+ box(body,0,.098,-.188,.19,.024,.061,-.088)
  box(ink,0,.060,.221,.175,.029,.008)
  box(ink,0,.045,-.221,.193,.013,.012)
  for(let i=0;i<4;i++)box(0x46606a,0,.053+i*.005,.2255,.117,.0011,.003)
  for(const q of [-1,1]){
-  box(body,.100*q,.072,-.139,.009,.049,.148)
-  box(body,.100*q,.072,.151,.009,.049,.127)
-  box(ink,.105*q,.062,-.132,.002,.004,.137)
-  box(0x2c5355,.105*q,.079,-.062,.001,.048,.002)
-  box(body,.104*q,.095,.16,.009,.026,.12,.065)
-  box(body,.104*q,.099,-.17,.009,.021,.094,-.074)
-  box(chrome,.104*q,.108,-.116,.004,.003,.098)
-  box(chrome,.104*q,.108,.125,.004,.003,.079)
+  box(ink,.101*q,.073,-.122,.006,.063,.091,0,0,0,2)
+  box(ink,.104*q,.072,-.061,.002,.049,.002)
   box(ink,.075*q,.086,.219,.055,.022,.012)
-  round(0xe2dcc6,.079*q,.086,.226,.0085,.004,Math.PI/2,0,1)
-  round(0xffedcd,.061*q,.086,.226,.0064,.004,Math.PI/2,0,1)
-  box(0xffedd9,.075*q,.095,.226,.05,.002,.004,0,.06*q,0,1)
-  box(0xf0a23c,.101*q,.086,.219,.008,.012,.009,0,.08*q,0,1)
+  box(0xfff6dd,.075*q,.0966,.2265,.049,.00141,.0015,0,.025*q,0,1)
+  bar(0xffb135,V(q*.094,.0961,.225),V(q*.102,.095,.215),.0016,1)
+  for(let i=-1;i<=1;i++)box(0xf39c34,.103*q,.085+i*.003,.218,.004,.0017,.009,0,.09*q,0,1)
   box(0x3a1b26,.077*q,.089,-.222,.053,.022,.01,0,-.07*q,0)
   box(0x931d19,.077*q,.089,-.225,.048,.016,.007,0,-.07*q,0,1)
   box(0xff5746,.077*q,.095,-.2289,.045,.002,.002,0,-.07*q,0,1)
@@ -29434,12 +29727,12 @@ function makeStreetCar(){
    const x=.079+i*.0038
    box(i%2?0xff866a:0xfa4437,x*q,.084,-.229+i*.00023,.00182,.0038,.00075,0,-.07*q,0,1)
   }
-  part(new T.TorusGeometry(.00778,.00052,5,segments),0x6c9392,q*.079,.086,.228,0,0,0)
-  box(body,.099*q,.061,.210,.014,.022,.026)
+  box(body,.096*q,.057,.212,.022,.029,.024)
+  box(0x131c23,q*.096,.052,.2245,.0095,.015,.003)
+  for(let j=0;j<3;j++)box(0x43505c,q*.096,.047+j*.004,.226,.008,.001,.0008)
   box(0x152633,.098*q,.042,.201,.015,.011,.041)
   bar(0x4e8582,V(.103*q,.071,.19),V(.103*q,.067,.22),.00136)
   box(dark,.080*q,.047,.226,.024,.009,.003)
-  box(chrome,.044*q,.11,.08,.007,.004,.052,.08)
   box(ink,.099*q,.044,0,.015,.008,.226)
   for(const j of [-1,1]){
    const ax=new T.Group()
@@ -29447,7 +29740,16 @@ function makeStreetCar(){
    const spinGroup=new T.Group()
    spinGroup.name=ax.name;ax.name+='Mount'
    ax.scale.z=form.cross/form.body
-   ax.add(spinGroup);axles.push({ax,spinGroup})
+   ax.add(spinGroup)
+   // The caliper steers with the knuckle but does not spin with the disc.
+   const caliper=fine?new T.Group():null
+   if(caliper){
+    ax.add(caliper);parent=caliper
+    box(0x933d2c,q*.01816,.002,-j*.0176,.0019,.014,.0067)
+    box(0x55291e,q*.01843,.002,-j*.0184,.0018,.006,.0058)
+    box(0xcd6b4b,q*.01912,.002,-j*.0169,.00056,.009,.0008)
+   }
+   axles.push({ax,spinGroup,caliper})
    parent=spinGroup
    round(0x0a0e13,0,0,0,.0397,.029,0,Math.PI/2,2)
    for(const k of [-1,0,1])round(0x151b21,.009*k,0,0,.04,.0074,0,Math.PI/2,2)
@@ -29466,15 +29768,15 @@ function makeStreetCar(){
    round(0x222a32,.016*q,0,0,.027,.003,0,Math.PI/2)
    round(0x53616b,.0177*q,0,0,.020,.001,0,Math.PI/2)
    round(0x24333e,.0181*q,0,0,.0123,.001,0,Math.PI/2)
-   round(chrome,.018*q,0,0,.0095,.003,0,Math.PI/2)
+   round(0x81929b,.018*q,0,0,.0095,.003,0,Math.PI/2)
+   for(const s of [-1,1])part(castSpokes(q,.04,5,s),s===1?0xdde4e4:0x899da6,q*.02076,0,0)
    for(let k=0;k<5;k++){
     const angle=k*Math.PI*.4
-    const spoke=(a,r)=>V(q*.0197,Math.sin(a)*r,Math.cos(a)*r)
-    for(const s of [-1,1])bar(s===1?0xc4cecf:0x91a3ab,spoke(angle,.007),spoke(angle+s*.257,.025),.0027)
     box(0x242d35,q*.0184,.015*Math.sin(angle+.63),.015*Math.cos(angle+.63),.0009,.0033,.0013,-angle-.63)
     round(0x53616c,.0206*q,.0062*Math.sin(2*k*Math.PI/5),.0062*Math.cos(2*k*Math.PI/5),.0012,.0016,0,Math.PI/2)
    }
-   round(ink,.020*q,0,0,.004,.002,0,Math.PI/2)
+   round(ink,.020*q,0,0,.0046,.002,0,Math.PI/2)
+   box(chrome,.02112*q,0,0,.0003,.005,.0013,-.68)
    parent=root
    part(rim(.046,.0034,6,24,Math.PI),0x162730,.106*q,.041,.147*j,0,Math.PI/2)
    part(rim(.048,.0017,6,24,Math.PI),body,.106*q,.042,.147*j,0,Math.PI/2)
@@ -29897,10 +30199,11 @@ function makeStreetCar(){
    group.quaternion.setFromUnitVectors(armAxis,toward.normalize())
   }
   spin=(spin+distance/form.radius)%(Math.PI*2)
-  for(const {ax,spinGroup} of axles){
+  for(const {ax,spinGroup,caliper} of axles){
    const {x,z}=ax.position,t=Math.tan(steer)
    const angle=z>0?Math.atan2(2*form.axle*t,2*form.axle-x*form.cross*t):0
    spinGroup.rotation.set(spin,angle,0,'YXZ')
+   if(caliper)caliper.rotation.y=angle
    const index=(z>0?0:2)+(x>0?0:1),tyre=frame.tyres[index]
    const travel=(tyre.y+.0006-frame.y-z*form.body*Math.sin(frame.pitch))/form.cross-x*Math.sin(frame.roll)
    ax.position.y=.04+Math.min(.024,Math.max(-.029,travel))
@@ -30067,7 +30370,8 @@ function terrainContact(d,soilOnly=false){
     out.tag=uv?uv[a+2]:0
     out.natural=geo===soil
     if(soilOnly&&out.face){const f=out.face;f.a=a;f.b=b;f.c=c;f.s=s;f.t=t}
-    if(geo===green)out.park=geo.grass&&geo.grass[a]>geo.grass[a+1]?'dirt':'grass'
+    if(geo===green)out.park=out.tag===7?(uv[a+1]?'snow':'dirt'):
+      geo.grass&&geo.grass[a]>geo.grass[a+1]?'dirt':'grass'
    }
   }
  }
@@ -30083,9 +30387,11 @@ function terrainContact(d,soilOnly=false){
  }
  const landY=groundSampler(d)
  const trunks=[...(d.streetTrunks||[]),...(d.forestTrunks||[])]
- const obstacles=[...trunks,...(d.deadwood||[]),...(d.plotTimber||[]),...(d.boulders||[]),...(d.gardenStones||[]),...(d.parkObstacles||[])]
- for(const o of obstacles){
-  const r=o.r+.22
+ const hull=StreetUnits.car,pad=.001+Math.hypot(hull.w,hull.l)*.5
+ for(const [list,kind] of [[trunks,'tree'],[d.deadwood,'log'],[d.plotTimber,'log'],
+    [d.boulders,'rock'],[d.gardenStones,'rock'],[d.parkObstacles,'park']])for(const o of list||[]){
+  o.kind??=kind
+  const r=Math.max(o.r,o.short||0)+pad
   for(let u=lo(o.x-r);u<=lo(o.x+r);u++)for(let w=lo(o.z-r);w<=lo(o.z+r);w++)
    entry(u*65536+w).solid.push(o)
  }
@@ -30510,7 +30816,7 @@ const CarImpact=(()=>{
   // Never trap a driver if a moving body or streamed prop entered the car.
   // An outward increment is legal, but cannot cross the obstacle.
   function contact(o,x,z,s,c,old){
-   const test=o.ux!=null&&o.w!=null&&o.h!=null?box:round
+   const test=!o.short&&o.ux!=null&&o.w!=null&&o.h!=null?box:round
    const h=test(o,x,z,s,c)
    if(!h)return
    if(old){
@@ -31124,13 +31430,14 @@ const StreetEntry=(()=>{
 // cannot resize or move a collision body.
 // Register furniture before the original meshes are merged. Decorative
 // slats, feet and handles never determine whether a solid exists.
-function yardFixture(root,kind,x,y,z,width,height,depth,turn=0){
+function yardFixture(root,kind,x,y,z,width,height,depth,turn=0,oval=false){
  const local=new T.Matrix4().makeRotationY(turn).scale(V(width,height,depth)).setPosition(x,y,z)
- ;(root.yardItems??=[]).push({kind,local})
+ ;(root.yardItems??=[]).push({kind,local,oval})
 }
 function streetShell(root){
- const list=[...(root.yardItems||[])]
+ const list=[]
  function visit(parent,frame){
+  for(const item of parent.yardItems||[])list.push(frame?{...item,local:item.local.clone().premultiply(frame)}:item)
   for(const child of parent.children){
    if(root.shutters?.includes(child)){
     // The batched shutter has an identity instance transform. Its own
@@ -31139,10 +31446,11 @@ function streetShell(root){
       .setPosition(child.position.x,.309,child.position.z)
     list.push({geo:cube,local,shutter:child})
    }else if(child.isMesh){
-    if(child.userData.entrySkin||child.geometry!==cube&&!child.geometry?.userData.facade)continue
-    if(child.position.y>1||child.scale.y<.008||Math.max(child.scale.x,child.scale.z)<.07)continue
+    const column=child.geometry===cyl||child.geometry?.userData.support
+    if(child.userData.entrySkin||!column&&child.geometry!==cube&&!child.geometry?.userData.facade)continue
+    if(child.position.y>1||child.scale.y<.008||!column&&Math.max(child.scale.x,child.scale.z)<.07)continue
     child.updateMatrix()
-    list.push({geo:cube,tread:!!child.userData.tread,local:frame?child.matrix.clone().premultiply(frame):child.matrix.clone()})
+    list.push({geo:column?child.geometry:cube,kindHint:child.userData.supportKind,tread:!!child.userData.tread,local:frame?child.matrix.clone().premultiply(frame):child.matrix.clone()})
    }else if(child.children.length){
     child.updateMatrix()
     visit(child,frame?frame.clone().multiply(child.matrix):child.matrix)
@@ -31158,7 +31466,9 @@ function streetDistrict(d){
  // arrays can be swapped after entry while the player is still moving.
  const range=d.range.geometry,woods=d.woodsGroup,roadMesh=d.pavement,park=d.parkSurface
  const garden=d.gardens,gardenCount=d.gardenStones?.length,build=d.buildings
- const exits=d.exits.slice(),changed=()=>garden!==d.gardens||gardenCount!==d.gardenStones?.length||build!==d.buildings||range!==d.range?.geometry||woods!==d.woodsGroup||roadMesh!==d.pavement||park!==d.parkSurface||
+ const lamps=d._fx?.roadPts,signals=d.signalLamps,gridPosts=d.gridArt?.visible,guards=d.bridgeGuards
+ const exits=d.exits.slice(),changed=()=>lamps!==d._fx?.roadPts||signals!==d.signalLamps||gridPosts!==d.gridArt?.visible||guards!==d.bridgeGuards||
+  garden!==d.gardens||gardenCount!==d.gardenStones?.length||build!==d.buildings||range!==d.range?.geometry||woods!==d.woodsGroup||roadMesh!==d.pavement||park!==d.parkSurface||
   exits.length!==d.exits.length||d.exits.some((p,i)=>p!==exits[i])
  const grid=new Map(),roads=[],sites=[],bodies=[],moving=[],inverse=d.root.matrix.clone().invert()
  const track=(a,b,level,ramp=false)=>{
@@ -31199,7 +31509,16 @@ function streetDistrict(d){
  // Use the same transforms as the ground floor in the building batch.
  // A plot is a legal boundary, not a wall. Keep openings between wings,
  // low walkable steps and raised canopies clear, even on rotated parcels.
- const envelopes=new Map((d.works||[]).map(w=>[w.index,w]))
+ const envelopes=new Map()
+ for(const work of d.works||[]){
+  let base=work.base
+  if(work.pop&&d.popGroup){
+   // The parcel being upgraded lives under a translated parent. Include
+   // its address, never the transient bounce scale applied to the parent.
+   base=base.clone().setPosition(V().setFromMatrixPosition(base).add(d.popGroup.position))
+  }
+  envelopes.set(work.index,{base,model:work.model})
+ }
  const wallsBySite=[],steps=[],benches=[],fixtures=[],M=new T.Matrix4()
  function block(site,x,z,ux,uz,w,h){
   const b={x,z,ux,uz,w,h,r:Math.hypot(w,h),site}
@@ -31210,9 +31529,14 @@ function streetDistrict(d){
   const e=M.multiplyMatrices(work.base,part.local).elements
   const w=Math.hypot(e[0],e[2])*.5,h=Math.hypot(e[8],e[10])*.5
   if(!h||!w)return
-  const b=block(site,e[12],e[14],e[8]/(2*h),e[10]/(2*h),w,h)
-  b.kind=part.kind;b.occupied=part.occupied
-  b.y=e[13]+Math.abs(e[5])*.5
+  const ux=e[8]/(2*h),uz=e[10]/(2*h),x=e[12],z=e[14],y=e[13]+Math.abs(e[5])*.5
+  // Boardwalk and pavilion decks support feet at the rendered height.
+  // Their legs and guard rails are separate solids.
+  const deck=part.kind==='deck'
+  const b=deck?{x,z,ux,uz,w,h,site,stair:true}:block(site,x,z,ux,uz,w,h)
+  if(part.oval)Object.assign(b,Botany.ellipse(x,z,Math.max(w,h),Math.min(w,h),Math.atan2(ux,uz)+(h>w?Math.PI/2:0)))
+  b.kind=part.kind;b.occupied=part.occupied;b.y=y
+  if(deck){steps.push(b);return}
   fixtures.push(b)
   if(b.kind==='bench')benches.push(b)
  }
@@ -31220,13 +31544,29 @@ function streetDistrict(d){
   const at=wallsBySite.length
   if(work)for(const part of [...(d.lots[site.i].shell||[]),...work.model.parts,...(work.model.props||[])]){
    if(part.kind&&part.local){furniture(site,work,part);continue}
-   if(part.joint||part.geo!==cube||part.lod===2)continue
+   const column=part.geo===cyl||part.geo?.userData.support
+   if(part.joint||!column&&(part.geo!==cube||part.lod===2))continue
    M.multiplyMatrices(work.base,part.local)
    const e=M.elements
    const bottom=e[13]-Math.abs(e[5])*.5-terrain.base(e[12],e[14])
    if(bottom>StreetUnits.local(1.6)||Math.abs(e[1])+Math.abs(e[9])>.012)continue
-   const w=Math.hypot(e[0],e[2])*.5,h=Math.hypot(e[8],e[10])*.5
    const height=Math.abs(e[5]),top=bottom+height
+   if(column){
+    // Cylinders use radius, boxes use full width. Only upright,
+    // grounded columns or tanks should block a person. Ignore horizontal
+    // pipes, roof fittings, bottles, lamp lenses and flat circular steps.
+    if(bottom>StreetUnits.local(.51)||top<StreetUnits.local(.51)||height<StreetUnits.local(.25)||
+       Math.abs(e[4])+Math.abs(e[6])>height*.12)continue
+    const w=Math.hypot(e[0],e[2]),h=Math.hypot(e[8],e[10])
+    if(Math.min(w,h)<.0035||Math.max(w,h)>height*1.38)continue
+    const x=e[12],z=e[14],ux=e[8]/h,uz=e[10]/h
+    const b=block(site,x,z,ux,uz,w,h)
+    Object.assign(b,Botany.ellipse(x,z,Math.max(w,h),Math.min(w,h),Math.atan2(ux,uz)+(h>w?Math.PI/2:0)))
+    b.y=e[13]+height*.5;b.kind=part.kindHint||(w>.093?'tank':'post')
+    fixtures.push(b)
+    continue
+   }
+   const w=Math.hypot(e[0],e[2])*.5,h=Math.hypot(e[8],e[10])*.5
    if(Math.min(w,h)<.004||Math.max(w,h)<.026||top<StreetUnits.local(.012)&&!part.tread)continue
    const ux=e[8]/(2*h),uz=e[10]/(2*h)
    const riser=part.tread
@@ -31257,7 +31597,16 @@ function streetDistrict(d){
   const site={i,k:p.k,x:v.x,z:v.z,r,ux:Math.sin(angle),uz:Math.cos(angle),w:r*.86,h:r*.82,park:isPark(p.k)}
   sites.push(site)
   if(!site.park)footprint(site,envelopes.get(i))
-  else if(envelopes.has(i))for(const prop of envelopes.get(i).model.props||[])furniture(site,envelopes.get(i),prop)
+  else{
+   if(envelopes.has(i))for(const prop of envelopes.get(i).model.props||[])furniture(site,envelopes.get(i),prop)
+   for(const deck of p.green?.walkways||[]){
+    steps.push({...deck,site,stair:true})
+    for(const r of deck.rails){
+     const b=block(site,r.x,r.z,r.ux,r.uz,r.w,r.h)
+     b.kind='rail';b.y=r.y;fixtures.push(b)
+    }
+   }
+  }
  }
  for(const seat of d.parkSeats||[]){
   const b=block(null,seat.x,seat.z,seat.ux,seat.uz,StreetUnits.local(.98),StreetUnits.local(.269))
@@ -31283,12 +31632,13 @@ function streetDistrict(d){
   const n=Math.ceil(h/.85)
   for(let i=0;i<n;i++){
    const t=h*((2*i+1)/n-1)
-   block(null,x+ux*t,z+uz*t,ux,uz,w,h/n)
+   block(null,x+ux*t,z+uz*t,ux,uz,w,h/n).kind='rail'
   }
  }
  const form=StreetUnits.car
  const insideBox=(x,z,b,r)=>{
   const dx=x-b.x,dz=z-b.z
+  if(b.short)return ((dx*b.cs-dz*b.sn)/(b.r+r))**2+((dz*b.cs+dx*b.sn)/(b.short+r))**2<1
   const u=Math.max(0,Math.abs(dx*b.uz-dz*b.ux)-b.w)
   const v=Math.max(0,Math.abs(dx*b.ux+dz*b.uz)-b.h)
   return u*u+v*v<=r*r
@@ -31311,8 +31661,12 @@ function streetDistrict(d){
   }
   return true
  }
- const poles=[...(d._fx?.roadPts||[]),...(d.signalLamps||[]).map(s=>s.base)]
- for(const o of d.gridArt?.visible||[])if(!o.buried){
+ // Replace the entire index when a street is redrawn. Appending lamps
+ // left the old poles solid even after moving or removing a road.
+ const poles=[]
+ for(const p of lamps||[])poles.push({x:p.x,z:p.z,kind:'lamp'})
+ for(const {base:p} of signals||[])poles.push({x:p.x,z:p.z,kind:'signal'})
+ for(const o of gridPosts||[])if(!o.buried){
   if(o.big){
    const r=.92/StreetUnits.metres
    for(const a of [-1,1])for(const b of [-1,1])poles.push({x:o.p.x+r*(o.cross.x*a-o.cross.z*b),z:o.p.z+r*(o.cross.z*a+o.cross.x*b),radius:.021})
@@ -31353,14 +31707,10 @@ function streetDistrict(d){
     objects.get(k).push(o)
    }
  }
- for(const b of wallsBySite)remember(b,b.r+.21)
- for(const b of steps){b.step=true;remember(b,Math.hypot(b.w,b.h)+(b.platform?.21:.059))}
- let storedPoles=0
- function indexPoles(){
-  for(const p of poles)remember({x:p.x,z:p.z,radius:p.radius,pole:true},.25)
-  storedPoles=poles.length
- }
- indexPoles()
+ const extent=.001+Math.hypot(form.w,form.l)*.5
+ for(const b of wallsBySite)remember(b,b.r+extent)
+ for(const b of steps){b.step=true;remember(b,Math.hypot(b.w,b.h)+(b.platform?extent:.059))}
+ for(const p of poles)remember({...p,kind:p.kind||'utility',pole:true},extent+(p.radius??.009))
  const empty=[]
  // Plants have wider tops than their roots. Keep the entire tuft clear
  // of solid stair treads and terraces without adding a player collider.
@@ -31381,31 +31731,31 @@ function streetDistrict(d){
  }
  function traffic(){
   moving.length=bodies.length=0
-  if(d._fx?.roadPts?.length&&(d._fx.roadPts.length+(d.signalLamps?.length||0))!==storedPoles){
-   for(const p of d._fx.roadPts)if(!poles.includes(p)){
-    poles.push(p);remember({x:p.x,z:p.z,pole:true},.25)
-   }
-   storedPoles=poles.length
-  }
   for(const p of d.fleet?.people||[])if(p.visible){
    bodies.push({x:p.v.x,z:p.v.z,r:p.child?.016:.022,person:true})
    const dog=p.parkTrip?.dog&&p.dogPosition
    if(dog)bodies.push({x:dog.x,z:dog.z,r:StreetUnits.local(.182),person:true})
   }
   for(const p of bodies)moving.push(p)
-  for(const v of [...(d.fleet?.vehicles||[]),...worldVehicles]){
-   const p=v.pose||v.visitPose
-   if(!p||v.parked&&!v.visitPose||v.indoor&&!v.visitPose||p.distanceToSquared(target)>6400)continue
-   const q=p.local||p.clone().applyMatrix4(inverse)
-   const f=p.f.clone().transformDirection(inverse)
-   const radius=(v.w||.16)*.5,span=Math.max(0,(v.l||.44)-radius*1.72)
-   const n=Math.max(2,Math.ceil(span/radius)+1)
-   const len=Math.hypot(f.x,f.z)||1,h=(v.l||.44)*.5
-   moving.push({x:q.x,z:q.z,ux:f.x/len,uz:f.z/len,w:radius,h,r:Math.hypot(radius,h),vx:f.x*(v.speed||0),vz:f.z*(v.speed||0)})
-   for(let i=0;i<n;i++){
-    const t=(i/(n-1)-.5)*span
-    bodies.push({x:q.x+t*f.x,z:q.z+t*f.z,r:radius,vx:f.x*(v.speed||0),vz:f.z*(v.speed||0)})
-   }
+  for(const v of d.fleet?.vehicles||[])vehicle(v,false)
+  for(const v of worldVehicles)vehicle(v,true)
+ }
+ // A highway pose can have a .local belonging to the *other* endpoint.
+ // Match the rendered world transform, including both legs of a junction.
+ // Never key physics off the camera frustum. A real car behind us is solid.
+ function vehicle(v,intercity){
+  const p=v.pose||v.visitPose
+  if(!p||v.parked||v.wait>0&&!v.visitPose||p.distanceToSquared(d.c.origin)>6400)return
+  if(intercity&&v.meta?.ids&&!v.meta.ids.some(id=>cache.get(id)?.root.visible))return
+  const q=intercity||!p.local?p.clone().applyMatrix4(inverse):p.local
+  const f=p.f.clone().transformDirection(inverse)
+  const radius=(v.w||.16)*.5,span=Math.max(0,(v.l||.44)-radius*1.72)
+  const n=Math.max(2,Math.ceil(span/radius)+1)
+  const len=Math.hypot(f.x,f.z)||1,h=(v.l||.44)*.5
+  moving.push({kind:'vehicle',x:q.x,z:q.z,ux:f.x/len,uz:f.z/len,w:radius,h,r:Math.hypot(radius,h),vx:f.x*(v.speed||0),vz:f.z*(v.speed||0)})
+  for(let i=0;i<n;i++){
+   const t=(i/(n-1)-.5)*span
+   bodies.push({x:q.x+t*f.x,z:q.z+t*f.z,r:radius,vx:f.x*(v.speed||0),vz:f.z*(v.speed||0)})
   }
  }
  function busy(x,z,r,old){
@@ -31470,11 +31820,11 @@ function streetDistrict(d){
   for(const o of walls){
    if(o.step&&!o.platform||o.gate&&o.gate.open>=.75)continue
    const h=collide(o,x,z,sn,cs,old)
-   if(h){barrier.contact=h;return 'solid'}
+   if(h){h.kind=o.kind||(o.gate?'gate':o.site?'building':'wall');barrier.contact=h;return 'solid'}
   }
   for(const o of terrain.solids(x,z)){
    const h=collide(o,x,z,sn,cs,old)
-   if(h){barrier.contact=h;return 'solid'}
+   if(h){h.kind=o.kind;barrier.contact=h;return 'solid'}
   }
   if(d.pass){
    if(!lining||wingCount!==d.pass.wings?.length){
@@ -31482,12 +31832,12 @@ function streetDistrict(d){
    }
    for(const o of lining){
     const h=collide(o,x,z,sn,cs,old)
-    if(h){barrier.contact=h;return 'solid'}
+    if(h){h.kind='tunnel';barrier.contact=h;return 'solid'}
    }
   }
   for(const o of moving){
    const h=collide(o,x,z,sn,cs,old)
-   if(h){barrier.contact=h;return 'traffic'}
+   if(h){h.kind=o.kind;barrier.contact=h;return 'traffic'}
   }
   if(d.channel||d.lake)for(const t of samples){
    const a=x+t*sn,b=z+t*cs
@@ -32394,9 +32744,9 @@ function natureLayer(){
      if((site.lake||site.channel)&&waterGap(site,x,z,.12)<.187)continue
      const wild=q.natural&&district.terrain.wooded(x,z),f=rng(X,Z,1777+k)
      const variation=.74+.28*Math.sin(x*3.47+z*5.8)*Math.cos(z*4.27)
-     const h=(wild?.014+.022*f:.0068+.0148*f)*variation
+     const h=(wild?.017+.026*f:q.park?.008+.011*f:.0098+.0193*f)*variation
      const tone=arid?0xc5a24f:wild?f<.21?0x7c913c:0x4a7c33:f<.28?0x87a339:f<.7?0x658c37:0x82a349
-     const w=.028+f*.028
+     const w=.036+f*.03
      rotation.setFromAxisAngle(up,6.28*rng(Z,X,k+186))
      matrix.compose(v.set(x,q.y-.00065,z),rotation,scale.set(w,h,w))
      patch.push({x,z,mat:matrix.clone(),tint:new T.Color(tone).multiplyScalar(.86+.21*variation)})
@@ -32431,16 +32781,18 @@ function natureLayer(){
   for(const group of [tile.woodsGroup,tile.buildings,tile.gardens])if(group)for(const mesh of group.children){
    const needle=mesh.geometry===firLeaves,ball=mesh.geometry===sphere
    const garden=group===tile.gardens&&!mesh.userData.soil
-   const bush=garden&&mesh.name==='bush',grass=garden&&mesh.name==='grass'
+   const plant=mesh.userData.plant||mesh.geometry?.userData.species
+   const bush=garden?mesh.name==='bush':!!plant,grass=garden&&mesh.name==='grass'
    if(!mesh.isInstancedMesh||!mesh.instanceColor||!needle&&!ball&&!bush&&!grass&&mesh.geometry!==oakLeaves)continue
    for(let k=0;k<mesh.instanceMatrix.count;k++){
     mesh.getMatrixAt(k,matrix);mesh.getColorAt(k,rgb)
     matrix.decompose(v,rotation,scale)
     const r=Math.max(Math.abs(scale.x),Math.abs(scale.z)),h=Math.abs(scale.y)
     if(bush){
-     const cone=mesh.userData.plant==='juniper'
-     if(!['juniper','rose','bush','sage','oleander'].includes(mesh.userData.plant))continue
-     mark({x:v.x,y:v.y+h*(cone?.87:.626),z:v.z,r:r*.833,h:h*(cone?.823:.607),bush,c:new T.Color(cone?0x437443:mesh.userData.plant==='rose'?0x557638:0x688c37)})
+     const cone=plant==='juniper'
+     if(!['juniper','rose','bush','sage','oleander','spirea','dogwood'].includes(plant))continue
+     const tint=cone?0x397460:plant==='rose'?0x407743:plant==='sage'?0x8fa35a:plant==='spirea'?0x789638:0x548439
+     if(mesh.geometry.userData.shoots)mark({x:v.x,y:v.y,z:v.z,r,h,bush,mesh,slot:k,c:new T.Color(tint)})
     }else if(grass){
      if(mesh.userData.plant==='grass')mark({x:v.x,y:v.y,z:v.z,r,h,grass,c:new T.Color(0x94a944)})
     }else{
@@ -32484,8 +32836,8 @@ function natureLayer(){
    }
   }
   visible.sort((a,b)=>a.d-b.d)
-  const q=oak.geometry.attributes.quadrant
-  for(const {x,y,z,r,h,needle,c,bush,ball,grass} of visible){
+  const q=oak.geometry.attributes.quadrant,stem=new T.Matrix4()
+  for(const {x,y,z,r,h,needle,c,bush,ball,grass,mesh,slot} of visible){
    if(grass){
     if(clumps.count<clumps.instanceMatrix.count){
      rotation.setFromAxisAngle(up,x*17-z*8)
@@ -32496,14 +32848,37 @@ function natureLayer(){
    }
    if(oak.count>=oak.instanceMatrix.count)break
    const phase=x*17-z*29
-   const num=needle?112:bush?37:ball?(r>.119?21:r>.066?13:7):r<.123?19:Math.min(110,Math.round(40+147*r))
-   const quadrant=needle?3:bush||ball&&r<.07?1:Math.sin(phase)>.04?1:2
+   if(bush){
+    // Attach the near leaf fan to a particular joint. Uniform spherical
+    // scatter used to leave foliage outside the low, arched stems.
+    const shoots=mesh.geometry.userData.shoots
+    mesh.getMatrixAt(slot,stem)
+    const e=stem.elements,twist=Math.atan2(e[2],e[0])
+    const limit=Math.min(handheld?14:25,shoots.length)
+    for(let j=0;j<limit&&oak.count<oak.instanceMatrix.count;j++){
+     const [u,b,w,angle,t,s]=shoots[Math.floor(j*shoots.length/limit)]
+     const d=rng(j,71),a=angle+twist+(j%2?1:-1)*(.17+.67*d)
+     const width=r*(.397+.138*d)*s,length=width*(.82+.28*t)
+     rotation.setFromEuler(euler.set(1.29-t*.78+.34*d,1.571-a,(d-.5)*1.41,'YXZ'))
+     matrix.compose(v.set(u,b,w).applyMatrix4(stem),rotation,scale.set(width,length,width))
+     // The stem in the atlas starts at the centre of the lower UV edge.
+     matrix.elements[12]+=matrix.elements[4]*.43
+     matrix.elements[13]+=matrix.elements[5]*.43
+     matrix.elements[14]+=matrix.elements[6]*.43
+     oak.setMatrixAt(oak.count,matrix);q.setXY(oak.count,.5,0)
+     rgb.copy(c).multiplyScalar(.546+t*.26+.278*d+.231*b)
+     oak.setColorAt(oak.count++,rgb)
+    }
+    continue
+   }
+   const num=needle?112:ball?(r>.119?21:r>.066?13:7):r<.123?19:Math.min(110,Math.round(40+147*r))
+   const quadrant=needle?3:ball&&r<.07?1:Math.sin(phase)>.04?1:2
    if(needle&&r>.166)for(let k=0;k<13;k++){
     const a=phase+k*2.4,s=Math.sin(a),f=Math.cos(a),t=.156+k*.048
     const extent=r*(.711-.63*t)
     limb(x,y+t*h,z,extent*f,h*(.024+.061*t),extent*s,.025*r)
    }
-   if(!needle&&!ball&&!bush&&r>.257)for(let i=0;i<6;i++){
+   if(!needle&&!ball&&r>.257)for(let i=0;i<6;i++){
     const a=phase+i*2.4,s=Math.sin(a),f=Math.cos(a)
     const dx=f*r*.397,dz=s*r*.397,dy=h*(.26+.057*(i%4)),sy=y-h*(.872-.073*(i%3))
     limb(x,sy,z,dx,dy,dz,r*.072)
@@ -32515,7 +32890,7 @@ function natureLayer(){
     const radius=r*(needle?(1.-t*.88)*(.756+.272*d):Math.sqrt(1-(t*1.86-.933)**2)*(.861+.188*d))
     const px=x+radius*Math.cos(a),pz=z+radius*Math.sin(a)
     const py=y+h*(needle?.122+t*.915+.046*d:t*1.84-.844)
-    const w=r*(needle?.893-.683*t:ball?1.356:bush?.976:.762)*(.81+.4*d)
+    const w=r*(needle?.893-.683*t:ball?1.356:.762)*(.81+.4*d)
     const len=w*(needle?1.05:.969)
     rotation.setFromEuler(euler.set(needle?2.18+d*.43:1.43-t*1.19+.42*d,1.571-a,(d-.5)*1.91,'YXZ'))
     matrix.compose(v.set(px,py,pz),rotation,scale.set(w,len,w))
@@ -32552,12 +32927,12 @@ function natureLayer(){
      if((site.channel||site.lake)&&waterGap(site,x,z,.12)<.184)continue
      const damp=.68+.43*Math.sin(x*3.82-z*1.5)*Math.cos(z*2.14+x*.67)
      const wild=q.natural&&district.terrain.wooded(x,z)
-     const size=(.015+p*.018)*damp*(arid?.82:wild?1.55:1)
+     const size=(.021+p*.021)*damp*(arid?.84:wild?1.42:1)
      if(size<.011)continue
-     const hue=arid?0xb49753:p>.924?0xac9541:p<.236?0x85a052:p<.62?0x628638:0x789342
+     const hue=arid?0xb49753:p>.957?0xb19c4c:p<.236?0x88a653:p<.62?0x517733:0x689242
      rgb.setHex(hue).multiplyScalar(.68+.29*damp)
      rotation.setFromAxisAngle(up,41*damp+p*16)
-     matrix.compose(v.set(x,q.y-(wild?.0041:.0016),z),rotation,scale.set(.092+p*.027,size,wild?.138:.103))
+     matrix.compose(v.set(x,q.y-(wild?.0041:.0016),z),rotation,scale.set(.054+p*.032,size,wild?.083:.067))
      tuft.push({mat:matrix.clone(),color:rgb.clone()})
     }
    }
@@ -33354,7 +33729,7 @@ const StreetPlay=(()=>{
  const heading=y=>V(Math.sin(y),0,Math.cos(y)),left=y=>V(Math.cos(y),0,-Math.sin(y))
  // A single intent for every entry point, including the city panel, routes
  // and business cards. A rejected request still allows button-free look.
- let wantsMouse=false,lastPointer='',gesture=null,lastX=null,lastY=null
+ let wantsMouse=false,lastPointer='',gesture=null,lastX=null,lastY=null,edgeTurn=0
  let live,hud,enter,map,ctx,look,handle,rig,vehicle,sky,traces,parking
  const msg=(text,t=2)=>{if(live){live.message=text;live.until=live.elapsed+t}}
  const localEye=()=>live?.ready?camera:null
@@ -33491,7 +33866,7 @@ const StreetPlay=(()=>{
   installPair('#driveLeft','#driveRight')
   installPair('#driveBack','#driveForward')
   document.addEventListener('pointerlockchange',()=>{
-   handle=null
+   handle=null;resetEdge()
    if(document.pointerLockElement===look){
     if(!wantsMouse||!live||dlg.open||!$('#roomPanel').hidden)unlock()
    }else if(wantsMouse){
@@ -33499,15 +33874,25 @@ const StreetPlay=(()=>{
     unlock()
    }
   })
+  document.addEventListener('mouseleave',resetEdge)
   document.addEventListener('mousemove',e=>{
    if(!wantsMouse||!live?.ready||live.transition||dlg.open||!$('#roomPanel').hidden)return
    const locked=document.pointerLockElement===look
-   if(!locked&&!look.contains(e.target)){lastX=lastY=null;return}
+   if(!locked&&!hud.contains(e.target)){resetEdge();return}
    // Without pointer lock some browsers report zero or no movementX.
+   const first=lastX==null
    const dx=locked?e.movementX:e.clientX-(lastX??e.clientX)
    const dy=locked?e.movementY:e.clientY-(lastY??e.clientY)
    lastX=locked?null:e.clientX;lastY=locked?null:e.clientY
    if(Number.isFinite(dx+dy))turnLook(dx,dy,.00245)
+   // Embedded browsers can reject pointer lock. At a physical screen edge
+   // no further mousemove events arrive, so keep turning on the game clock.
+   // Stop on the first inward motion, even within the edge band.
+   const edge=Math.min(32,innerWidth*.05)
+   const sign=e.clientX<edge?-1:e.clientX>innerWidth-edge?1:0
+   const amount=sign<0?edge-e.clientX:e.clientX-innerWidth+edge
+   if(locked||!sign||dx*sign<0)edgeTurn=0
+   else if(first||dx*sign>0)edgeTurn=sign*3.1*smooth(0,edge-1,amount)
   })
   look.onpointerdown=e=>{
    if(handle||!live?.ready||document.pointerLockElement===look)return
@@ -33524,28 +33909,20 @@ const StreetPlay=(()=>{
    handle.moved+=Math.hypot(dx,dy);handle.x=e.clientX;handle.y=e.clientY
    turnLook(dx,dy,.008)
   }
-  function turnLook(dx,dy,mult){
-   if(Rooms.active){Rooms.aim(dx*mult,dy*mult);return}
-   if(live.parking)return
-   if(live.driving){
-    const yaw=live.glance-dx*mult
-    if(live.chase){
-     live.glance=delta(0,yaw)
-     live.orbitUntil=live.elapsed+1.5
-    }else live.glance=clamp(yaw,-1.63,1.63)
-    live.seatPitch=clamp(live.seatPitch-dy*mult,-.56,.45)
-   }else{
-    live.player.yaw-=dx*mult;live.player.pitch=clamp(live.player.pitch-dy*mult,-1.18,1.12)
-   }
-  }
   look.onpointerup=look.onpointercancel=look.onlostpointercapture=e=>{
    if(handle?.id!==e.pointerId)return
    const tap=e.type==='pointerup'&&e.pointerType!=='mouse'&&handle.moved<10&&performance.now()-handle.at<320
    handle=null
    // A swipe only aims. Never eject a driver on a stray tap.
-   if(tap&&live?.ready&&!live.driving&&!live.transition&&!$('#walkAct').hidden)action()
+   if(tap&&live?.ready&&!live.transition){
+    if(live.driving){
+     const now=performance.now()
+     if(now-(live.lastTap??-Infinity)<340){centerView();live.lastTap=null}
+     else live.lastTap=now
+    }else if(!$('#walkAct').hidden)action()
+   }
   }
-  const codes=['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','ShiftLeft','ShiftRight','Space','KeyE','KeyF','KeyR','Escape','KeyQ','KeyV','KeyG','KeyL','KeyH','KeyM','KeyB','KeyN','KeyY','Tab']
+  const codes=['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','ShiftLeft','ShiftRight','Space','KeyE','KeyF','KeyR','Escape','KeyQ','KeyV','KeyC','KeyG','KeyL','KeyH','KeyM','KeyB','KeyN','KeyY','Tab']
   const keyboard=e=>{
    if(!live||e.metaKey||e.ctrlKey)return
    if(dlg.open){if(e.type==='keyup')keys.delete(e.code);return}
@@ -33573,13 +33950,36 @@ const StreetPlay=(()=>{
    if(e.code==='KeyG')quality.click()
    if(e.code==='KeyN'&&live?.driving){live.windows=!live.windows;WorldAudio.play('glass')}
    if(e.code==='KeyV')toggleCamera()
+   if(e.code==='KeyC')centerView()
   }
   window.addEventListener('keydown',keyboard,true);window.addEventListener('keyup',keyboard,true)
   window.addEventListener('blur',()=>{if(wantsMouse)unlock();else release()})
   document.addEventListener('visibilitychange',()=>{if(document.hidden)release()})
  }
+ function resetEdge(){lastX=lastY=null;edgeTurn=0}
+ function centerView(){
+  if(!live?.driving||live.transition)return
+  if(live.parking){stopReverse(live);live.manualRear=true}
+  live.glance=live.seatPitch=0
+  live.rearYaw=live.boom=null
+  resetEdge()
+ }
+ function turnLook(dx,dy,mult){
+  if(Rooms.active){Rooms.aim(dx*mult,dy*mult);return}
+  if(live.driving){
+   if(live.parking){
+    // Looking around overrides the reversing aid until the pedal is released.
+    if((Math.abs(dx)+Math.abs(dy))*mult<.004)return
+    stopReverse(live);live.manualRear=true;live.glance=pi
+   }
+   live.glance=delta(0,live.glance-dx*mult)
+   live.seatPitch=clamp(live.seatPitch-dy*mult,-.56,.45)
+  }else{
+   live.player.yaw-=dx*mult;live.player.pitch=clamp(live.player.pitch-dy*mult,-1.18,1.12)
+  }
+ }
  function mouseMode(on){
-  wantsMouse=on;handle=null;lastX=lastY=null
+  wantsMouse=on;handle=null;resetEdge()
   document.body.classList.toggle('mouseHeld',on)
   const hint=$('#mouseHint')
   if(hint)hint.textContent=on?'освободить мышь':'вернуть обзор'
@@ -33619,7 +34019,7 @@ const StreetPlay=(()=>{
  }
  function release(){
   if(live?.measure?.running)live.measure.last=null
-  keys.clear();clearTouches()
+  keys.clear();clearTouches();resetEdge()
   if(live){live.speed=live.forward=live.strafe=0;DrivePhysics.pause(live)}
  }
  function primeRig(){
@@ -33696,7 +34096,7 @@ const StreetPlay=(()=>{
   if(s.shore)s.shore={id:s.id}
   stopReverse(s);release()
   Object.assign(s,slot,{speed:0,steer:0,forward:0,strafe:0,steps:0,glance:0,seatPitch:0,driving:false,
-   chase:false,jump:null,onCar:false,nextRub:0,nextImpact:0,hitFlash:0,damage:MayorDesk.wear,landing:0,transition:null,travel:0,mileage:0,until:0,mapTime:-1,ready:true})
+   chase:false,manualRear:false,lastTap:null,jump:null,onCar:false,nextRub:0,nextImpact:0,hitFlash:0,damage:MayorDesk.wear,landing:0,transition:null,travel:0,mileage:0,until:0,mapTime:-1,ready:true})
   if(s.car&&innerWidth<innerHeight){
    // On narrow screens the nearer bumper takes more space than the far one.
    // Centre the angular extent of the parked car while keeping the same lens.
@@ -33856,14 +34256,14 @@ const StreetPlay=(()=>{
    if(!exit){msg('Нужен свободный край дороги');return}
    s.player=exit
   }
-  s.onCar=false;s.walkY=null;s.glance=s.seatPitch=s.steer=s.speed=s.forward=s.strafe=0;s.chase=false;s.until=0
+  s.onCar=false;s.walkY=null;s.glance=s.seatPitch=s.steer=s.speed=s.forward=s.strafe=0;s.chase=s.manualRear=false;s.lastTap=null;s.until=0;resetEdge()
   DrivePhysics.pause(s);s.rearYaw=null
   WorldAudio.play('cab');s.transition={entering:!s.driving,age:0}
  }
  function refresh(){
   const s=live,drive=s.driving
   map.hidden=$('#walkKeys').hidden=false
-  const hints=drive?[['WS','газ и реверс'],['AD','руль'],['Пробел','тормоз'],['V','камера'],['N','окна']]:[['WASD','идти'],['Shift','бежать'],['Пробел','прыжок'],['B','мэр']]
+  const hints=drive?[['WS','газ и реверс'],['AD','руль'],['Пробел','тормоз'],['V','камера'],['C','прямо'],['N','окна']]:[['WASD','идти'],['Shift','бежать'],['Пробел','прыжок'],['B','мэр']]
   hints.push(['Tab','<span id="mouseHint">'+(wantsMouse?'освободить мышь':'вернуть обзор')+'</span>'])
   $('#walkKeys').innerHTML=hints.map(([k,t])=>'<span><kbd>'+k+'</kbd> '+t+'</span>').join('')
   $('#walkAct').innerHTML='<span class="kb">E · </span>'+(drive?'Выйти':'За руль')
@@ -33878,6 +34278,10 @@ const StreetPlay=(()=>{
   $('#walkSpeed').hidden=$('#walkCam').hidden=!drive
   $('#walkJump').hidden=drive
  }
+ const obstacleName={rock:'Камень',tree:'Дерево',log:'Ствол',lamp:'Фонарь',signal:'Светофор',
+  utility:'Опора',vehicle:'Машина',bench:'Скамья',table:'Стол',gate:'Ворота',building:'Здание',
+  greenhouse:'Теплица',tunnel:'Тоннель',rail:'Ограждение',wall:'Стена',fountain:'Фонтан',post:'Столб',
+  tank:'Резервуар',seat:'Сиденье',swing:'Качели',slide:'Горка',carousel:'Карусель',fence:'Забор',bike:'Велосипед',pot:'Вазон'}
  function contactEvent(s,hit){
   const f=s.chassis,h=f.strike
   if(!h||f.contact?.person||(hit!=='solid'&&hit!=='traffic'))return false
@@ -33899,7 +34303,7 @@ const StreetPlay=(()=>{
   if(changed){
    s.damage=MayorDesk.wear
    s.hitFlash=s.elapsed+.37
-   msg('Удар · '+km+' км/ч · '+(s.damage?'Кузов '+(100-s.damage)+'%':'Проверь кузов'),2.2)
+   msg((obstacleName[f.contact?.kind]||'Удар')+' · '+km+' км/ч · '+(s.damage?'Кузов '+(100-s.damage)+'%':'Проверь кузов'),2.2)
    return true
   }
   return false
@@ -33944,7 +34348,8 @@ const StreetPlay=(()=>{
   const hit=s.chassis.hit
   if(hit&&contactEvent(s,hit))return
   if(hit&&!s.chassis.gliding&&s.until<s.elapsed){
-   const text=hit==='traffic'?'Уступи дорогу':hit==='coast'||hit==='water'?'Здесь вода':hit==='slope'?'Слишком крутой склон':s.chassis.into<0?'Препятствие сзади':'Препятствие впереди'
+   const name=obstacleName[s.chassis.contact?.kind]
+   const text=hit==='traffic'?'Уступи дорогу':name?name+(s.chassis.into<0?' сзади':' впереди'):hit==='coast'||hit==='water'?'Здесь вода':hit==='slope'?'Слишком крутой склон':s.chassis.into<0?'Препятствие сзади':'Препятствие впереди'
    msg(text,1.04)
   }
  }
@@ -33973,8 +34378,7 @@ const StreetPlay=(()=>{
  function toggleCamera(){
   if(!live?.driving||live.transition)return
   live.chase=!live.chase
-  live.orbitUntil=live.seatPitch=live.glance=0
-  live.rearYaw=live.boom=null
+  centerView()
  }
  function stopReverse(s){
   s.parking=false;s.gap=null;s.rearHold=0
@@ -33986,7 +34390,8 @@ const StreetPlay=(()=>{
   // A brake press at positive speed and passive rollback on a slope
   // must not change the view. Stay in the camera briefly at a stop.
   const down=pressed('KeyS','ArrowDown'),manual=pressed('KeyQ')
-  const allowed=c&&s.driving&&!s.transition&&!s.chase&&!manual
+  if(!down)s.manualRear=false
+  const allowed=c&&s.driving&&!s.transition&&!s.chase&&!manual&&!s.manualRear
   const reversing=down&&(s.speed<local(-.065)||s.chassis?.hit&&s.chassis.into<0&&!s.chassis.brake)
   if(reversing||s.parking&&(down||s.speed<local(-.04)))s.rearHold=s.elapsed+.55
   const back=allowed&&(s.parking?s.elapsed<s.rearHold&&s.speed<=0:reversing)
@@ -33995,7 +34400,7 @@ const StreetPlay=(()=>{
    return
   }
   if(!s.parking){
-   s.parking=true;s.glance=s.seatPitch=0
+   s.parking=true;resetEdge();s.lastTap=null
    hud.classList.add('parking');cv.classList.add('seleneRear')
   }
   s.gap=parking.update(s,c,c.steer??s.steer)
@@ -34012,9 +34417,6 @@ const StreetPlay=(()=>{
   s.roof=MountainRoad.shelter(s.d.pass,focus.x,focus.z)
   const blend=s.transition?clamp(s.transition.entering?s.transition.age/1.04:1-s.transition.age/1.04,0,1):+s.driving
   const open=smooth(.10,.45,blend)*(1-smooth(.75,1,blend))
-  if(!handle&&!(s.chase&&s.orbitUntil>s.elapsed&&Math.abs(s.speed)<local(1.7))){
-   s.glance*=Math.exp(-dt*4.5);s.seatPitch*=Math.exp(-dt*4.5)
-  }
   const foot=district.floor(p.x,p.z)
   if(s.onCar)foot.y=deck(s,p.x,p.z,local(.08))??foot.y
   s.walkY=s.walkY==null?foot.y:s.walkY+(foot.y-s.walkY)*(1-Math.exp(-dt*13))
@@ -34044,7 +34446,16 @@ const StreetPlay=(()=>{
    s.lookingBack=s.parking||!!pressed('KeyQ')
    if(blend>0){
     const portrait=1-smooth(.64,1.05,innerWidth/innerHeight)
-    const seat=V(.042+frame.ay*.00034,form.cabin(.158-.003*portrait),-.036+.014*portrait-frame.ax*.00039+frame.shock*.004).multiply(V(form.cross,form.cross,form.body)).applyQuaternion(vehicle.root.quaternion).add(ground)
+    // Lean into the gap between the two headrests when looking aft.
+    // The eye path is continuous across ±π, including in portrait mode.
+    const turn=Math.abs(s.glance),leanBack=smooth(1.2,2.68,turn)
+    // A brief lift over the near seat during the shoulder check. Settle
+    // between the headrests again once facing the rear window.
+    const shoulder=smooth(1.15,2.15,turn)*(1-smooth(2.27,3.05,turn))
+    const seat=V(.042*(1-leanBack)+frame.ay*.00034,
+     form.cabin(.158-.003*portrait+.01*leanBack+.016*shoulder),
+     -.036+.014*portrait-.031*leanBack-.009*shoulder-frame.ax*.00039+frame.shock*.004)
+    seat.multiply(V(form.cross,form.cross,form.body)).applyQuaternion(vehicle.root.quaternion).add(ground)
     const stand=ground.clone().addScaledVector(side,form.w/2+local(.92)).addScaledVector(along,-.084*form.body)
     stand.y+=local(1.53)
     const f=smooth(0,.46,blend),g=smooth(.4,.87,blend)
@@ -34054,7 +34465,7 @@ const StreetPlay=(()=>{
     // The camera already uses radial up. Subtract the local tangent
     // exactly once, keeping the real slope and spring movement.
     const incline=slope-frame.levelPitch
-    pitch+=(-.109+incline*.79+s.seatPitch-pitch)*smooth(.35,.9,blend)-.15*Math.sin(pi*blend)
+    pitch+=(-.109+.103*shoulder+incline*.79+s.seatPitch-pitch)*smooth(.35,.9,blend)-.15*Math.sin(pi*blend)
     const reverse=s.driving&&pressed('KeyQ')
     if(s.parking){
      // Mount the lens inside the bumper outline. Even when pressed
@@ -34066,7 +34477,7 @@ const StreetPlay=(()=>{
     }else if((s.chase||reverse)&&s.driving){
      if(s.rearYaw==null)s.rearYaw=c.yaw
      s.rearYaw+=delta(s.rearYaw,c.yaw)*(1-Math.exp(-dt*6.4))
-     yaw=s.rearYaw+s.glance+(reverse?pi:0)
+     yaw=s.rearYaw+(reverse?pi:s.glance)
      const ray=heading(yaw),length=reverse?1.06+Math.abs(s.speed)*.074:.63+.11*portrait+Math.abs(s.speed)*.064
      let span=length
      for(let a=.27;a<length;a+=.074){
@@ -34353,6 +34764,8 @@ const StreetPlay=(()=>{
    if(!live)return
   }
   if(hud.classList.contains('entering'))hud.classList.remove('entering')
+  if(edgeTurn&&wantsMouse&&!document.pointerLockElement&&!document.hidden&&!s.transition&&!dlg.open&&$('#roomPanel').hidden)
+   turnLook(edgeTurn*Math.min(.075,dt),0,1)
   if(s.shore&&!Rooms.active&&!s.transition&&!dlg.open)ShoreTrip.update(s)
   if(s.hudAt==null||s.elapsed-s.hudAt>.15||s.hudAt>s.elapsed){s.hudAt=s.elapsed;MayorDesk.hud(s)}
   if(Rooms.active){
@@ -43898,54 +44311,73 @@ return best}
 // Trunk caps are buried by the canopy and ground.
 const mobileLeaves=new T.MeshLambertMaterial({flatShading:true})
 const timber=new T.CylinderGeometry(1,1,1,12).rotateZ(pi/2)
-// Broad sediment faces, worn corners and small fractures. A shared mesh
-// and two instance groups replace the smooth grey garden domes.
+// Weathered stone. Each contour has its own shelf and skew. Indexed rings
+// share normals, and the flattened underside sits below the sampled soil.
 function crag(seed){
- const g=new T.IcosahedronGeometry(1,typeof navigator!=='undefined'&&navigator.maxTouchPoints?2:3),p=g.attributes.position
- for(let i=0;i<p.count;i++){
-  const x=p.getX(i),y=p.getY(i),z=p.getZ(i)
-  const wave=Math.sin(5*x+3*y-4*z+seed)+.43*Math.cos(9*z-5*x+4*y)
-  const layer=.638+.146*x-.15*z+.073*seed
-  const cap=Math.min(y,layer)-.034*Math.sin(7*z+seed)*Math.max(0,y)
-  const r=.967+.074*wave+.043*Math.sin(13*y+2.8*z+seed)
-  const u=Math.max(-.883,Math.min(.91,x*r+.145*y)),v=Math.min(.85,z*r-.122*y)
-  p.setXYZ(i,u+.024*wave,Math.max(-.61,cap*r),v)
+ const n=typeof navigator!=='undefined'&&navigator.maxTouchPoints?15:22,p=[],idx=[]
+ const high=seed>1,profile=high?
+  [[-.58,.61],[-.32,.88],[-.05,.98],[.23,.927],[.39,.89],[.62,.73],[.749,.45],[.811,.21]]:
+  [[-.61,.49],[-.36,.85],[-.027,.966],[.124,.991],[.243,.89],[.42,.81],[.575,.672],[.655,.313]]
+ for(let j=0;j<profile.length;j++)for(let i=0;i<n;i++){
+  const [y,width]=profile[j],a=i*2*Math.PI/n+.049*Math.sin(j*2.2+seed),x=Math.cos(a),z=Math.sin(a)
+  const chip=Math.cos(3*a+seed)+.57*Math.sin(5*a+seed)+.31*Math.cos(8*a-.26*j)
+  const pinch=Math.max(0,Math.cos(2*a+seed)*.71+.29*Math.sin(7*a)-.516)
+  const f=width*(.977+.051*chip-.144*pinch+.021*Math.cos(j*4+5*a))
+  const shift=y*(high?.128:-.167)
+  const h=y+.052*Math.sin(2*a+seed+.18*j)*width+f*(x*.093-z*.144)+.021*chip*width
+  p.push(f*x+shift,h,f*z+.044*Math.sin(y*5+seed)-.042*y)
+  if(j){
+   const u=(j-1)*n+i,v=(j-1)*n+(i+1)%n
+   idx.push(u,u+n,v,v,u+n,v+n)
+  }
  }
- // Weld normals across most seams while retaining the cut stone facets.
- g.computeVertexNormals()
- const n=g.attributes.normal,normals=new Map(),V0=V()
- const key=i=>Math.round(p.getX(i)*8192)+'/'+Math.round(p.getY(i)*8192)+'/'+Math.round(p.getZ(i)*8192)
- for(let i=0;i<p.count;i++){
-  const k=key(i)
-  if(!normals.has(k))normals.set(k,V())
-  normals.get(k).add(V0.fromBufferAttribute(n,i))
+ const k=p.length/3
+ p.push(0,-.62,0,high?.09:-.123,high?.828:.673,-.032)
+ for(let i=0;i<n;i++){
+  const j=(i+1)%n
+  idx.push(k,i,j,k+1,k-n+j,k-n+i)
  }
- for(let i=0;i<p.count;i++){
-  V0.fromBufferAttribute(n,i).lerp(normals.get(key(i)).normalize(),.72).normalize()
-  n.setXYZ(i,V0.x,V0.y,V0.z)
- }
- g.userData.crag=true
+ const g=new T.BufferGeometry()
+ g.setAttribute('position',new T.Float32BufferAttribute(p,3))
+ g.setIndex(idx);g.computeVertexNormals();g.userData.crag=true
  return g
 }
 const flint=crag(.36),schist=crag(1.967)
 const stoneFinish=StreetLamps.lit(SurfaceKit.apply(new T.MeshLambertMaterial(),'outcrops',sh=>{
- sh.vertexShader='varying vec3 mineralPt;varying vec2 stoneUp;\n'+sh.vertexShader.replace('#include <begin_vertex>',`
+ const vary='varying vec3 mineralPt,stoneAxis,stoneX,stoneY;\n'
+ sh.vertexShader=vary+sh.vertexShader.replace('#include <begin_vertex>',`
   #include <begin_vertex>
-  mineralPt=(instanceMatrix*vec4(position,1.)).xyz;
-  stoneUp=vec2(position.y,normal.y);`)
- sh.fragmentShader='varying vec3 mineralPt;varying vec2 stoneUp;\n'+sh.fragmentShader.replace('#include <color_fragment>',`
+  // Keep the mineral layers fixed to the rock at all viewing angles.
+  mineralPt=position;
+  mat3 stoneFrame=normalMatrix;
+  #ifdef USE_INSTANCING
+   stoneFrame*=mat3(instanceMatrix);
+   mineralPt.xz+=mod(instanceMatrix[3].xz,8.);
+  #endif
+  stoneAxis=normal;stoneX=normalize(stoneFrame[0]);stoneY=normalize(stoneFrame[1]);
+ `)
+ sh.fragmentShader=vary+sh.fragmentShader.replace('#include <color_fragment>',`
   #include <color_fragment>
-  vec2 seam=vec2(mineralPt.x*.89+mineralPt.z*.67,mineralPt.y*1.67+mineralPt.z*.44-mineralPt.x*.26);
-  vec3 silt=texture2D(filmGrain,seam*1.473).rgb-.5;
-  vec3 grit=texture2D(filmGrain,seam*6.46+silt.r*.114).rgb-.5;
-  float moss=smoothstep(.07,.41,silt.r+.52*grit.g+.13*stoneUp.y-.29*stoneUp.x);
-  float vein=1.-smoothstep(.0,.122,abs(sin(seam.y*39.4+2.91*silt.r+1.18*grit.b)));
-  diffuseColor.rgb*=clamp(.963+.84*silt.g+.67*grit.r+.162*vein,.55,1.41);
-  diffuseColor.rgb*=mix(vec3(1.),vec3(.594,.749,.328),moss*.81);
-  diffuseColor.rgb*=.62+.38*smoothstep(-.107,.341,stoneUp.x);
+  vec3 axis=normalize(stoneAxis);
+  vec3 wt=axis*axis; wt*=wt; wt/=max(.0001,wt.x+wt.y+wt.z);
+  vec3 st=vec3(mineralPt.x,mineralPt.y*.77,mineralPt.z);
+  vec4 bed=texture2D(filmGrain,st.zy*.439)*wt.x+texture2D(filmGrain,st.xz*.439)*wt.y+texture2D(filmGrain,st.xy*.439)*wt.z-.5;
+  vec2 bands=vec2(st.x*.91+st.z*.56,st.y*1.55+st.x*.153-st.z*.186);
+  vec4 chips=texture2D(filmGrain,bands*.91+bed.r*.104)-.5;
+  float crust=smoothstep(.13,.36,bed.r+.38*chips.r+.12*axis.y-.077*st.y);
+  float seam=abs(bed.r+.27*chips.r-.091);
+  float quartz=(1.-smoothstep(.004,.022,seam))*(.23+.63*smoothstep(.04,.21,chips.r));
+  float shelf=smoothstep(.006,.047,abs(sin(bands.y*17.5+bed.r*4.1+chips.r*.94)));
+  vec3 granite=mix(vec3(.765,.831,.869),vec3(1.113,1.016,.927),smoothstep(-.18,.18,bed.r+chips.r*.57));
+  granite*=.969+.97*bed.r+.42*chips.r+.52*bed.g+.413*chips.g+.081*shelf;
+  granite+=vec3(.181,.157,.146)*quartz;
+  granite=mix(granite,vec3(.493,.597,.286)*(.8+bed.a+.76*chips.r),crust*.68);
+  diffuseColor.rgb*=clamp(granite,vec3(.31),vec3(1.56))*(.53+.47*smoothstep(-.031,.393,mineralPt.y));
  `).replace('#include <normal_fragment_maps>',`
   #include <normal_fragment_maps>
-  normal=normalize(normal+vec3(grit.rg,silt.r)*.124);`)
+  vec3 pits=vec3(bed.b*wt.y+bed.a*wt.z,bed.a*(wt.x+wt.z),bed.b*wt.x+bed.a*wt.y);
+  normal=normalize(normal+mat3(stoneX,stoneY,cross(stoneX,stoneY))*(.33*pits+.138*vec3(chips.ba,bed.g)));
+ `)
 }))
 function buildWoods(tile){
 tile.forestTrunks=[];tile.boulders=[];tile.deadwood=[]
@@ -43953,11 +44385,19 @@ const beds=Botany.floorPlan(tile)
 if(tile.woodsGroup){dispose(tile.woodsGroup);tile.woodsGroup=null}
 let wg=group(tile.root);tile.woodsGroup=wg
 const floorY=groundSampler(tile)
-let needles=['#1e5245','#2b6954','#3b7657'],midCones=['#2e6e58','#3d805f','#4c8d64'],tips=['#488a67','#5da074','#72ab74']
+let tips=['#488a67','#5da074','#72ab74']
 let oaks=['#44824d','#5a9652','#366e4c'],hlOaks=['#79b360','#8bc267','#66a158','#d49a47','#e5adc2']
 let flowerCols=['#f5dc6e','#ec9ec2','#f2f6ff','#9cb7f5']
-let cylL=[],stems=[],coneL=[],sphL=[],rockL=[],chips=[],logL=[],broad=[],needled=[],snowPines=[],silver=[]
+let cylL=[],stems=[],understory=[],flowers=[],sphL=[],rockL=[],chips=[],logL=[],broad=[],needled=[],snowPines=[],silver=[]
 let snowTile=!!tile.c.snow,aridTile=(tile.c._arid||0)>.55
+// The conifers here reach 15 m. Ground cover must keep its own scale
+// whether it grows under a young oak or under the tallest spruce.
+function groundCover(x,y,z,turn,leaves,petals){
+ const k=stoneHash(Math.floor(x*41),Math.floor(z*43),23)
+ const radius=StreetUnits.local(.42+.46*k),h=StreetUnits.local((petals?.35:.49)+k*.27)
+ understory.push([x,y,z,radius,h,radius*.862,turn,leaves])
+ if(petals)flowers.push([x,y,z,radius*.69,h*1.115,radius*.611,turn,petals])
+}
 const overflight=tile.c.near.flatMap(n=>n.airspace?[n.airspace.map(p=>localPoint(tile.c,p))]:[])
 for(let [x,y,z,h,j] of tile.pines){
 if(tile.beachGap(x,z)<6+h||!tile.naturalSpace(x,z,h*.41+.08))continue
@@ -43982,20 +44422,20 @@ if(hs2>.694&&tile.naturalSpace(x+.56*h,z-.39*h,.49*h)){
    if(!beds.clear(xx,zz,radius))continue
    const w=radius*1.18
    chips.push([xx,floorY(xx,zz,by)+.16*radius,zz,w,radius,radius*.91,hs*4,snowTile?'#b0bec6':hs>.36?'#83918a':'#968470'])
-   if(w>.057)tile.boulders.push(Botany.ellipse(xx,zz,w*.883,radius*.813,hs*4))}
+   tile.boulders.push(Botany.ellipse(xx,zz,w*.883,radius*.813,hs*4))}
  }}
 if(j<6&&!snowTile&&!aridTile&&hs2<.22&&tile.naturalSpace(x-.48*h,z+.25*h,.31*h)){
 for(let r=0;r<3;r++){
 let bx=x+(-.62+r*.13)*h,bz=z+(.2+.1*(r%2))*h
 const by=floorY(bx,bz,y)
-sphL.push([bx,by+.08*h,bz,.13*h,.12*h,.14*h,0,hlOaks[r]])
-sphL.push([bx,by+.185*h,bz,.046*h,.042*h,.05*h,0,flowerCols[j%4]])}}
+groundCover(bx,by,bz,r+hs*7,hlOaks[r],flowerCols[(j+r)%4])}}
 if(j<6&&hs>.44){
 let xo=x+.46*h,zo=z+.28*h
 if(tile.naturalSpace(xo,zo,h*.28)){
 const yo=floorY(xo,zo,y)
-sphL.push([xo,yo+.119*h,zo,.195*h,.143*h,.195*h,0,snowTile?'#dae8f5':hs>.78?'#67a158':'#3d7651'])
-if(!snowTile&&!aridTile&&hs2>.68)sphL.push([xo+.12*h,yo+.205*h,zo-.08*h,.08*h,.06*h,.08*h,0,flowerCols[(j+Math.floor(hs*10))%4]])}}
+if(snowTile)sphL.push([xo,yo+.089*h,zo,.198*h,.121*h,.173*h,0,'#dae8f5'])
+else groundCover(xo,yo,zo,hs*6,aridTile?'#adad68':hs>.78?'#75aa47':'#437848',
+ !aridTile&&hs2>.68?flowerCols[(j+Math.floor(hs*10))%4]:null)}}
 tile.forestTrunks.push({x,z,r:(snowTile?.055:.031)*h})
 if(snowTile){
  const slim=hs<.22,scale=h*(slim?.953:.862+.22*hs2)
@@ -44010,14 +44450,15 @@ if(j>=3&&j<=5||j===8){
  broad.push([x,y+h*(slim?.77:.59),z,r,h*(slim?.59:j===8?.25:.41),r,hs*6,j===8?'#96a64f':hlOaks[j-3]])
  sphL.push([x,y+.54*h,z,r*.72,h*.29,r*.72,hs*6,oaks[j%3]])
 }else{
- needled.push([x,y+.12*h,z,.38*h,h,.38*h,hs*6,j>=6?'#aabfb0':tips[j%3]])
+ // Narrow spires on some stems, deeper skirts on the older trees.
+ const rw=.298+.141*hs2,foot=.079+.127*hs
+ needled.push([x,y+foot*h,z,rw*h,h*(1.11-foot),rw*h*(.90+.145*hs),hs*6,j>=6?'#aabfb0':tips[j%3]])
 }
 if(!snowTile&&!aridTile&&hs<.24){
 let fx=x-.32*h,fz=z+.29*h
 if(tile.naturalSpace(fx,fz,.18)){
 const fy=floorY(fx,fz,y)
-sphL.push([fx,fy+.07*h,fz,.16*h,.08*h,.16*h,0,'#4f8c54'])
-sphL.push([fx,fy+.12*h,fz,.07*h,.05*h,.07*h,0,flowerCols[j%4]])}}}
+groundCover(fx,fy,fz,hs*7,'#57965e',flowerCols[j%4])}}}
 for(let [x,y,z,r] of tile.rocks){
 if(!tile.naturalSpace(x,z,r))continue
 const hs=stoneHash(Math.floor(x*11),Math.floor(z*11),19)
@@ -44031,9 +44472,9 @@ if(hs>.45&&tile.naturalSpace(x+r*.72,z+r*.42,r*.58))
  stone(x+r*.72,z+r*.42,r*.58,r*.457,r*.49,x+1,'#969188',y)
 }
 let _m=new T.Matrix4(),_q=new T.Quaternion(),_p=new T.Vector3(),_s=new T.Vector3(),_c=new T.Color(),_y=new T.Vector3(0,1,0)
-for(let [geo,arr] of [[Botany.bole,stems],[cyl,cylL],[cone,coneL],[sphere,sphL],[flint,rockL],[schist,chips],[timber,logL],[oakLeaves,broad],[firLeaves,needled],...(snowTile?[[SnowWorld.forestModel(),snowPines],[SnowWorld.forestModel(true),silver]]:[])]){
+for(let [geo,arr] of [[Botany.bole,stems],[cyl,cylL],[gardenShape('woodruff'),understory],[gardenShape('wildflower'),flowers],[sphere,sphL],[flint,rockL],[schist,chips],[timber,logL],[oakLeaves,broad],[firLeaves,needled],...(snowTile?[[SnowWorld.forestModel(),snowPines],[SnowWorld.forestModel(true),silver]]:[])]){
 if(!arr.length)continue
-let im=new T.InstancedMesh(geo,geo.userData.crag?stoneFinish:geo.attributes.color?foliageMat:handheld?mobileLeaves:woodMat,arr.length);im.castShadow=!!geo.userData.crag;im.receiveShadow=true
+let im=new T.InstancedMesh(geo,geo.userData.crag?stoneFinish:geo.userData.species?gardenMat:geo.attributes.color?foliageMat:handheld?mobileLeaves:woodMat,arr.length);im.castShadow=!!geo.userData.crag;im.receiveShadow=true
 for(let i=0;i<arr.length;i++){
 let a=arr[i];_p.set(a[0],a[1],a[2]);_s.set(a[3],a[4],a[5])
 if(a[6])_q.setFromAxisAngle(_y,a[6]);else _q.identity()
@@ -44659,15 +45100,15 @@ function mountainRange(){
  const r=lines(scene,L,0x50bbd7,.86)
  return z=>{r.visible=z>2.55&&z<56;r.material.opacity=smooth(2.55,4.3,z)*(1-smooth(25,56,z))}}
 function groundDetail(mat,winter=false,district=null){
-mat.customProgramCacheKey=()=>'selene_ground_v15'
+mat.customProgramCacheKey=()=>'selene_ground_v16'
 mat.onBeforeCompile=sh=>{
 SnowWorld.boundary(sh,district,winter)
 StreetAtlas.bind(sh)
 sh.uniforms.stoneMap={value:SurfaceKit.texture()};sh.uniforms.grassTex={value:pastureMap};sh.uniforms.crags={value:cragMap};sh.uniforms.solarRay={value:solarRay}
-sh.uniforms.aggregateMap={value:SurfaceKit.paving()}
+sh.uniforms.aggregateMap={value:SurfaceKit.paving()};sh.uniforms.pondTime=tide
 Climate.bind(sh);Object.assign(sh.uniforms,SurfaceKit.envUniforms)
 sh.vertexShader='attribute vec3 street;varying vec3 groundEast,groundSouth;varying vec2 roadPoint;varying vec3 roadUV;varying vec3 wPos;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\ngroundEast=normalize(normalMatrix[0]);groundSouth=normalize(normalMatrix[2]);roadPoint=position.xz;roadUV=street;wPos=(modelMatrix*vec4(position,1.)).xyz/length(modelMatrix[0].xyz);')
-sh.fragmentShader=Climate.wetLibrary+SurfaceKit.envCode+'uniform sampler2D aggregateMap;varying vec3 groundEast,groundSouth;varying vec2 roadPoint;varying vec3 roadUV;varying vec3 wPos;uniform sampler2D crags,grassTex,stoneMap;uniform vec3 solarRay;\n'+sh.fragmentShader.replace('#include <color_fragment>',`
+sh.fragmentShader=Climate.wetLibrary+SurfaceKit.envCode+'uniform float pondTime;uniform sampler2D aggregateMap;varying vec3 groundEast,groundSouth;varying vec2 roadPoint;varying vec3 roadUV;varying vec3 wPos;uniform sampler2D crags,grassTex,stoneMap;uniform vec3 solarRay;\n'+sh.fragmentShader.replace('#include <color_fragment>',`
 #include <color_fragment>
 vec3 upD=normalize(wPos);
 vec3 bw=pow(abs(upD),vec3(4.));
@@ -44686,7 +45127,19 @@ float fine=1.-smoothstep(.007,.044,max(fwidth(roadPoint.x),fwidth(roadPoint.y)))
 float paintMask=smoothstep(.46,.76,diffuseColor.r)*smoothstep(.47,.76,diffuseColor.g);
 float polish=0.;
 vec2 roughSlope=.103*aggregate.ba;
-if(kind>.5){
+if(kind>6.5){
+ // A shallow bed, still deeper water and wind ripples use the same
+ // filtered stone textures as the street. Ice keeps a quiet surface.
+ float shore=smoothstep(.73,1.,roadUV.x+.131*weathering.r+.034*aggregate.b);
+ float wave=sin(21.*roadPoint.x+33.*roadPoint.y+1.63*pondTime+weathering.g*9.)
+           +sin(36.*roadPoint.x-52.*roadPoint.y+pondTime+aggregate.b*3.);
+ float wind=(1.-shore)*(1.-roadUV.y)*fine;
+ vec3 bed=mix(vec3(.014,.135,.153),vec3(.084,.286,.235),smoothstep(.18,.91,roadUV.x+.218*weathering.r));
+ vec3 shallows=mix(bed,vec3(.19,.176,.084)+.23*aggregate.rrr,shore);
+ diffuseColor.rgb=mix(shallows,diffuseColor.rgb,roadUV.y)*(.977+.23*weathering.g+.052*wave*wind);
+ roughSlope=.027*aggregate.ba+.071*wind*vec2(wave,weathering.r*1.6);
+ polish=(1.-.74*shore)*(.88-.3*roadUV.y);
+}else if(kind>.5){
  vec4 concrete=texture2D(aggregateMap,roadPoint*7.29)-.5;
  vec2 uv=roadUV.xy;
  float footprint=max(fwidth(uv.x),fwidth(uv.y));
@@ -44734,7 +45187,7 @@ if(kind>.5){
 }else if(paintMask>.01){
  diffuseColor.rgb*=1.-paintMask*(.088+.127*weathering.r+.13*aggregate.r+.211*aggregate.g+fine*.127*smoothstep(.13,.33,aggregate.g));
 }
-float skyExposure=1.;
+float skyExposure=kind>6.5?0.:1.;
 ${Climate.film}
 float snowMix=snowCover(roadPoint)*skyExposure;
 if(snowMix>.001){
@@ -47169,7 +47622,7 @@ function dispose(o){o.removeFromParent();o.traverse(m=>{if(m.isInstancedMesh)m.d
 const gardenShapes=new Map()
 function gardenShape(kind){
  if(gardenShapes.has(kind))return gardenShapes.get(kind)
- const pos=[],rgb=[]
+ const pos=[],rgb=[],shoots=[]
  let seq=0
  const roll=()=>stoneHash(++seq,18,32)
  function face(a,b,c,col,light=1){
@@ -47178,15 +47631,20 @@ function gardenShape(kind){
   for(let i=0;i<3;i++)rgb.push(tint.r,tint.g,tint.b)
  }
  function mound(x,y,z,r,h,col){
-  const ring=[]
-  for(let i=0;i<6;i++){
-   const a=i*tau/6,t=r*(.82+.18*roll())
-   ring.push([x+t*Math.cos(a),y+h*(.38+.23*roll()),z+t*Math.sin(a)])
+  // Two rings and a recessed base keep berries, flower centres and snow
+  // caps rounded when seen from underneath or at eye level.
+  const n=handheld?5:7,a=[],b=[]
+  for(let i=0;i<n;i++){
+   const t=i*tau/n,w=r*(.884+.116*roll())
+   a.push([x+w*Math.cos(t),y+h*.32,z+w*Math.sin(t)])
+   b.push([x+w*.814*Math.cos(t),y+h*(.712+.092*roll()),z+w*.814*Math.sin(t)])
   }
-  for(let i=0;i<6;i++){
-   const a=ring[i],b=ring[(i+1)%6]
-   face(a,b,[x,y+h,z],col,.92+.23*roll())
-   face(b,a,[x,y,z],col,.54+.15*roll())
+  for(let i=0;i<n;i++){
+   const j=(i+1)%n
+   face(a[i],a[j],[x,y,z],col,.56)
+   face(a[i],b[i],a[j],col,.736)
+   face(a[j],b[i],b[j],col,.93)
+   face(b[j],b[i],[x,y+h,z],col,1.16)
   }
  }
  function leaf(x,y,z,a,w,h,d,col){
@@ -47196,7 +47654,7 @@ function gardenShape(kind){
   face([x,y,z],l,r,col,.65)
   face(r,l,[x+dx*d,y+h,z+dz*d],col,1.16)
  }
- if(Botany.cultivar(kind,face,mound,leaf,roll)){/* supplied by the regional nursery */}else if(kind==='palm'){
+ if(Botany.cultivar(kind,face,mound,leaf,roll,shoots)){/* supplied by the regional nursery */}else if(kind==='palm'){
   // A central rib and two combs of separate, folded leaflets on each frond.
   const n=handheld?13:17,teeth=handheld?4:6
   for(let i=0;i<n;i++){
@@ -47279,51 +47737,22 @@ function gardenShape(kind){
    leaf(x,0,z,a,.054,h,.53*(1-t)+.12,i%3?'#adaa4d':'#e0b44e')
    if(i%6===1)mound(x+(.53*(1-t)+.12)*Math.cos(a),h-.07,z+(.53*(1-t)+.12)*Math.sin(a),.052,.21,'#ecc87d')
   }
- }else if(kind==='sage'||kind==='oleander'){
-  const bloom=kind==='oleander'
-  for(let i=0;i<8;i++){
-   const a=i*2.4,x=i?.48*Math.cos(a):0,z=i?.48*Math.sin(a):0,h=i?.36+.52*roll():.99
-   mound(x,-.065,z,.49,h,bloom?'#436630':'#60723b')
-   for(let j=0;j<(handheld?5:9);j++)leaf(x,h*.38,z,a+j*2.4,.131,.22+h*.42*roll(),.28+.16*roll(),bloom?(j%2?'#618634':'#8fac41'):(j%2?'#80954a':'#b5bc68'))
-   if(bloom&&i%3!==2)for(let j=0;j<3;j++)mound(x+.116*Math.cos(j*2.1),h-.09+.076*j,z+.116*Math.sin(j*2.1),.124,.17,j%2?'#ffb796':'#ef6854')
-  }
- }else if(kind==='juniper'){
-  for(let i=0;i<7;i++){
-   const a=i*2.4,x=i?.49*Math.sin(a):0,z=i?.49*Math.cos(a):0
-   const h=i?.78+.53*roll():1.68
-   mound(x,-.1,z,.395,h,'#376b54')
-   for(let j=0;j<7;j++)leaf(x,h*.38,z,a+j*.93,.12,h*(.35+.3*roll()),.32,j%2?'#689b5c':'#80ac65')
-  }
- }else if(kind==='rose'){
-  for(let i=0;i<9;i++){
-   const a=i*2.4,x=.57*Math.cos(a),z=.57*Math.sin(a),h=.57+.39*roll()
-   mound(x,-.1,z,.36,h,i%2?'#537c2d':'#3b6c37')
-   for(let j=0;j<4;j++)leaf(x,h*.47,z,j*1.6,.128,.31,.29,'#80a639')
-   if(i%3)mound(x,h-.14,z,.145,.22,i%2?'#f8a6a6':'#ec626f')
-  }
-  mound(0,-.08,0,.54,1.08,'#588430')
- }else if(kind==='bush'){
-  mound(0,-.08,0,.81,1.15,'#34561b')
-  for(let i=0;i<39;i++){
-   const a=i*2.4,t=i/39,h=.32+1.05*t,r=.64*Math.sqrt(1-t),x=r*Math.cos(a),z=r*Math.sin(a)
-   const dx=Math.cos(a),dz=Math.sin(a),w=.15+.085*roll()
-   const point=(s,b,y)=>[x+dx*s-dz*b,h+y,z+dz*s+dx*b]
-   const base=point(-.28,0,-.15),tip=point(.29,0,.04),mid=point(0,0,.12)
-   const col=['#355920','#507823','#81a633','#acc841'][Math.floor(t*4)]
-   for(const side of [-1,1]){
-    const l=point(-.04,w*side,0),u=point(.15,w*.78*side,.02)
-    face(base,l,mid,col,.85);face(mid,l,u,col);face(mid,u,tip,col,1.13)
-   }
-  }
  }else{
-  const grass=kind==='grass'
-  for(let i=0;i<(grass?(handheld?24:48):19);i++){
-   const a=i*2.4,t=.56*Math.sqrt(roll())
-   leaf(Math.cos(a)*t,0,Math.sin(a)*t,a,grass?.028:.045,.35+.62*roll(),.20+.34*roll(),['#97ac48','#c3b95c','#739530','#587d31'][i%4])
+  for(let i=0;i<17;i++){
+   const a=i*2.4,t=.42*Math.sqrt(roll())
+   leaf(Math.cos(a)*t,-.03,Math.sin(a)*t,a,.063,.19+.33*roll(),.29+.179*roll(),['#699143','#89a749','#578332','#4d7528'][i%4])
   }
-  if(!grass)for(let i=0;i<(kind==='lilac'?10:6);i++){
+  for(let i=0;i<(kind==='lilac'?10:6);i++){
    const a=i*2.4,x=.56*Math.cos(a)*Math.sqrt(i/(kind==='lilac'?13:5)),z=.56*Math.sin(a)*Math.sqrt(i/(kind==='lilac'?13:5)),h=(kind==='lilac'?1:.64)+roll()*.42
-   face([x-.031,0,z],[x+.031,0,z],[x,h,z],'#577432')
+   const base=[x*.63,-.03,z*.63],mid=[x*.8,h*.57,z*.86]
+   const off=(v,k)=>[v[0]+.018*Math.cos(k),v[1],v[2]+.018*Math.sin(k)]
+   for(let j=0;j<2;j++){
+    const u=a+1.57*j
+    face(off(base,u),off(base,u+pi),off(mid,u),'#406632')
+    face(off(mid,u+pi),off(mid,u),off(base,u+pi),'#557932')
+    face(off(mid,u),off(mid,u+pi),[x,h,z],'#63933b')
+   }
+   leaf(...mid,a,.055,.146,.117,'#739349')
    if(kind==='lilac'){
     for(let j=0;j<(handheld?4:7);j++){
      const b=j*2.4+i,r=.071-j*.006,dx=Math.cos(b),dz=Math.sin(b),v=h-.13+j*(handheld?.091:.055)
@@ -47334,10 +47763,11 @@ function gardenShape(kind){
    }else{
     for(let j=0;j<6;j++){
      const b=j*tau/6,dx=Math.cos(b),dz=Math.sin(b)
-     const tip=[x+.205*dx,h+.048,z+.205*dz]
-     const l=[x+.135*dx-.065*dz,h+.03,z+.135*dz+.065*dx],r=[x+.135*dx+.065*dz,h+.03,z+.135*dz-.065*dx]
+     const tip=[x+.173*dx,h+.048+.042*roll(),z+.173*dz]
+     const w=kind==='poppy'?.108:.066
+     const l=[x+.117*dx-w*dz,h+.024,z+.117*dz+w*dx],r=[x+.117*dx+w*dz,h+.024,z+.117*dz-w*dx]
      const petal=kind==='poppy'?'#ff5635':kind==='cornflower'?'#7788f5':kind==='daisy'?'#fffae2':'#ffbc0a'
-     face([x,h,z],l,r,petal);face(r,l,tip,petal)
+     face([x,h,z],l,r,petal,.825);face(r,l,tip,petal,1.214)
     }
     mound(x,h-.014,z,.073,.085,kind==='poppy'?'#492320':'#ed8c18')
    }
@@ -47346,6 +47776,7 @@ function gardenShape(kind){
  const g=new T.BufferGeometry()
  g.setAttribute('position',new T.Float32BufferAttribute(pos,3))
  g.setAttribute('color',new T.Float32BufferAttribute(rgb,3));g.computeVertexNormals()
+ if(shoots.length)g.userData.shoots=shoots
  g.userData.species=kind;gardenShapes.set(kind,g);return g
 }
 const soilGeo=new T.PlaneGeometry(2,2).rotateX(-Math.PI/2)
@@ -47386,7 +47817,7 @@ function* gardenSteps(d){
  const batches=new Map(),placed=[],matrix=new T.Matrix4(),scaleV=V(),rotation=new T.Quaternion()
  function plant(kind,x,z,r,angle,tone,source=kind){
   if(d.banks&&Object.values(d.banks).some(q=>Math.hypot(q.p.x-x,q.p.z-z)<2.02+r))return
-  if(kind==='rose'||kind==='juniper')source='bush'
+  if(kind==='rose'||kind==='juniper'||kind==='spirea'||kind==='dogwood')source='bush'
   if(snow&&kind!=='soil'&&source!=='bank'){
    if(source==='bush')kind=tone<.39?'rowan':'juniperSnow'
    else if(kind!=='stone')return
@@ -47396,7 +47827,6 @@ function* gardenSteps(d){
    else if(!watered&&kind!=='stone')kind=tone<.09?'stone':tone<.55?'straw':tone<.74?'gold':tone<.88?'grass':'poppy'
   }
   if(kind!=='soil'&&kind!=='stone'&&source==='bush')r=Math.min(r,StreetUnits.local((kind==='heliconia'?1.17:.784)+tone*.303))
-  if(kind==='stone')stones.push({x,z,r:r*.91,short:r*.708,sn:Math.sin(angle),cs:Math.cos(angle)})
   if(kind!=='soil'&&kind!=='stone'&&source==='bush')shrubs.push({x,z,r})
   if(dry&&kind==='soil')r*=1.08
   const span=step*((dry||snow||coast||handheld)?9:7)
@@ -47405,12 +47835,16 @@ function* gardenSteps(d){
   if(!batches.has(key))batches.set(key,{kind,source,batch:[]})
   const y=surface(V(x,0,z),kind==='soil'?.007:.0035).y
   rotation.setFromAxisAngle(up,angle)
-  const meadow=['lilac','daisy','poppy','cornflower','gold','grass','straw','bells','fern','lavender','rudbeckia'].includes(kind)
+  const meadow=['lilac','daisy','poppy','cornflower','gold','grass','sedge','straw','bells','fern','lavender','rudbeckia'].includes(kind)
   const height=meadow?Math.min(r,StreetUnits.local(kind==='lilac'?.435:kind==='grass'?.388:.61)):r
   const width=meadow?Math.min(r,StreetUnits.local(kind==='fern'?.798:.516)):r
   const rock=kind==='stone'
-  matrix.compose(V(x,y,z),rotation,scaleV.set(width,height*(rock?.51+.273*tone:.86+.25*tone),width*(rock?.758:1)))
-  batches.get(key).batch.push([matrix.clone(),rock?new T.Color(tone>.54?'#afa28d':'#878b83'):new T.Color().setRGB(.8+.34*tone,.84+.24*tone,.71+.4*tone)])
+  const habit=source==='bush'&&kind!=='soil'&&!rock
+  const variety=habit?stoneHash(Math.floor(211*x),Math.floor(193*z),31):.5
+  const stretch=habit?.721+.612*variety:1
+  matrix.compose(V(x,y,z),rotation,scaleV.set(width,height*(rock?.51+.273*tone:.86+.25*tone)*stretch,width*(rock?.758:habit?1.127-variety*.364:1)))
+  if(rock)stones.push(Botany.rockFoot(matrix))
+  batches.get(key).batch.push([matrix.clone(),rock?new T.Color(tone>.54?'#afa28d':'#878b83'):new T.Color().setRGB(.758+.34*tone+.115*variety,.792+.224*tone+.095*variety,.661+.467*tone+.194*(1-variety))])
   if(kind!=='soil'){
    placed.push([x,z,r])
    plant('soil',x,z,width*(source==='bush'?1.15:1.19),angle,tone,source)
@@ -47447,7 +47881,7 @@ function* gardenSteps(d){
    }
    return true
   }
-  const flowers=['daisy','gold','lilac','poppy','cornflower','fern','bells','lavender','rudbeckia']
+  const flowers=['daisy','gold','lilac','poppy','cornflower','fern','bells','lavender','rudbeckia','sedge']
   const palette=Math.floor(stoneHash(i,d.c.i,81)*flowers.length)
   const spots=[]
   for(let j=0;j<(snow?fringe?8:28:fringe?34:k?175:82);j++){
@@ -47465,7 +47899,10 @@ function* gardenSteps(d){
     if(!fits(x,z,r))continue
     let kind='grass'
     if(snow&&!bush)continue
-    if(bush){kind=['bush','juniper','bush','rose'][(i+bushes++)%4]}
+    if(bush){
+     const dice=stoneHash(i,d.c.i,313+bushes++)
+     kind=dice<.26?'bush':dice<.46?'juniper':dice<.649?'rose':dice<.82?'spirea':'dogwood'
+    }
     else if(size>.09&&(blooms<2||rand()<.63))kind=flowers[(palette+(blooms++%2))%flowers.length]
     else if(rand()<.075)kind='stone'
     plant(kind,x,z,r,rand()*tau,rand())
@@ -47573,6 +48010,29 @@ function trafficLightMaterial(){
    }`
  })
 }
+// A stop line remains attached to its traffic phase. Fit the mast on the
+// verge of the surveyed carriageway, including tight turns and rural tails.
+function signalFoot(tile,origin,dir,h,stop){
+ const shoulder=V(dir.z,0,-dir.x),base=origin.clone().addScaledVector(dir,stop-.065)
+   .addScaledVector(shoulder,h+tile.step*(walkRatio-.006))
+ function clear(p){
+  const on=(a,b,w)=>segPointDist(a.x,a.z,b.x,b.z,p.x,p.z)<w+.043
+  for(const {a,b,half} of tile.footways?.segments||[])if(on(a,b,half))return false
+  for(const path of tile.turns.values())if(path)for(let i=1;i<path.length;i++)
+   if(on(path[i-1],path[i],roadHalf(tile.step,path[i].roadLevel||3)))return false
+  for(const path of tile.exits)if(path)for(let i=1;i<path.length;i++)
+   if(on(path[i-1],path[i],roadHalf(tile.step,2)))return false
+  return true
+ }
+ if(clear(base))return base
+ for(const shift of [0,.105,-.105,.21,-.21,.36,-.36,.52,.71,.94,1.22])
+  for(const side of [0,.07,-.071,.15,.24,.34]){
+   const p=base.clone().addScaledVector(dir,shift).addScaledVector(shoulder,side)
+   if(clear(p)&&!tile.onGrounds(p.x,p.z,.046)&&shoreClear(tile,p.x,p.z,.03)&&
+      !tile.signalLamps.some(o=>o.base.distanceToSquared(p)<.01))return p
+  }
+ return base
+}
 const signalScale=StreetUnits.signal
 function signalPost(post){
  post.scale.setScalar(signalScale)
@@ -47621,7 +48081,7 @@ tile.signalLamps=[]
 if(streaming)yield* pauseModels()
 for(const ctl of new Set(tile.controls.values()))for(const head of ctl.heads){
  const {dir,h,stop}=head
- const q=ctl.v.clone().addScaledVector(dir,stop-.065).addScaledVector(V(dir.z,0,-dir.x),h+step*(walkRatio-.006))
+ const q=signalFoot(tile,ctl.v,dir,h,stop)
  const base=surface(q,StreetGrade.walk-.001+deckLift(tile,q.x,q.z)),post=group(m,...base.toArray())
  post.rotation.y=Math.atan2(dir.x,dir.z)
  signalPost(post)
@@ -47687,7 +48147,7 @@ if(!parcel.front&&!town.zones?.[i]&&i>62&&stoneHash(tile.c.i,i,98)<.109&&tile.na
  const fallen=group(p);fallen.rotation.y=6*stoneHash(tile.c.i,i,33)
  const girth=.76+.4*stoneHash(i,tile.c.i,3)
  fallen.scale.set(.62+.52*stoneHash(i,tile.c.i,73),girth,girth)
- const yaw=p.rotation.y+fallen.rotation.y,co=Math.cos(yaw),si=Math.sin(yaw)
+ const yaw=p.rotation.y+fallen.rotation.y
  const bark=stoneHash(i,tile.c.i,42)<.45&&!tile.c.snow&&!Botany.collides(tile.deadwood,v.x,v.z,size*.61)&&
   !tile.forestTrunks.some(t=>(t.x-v.x)**2+(t.z-v.z)**2<(size*.56+t.r)**2)
  if(bark){
@@ -47702,10 +48162,8 @@ if(!parcel.front&&!town.zones?.[i]&&i>62&&stoneHash(tile.c.i,i,98)<.109&&tile.na
  }
  for(let j=0;j<3;j++){
   const w=.08+.095*stoneHash(i,j,91)
-  const x=j*.21-.18,z=.22+.12*(j%2),u=x*size*fallen.scale.x,b=z*size*girth
+  const x=j*.21-.18,z=.22+.12*(j%2)
   shape(fallen,['#8d8874','#a7a28a','#777e68'][j],x,.009,z,w,w*.79,w*.76,j===1?flint:schist)
-  const W=.91*w*size*fallen.scale.x,H=w*.69*size*girth
-  if(Math.max(W,H)>.046)tile.gardenStones.push(Botany.ellipse(v.x+u*co+b*si,v.z-u*si+b*co,Math.max(W,H),Math.min(W,H),yaw+(H>W?pi/2:0)))
  }
  // Reserve this parcel for its grounded stones and log.
  continue
@@ -47776,11 +48234,11 @@ tile.blockBounds=tile.portBounds=null
 MotorAccess.build(tile,m)
 waterfront(tile,town,m);if(tile.c.snow)SnowWorld.roadside(tile,m)
 if(streaming)yield* pauseModels()
-batch(m)
+batch(m,tile)
 if(streaming)yield* pauseModels()
 // Retain the static sets before attaching moving doors, lamps and industry.
 tile.staticScenery=m.children.filter(m=>m.isInstancedMesh)
-if(town.fields)cropRows(tile,town,m);if(tile.popGroup)batch(tile.popGroup);for(const [root,g] of shutters)root.add(g)
+if(town.fields)cropRows(tile,town,m);if(tile.popGroup)batch(tile.popGroup,tile);for(const [root,g] of shutters)root.add(g)
 Parkland.finish(tile,m)
 if(streaming)yield* pauseModels()
 Industry.finish(tile,m,tile.popGroup)
@@ -49327,17 +49785,44 @@ const carPaint=['#b72d21','#d1983a','#136c73','#3569ac','#f3eee1','#86233a','#25
 // A multiple of four keeps the resting radius exact on both axes.
 const trafficTyre=new T.CylinderGeometry(1,1,1,20)
 const passengerBatches=new Map(),passengerPoint=V()
-function makePassenger(name,detailed=false,inside=detailed){
- const tyre=detailed?new T.CylinderGeometry(1,1,1,handheld?28:44):trafficTyre
- const model=new T.Group()
- const compact=name==='A',suv=name==='C',sedan=name==='B'
- const paint=compact?'#ee6241':suv?'#2a918b':'#5488cb',trim='#202c3b',rim='#cbd3d9',tire='#171e2b'
- const W=suv?.071:.067,L=compact?.123:suv?.145:.144,r=suv?.031:.026,H=suv?.084:compact?.074:.063
- function box(c,x,y,z,w,h,l){return shape(model,c,x,y,z,w,h,l)}
- // Keep silhouette and axle dimensions identical across the two mesh levels.
- // Near the camera, quarter-circle shoulders replace the flat chamfers.
+// Swept, tapered spokes. Radius, lateral pitch and dish are fractions of
+// the rolling radius. Keep each casting indexed in the existing wheel batch.
+function castSpokes(side,radius,count,branch){
+ const verts=[],faces=[]
+ const ring=[[-.78,0],[.78,0],[1,-.014],[1,-.06],[-1,-.06],[-1,-.014]]
+ for(let i=0;i<count;i++){
+  const start=verts.length/3
+  for(const [r,angle,w,rise] of [[.196,0,.071,0],[.303,.049,.067,.009],[.51,.169,.049,.018],[.652,.238,.061,-.005]]){
+   const a=i*2*Math.PI/count+branch*angle*5/count,c=Math.cos(a),s=Math.sin(a)
+   for(const [u,depth] of ring)verts.push(radius*side*(rise+depth),radius*(s*r+c*w*u),radius*(c*r-s*w*u))
+  }
+  for(let j=0;j<3;j++)for(let k=0;k<6;k++){
+   const a=start+j*6+k,b=start+j*6+(k+1)%6
+   if(side>0)faces.push(a,b,a+6,b,b+6,a+6)
+   else faces.push(a,a+6,b,b,a+6,b+6)
+  }
+ }
+ const g=new T.BufferGeometry()
+ g.setAttribute('position',new T.Float32BufferAttribute(verts,3));g.setIndex(faces);g.computeVertexNormals()
+ return g
+}
+function makePassenger(name,detailed=false,inside=detailed,taxi=false){
+ const model=new T.Group(),compact=name==='A',suv=name==='C',sedan=name==='B'
+ const paint=taxi?'#010203':compact?'#ee6241':suv?'#2a918b':'#5488cb',cap=taxi?'#040506':'#fff1c8'
+ const trim='#202c3b',ink='#101c26',rim='#cbd3d9',tire='#171e2b',steel='#718692',gold='#ffb92c'
+ const W=suv?.071:.067,L=compact?.123:suv?.145:taxi?.15:.144,r=suv?.031:.026,H=suv?.084:compact?.074:.063
+ const tyre=detailed?new T.CylinderGeometry(1,1,1,handheld?24:36):trafficTyre
+ const roof=H+(sedan?.042:.052),rear=compact?-L+.012:suv?-L+.014:-.109,front=sedan?.088:.078
+ const rb=rear+(sedan?.044:compact?.023:.016),rf=front-(compact?.031:suv?.033:.048)
+ const post=compact?-.034:sedan?-.011:-.018
+ function box(c,x,y,z,w,h,l,bevel=0){
+  if(inside&&bevel)return shape(model,c,x,y,z,1,1,1,SurfaceKit.roundBox(w,h,l,Math.min(bevel,Math.min(w,h,l)*.48)))
+  return shape(model,c,x,y,z,w,h,l)
+ }
+ // The cross sections and the tyre centres are shared by both levels of
+ // detail. A separate crown keeps corner normals out of the flat bonnet.
  function loft(c,rows){
-  const verts=[],faces=[],n=detailed?(handheld?3:5):1,N=4*(n+1)
+  const verts=[],faces=[],n=detailed?(handheld?3:5):inside?2:1,N=4*(n+1)
   for(const [y,w,back,front,d] of rows){
    for(let corner=0;corner<4;corner++)for(let j=0;j<=n;j++){
     const a=(corner-2+j/n)*Math.PI/2
@@ -49349,128 +49834,159 @@ function makePassenger(name,detailed=false,inside=detailed){
    const j=i%N===N-1?i-N+1:i+1
    faces.push(i-N,i,j,j,j-N,i-N)
   }
-  const k=verts.length/3-N
-  for(let i=1;i<N-1;i++)faces.push(k,k+i+1,k+i)
+  const k=verts.length/3-N,[y,,back,nose]=rows.at(-1)
+  verts.push(0,y,(back+nose)/2)
+  for(let i=0;i<N;i++)faces.push(k+N,k+(i+1)%N,k+i)
   const geom=new T.BufferGeometry()
   geom.setAttribute('position',new T.Float32BufferAttribute(verts,3));geom.setIndex(faces);geom.computeVertexNormals()
-  const mesh=new T.Mesh(geom,new T.MeshLambertMaterial({color:c}))
-  mesh.castShadow=true;mesh.receiveShadow=false;model.add(mesh)
+  return shape(model,c,0,0,0,1,1,1,geom)
  }
- loft(trim,[[.016,W-.008,-L+.008,L-.008,.018],[.032,W,-L,L,.014]])
- loft(paint,[[.03,W,-L,L,.015],[H-.019,W+.001,-L,L,.014],[H-.008,W+.0006,-L+.001,L-.002,.018],[H,W-.005,-L+.006,L-.009,.021],[H+.0015,W-.015,-L+.013,L-.015,.025]])
- const roof=H+(sedan?.042:.052),rear=compact?-L+.012:suv?-L+.014:-.109,front=sedan?.088:.078
- const rb=rear+(sedan?.044:.016),rf=front-(compact?.031:suv?.033:.048)
- loft('#264461',[[H,W-.006,rear,front,.015],[roof,W-.016,rb,rf,.014]])
- if(inside){model.children.at(-1).windscreen=true;MotorCabin.build(model,W,H,roof,front,rear,detailed)}
- loft('#fff1c8',[[roof-.003,W-.013,rb-.004,rf+.005,.013],[roof+.005,W-.017,rb-.004,rf+.004,.014],[roof+.009,W-.024,rb+.003,rf-.005,.014]])
+ loft(trim,[[.016,W-.008,-L+.008,L-.008,.018],[.022,W-.002,-L+.001,L-.001,.016],[.032,W,-L,L,.014]])
+ loft(paint,[[.029,W-.001,-L+.001,L-.001,.015],[.035,W,-L,L,.015],
+  [H-.019,W+.001,-L,L,compact?.02:.014],[H-.01,W+.0006,-L+.0007,L-.0015,.018],
+  [H-.004,W-.001,-L+.002,L-.004,compact?.023:.019],[H,W-.005,-L+.006,L-.009,.021],
+  [H+.0015,W-.015,-L+.013,L-.015,.025]])
+ const panes=loft('#264461',[[H,W-.006,rear,front,.015],
+  [H+(roof-H)*.55,W-.0109,(rear+rb)*.5,(front+rf)*.5,.015],[roof,W-.016,rb,rf,.014]])
+ if(inside){panes.windscreen=true;MotorCabin.build(model,W,H,roof,front,rear,detailed)}
+ loft(cap,[[roof-.003,W-.013,rb-.004,rf+.005,.013],[roof+.002,W-.014,rb-.004,rf+.005,.014],
+  [roof+.006,W-.017,rb-.003,rf+.002,.015],[roof+.009,W-.024,rb+.003,rf-.005,.014]])
+ function strip(c,a,b,width,depth=width){
+  const axis=b.clone().sub(a),span=axis.length(),mid=a.clone().lerp(b,.5)
+  const bar=box(c,mid.x,mid.y,mid.z,width,span,depth)
+  bar.quaternion.setFromUnitVectors(up,axis.normalize())
+ }
  for(const s of [-1,1]){
- box(trim,s*(W-.005),H+.001,(front+rear)/2,.004,.004,front-rear-.023)
- const pillar=box(trim,s*(W-.0105),(H+roof)/2,-.019,.005,roof-H,.009);pillar.rotation.z=s*.19
- box(trim,s*(W+.001),.033,0,.004,.008,L*1.12)
- box(rim,s*W,H-.012,-.006,.004,.004,.019)
- if(!compact)box(rim,s*W,H-.012,-.083,.004,.004,.018)
- box(trim,s*(W+.0006),H-.019,-.021,.0018,.032,.002)
- box('#db412d',s*.049,H-.017,-L+.004,.019,.016,.009)
- box('#e9b65a',s*.058,H-.021,L-.005,.008,.006,.008)
- box(trim,s*(W+.003),H+.003,.051,.018,.01,.014)
- box(paint,s*(W+.005),H+.007,.052,.016,.006,.014)
- if(suv)box(rim,s*.04,roof+.012,-.026,.006,.005,.125)
- for(const e of [-1,1]){
- const z=e*L*.625,start=model.children.length
- for(const [x,rad,depth,c] of [[W-.0055,r,.017,tire],[W+.003,r*.64,.002,rim],[W+.004,r*.41,.002,trim],[W+.005,r*.19,.002,rim]]){
- const wheel=shape(model,c,s*x,r,z,rad,depth,rad,c===tire?tyre:cyl);wheel.rotation.z=Math.PI/2
- }
- for(let j=0;j<5;j++){
- const t=j*Math.PI*.4
- box(rim,s*(W+.005),r+Math.cos(t)*r*.35,z+Math.sin(t)*r*.35,.002,.013,.003).rotation.x=t
- }
- if(detailed){
-  for(const [radius,weight,tint] of [[.817,.063,tire],[.657,.038,rim],[.217,.032,trim]]){
-   const lip=shape(model,tint,s*(W+.004),r,z,1,1,1,new T.TorusGeometry(r*radius,r*weight,5,handheld?20:32))
-   lip.rotation.y=Math.PI/2
-  }
-  for(let j=0;j<5;j++){
-   const a=Math.PI*.4*j+.31,py=r+Math.cos(a)*r*.482,pz=z+Math.sin(a)*r*.482
-   box('#96a8b3',s*(W+.00538),py,pz,.0014,.008,.002).rotation.x=a-.31
-   box('#535a5a',s*(W+.0061),r+Math.cos(a)*.0039,z+Math.sin(a)*.0039,.00064,.0019,.0019)
-  }
- }
- wheelHub(model,start,s*(W-.0055),z)
- }
- box('#fa3729',s*.043,H-.019,-L,.024,.016,.004)
- if(compact){
- for(const [z,rad,c] of [[L,.015,trim],[L+.003,.011,'#fff1be']])shape(model,c,s*.041,H-.019,z,rad,.005,rad,cyl).rotation.x=Math.PI/2
- }else{
- box(trim,s*.041,H-.016,L-.001,.035,.017,.007)
- box('#fff7d9',s*.041,H-.013,L+.003,.032,.006,.002)
- box('#fff7d9',s*.055,H-.018,L+.003,.004,.012,.002)
- }
- }
- const glassStart=W-.007
- for(const s of [-1,1]){
-  // Taper the A and C pillars with the inclination of each windscreen.
-  function strut(a,b,c,thickness){
-   const axis=b.clone().sub(a),span=axis.length(),mid=a.clone().lerp(b,.5)
-   const bar=box(c,mid.x,mid.y,mid.z,thickness,span,thickness)
-   bar.quaternion.setFromUnitVectors(up,axis.normalize())
-  }
-  strut(V(s*glassStart,H,front-.012),V(s*(W-.016),roof,rf-.009),paint,.0053)
-  strut(V(s*glassStart,H,rear+.011),V(s*(W-.016),roof,rb+.009),paint,sedan?.008:.006)
-  strut(V(s*(W-.012),H+.001,front-.003),V(s*(W-.021),roof,rf-.002),trim,.003)
-  box(rim,s*(W-.006),H+.002,(rear+front)/2,.0025,.0016,front-rear-.026)
-  box('#173140',s*(W+.0025),.0375,0,.001,.0017,L*1.13)
-  box('#283748',s*(W+.0035),H+.004,.044,.012,.008,.004)
-  box('#9fb7b8',s*(W+.0035),H+.005,.042,.011,.006,.002)
-  const v=sedan?.012:.008
-  box('#c3392c',s*.044,H-.018,-L-.002,.029,.01,.003)
-  box('#ff7a51',s*.044,H-.015,-L-.004,.026,.002,.001)
-  box('#d6e2de',s*.024,H-.02,-L-.002,.009,.006,.003)
-  box('#273c41',s*(W-.017),.028,L,.016,v,.005)
-  box(rim,s*(W-.017),.028,L+.002,.012,.003,.003)
-  if(suv)box(trim,s*(W+.001),.025,0,.006,.005,.152)
-  if(!compact)box('#263644',s*(W+.001),.039,-.049,.001,.021,.0014).rotation.x=.15
-  box('#5b7784',s*(W+.002),H-.014,-.006,.0015,.0013,L*.91)
-  box(trim,s*.048,.026,-L,.026,.006,.004)
- }
- box(trim,0,H-.019,L+.0009,.043,.018,.002)
- box('#f4f3ed',0,.029,L+.003,.036,.008,.001)
- if(!sedan)box('#c22d32',0,roof-.004,rb-.005,.052,.003,.002)
- if(detailed){
-  // Rubber seals, wipers, inset lamps, door recesses and a diffuser.
-  for(const side of [-1,1]){
-   const gasket=box('#17232b',side*.023,H+.007,front-.006,.042,.0018,.0019)
-   gasket.rotation.y=side*.088
-   box('#c4dae0',side*(W+.003),.04,.016,.0011,.0017,L*.732)
-   box('#27313d',side*(W+.002),H-.012,-.006,.0025,.008,.023)
-   box(rim,side*(W+.004),H-.011,-.006,.0027,.0039,.018)
-   for(let j=0;j<4;j++){
-    box(j===1?'#ffac5e':'#ff5546',side*(.033+.0062*j),H-.014,-L-.004,.0048,.005,.002)
-    box('#f6ede0',side*(.03+.0056*j),H-.012,L+.004,.0042,.003,.001)
+  const side=(col,h,z,w,t,l,out=0,bevel=0)=>box(col,s*(W+out),h,z,w,t,l,bevel)
+  // The belt follows the window frame down to the A pillar. The door
+  // cutlines stop at the sill and turn around the wheel openings.
+  side(trim,H+.001,(front+rear)/2,.004,.004,front-rear-.023,-.005)
+  side(trim,(H+roof)/2,post,.005,roof-H,.008,-.0104).rotation.z=s*.19
+  side(trim,.032,0,.004,.007,L*1.13,.001)
+  side(rim,H-.011,post+.013,.003,.0029,.015,.002,.0012)
+  side(ink,H-.006-(H-.041)/2,post,.0016,H-.041,.0013,.001)
+  if(!compact)side(rim,H-.011,sedan?-.061:-.075,.003,.0029,.015,.002,.0012)
+  strip(paint,V(s*(W-.007),H,front-.012),V(s*(W-.016),roof,rf-.009),.0052)
+  strip(paint,V(s*(W-.007),H,rear+.011),V(s*(W-.016),roof,rb+.009),sedan?.008:.007)
+  if(inside){
+   strip(trim,V(s*(W-.012),H+.001,front-.003),V(s*(W-.021),roof,rf-.002),.0028)
+   strip(trim,V(s*(W-.012),H+.001,rear+.003),V(s*(W-.021),roof,rb+.002),.003)
+   side(rim,H+.001,(rear+front)/2,.0018,.0012,front-rear-.023,-.0031)
+   side(ink,roof-.003,(rb+rf)/2,.003,.003,rf-rb-.018,-.014)
+   side(steel,.036,0,.001,.0016,L*1.12,.0024)
+   const edge=L*.625-r-.003
+   for(const t of [-1,1]){
+    const a=s*(W+.001)
+    strip(ink,V(a,.035,t*edge),V(a,H-.006,t*(t===1?front-.016:Math.abs(rear)-.026)),.001,.0011)
+    if(!compact||t>0)side('#2d3b43',H-.011,t>0?post+.013:sedan?-.061:-.075,.0014,.0052,.018,.0017)
    }
-   shape(model,'#929eab',side*.046,.019,-L+.002,.0043,.014,.0043,tyre).rotation.x=Math.PI/2
-   shape(model,'#16202a',side*.046,.019,-L-.0052,.0034,.001,.0034,tyre).rotation.x=Math.PI/2
-   if(suv)for(let z of [rb+.023,rf-.025])box(trim,.04*side,roof+.006,z,.009,.011,.016)
+   const wiper=box(ink,s*.021,H+.0046,front-.004,.04,.0014,.0013);wiper.rotation.y=s*.073
+   if(detailed)strip(steel,V(s*(W+.0011),H-.016,-L*.51),V(s*(W+.0011),H-.017,L*.57),.00066,.00073)
   }
-  for(let j=-4;j<=4;j++)box(trim,.007*j,.021,-L+.008,.00186,.007,.016)
+  const mirror=front-.026
+  side(ink,H+.003,mirror,.011,.0037,.006,-.002).rotation.z=s*.31
+  side(trim,H+.005,mirror,.016,.009,.011,.005,.0039)
+  side(paint,H+.007,mirror+.0016,.016,.007,.009,.005,.0032)
+  if(inside){
+   side('#9fb7b8',H+.005,mirror-.0057,.012,.006,.00085,.005,.0003)
+   side('#ffe3a2',H+.006,mirror+.006,.009,.001,.001,.006)
+  }
+  if(suv){
+   box(rim,s*.04,roof+.012,-.026,.006,.005,.125,.002)
+   for(const z of [rb+.023,rf-.025])box(trim,.04*s,roof+.006,z,.009,.011,.016,.002)
+  }
+  for(const e of [-1,1]){
+   const z=e*L*.625,start=model.children.length
+   for(const [x,rad,depth,c] of [[W-.0055,r,.017,tire],[W+.003,r*.65,.002,inside?trim:rim],
+       [W+.004,r*(inside?.49:.41),.0013,inside?'#485b69':trim],[W+.005,r*.216,.002,inside?steel:rim]]){
+    const wheel=shape(model,c,s*x,r,z,rad,depth,rad,c===tire||detailed?tyre:cyl)
+    wheel.rotation.z=Math.PI/2
+   }
+   if(inside){
+    const count=compact?4:suv?5:6
+    for(const t of [-1,1])shape(model,t===1?rim:'#8397a5',s*(W+.0061),r,z,1,1,1,castSpokes(s,r,count,t))
+    for(const [radius,weight,tint] of [[.83,.067,tire],[.65,.035,rim]]){
+     const lip=shape(model,tint,s*(W+.0048),r,z,1,1,1,new T.TorusGeometry(r*radius,r*weight,4,detailed?28:16))
+     lip.rotation.y=Math.PI/2
+    }
+    side(ink,r,z,.0014,r*.116,r*.116,.006)
+    if(detailed)for(let j=0;j<5;j++){
+     const a=Math.PI*.4*j+.31
+     side(rim,r+Math.cos(a)*.0039,z+Math.sin(a)*.0039,.0006,.0016,.0016,.006)
+    }
+   }else for(let j=0;j<5;j++){
+    const t=j*Math.PI*.4
+    side(rim,r+Math.cos(t)*r*.35,z+Math.sin(t)*r*.35,.002,.013,.003,.005).rotation.x=t
+   }
+   wheelHub(model,start,s*(W-.0055),z)
+   const arch=shape(model,trim,s*(W+.003),r,z,1,1,1,new T.TorusGeometry(r+.002,.003,detailed?7:4,detailed?26:14,Math.PI))
+   arch.rotation.y=Math.PI/2;arch.rimRadius=r
+   if(inside){
+    const lip=shape(model,suv?steel:paint,s*(W+.0034),r,z,1,1,1,new T.TorusGeometry(r+.0046,.0011,4,22,Math.PI))
+    lip.rotation.y=Math.PI/2;lip.rimRadius=r
+   }
+  }
+  // Wrap the lenses into the nose. The hatch has a circular projector,
+  // the saloon a wedge, the utility body a stacked running light.
+  const h=H-.016
+  box(ink,s*.041,h,L-.0016,.036,.016,.008,.0038)
+  box('#ffb257',s*.058,h-.003,L-.003,.005,.003,.009,.001)
+  if(compact&&inside){
+   for(const [i,x] of [[0,.035],[1,.0485]]){
+    const size=i?.0048:.0064
+    shape(model,'#597481',s*x,h,L+.0025,size,.0015,size,tyre).rotation.x=Math.PI/2
+    shape(model,'#fff4d7',s*x,h,L+.00334,size*.52,.0009,size*.52,tyre).rotation.x=Math.PI/2
+    shape(model,'#fff7df',s*x,h,L+.0032,1,1,1,new T.TorusGeometry(size*.91,.00068,4,18))
+   }
+  }else{
+   box('#fff8dc',s*.041,h+.003,L+.003,.03,inside?.0023:.005,.0018).rotation.z=sedan?s*.074:0
+   box('#fff8dc',s*.054,h,L+.003,.0028,.008,.0017)
+   if(inside)for(let j=0;j<3;j++)box('#b7cbd3',s*(.03+.0075*j),h-.002,L+.0028,.0056,.003,.0012)
+   if(suv)box('#fff3cc',s*.047,h-.0054,L+.003,.017,.0013,.0017)
+  }
+  box(ink,s*.048,.028,L-.0008,.021,.009,.004,.0019)
+  box(rim,s*.047,.029,L+.0018,.014,.002,.0018)
+  box('#481d23',s*.041,h,-L+.001,.036,.016,.008,.0034)
+  box('#f3402b',s*.0405,h+.003,-L-.003,.032,.004,.002)
+  box('#f3402b',s*.054,h,-L-.003,.006,.012,.002)
+  if(inside){
+   box('#eea553',s*.047,h-.002,-L-.003,.008,.003,.002)
+   box('#e0e7e7',s*.035,h-.002,-L-.003,.011,.003,.002)
+   box('#ce392d',s*.046,.027,-L,.019,.003,.003)
+   shape(model,steel,s*.046,.019,-L+.003,.0043,.012,.0043,cyl).rotation.x=Math.PI/2
+   shape(model,ink,s*.046,.019,-L-.0032,.0032,.001,.0032,cyl).rotation.x=Math.PI/2
+  }
+  if(taxi){
+   side(sedan?gold:ink,H-.021,0,.002,.012,.12,.001)
+   for(let n=0;n<10;n++)side(sedan?ink:gold,H-.021+(n%2?.003:-.003),n*.012-.054,.001,.006,.012,.0024)
+  }
  }
- // Axle surrounds follow each model's own wheelbase.
- for(const z of [-L*.625,L*.625])for(const s of [-1,1]){
-  const arch=shape(model,trim,s*(W+.003),r,z,1,1,1,new T.TorusGeometry(r+.002,.003,detailed?7:4,detailed?26:14,Math.PI))
-  arch.rotation.y=Math.PI/2;arch.rimRadius=r
+ box(ink,0,H-.017,L,.046,suv?.024:.014,.005,.002)
+ if(suv)for(let j=-2;j<=2;j++)box(steel,j*.008,H-.017,L+.003,.002,.018,.002)
+ else for(let j=-1;j<=1;j++)box(steel,0,H-.017+j*.004,L+.003,.045,.001,.002)
+ box(rim,0,H-.016,L+.004,.007,.006,.0014)
+ box(trim,0,.028,L,.078,.013,.004,.0018)
+ box(rim,0,.022,L+.0006,.086,.003,.004)
+ box(trim,0,.037,-L,.049,.014,.005,.002)
+ box(rim,0,.022,-L+.001,.088,.003,.005)
+ for(const s of [-1,1]){
+  const y=s>0?.031:.037
+  box('#efeee2',0,y,s*(L+.003),.031,.009,.002)
+  if(inside){
+   box('#25486c',.013*s,y,s*(L+.0041),.0035,.008,.00045)
+   for(let i=-3;i<3;i++)box('#454b50',s*(i*.0037+.0007),y,s*(L+.0041),.0018,.004,.00045)
+  }
  }
- for(const y of [-1,0,1])box('#566d79',0,H-.021+y*.004,L+.0026,.04,.0008,.0012)
- box(rim,0,H-.02,L+.0037,.007,.006,.0016)
- box(trim,0,.04,-L-.001,.044,.014,.002)
- box(rim,0,.026,-L+.002,.087,.005,.006)
- box('#ece9df',0,.042,-L-.001,.031,.009,.003)
- if(!sedan)box(trim,0,roof,rb-.007,.096,.006,.018)
- if(sedan)box(paint,0,H,-L+.013,.114,.007,.012)
- box(trim,0,H-.021,L,.044,suv?.026:.012,.005)
- if(suv)for(let i=-2;i<=2;i++)box(rim,i*.008,H-.021,L+.003,.002,.018,.002)
- box('#efeee2',0,.031,L+.002,.031,.009,.003)
- box(rim,0,.022,L-.001,.088,.004,.005)
-
- return bakeVehicle(model,paint,'#fff1c8',H,L,passengerFit(name,L,false))
+ if(!sedan){
+  box(paint,0,roof+.001,rb-.005,.096,.006,.014,.0026)
+  box('#d22c31',0,roof-.002,rb-.011,.045,.003,.002)
+ }else box(paint,0,H-.001,-L+.012,.108,.006,.011,.0023)
+ if(taxi){
+  box(ink,0,roof+.011,-.012,.075,.006,.034,.002)
+  box(gold,0,roof+.021,-.012,.066,.017,.027,.0034)
+  for(let k=-2;k<=2;k++)box(ink,k*.011,roof+.021,.002,.006,.009,.002)
+ }
+ return bakeVehicle(model,paint,cap,H,L,passengerFit(name,L))
 }
 function makeTransport(name,inside=false){
  const model=new T.Group(),kind=name.slice(0,-1),i=Number(name.at(-1))
@@ -49527,59 +50043,8 @@ function makeTransport(name,inside=false){
  for(const s of [-1,1])box(s<0?'#197eff':'#ff343c',s*.037,y+.009,z,.043,.013,.022)
  box(white,0,y+.009,z,.029,.012,.021)
  }
- if(kind==='taxi'){
- const name='ABC'[i]
-  const compact=name==='A',suv=name==='C',sedan=name==='B'
- const paint=primary,trim='#202c3b',rim='#cbd3d9',tire='#171e2b'
- const W=suv?.071:.067,L=compact?.123:suv?.145:.15,r=suv?.031:.026,H=suv?.084:compact?.074:.063
- loft(trim,[[.016,W-.008,-L+.008,L-.008,.018],[.032,W,-L,L,.014]])
- loft(paint,[[.03,W,-L,L,.015],[H-.019,W+.001,-L,L,.014],[H-.008,W+.0006,-L+.001,L-.002,.018],[H,W-.005,-L+.006,L-.009,.021],[H+.0015,W-.015,-L+.013,L-.015,.025]])
- const roof=H+(sedan?.042:.052),rear=compact?-L+.012:suv?-L+.014:-.109,front=sedan?.088:.078
- const rb=rear+(sedan?.044:.016),rf=front-(compact?.031:suv?.033:.048)
- loft('#24445d',[[H,W-.006,rear,front,.015],[roof,W-.016,rb,rf,.014]])
- if(inside){model.children.at(-1).windscreen=true;MotorCabin.build(model,W,H,roof,front,rear,false)}
- loft(secondary,[[roof-.003,W-.013,rb-.004,rf+.005,.013],[roof+.005,W-.017,rb-.004,rf+.004,.014],[roof+.009,W-.024,rb+.003,rf-.005,.014]])
- for(const s of [-1,1]){
- box(trim,s*(W-.005),H+.001,(front+rear)/2,.004,.004,front-rear-.023)
- const pillar=box(trim,s*(W-.0105),(H+roof)/2,-.019,.005,roof-H,.009);pillar.rotation.z=s*.19
- box(trim,s*(W+.001),.033,0,.004,.008,L*1.12)
- box(rim,s*W,H-.012,-.006,.004,.004,.019)
- box(trim,s*(W+.003),H+.003,.051,.018,.01,.014)
- box(paint,s*(W+.005),H+.007,.052,.016,.006,.014)
- if(suv)box(rim,s*.04,roof+.012,-.026,.006,.005,.125)
- for(const e of [-1,1]){
- const z=e*L*.625,start=model.children.length
- for(const [x,rad,depth,c] of [[W-.0055,r,.017,tire],[W+.003,r*.64,.002,rim],[W+.004,r*.41,.002,trim],[W+.005,r*.19,.002,rim]]){
- const wheel=shape(model,c,s*x,r,z,rad,depth,rad,c===tire?trafficTyre:cyl);wheel.rotation.z=Math.PI/2
- }
- for(let j=0;j<5;j++){
- const t=j*Math.PI*.4
- box(rim,s*(W+.005),r+Math.cos(t)*r*.35,z+Math.sin(t)*r*.35,.002,.013,.003).rotation.x=t
- }
- wheelHub(model,start,s*(W-.0055),z)
- }
- box('#fa3729',s*.043,H-.019,-L,.024,.016,.004)
- if(compact){
- for(const [z,rad,c] of [[L,.015,trim],[L+.003,.011,'#fff1be']])shape(model,c,s*.041,H-.019,z,rad,.005,rad,cyl).rotation.x=Math.PI/2
- }else{
- box(trim,s*.041,H-.016,L-.001,.035,.017,.007)
- box('#fff7d9',s*.041,H-.013,L+.003,.032,.006,.002)
- box('#fff7d9',s*.055,H-.018,L+.003,.004,.012,.002)
- }
- }
- box(trim,0,H-.021,L,.044,suv?.026:.012,.005)
- if(suv)for(let i=-2;i<=2;i++)box(rim,i*.008,H-.021,L+.003,.002,.018,.002)
- box('#efeee2',0,.031,L+.002,.031,.009,.003)
- box(rim,0,.022,L-.001,.088,.004,.005)
-
- for(const s of [-1,1]){
- box(i===1?gold:ink,s*(W+.001),H-.024,0,.003,.014,.134)
- for(let n=0;n<10;n++)box(i===1?ink:gold,s*(W+.003),H-.024+(n%2?.0035:-.0035),n*.012-.054,.002,.007,.012)
- }
- box(ink,0,roof+.013,-.012,.075,.007,.034)
- box(gold,0,roof+.025,-.012,.066,.019,.027)
- for(let k=-2;k<=2;k++)box(ink,k*.011,roof+.025,.002,.006,.009,.002)
- }else if(kind==='bus'){
+ if(kind==='taxi')return makePassenger('ABC'[i],inside&&!StreetLens.lite,inside,true)
+ if(kind==='bus'){
  const l=[.225,.249,.192][i],w=.094,c=primary,top=[.191,.206,.177][i]
  shell(ink,0,.041,0,.18,.036,l*2)
  shell(c,0,.072,0,w*2,.073,l*2,.018)
@@ -49675,9 +50140,9 @@ function makeTransport(name,inside=false){
  }
  }
 
- const L=kind==='taxi'?[.123,.15,.145][i]:kind==='bus'?[.225,.249,.192][i]:kind==='service'&&!i?.163:.189
- const H=kind==='taxi'?[.074,.063,.084][i]:kind==='bus'?.075:.093
- return bakeVehicle(model,primary,secondary,H,L,kind==='taxi'?passengerFit('ABC'[i],L,true):null)
+ const L=kind==='bus'?[.225,.249,.192][i]:kind==='service'&&!i?.163:.189
+ const H=kind==='bus'?.075:.093
+ return bakeVehicle(model,primary,secondary,H,L)
 }
 function wheelHub(model,first,x,z){
  const hub={x,z,r:model.children[first].position.y}
@@ -49686,10 +50151,10 @@ function wheelHub(model,first,x,z){
 // Fit the six passenger bodies once, at bake time. The envelope includes
 // fenders and hubs, but mirrors and the taxi sign stand proud. Each wheel
 // uses the same metre scale on both of its radial axes before GPU rotation.
-function passengerFit(name,L,taxi){
+function passengerFit(name,L){
  const suv=name==='C',hatch=name==='A',W=suv?.071:.067
  const roof=suv?.1505:hatch?.135:.114
- const z=cityCar.l/(2*L+(taxi?(hatch?.0075:.006):hatch?.010:.009))
+ const z=cityCar.l/(2*L+.0087)
  return {z,x:cityCar.w/(2*(W+.006)*z),y:StreetUnits.local(suv?1.64:hatch?1.50:1.43)/(roof*z),
   tyre:StreetUnits.local(suv?.346:hatch?.303:.317)/((suv?.031:.026)*z)}
 }
