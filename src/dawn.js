@@ -1,5 +1,5 @@
 // Ship the first neighbourhood before the first click on the street. All of
-// these are live game assets. No throwaway camera, simulation ticks or save.
+// these are live game assets. No simulation ticks or save.
 const Dawn=(()=>{
  const screen=document.getElementById('dawn'),report={times:{},compiled:0}
  const pause=()=>new Promise(resolve=>{
@@ -28,6 +28,37 @@ const Dawn=(()=>{
   }while(!step.done)
   tell(stage,max)
   return step.value
+ }
+ // compile() links programs, but the first render still has to allocate
+ // vertex buffers, resolve uniforms, upload atlases and generate mipmaps.
+ // Warm just the live neighbourhood in a tiny target behind the loader.
+ function upload(d){
+  const gl=renderer.getContext()
+  if(gl.isContextLost()||!d?.buildings)return
+  const saved=renderer.getRenderTarget(),target=new T.WebGLRenderTarget(4,4)
+  const world=new T.Scene(),view=new T.OrthographicCamera(-65,65,65,-65,1,210)
+  world.fog=scene.fog
+  view.position.copy(d.c.origin).addScaledVector(d.c.v,100)
+  view.up.copy(d.c.south);view.lookAt(d.c.origin)
+  const roots=[d.root,...StreetPlay.primeRig()]
+  if(!StreetLens.lite)roots.push(NearNature.prime())
+  // No reparenting or artificial traffic. Restore visibility even if WebGL
+  // is interrupted halfway through the pass.
+  world.children.push(sun,amb,sun.target,...roots)
+  const hidden=[...roots,d.buildings,d.gardens].filter(m=>m&&!m.visible)
+  const shadows=renderer.shadowMap,auto=shadows.autoUpdate,dirty=shadows.needsUpdate
+  try{
+   shadows.autoUpdate=shadows.needsUpdate=false
+   for(const m of hidden)m.visible=true
+   renderer.setRenderTarget(target)
+   renderer.render(world,view)
+   gl.flush()
+   report.buffers=renderer.info.memory.geometries
+  }finally{
+   for(const m of hidden)m.visible=false
+   shadows.autoUpdate=auto;shadows.needsUpdate=dirty
+   renderer.setRenderTarget(saved);target.dispose()
+  }
  }
  async function prepare(c){
   mark('start')
@@ -68,7 +99,7 @@ const Dawn=(()=>{
      // The map stays on the standard framebuffer when the camera is high.
      // Share all compiled programs during the descent to human eye level.
      renderer.compile(group,cam,scene)
-     group.children.push(...StreetPlay.primeRig())
+     group.children.push(...StreetPlay.primeRig(),Climate.prime())
      const cityActors=StreetPeople.streetPalette()
      cityActors.push(StreetLamps.lit(SurfaceKit.detail(new T.MeshLambertMaterial(),'people')),
       StreetLamps.lit(SurfaceKit.detail(new T.MeshLambertMaterial(),'transit')),StreetLamps.lit(greenhouseMat))
@@ -87,6 +118,15 @@ const Dawn=(()=>{
       group.children.push(tunnel)
      }
      StreetLens.prime(group)
+     // Prepare the same residents, cars and collision index the player
+     // will use. Overlap this CPU work with the driver's shader queue.
+     if(d===current()&&!d.fleet&&!d.preparingFleet){
+      await consume(planFleet(d,cur()),'Заселяем квартал',52,53)
+      d.pendingCrowd=false
+      await pause()
+      streetContact(d)
+      mark('streets')
+     }
      for(const commuter of commuters)commuter.dispose()
      group.children.length=0
     }
@@ -103,7 +143,17 @@ const Dawn=(()=>{
     tell('Готовим материалы и свет',54+36*(1-pending.size/programs.length))
     if(pending.size)await pause()
    }
+   // Three defers the first uniform lookup (and its synchronous program
+   // log read) until an object reaches the view. Resolve completed links
+   // here, before any large texture upload can queue behind the check.
+   for(const p of programs)if(!pending.has(p))p.getUniforms?.()
    mark('ready')
+   if(c.r>=0){
+    tell('Загружаем текстуры улиц',92)
+    await pause()
+    upload(cache.get(c.id))
+    mark('textures')
+   }
   }catch(e){
    console.warn('SELENE · отложенная подготовка',e)
    report.fallback=e.message

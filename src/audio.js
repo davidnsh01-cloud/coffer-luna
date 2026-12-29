@@ -1,23 +1,48 @@
 const WorldAudio=(()=>{
 const STORE_KEY='cw-sound-mute'
+const supported=typeof window!=='undefined'&&!!(window.AudioContext||window.webkitAudioContext)
 let foley=null,ctx=null,master=null,ambGain=null,ambFilter=null,ambSrc=null,muted=false
 let nextBirdMs=0,nextHornMs=0
 try{muted=localStorage.getItem(STORE_KEY)==='1'}catch{}
 function syncBtn(){
 let b=typeof document!=='undefined'&&document.querySelector('#soundBtn')
 if(!b)return
-b.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9"><path d="M3 9h4l5-4v14l-5-4H3zM'+(muted?'16 9l6 6m0-6-6 6':'16 8q4 4 0 8m3-11q7 7 0 14')+'"/></svg>'
-b.title=muted?'Звук выключен (M)':'Звук включён (M)'
+b.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9"><path d="M3 9h4l5-4v14l-5-4H3zM'+(!supported||muted?'16 9l6 6m0-6-6 6':'16 8q4 4 0 8m3-11q7 7 0 14')+'"/></svg>'
+b.disabled=!supported
+b.title=!supported?'В этом браузере нет звука':muted?'Звук выключен (M)':'Звук включён (M)'
 b.setAttribute('aria-label',b.title)
-b.classList.toggle('muted',muted)}
+b.classList.toggle('muted',!supported||muted)}
+// Touch users can receive pointerdown before activation. Keep a cheap
+// capture listener for the release, subsequent gestures and interruptions.
+let installed=false,attemptAt=-Infinity
+function install(){
+ if(installed)return
+ installed=true
+ const gesture=()=>{if(!muted&&ctx?.state!=='running')unlock()}
+ for(const type of ['pointerdown','pointerup','touchend','keydown','click'])
+  window.addEventListener(type,gesture,{capture:true,passive:true})
+ document.addEventListener('visibilitychange',visibility)
+ window.addEventListener('pageshow',visibility)
+ window.addEventListener('pagehide',()=>{if(master)master.gain.setTargetAtTime(0,ctx.currentTime,.02)})
+}
+function resume(){
+ if(!ctx||muted||document.hidden||ctx.state==='running'||ctx.state==='closed')return
+ // Safari may report interrupted after returning from a call. The next
+ // actual tap must be able to retry even if the previous promise hangs.
+ const c=ctx
+ attemptAt=performance.now()
+ try{c.resume().catch(()=>{})}catch{}
+}
 function unlock(){
-if(ctx?.state==='suspended'&&navigator.userActivation?.hasBeenActive!==false)ctx.resume().catch(()=>{})
-if(ctx||typeof window==='undefined'||navigator.userActivation?.hasBeenActive===false)return
-let AC=window.AudioContext||window.webkitAudioContext
-if(!AC)return
-try{
+ if(muted||document.hidden||typeof window==='undefined')return
+ if(ctx?.state==='closed'){ctx=master=foley=null}
+ if(ctx){resume();return}
+ if(navigator.userActivation?.hasBeenActive===false)return
+ const AC=window.AudioContext||window.webkitAudioContext
+ if(!AC)return
+ try{
 ctx=new AC()
-if(ctx.state==='suspended')ctx.resume().catch(()=>{})
+resume()
 master=ctx.createGain();master.gain.value=muted?0:.8;master.connect(ctx.destination)
 let len=ctx.sampleRate*2,buf=ctx.createBuffer(1,len,ctx.sampleRate),ch=buf.getChannelData(0),last=0
 for(let i=0;i<len;i++){let w=Math.random()*2-1;last=(last+.028*w)/1.028;ch[i]=last*2.2}
@@ -27,13 +52,17 @@ ambGain=ctx.createGain();ambGain.gain.value=0
 ambSrc.connect(ambFilter);ambFilter.connect(ambGain);ambGain.connect(master)
 ambSrc.start(0)
 foley=streetFoley(ctx,master)
-document.addEventListener('visibilitychange',visibility)
-}catch{ctx=null}}
+// Start a one-frame silent buffer during the gesture. Ambient gain is
+// then driven by the game even if no more buttons are pressed.
+const prime=ctx.createBufferSource()
+prime.buffer=ctx.createBuffer(1,1,ctx.sampleRate);prime.connect(master);prime.start()
+}catch{ctx?.close().catch(()=>{});ctx=master=foley=null}}
 function visibility(){
  if(!ctx||!master)return
  const awake=!document.hidden&&!muted
+ if(awake)resume()
  master.gain.setTargetAtTime(awake?.8:0,ctx.currentTime,.036)
- if(!awake)foley?.update(true)
+ if(!awake){foley?.stopPreview();foley?.update(true)}
 }
 function chirp(){
 if(!ctx||!master)return
@@ -57,14 +86,16 @@ g.gain.setValueAtTime(.0001,now);g.gain.exponentialRampToValueAtTime(.009,now+.0
 o.connect(g);g.connect(flt);o.start(now);o.stop(now+.15)}}
 function update(zoom,light,isOcean,paused,weather=''){
 if(!ctx||!ambGain||!ambFilter)return
-if(ctx.state==='suspended')return
+if(ctx.state!=='running'){
+ if(!muted&&!document.hidden&&performance.now()-attemptAt>2400)resume()
+ return
+}
 let now=ctx.currentTime,ms=performance.now()
 let inFlight=typeof dlg!=='undefined'&&dlg?.open&&typeof flightPage!=='undefined'&&flightPage
 const quiet=muted||document.hidden||inFlight
 if(foley)foley.update(quiet,light,zoom)
 if(quiet){
 ambGain.gain.setTargetAtTime(0,now,.18);return}
-if(ctx.state==='suspended')ctx.resume().catch(()=>{})
 let targetGain=0,targetFreq=210
 if(zoom<8){targetFreq=155;targetGain=.007}
 else if(zoom<95){targetFreq=isOcean?245:310;targetGain=isOcean?.011:.006}
@@ -87,7 +118,7 @@ if(muted||document.hidden)return
 if(!ctx)unlock()
 if(!ctx||!master)return
 try{
-if(ctx.state==='suspended')ctx.resume().catch(()=>{})
+if(ctx.state!=='running')resume()
 if(foley?.play(kind,impact))return
 let now=ctx.currentTime
 const tone=(f0,f1,dur,type='sine',vol=.06,delay=0)=>{
@@ -108,12 +139,18 @@ else if(kind==='launch'){tone(95,38,.45,'sawtooth',.075,0);tone(220,520,.32,'tri
 else if(kind==='alert'){tone(520,420,.1,'square',.03,0);tone(520,420,.1,'square',.03,.14)}
 else{tone(440,510,.045,'sine',.03,0)}
 }catch{}}
+function preview(key){
+ if(muted||document.hidden)return false
+ unlock()
+ return foley?.preview(key)??false
+}
 function isMuted(){return muted}
 function toggleMute(){
+if(!supported)return true
 muted=!muted
 try{localStorage.setItem(STORE_KEY,muted?'1':'0')}catch{}
 if(!muted)unlock()
 visibility()
 syncBtn()
 return muted}
-return {unlock,update,play,isMuted,toggleMute,syncBtn,get state(){return foley?.state}}})()
+return {install,unlock,update,play,preview,supported,stopPreview:()=>foley?.stopPreview(),isMuted,toggleMute,syncBtn,get status(){return !supported?'unavailable':muted?'muted':ctx?.state||'waiting'},get state(){return foley?.state}}})()

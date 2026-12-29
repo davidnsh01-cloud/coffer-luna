@@ -13,7 +13,12 @@ run(async({page,init})=>{
   }
  })
  await init(10026,true,12)
- await page.evaluate(()=>{auto=false;document.body.classList.remove('filming');setAsideHidden(true);tickCity()})
+ await page.evaluate(()=>{
+  auto=false;document.body.classList.remove('filming');setAsideHidden(true);tickCity()
+  // A touch press need not be a user activation until its release.
+  Object.defineProperty(navigator,'userActivation',{configurable:true,get:()=>({hasBeenActive:!!window.testGesture})})
+  window.addEventListener('pointerup',()=>window.testGesture=true,{capture:true,once:true})
+ })
  await page.locator('#streetEnter')[mobile?'tap':'click']()
  const tick=async(duration)=>page.evaluate(async n=>{
   const state=StreetPlay.state
@@ -28,9 +33,14 @@ run(async({page,init})=>{
   return {events,through,rpm,surface,peak:Math.max(...levels.map(Math.abs)),tracks:Object.fromEntries(Array.from(channels,([name,t])=>[name,t.vol]))}
  },duration)
  await page.evaluate(()=>tickCity(6))
- await page.waitForFunction(()=>['grove','drizzle','shore','ignition','motor','streets','coast','throttle'].every(k=>WorldAudio.state?.samples[k]),null,{polling:80,timeout:10000})
- const start=await tick(2)
+ await page.waitForFunction(()=>['grove','drizzle','shore','ignition','motor','streets','coast','throttle','roadSounds'].every(k=>WorldAudio.state?.samples[k]),null,{polling:80,timeout:10000})
+ const start=await tick(6)
+ assert.equal(await page.evaluate(()=>WorldAudio.status),'running')
+ assert.ok(start.peak>.0001&&start.tracks.grove>0&&!start.events.starter,'No outdoor audio before the first key')
+ await page.evaluate(()=>window.testPeak.context.suspend())
+ assert.equal(await page.evaluate(()=>WorldAudio.status),'suspended')
  await page.keyboard.down('w')
+ await page.waitForFunction(()=>WorldAudio.status==='running')
  const steps=await tick(10)
  await page.keyboard.up('w')
  await tick(3)

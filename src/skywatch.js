@@ -25,7 +25,9 @@ const Skywatch=(()=>{
   const sky=document.createElement('canvas');sky.width=1920;sky.height=1080
   const g=sky.getContext('2d')
   g.fillStyle='#02040b';g.fillRect(0,0,1920,1080);g.globalAlpha=.32
-  g.drawImage($('#sky'),0,0,1920,1080);g.globalAlpha=1
+  const texture=$('#sky')
+  if(texture.naturalWidth)g.drawImage(texture,0,texture.naturalHeight*.21875,texture.naturalWidth,texture.naturalHeight*.5625,0,0,1920,1080)
+  g.globalAlpha=1
   for(let j=1;j<976;j++){
    const h=j*.754877666%1,k=j*.56984029%1
    g.fillStyle='rgba(209,225,255,'+(.09+(j*.07%1)**3*.49)+')'

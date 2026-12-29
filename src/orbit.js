@@ -8602,8 +8602,8 @@ function resize(){
 let w=innerWidth,h=innerHeight;mobile=w<=980||h<=590
 renderer.setPixelRatio(Math.min(devicePixelRatio,StreetLens.lite?1:handheld?1.65:1.35));renderer.setSize(w,h,false)
 if(typeof CityAtmosphere!=='undefined')CityAtmosphere.resize(w,h)
-let sky=$('#sky'),g=sky.getContext('2d');sky.width=w;sky.height=h;seed=76
-cosmos(g,w,h);for(let i=0;i<0;i++){g.fillStyle='rgba(220,230,255,'+rand()*.8+')';g.beginPath();g.arc(rand()*w,rand()*h,rand()*1.2,0,7);g.fill()}
+// The galaxy is an immutable, embedded image. The chart drawn on top
+// is independent of the lifetime of any canvas or WebGL context.
 dirty=true}
 function camera(){
 let w=innerWidth,h=innerHeight
@@ -8803,7 +8803,7 @@ function streetLinks(){
  // Put the nearest ground job before any distant detailing. Leave the
  // generator's current slice intact unless the car is already at the seam.
  const priority=[]
- for(const tile of cache.values())if(tile.streetIndex&&tile.streetEdge!==d.c)tile.streetIndex=null
+ for(const tile of cache.values())if(tile!==d&&tile.streetIndex&&tile.streetEdge!==d.c)tile.streetIndex=null
  for(const {c,gap} of entries){
   let tile=cache.get(c.id)
   // A restored position can be less than one car length from the
@@ -9434,35 +9434,6 @@ function idleOrbit(ms,dt){
  }
  rotateObserver(-delta*ephemeris.spinRate*weight)
 }
-function cosmos(g,w,h){
-let W=Math.min(handheld?660:1120,w),H=Math.ceil(W*h/w),tmp=document.createElement('canvas')
-tmp.width=W;tmp.height=H;let b=tmp.getContext('2d'),im=b.createImageData(W,H)
-for(let j=0;j<H;j++)for(let i=0;i<W;i++){
-let x=i/W,y=j/H,u=x*3.4,v=y*2.6,warp=granite(u,v,5),q=granite(u*2+warp,v*2,4)
-let band=y-.86+.76*x-.29*(warp-.4)-.18*Math.sin(5*x+.8),cloud=0,a=.55
-for(let k=0;k<6;k++){cloud+=a*granite(u+q,v+warp,25);u=u*2.09+12;v=v*2.09+1;a*=.55}
-let mist=Math.pow(Math.max(0,cloud-.22),2)*Math.exp(-band*band*8),dust=Math.pow(Math.max(0,.89-cloud),2)*Math.exp(-Math.abs(band+.06)*12)
-let core=mist*Math.exp(-Math.abs(band)*19)*1.56,teal=smooth(.19,.9,warp),n=rand()*2.6,p=(j*W+i)*4
-let lane=band+.038*(q-.5)-.04*Math.sin(10*x+warp*4)
-let shroud=1-.8*Math.exp(-Math.abs(lane)*51)*smooth(.16,.7,q)
-let cluster=rand()**18*Math.exp(-lane*lane*64)*112
-mist*=shroud;core=core*shroud+cluster/173
-im.data[p]=2+n+mist*(178-146*teal)+core*141+dust*23
-im.data[p+1]=5+n+mist*(44+115*teal)+core*121+dust*29
-im.data[p+2]=15+n+mist*204+core*146+dust*91
-im.data[p+3]=255}
-b.putImageData(im,0,0);g.drawImage(tmp,0,0,w,h)
-g.globalCompositeOperation='lighter'
-for(let i=0;i<w*h/218;i++){
-let x=rand()*w,y=rand()*h,s=rand()**12,r=.28+.89*s
-g.fillStyle=['#8dc3ff','#ffe5c4','#cdbfff','#eefaff'][i%4];g.globalAlpha=.24+.66*rand()
-if(s>.964){
- const hue=g.fillStyle,flare=g.createRadialGradient(x,y,0,x,y,10)
- flare.addColorStop(0,hue+'ae');flare.addColorStop(.17,hue+'47');flare.addColorStop(1,hue+'00')
- g.fillStyle=flare;g.fillRect(x-10,y-10,20,20);g.fillStyle=hue
- g.shadowBlur=7;g.shadowColor=g.fillStyle;g.fillRect(x-4,y-.22,8,.44);g.fillRect(x-.22,y-4,.44,8)}
-g.beginPath();g.arc(x,y,r,0,7);g.fill();g.shadowBlur=0}
-g.globalAlpha=1;g.globalCompositeOperation='source-over'}
 function makeLuna(){
 let canvas=document.createElement('canvas');canvas.width=768;canvas.height=384
 let g=canvas.getContext('2d'),img=g.createImageData(768,384)
@@ -9505,11 +9476,26 @@ const skyChart=document.createElement('canvas'),chart=skyChart.getContext('2d')
 skyChart.style.pointerEvents='none';cv.before(skyChart)
 let chartPitch=.72,chartAngle=0,chartHits=[],starsFar=Array.from({length:225},(_,i)=>[(i*.75487766)%1,(i*.56984029)%1,1+i%4])
 const atlasCam=cam.clone()
+let orbitLabels=true
+function installAtlasControls(){
+ const b=btn($('footer'),'Aa',()=>{
+  orbitLabels=!orbitLabels
+  b.setAttribute('aria-pressed',String(orbitLabels))
+  dirty=true;wakeWorld()
+ })
+ b.id='orbitLabels';b.title='Подписи планет'
+ b.setAttribute('aria-label',b.title);b.setAttribute('aria-pressed','true')
+ const speed=$('#badge')
+ speed.setAttribute('role','button');speed.tabIndex=0
+ speed.addEventListener('keydown',e=>{
+  if(e.key==='Enter'||e.key===' '){e.preventDefault();e.stopPropagation();speed.click()}
+ })
+}
 function skyVisible(){return scale*R<Math.hypot(Math.max(dx,innerWidth-dx),Math.max(dy,innerHeight-dy))*1.06}
 function drawAtlas(){
 if(!skyVisible()&&skyChart.hidden)return
 skyChart.hidden=!skyVisible()
-let g=chart,w=innerWidth,h=innerHeight,dpr=Math.min(handheld?1:2,devicePixelRatio)
+let g=chart,w=innerWidth,h=innerHeight,dpr=Math.min(handheld?1.75:2,devicePixelRatio,Math.sqrt(2800000/(w*h)))
 if(skyChart.width!==Math.round(w*dpr)||skyChart.height!==Math.round(h*dpr)){
 skyChart.width=Math.round(w*dpr);skyChart.height=Math.round(h*dpr);g.setTransform(dpr,0,0,dpr,0,0)}
 g.clearRect(0,0,w,h);chartHits=[]
@@ -9523,7 +9509,7 @@ if(!skyVisible())return
 let backdrop=$('#sky')
 backdrop.style.transform='translate3d('+Math.sin(chartAngle)*w*.012+'px,'+Math.sin(chartPitch)*h*.014+'px,0) scale(1.035)'
 let z=Math.max(0,Math.log(.65/zoom)),pan=smooth(2.8,6.8,z),t=systemTime
-g.fillStyle='#050919';g.globalAlpha=.56*pan;g.fillRect(0,0,w,h)
+g.fillStyle='#050919';g.globalAlpha=.31*pan;g.fillRect(0,0,w,h)
 for(let [u,v,l] of starsFar){
 let x=((u*w+l*(center.x*8+Math.sin(chartAngle)*18+z*3))%w+w)%w,y=((v*h+l*(center.y*8+chartPitch*12))%h+h)%h
 g.fillStyle=l===4?'#ffe3b9':'#bee1ff';g.globalAlpha=(.25+.14*Math.sin(ticker*.7+u*333))*l*.54
@@ -9566,11 +9552,14 @@ let size=Math.max(r,b.gas?7:5),shine=g.createRadialGradient(x-size*.38,y-size*.4
 shine.addColorStop(0,'#fffbee');shine.addColorStop(.38,b.color);shine.addColorStop(1,'#172138')
 g.save();g.shadowColor=b.color;g.shadowBlur=8;g.fillStyle=shine;g.beginPath();g.arc(x,y,size,0,tau);g.fill()
 if(b.ring){g.strokeStyle=b.color;g.beginPath();g.ellipse(x,y,size*1.65,size*.42,-.45,0,tau);g.stroke()}g.restore()}
+if(zoom<.14&&!orbitLabels)continue
+const edge=g.measureText(b.name).width*.5+9
+const tx=Math.max(edge,Math.min(w-edge,x))
 let ty=y+Math.max(r,4)+16
 for(let offset of [0,16,-34,32,-50,48,-66,64]){
 let yy=ty+offset
-if(labels.some(([a,c])=>Math.abs(x-a)<75&&Math.abs(yy-c)<16))continue
-labels.push([x,yy]);g.strokeStyle='#07101f';g.lineWidth=3;g.strokeText(b.name,x,yy);g.fillStyle='#eef6ff';g.fillText(b.name,x,yy);break}}
+if(yy<(mobile?101:76)||yy>h-82||labels.some(([a,c])=>Math.abs(tx-a)<75&&Math.abs(yy-c)<16))continue
+labels.push([tx,yy]);g.strokeStyle='#07101f';g.lineWidth=3;g.strokeText(b.name,tx,yy);g.fillStyle='#eef6ff';g.fillText(b.name,tx,yy);break}}
 g.globalAlpha=1}
 const targets=[Space.MOON,...Space.PLANETS.filter(b=>b.id!=='earth')]
 let logOwner='',surveyed=new Set(),lastScan=-1
@@ -10457,11 +10446,10 @@ if(!current())district(currentCell);if(!people.length)spawnPeople();residents()}
 addUI();skyTools();GridDesk.install()
 if(typeof WorldAudio!=='undefined'){
 let sb=btn($('header'),'🔊',()=>WorldAudio.toggleMute());sb.id='soundBtn';WorldAudio.syncBtn()
-let unlockOnce=()=>WorldAudio.unlock()
-window.addEventListener('pointerdown',unlockOnce,{once:true,passive:true})
-window.addEventListener('keydown',unlockOnce,{once:true,passive:true})}
+WorldAudio.install()}
 if(typeof MayorOnboarding!=='undefined')MayorOnboarding.init()
 ft.innerHTML='<span id=distance></span><button id=less>−</button><input id=depth type=range step=.001 min="-8.3" max="8.188" value=0 aria-label="Масштаб"><button id=more>+</button><b id=factor></b><button id=rotate title="Поворот на 30° · Q / E · правая кнопка мыши" aria-label="Повернуть на 30 градусов">↻</button><button id=all title="Планета / система">Система</button>'
+installAtlasControls()
 $('#more').onclick=()=>wheel(1.85,dx,dy);$('#less').onclick=()=>wheel(.54,dx,dy)
 $('#all').onclick=()=>fly(center,zoom>=.14&&zoom<2?Math.exp(-8.3):1);$('#rotate').onclick=()=>orbitYaw(pi/6)
 $('#rotate').ondblclick=()=>{bearing=0;let geo=V().crossVectors(up,center);if(geo.lengthSq()>1e-6){right.copy(geo).normalize();previousNormal=center.clone();lastBearing=0}dirty=true}
@@ -10607,7 +10595,16 @@ if(dlg.open&&flightPage){WorldAudio.update(zoom,0,false,true);voicePin.hidden=tr
 if(!Rooms.active&&current()?.pendingWires)rebuild()
 advanceSky(dt);idleOrbit(ms,dt);Departures.update(dt);animateCamera(ms,dt)
 Climate.tick(dt,currentCell,currentCell.r>=0?cur():null,localSunHour,zoom)
-StreetPlay.step(dt);StreetPlay.sampleFrame(ms);StreetPlay.projectWorld();turnMoon(0);displayTime();MayorDesk.panelData(ms);drawAtlas();tide.value=ticker;missionFrame(ms,dt);logEncounters(ms)
+StreetPlay.step(dt)
+if(StreetPlay.state&&!StreetPlay.state.ready){
+ // A cold town still needs its sliced generation jobs, but never draw a
+ // zoomed-in map or populate grass for the wrong camera during entry.
+ const loading=current()
+ if(loading?.buildings&&!loading.inProgress&&!loading.fleet)spawnPeople(true,loading)
+ WorldAudio.update(zoom,sunlight(center),false,true)
+ return
+}
+StreetPlay.sampleFrame(ms);StreetPlay.projectWorld();turnMoon(0);displayTime();MayorDesk.panelData(ms);drawAtlas();tide.value=ticker;missionFrame(ms,dt);logEncounters(ms)
 if(dlg?.open&&typeof flightPage!=='undefined'&&flightPage)return
 if(Rooms.active){const daylight=sunlight(center);WorldAudio.update(zoom,daylight,false,true);Rooms.draw(dt,daylight);return}
 if(tool&&(tool.id!==id||currentCell.r<0))endTool()

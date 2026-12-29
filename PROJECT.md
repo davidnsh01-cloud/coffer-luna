@@ -15,7 +15,7 @@
 
 ## Как собирается игра
 
-[build.cjs](build.cjs) читает [шаблон](src/template.html), подставляет значок, стартовый экран, стили, Three.js, общую симуляцию и клиентские модули. Встраивает две текстуры WebP и восемь звуков MP3, затем проверяет синтаксис скриптов. Точный список входных файлов и меток находится в сборщике.
+[build.cjs](build.cjs) читает [шаблон](src/template.html), подставляет значок, стартовый экран, стили, Three.js, общую симуляцию и клиентские модули. Встраивает три текстуры WebP и девять звуков MP3, затем проверяет синтаксис скриптов. Точный список входных файлов и меток находится в сборщике.
 
 ```text
 src/ + economy.js + selene.svg
@@ -50,6 +50,7 @@ src/ + economy.js + selene.svg
 | Железная дорога и авиация | [regional.js](src/regional.js), [railway.js](src/railway.js), [airfield.js](src/airfield.js), [departures.js](src/departures.js) |
 | Вода, берега, растения и снег | [waters.js](src/waters.js), [banks.js](src/banks.js), [botany.js](src/botany.js), [nearNature.js](src/nearNature.js), [winter.js](src/winter.js) |
 | Погода, ночь, видимость и камера | [climate.js](src/climate.js), [nightField.js](src/nightField.js), [sight.js](src/sight.js), [streetLens.js](src/streetLens.js) |
+| Фон звёздного неба | [galaxy.webp](src/galaxy.webp), [генератор](bakeGalaxy.cjs), [орбиты](src/orbit.js), [телескоп](src/skywatch.js) |
 | Звуки города и природы | [audio.js](src/audio.js), [acoustics.js](src/acoustics.js), [звуковые материалы](STREET-ASSETS.md) |
 | Положение светил и затмения | [solar.js](src/solar.js), [skywatch.js](src/skywatch.js), [streetSky.js](src/streetSky.js) |
 | Космодром, полёт и Луна | [launchGround.js](src/launchGround.js), [space.js](src/space.js), [flight.js](src/flight.js), [flight3d.js](src/flight3d.js), [colony.js](src/colony.js) |

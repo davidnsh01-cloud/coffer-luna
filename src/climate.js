@@ -81,12 +81,16 @@ const Climate=(()=>{
   m.name='Street precipitation';m.frustumCulled=false;m.matrixAutoUpdate=false;m.renderOrder=51;m.visible=false
   return m
  }
+ function prime(){
+  if(!fall){fall=makeRain();scene.add(fall)}
+  return fall
+ }
  const inv=new T.Matrix4()
  function street(d,l,dt,day){
   if(!l?.ready||l.d!==d||Rooms.active||Math.max(a.snow,a.rain)<.026)return
   const eye=StreetPlay.localEye()
   if(!eye)return
-  if(!fall){fall=makeRain();scene.add(fall)}
+  prime()
   const u=fall.material.uniforms,w=breeze.value
   fall.visible=true;fall.matrix.copy(d.root.matrix);fall.matrixWorldNeedsUpdate=true
   u.observer.value.copy(eye.position).applyMatrix4(inv.copy(d.root.matrix).invert())
@@ -95,7 +99,7 @@ const Climate=(()=>{
   const drift=dt*(a.rain>.03?.234:.089)*(.215+w.z)
   u.windPath.value.x+=drift*w.x;u.windPath.value.y+=drift*w.y
  }
- return {state:a,props,bind,tick,street,get layer(){return fall},get title(){return a.label+' · '+panel()}}
+ return {state:a,props,bind,tick,street,prime,get layer(){return fall},get title(){return a.label+' · '+panel()}}
 })()
 Climate.dropVertex=`
  attribute vec4 randomDrop;

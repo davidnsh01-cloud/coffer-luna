@@ -8,10 +8,10 @@ for(let [tag,file] of Object.entries({THREE:'src/three',SPACE:'src/space',PLOTBO
   }
   html=html.replace(marker,()=>r(file+'.js'))
 }
-const sounds=['grove','drizzle','shore','ignition','motor','coast','throttle','streets']
+const sounds=['grove','drizzle','shore','ignition','motor','coast','throttle','streets','roadSounds']
 if(html.split('/*FOLEY*/').length!==2)throw Error('Sound bank marker')
 html=html.replace('/*FOLEY*/',()=>JSON.stringify(Object.fromEntries(sounds.map(key=>[key,fs.readFileSync('src/'+key+'.mp3').toString('base64')]))))
-for(const [tag,name] of [['STONEWEBP','materials'],['LEAFWEBP','leaves']]){
+for(const [tag,name] of [['GALAXY','galaxy'],['STONEWEBP','materials'],['LEAFWEBP','leaves']]){
  const marker='/*'+tag+'*/'
  if(html.split(marker).length!==2)throw Error('Missing street texture '+name)
  html=html.replace(marker,()=>fs.readFileSync('src/'+name+'.webp').toString('base64'))

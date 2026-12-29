@@ -52,6 +52,7 @@ const MayorDesk=(()=>{
  let task=null,launch,quick,nav,viewKey,openId,dirtyEdit=false,serial=0,pendingTicket=-1
  let inspection=null
  function endInspection(){
+  WorldAudio.stopPreview()
   inspection?.close();inspection=null
  }
  function shell(title,tab=0,back=null,label=''){
@@ -1172,6 +1173,58 @@ const MayorDesk=(()=>{
   }
   FullView.transfer(b)
  }
+ function soundPanel(b){
+  const mix=node(b,'cdMix'),head=node(mix,'cdMixHead')
+  const status=node(head,'','Звук города','strong')
+  status.setAttribute('aria-live','polite')
+  let playing=null
+  const controls=[]
+  tap(head,'Сбросить',()=>{
+   StreetMix.reset()
+   controls.forEach(p=>p())
+   status.textContent='Уровни сброшены'
+  },'cdResetMix','mixReset')
+  const sync=()=>{
+   playing=null;WorldAudio.stopPreview()
+   const muted=WorldAudio.isMuted()
+   status.textContent=!WorldAudio.supported?'В браузере нет звука':muted?'Звук выключен':'Звук города'
+   for(const b of mix.querySelectorAll('.cdSample')){
+    b.disabled=!WorldAudio.supported||muted
+    b.setAttribute('aria-pressed','false')
+   }
+  }
+  for(const [k,name] of [['car','Машина'],['feet','Шаги'],['outside','Окружение']]){
+   const row=node(mix,'cdTrack')
+   const button=tap(row,'<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M6 4v16l14-8Z"/><rect x="5" y="5" width="14" height="14" rx="3"/></svg>',async()=>{
+    const stop=playing?.key===k
+    sync()
+    if(stop||WorldAudio.isMuted())return
+    if(!StreetMix.read(k)){status.textContent='Прибавь громкость';return}
+    const token=playing={key:k}
+    button.setAttribute('aria-pressed','true')
+    status.textContent='Слушаем · '+name
+    const ok=await WorldAudio.preview(k)
+    if(playing!==token)return
+    sync()
+    if(!ok)status.textContent='Нажми ещё раз'
+   },'cdSample','sample-'+k)
+   button.setAttribute('aria-label','Послушать · '+name);button.title='Послушать · '+name
+   const label=node(row,'','<span>'+name+'</span><input type="range" min="0" max="100"><output></output>','label')
+   const slider=label.querySelector('input')
+   slider.setAttribute('aria-label',name)
+   slider.disabled=!WorldAudio.supported
+   function draw(){
+    const n=StreetMix.read(k)
+    slider.value=n
+    slider.setAttribute('aria-valuetext',n+'%')
+    slider.style.setProperty('--volume',n+'%')
+    label.lastElementChild.value=n+'%'
+   }
+   controls.push(draw);draw()
+   slider.oninput=()=>{StreetMix.change(k,+slider.value);draw()}
+  }
+  return sync
+ }
  function almanac(){
   if(dlg.open||tool||$('#roomPanel')&&!$('#roomPanel').hidden)return
   const l=StreetPlay.state,inTown=currentCell.r>=0,t=inTown&&cur()
@@ -1181,16 +1234,18 @@ const MayorDesk=(()=>{
    node(b,'cdWeather',skyline()+'<div><b>'+Climate.title+'</b><span>День '+t.day+'</span></div>')
    facts(b,[['Ветер',w.wind>.7?'Сильный':w.wind>.36?'Умеренный':'Слабый'],['Дорога',w.snow>.1?'Снег':w.wet>.61?'Лужи':w.wet>.22?'Влажная':'Сухая'],['Обзор',w.mist>.42?'Туман':w.mist>.18?'Дымка':'Ясно']])
   }
-  const row=node(b,'cdPair')
-  const audio=tap(row,'',()=>{WorldAudio.toggleMute();paint()},'cdSoft','volume')
+  const deck=node(b,'cdDesk'),options=node(deck,'cdOptions')
+  const row=node(options,'cdPair')
+  const audio=tap(row,'',()=>{WorldAudio.toggleMute();paint();sync()},'cdSoft','volume')
   const quality=tap(row,'',()=>{StreetLens.toggle();$('#walkQuality b').textContent=StreetLens.label;paint()},'cdSoft','detail')
   function paint(){
-   audio.textContent='Звук · '+(WorldAudio.isMuted()?'Выкл':'Вкл')
+   audio.disabled=!WorldAudio.supported
+   audio.textContent=audio.disabled?'Звук недоступен':'Звук · '+(WorldAudio.isMuted()?'Выкл':'Вкл')
    quality.textContent='Графика · '+StreetLens.label
-   audio.setAttribute('aria-pressed',String(!WorldAudio.isMuted()))
+   audio.setAttribute('aria-pressed',String(!audio.disabled&&!WorldAudio.isMuted()))
   }
   paint()
-  const themes=node(b,'cdTheme','<span>Тема</span>')
+  const themes=node(options,'cdTheme','<span>Тема</span>')
   for(const [vm,label] of [['dawn','Фарфор'],['night','Сумерки']]){
    const button=tap(themes,label,()=>{
     document.documentElement.dataset.ink=vm
@@ -1199,16 +1254,11 @@ const MayorDesk=(()=>{
    },'','ink-'+vm)
    button.setAttribute('aria-pressed',String((document.documentElement.dataset.ink||'dawn')===vm))
   }
-  const screens=node(b,'cdPair')
+  const screens=node(options,'cdPair')
   if(!FullView.app()&&(FullView.active()||FullView.available()))tap(screens,FullView.title(),FullView.toggle,'cdSoft','fullscreen')
   tap(screens,FullView.app()?'Перенос мира':'Запуск с иконки',screenGuide,'cdSoft','install')
-  const mix=node(b,'cdMix')
-  for(const [k,name] of [['car','Машина'],['feet','Шаги'],['outside','Окружение']]){
-   const a=node(mix,'','<span>'+name+'</span><input type="range" min="0" max="100" value="'+StreetMix.read(k)+'"><output>'+StreetMix.read(k)+'%</output>','label')
-   const slider=a.querySelector('input')
-   slider.setAttribute('aria-label',name)
-   slider.oninput=()=>{StreetMix.change(k,+slider.value);a.lastElementChild.value=slider.value+'%'}
-  }
+  const sync=soundPanel(deck)
+  sync()
   if(l){
    if(!Rooms.active){
     const test=l.measure

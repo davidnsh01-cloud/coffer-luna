@@ -723,7 +723,7 @@ body:has(#streetHud.inside) #walkInfo{max-width:min(87vw,440px);white-space:norm
     The city indicators replace the card when the camera reaches the streets. */
  body:has(#onboardCard:not([hidden])):not(:has(#cityPulse:not([hidden])))>#mobile.fold{top:249px}
 }
-@media(max-height:500px) and (orientation:landscape){body:has(#onboardCard:not([hidden]))>#badge{display:none}}
+@media(max-height:500px) and (orientation:landscape){body:not(.atlas):has(#onboardCard:not([hidden]))>#badge{display:none}}
 
 /* Furniture silhouettes rotate inside the plot, including the two ends
    of the bed. Keep the tool palette usable at a 320px viewport. */

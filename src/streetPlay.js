@@ -60,6 +60,9 @@ const StreetPlay=(()=>{
  }
  const carUser={identity:'local-tour',l:form.l,w:form.w,speed:0},walker={pedestrian:true,w:.115/factor,l:.115/factor}
  const heading=y=>V(Math.sin(y),0,Math.cos(y)),left=y=>V(Math.cos(y),0,-Math.sin(y))
+ // A single intent for every entry point, including the city panel, routes
+ // and business cards. A rejected request still allows button-free look.
+ let wantsMouse=false,lastPointer='',gesture=null,lastX=null,lastY=null
  let live,hud,enter,map,ctx,look,handle,rig,vehicle,sky,traces,parking
  const msg=(text,t=2)=>{if(live){live.message=text;live.until=live.elapsed+t}}
  const localEye=()=>live?.ready?camera:null
@@ -131,7 +134,11 @@ const StreetPlay=(()=>{
  function install(){
   enter=document.createElement('button');enter.id='streetEnter';enter.hidden=true;enter.title='Выйти на улицу · от первого лица'
   enter.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="14" cy="4" r="2"/><path d="M6 12l2-4 5-1 3 5h4M13 7l-2 7 5 3 2 5M11 14l-3 6-4 1"/></svg>На улицу <span>α</span>'
-  enter.onclick=e=>{open();if(e.isTrusted&&live)capture()}
+  enter.onclick=open
+  window.addEventListener('pointerdown',e=>{if(e.isTrusted)lastPointer=e.pointerType},true)
+  const remember=e=>{if(e.isTrusted)gesture=e}
+  window.addEventListener('click',remember,true)
+  window.addEventListener('keydown',remember,true)
   hud=document.createElement('div');hud.id='streetHud';hud.hidden=true
   hud.innerHTML=`
    <div id="streetLook"></div>
@@ -192,18 +199,30 @@ const StreetPlay=(()=>{
   installPair('#driveLeft','#driveRight')
   installPair('#driveBack','#driveForward')
   document.addEventListener('pointerlockchange',()=>{
-   const locked=document.pointerLockElement===look
-   document.body.classList.toggle('mouseHeld',locked)
    handle=null
-   if(!locked&&live)release()
-   if(locked&&(!live||dlg.open))unlock()
+   if(document.pointerLockElement===look){
+    if(!wantsMouse||!live||dlg.open||!$('#roomPanel').hidden)unlock()
+   }else if(wantsMouse){
+    // Escape or loss of focus always returns the cursor to the browser.
+    unlock()
+   }
   })
   document.addEventListener('mousemove',e=>{
-   if(document.pointerLockElement===look&&live?.ready&&!live.transition&&!dlg.open)turnLook(e.movementX,e.movementY,.00245)
+   if(!wantsMouse||!live?.ready||live.transition||dlg.open||!$('#roomPanel').hidden)return
+   const locked=document.pointerLockElement===look
+   if(!locked&&!look.contains(e.target)){lastX=lastY=null;return}
+   // Without pointer lock some browsers report zero or no movementX.
+   const dx=locked?e.movementX:e.clientX-(lastX??e.clientX)
+   const dy=locked?e.movementY:e.clientY-(lastY??e.clientY)
+   lastX=locked?null:e.clientX;lastY=locked?null:e.clientY
+   if(Number.isFinite(dx+dy))turnLook(dx,dy,.00245)
   })
   look.onpointerdown=e=>{
    if(handle||!live?.ready||document.pointerLockElement===look)return
-   if(e.pointerType==='mouse'&&e.button===0&&e.isTrusted)capture()
+   if(e.pointerType==='mouse'){
+    if(e.button===0&&e.isTrusted)capture()
+    return
+   }
    look.setPointerCapture(e.pointerId)
    handle={id:e.pointerId,x:e.clientX,y:e.clientY,moved:0,at:performance.now()};e.preventDefault()
   }
@@ -211,8 +230,7 @@ const StreetPlay=(()=>{
    if(!live?.ready||handle?.id!==e.pointerId||live.transition)return
    const dx=e.clientX-handle.x,dy=e.clientY-handle.y
    handle.moved+=Math.hypot(dx,dy);handle.x=e.clientX;handle.y=e.clientY
-   const mult=e.pointerType==='mouse'?.0046:.008
-   turnLook(dx,dy,mult)
+   turnLook(dx,dy,.008)
   }
   function turnLook(dx,dy,mult){
    if(Rooms.active){Rooms.aim(dx*mult,dy*mult);return}
@@ -253,8 +271,8 @@ const StreetPlay=(()=>{
    if(e.code==='Space'&&!live.driving)jump()
    if(e.code==='KeyB'&&$('#roomPanel').hidden){MayorDesk.main();return}
    if(e.code==='KeyY'&&!Rooms.active&&!$('#walkRoute').hidden){$('#walkRoute').click();return}
-   if(e.code==='Tab'){if(document.pointerLockElement===look)unlock();else capture();return}
-   if(e.code==='Escape'){if(document.pointerLockElement===look)unlock();else Rooms.active?Rooms.back():close()}
+   if(e.code==='Tab'){if(wantsMouse)unlock();else capture();return}
+   if(e.code==='Escape'){if(wantsMouse)unlock();else Rooms.active?Rooms.back():close()}
    if(Rooms.active&&e.code==='KeyL')Rooms.light()
    if(Rooms.active&&e.code==='KeyH')Rooms.lift()
    if(e.code==='KeyE'||e.code==='KeyF')action()
@@ -265,14 +283,23 @@ const StreetPlay=(()=>{
    if(e.code==='KeyV')toggleCamera()
   }
   window.addEventListener('keydown',keyboard,true);window.addEventListener('keyup',keyboard,true)
-  window.addEventListener('blur',release)
+  window.addEventListener('blur',()=>{if(wantsMouse)unlock();else release()})
   document.addEventListener('visibilitychange',()=>{if(document.hidden)release()})
  }
+ function mouseMode(on){
+  wantsMouse=on;handle=null;lastX=lastY=null
+  document.body.classList.toggle('mouseHeld',on)
+  const hint=$('#mouseHint')
+  if(hint)hint.textContent=on?'освободить мышь':'вернуть обзор'
+ }
  function capture(){
-  if(!live||dlg.open||!$('#roomPanel').hidden||!matchMedia('(any-pointer:fine)').matches||document.pointerLockElement===look||!look.requestPointerLock)return
+  if(!live||dlg.open||!$('#roomPanel').hidden)return
+  mouseMode(true)
+  if(document.pointerLockElement===look||!look.requestPointerLock)return
   try{look.requestPointerLock()?.catch(()=>{})}catch{}
  }
  function unlock(){
+  mouseMode(false)
   if(document.pointerLockElement===look)document.exitPointerLock?.()
   if(live)release()
  }
@@ -314,6 +341,7 @@ const StreetPlay=(()=>{
  function open(){begin()}
  function shore(c){begin(c)}
  function begin(destination){
+  WorldAudio.unlock()
   if(live||!destination&&(currentCell.r<0||!byId.has(id)))return
   if(tool)endTool()
   if(dlg.open)dlg.close()
@@ -325,11 +353,17 @@ const StreetPlay=(()=>{
   }
   live={before,id,ready:false,elapsed:0,message:'Выходим на улицу…',until:Infinity,driving:false}
   if(destination)live.shore={id}
+  // Ask within the trusted activation, before the first expensive frame.
+  document.body.classList.add('walking');hud.classList.add('entering');hud.hidden=false;enter.hidden=true
+  // WebKit can send click.pointerType === 'mouse' after a touch-up.
+  // The original pointerdown identifies which device actually started it.
+  if(gesture?.eventPhase&&(gesture.type==='keydown'||(lastPointer||gesture.pointerType)==='mouse'||
+     (!gesture.detail&&matchMedia('(any-pointer:fine)').matches)))capture()
+  gesture=null;lastPointer=''
   primeRig()
   flight=zoomAt=null;dayTour=directorSky=directorAnchor=null;directorTilt=0;following=selected=-1;streetCam=false;auto=false
   openingSelection=false;hideMark();setAsideHidden(true)
   center.copy(currentCell.v);zoom=goal=1580;dirty=true;wakeWorld()
-  document.body.classList.add('walking');hud.hidden=false;enter.hidden=true
   $('#walkQuality b').textContent=StreetLens.label
   $('#walkRotate').hidden=!matchMedia('(pointer:coarse) and (orientation:portrait)').matches
   $('#walkTown b').textContent=nameOf(id)
@@ -538,7 +572,7 @@ const StreetPlay=(()=>{
   const s=live,drive=s.driving
   map.hidden=$('#walkKeys').hidden=false
   const hints=drive?[['WS','газ и реверс'],['AD','руль'],['Пробел','тормоз'],['V','камера'],['N','окна']]:[['WASD','идти'],['Shift','бежать'],['Пробел','прыжок'],['B','мэр']]
-  hints.push(['Tab','курсор'])
+  hints.push(['Tab','<span id="mouseHint">'+(wantsMouse?'освободить мышь':'вернуть обзор')+'</span>'])
   $('#walkKeys').innerHTML=hints.map(([k,t])=>'<span><kbd>'+k+'</kbd> '+t+'</span>').join('')
   $('#walkAct').innerHTML='<span class="kb">E · </span>'+(drive?'Выйти':'За руль')
   $('#walkAct').dataset.prompt=''
@@ -1026,6 +1060,7 @@ const StreetPlay=(()=>{
    }
    if(!live)return
   }
+  if(hud.classList.contains('entering'))hud.classList.remove('entering')
   if(s.shore&&!Rooms.active&&!s.transition&&!dlg.open)ShoreTrip.update(s)
   if(s.hudAt==null||s.elapsed-s.hudAt>.15||s.hudAt>s.elapsed){s.hudAt=s.elapsed;MayorDesk.hud(s)}
   if(Rooms.active){

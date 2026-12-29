@@ -17,6 +17,11 @@ run(async({page,init})=>{
  await tap('#help');await tap('#playGuide')
  assert(await page.locator('#shoreWalk').isVisible())
  await tap('#shoreWalk')
+ if(!mobile){
+  await page.waitForFunction(()=>document.pointerLockElement?.id==='streetLook',null,{timeout:6000})
+  await page.keyboard.press('Tab')
+  await page.waitForFunction(()=>!document.pointerLockElement)
+ }
  const enter=await page.evaluate(()=>{
   const l=StreetPlay.state
   for(let i=0;i<90&&!l.ready;i++)tickCity(1,40)

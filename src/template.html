@@ -508,8 +508,7 @@ body.trainRide #streetEnter,body.walking>:not(#view,#streetHud,#note,dialog){dis
 #streetEnter:hover,#streetHud button:hover{background:#173b47}
 #streetHud,#streetLook{position:fixed;inset:0;z-index:11;user-select:none;-webkit-user-select:none;touch-action:none}
 #streetHud{--gap:max(18px,env(safe-area-inset-left));--skyline:max(20px,env(safe-area-inset-top));--curb:max(22px,env(safe-area-inset-bottom));font-family:system-ui,Segoe UI,sans-serif}
-#streetLook{cursor:grab;z-index:0}
-#streetLook:active{cursor:grabbing}
+#streetLook{cursor:default;z-index:0}
 #streetHud>*:not(#streetLook){position:absolute;z-index:1}
 #streetHud button{cursor:pointer;gap:8px;touch-action:none}
 #streetHud [hidden],#streetEnter[hidden],#streetHud[hidden]{display:none!important}
@@ -618,7 +617,7 @@ body.portraitGuide:after{content:"";position:fixed;inset:0;margin:auto;width:min
 }
 /*INTERFACE*/
 /*DAWNSTYLE*/
-</style><!--DAWN--><div id=bg></div><canvas id=sky></canvas><canvas id=view></canvas><canvas id=weatherFx></canvas><div id=labels></div><header><span style="width:32px;line-height:0">/*LOGO*/</span><div><span style="color:#a1efd6">Selene</span></div><div id=mode></div><button id=home>Страны</button><button id=help>?</button></header><div id=clock hidden></div><aside></aside><button id=mobile>Скрыть</button><nav></nav><footer></footer><div id=badge></div><div id=note hidden></div><div id=onboardCard hidden></div><dialog></dialog>
+</style><!--DAWN--><div id=bg></div><img id=sky alt="" draggable=false src="data:image/webp;base64,/*GALAXY*/"><canvas id=view></canvas><canvas id=weatherFx></canvas><div id=labels></div><header><span style="width:32px;line-height:0">/*LOGO*/</span><div><span style="color:#a1efd6">Selene</span></div><div id=mode></div><button id=home>Страны</button><button id=help>?</button></header><div id=clock hidden></div><aside></aside><button id=mobile>Скрыть</button><nav></nav><footer></footer><div id=badge></div><div id=note hidden></div><div id=onboardCard hidden></div><dialog></dialog>
 <script data-sim>/*THREE*/</script><script data-sim>/*SPACE*/</script><script data-sim>/*PLOTBOOK*//*PIPES*//*MAYORENGINE*/</script><script data-sim>/*ECONOMY*/
 /*GEO*/</script><script>
 const $=s=>document.querySelector(s),E=Engine,T=THREE,V=(...a)=>new T.Vector3(...a),pi=Math.PI,tau=pi*2,dlg=$('dialog'),side=$('aside'),cv=$('#view')
