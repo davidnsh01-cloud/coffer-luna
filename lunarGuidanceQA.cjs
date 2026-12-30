@@ -88,3 +88,28 @@ for(const [i,preset] of S.PRESETS.entries()){
  assert.ok(m.phase==='landed'&&m.impactSpeed<2)
  console.log(preset.name,'insertion',deg(insertion),'deg, handoff',deg(rollStep),'deg; peak joint',deg(peak),'deg; coast',coast,'steps; touchdown',m.impactSpeed.toFixed(2),'m/s')
 }
+
+// After waiting on the pad the same rocket can meet Lunara on a steep
+// inbound leg. The thrust line must stay above the rotating horizon
+// while the ship turns from retrograde to tangential braking.
+for(const [i,delay] of [[1,41],[1,62.38],[2,1417]]){
+ const m=S.createMission(S.PRESETS[i].cfg,false),s=state(m)
+ S.runFlights(s,delay)
+ assert.equal(m.sub,'pad')
+ S.pilot(m,{auto:true})
+ let lowest=1,steep=false,hot=0
+ for(let n=0;n<48000&&m.phase==='out';n++){
+  S.runFlights(s,.05)
+  if(m.body!=='moon'||m.sub!=='descent'||m.milestones.brakeEnd!=null)continue
+  const r=Math.hypot(m.x,m.y)
+  if((m.x*m.vx+m.y*m.vy)/r<-50)steep=true
+  if(!m.burn)continue
+  const a=S.thrustAxis(m)
+  lowest=Math.min(lowest,(a[0]*m.x+a[1]*m.y)/r)
+  hot++
+ }
+ assert.ok(steep&&hot>100&&m.milestones.landerSeparation)
+ assert.ok(lowest>=0,'Downward thrust after waiting '+delay+' s on pad')
+ assert.ok(m.phase==='landed'&&m.impactSpeed<2)
+ console.log('Delayed launch',delay,'s, minimum thrust elevation',deg(Math.asin(lowest)),'deg')
+}

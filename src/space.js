@@ -1029,9 +1029,16 @@ if(approach){
 }else if(h>600&&orb.vr>vrTarget*.96&&Math.abs(orb.vt)<8){axCmd=0;atCmd=-orb.vt*.9;m.throttle=0;aimAngle(m,radAngle,dt,4);return}
 let cx=ux*axCmd+tx*atCmd,cy=uy*axCmd+ty*atCmd,cMag=Math.hypot(cx,cy)
 if(cMag>.08&&aMax>0){
-const slew=approach&&h>4000?(Math.abs(orb.vt)>20?.046:.31):6
-aimAngle(m,Math.atan2(cy,cx),dt,slew)
-let aligned=Math.cos(wrapPi(m.angle-Math.atan2(cy,cx)))>(approach&&h>4000?.98:.7)
+const bearing=Math.atan2(cy,cx),gap=wrapPi(bearing-m.angle)
+const highSide=approach&&h>4000&&Math.abs(orb.vt)>20
+let slew=approach&&h>4000?(highSide?.046:.31):6
+// A steep arrival can need a 20° turn before reaching the tangent.
+// Ease off as the remaining angle shrinks, while the gimbal can still
+// brake. Once the horizon overtakes us, track it at the regular rate.
+if(highSide&&m.rcs&&gap*orb.vt<0&&!m.milestones.brakeEnd)
+ slew=Math.min(slew,.75*Math.abs(gap))
+aimAngle(m,bearing,dt,slew)
+let aligned=Math.cos(wrapPi(m.angle-bearing))>(approach&&h>4000?.98:.7)
 m.throttle=aligned?clamp(cMag/aMax,0,1):0
 }else{aimAngle(m,radAngle,dt,4);m.throttle=0}
 return}}}
