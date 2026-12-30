@@ -25,6 +25,8 @@ async function run(){
     if(this.far===260000)window.ext=this
     return ok
    }
+   const fire=RocketArt.fireJets
+   RocketArt.fireJets=(ports,...args)=>{fire(ports,...args);window.valves=ports}
    const steer=RocketArt.steer
    RocketArt.steer=(eg,...args)=>{steer(eg,...args);window.bells?.push(eg)}
   })
@@ -117,7 +119,8 @@ async function run(){
   for(let i=0;i<2;i++){
    assert.ok(Math.abs(a.mount[i]-b.mount[i])<.001)
    assert.ok(Math.abs(a.rim[i]-b.rim[i])>.024,'No visible nozzle movement')
-   assert.ok(b.joint[i]>.09&&b.joint[i]<=Math.PI/24)
+   assert.ok(Math.abs(b.joint[i])>.09&&Math.abs(b.joint[i])<=Math.PI/24)
+   assert.ok(Math.abs(b.joint[i]-b.angle)<.024,'The joint must track the signed command, including countersteer')
   }
   await toggle()
   const release=await page.evaluate(()=>{
@@ -137,6 +140,30 @@ async function run(){
   assert.equal(release.stage,3)
   assert.ok(!release.lit&&release.count===4&&release.jump<.04,JSON.stringify(release))
   await shot('release')
+  for(const sign of [-1,1]){
+   const live=await page.evaluate(sign=>{
+    const m=activeMission()
+    go(()=>m.time-m.milestones.landerSeparation<(sign<0?2.55:4.55)||
+     m.rcs.flash[2]!==sign||m.rcs.hold[2]<.1)
+    draw()
+    // Subtract the exhaust momentum at the actual outlet position.
+    // A lit sprite alone does not prove the ports produce a couple.
+    const force=new THREE.Vector3(),moment=new THREE.Vector3(),width=[]
+    const active=valves.filter(j=>j.out.visible)
+    for(const {out,jet} of active){
+     const d=new THREE.Vector3(0,1,0).applyQuaternion(out.quaternion)
+     force.sub(d);moment.sub(new THREE.Vector3().crossVectors(out.position,d))
+     const a=out.localToWorld(new THREE.Vector3()).project(ext)
+     const b=out.localToWorld(new THREE.Vector3(0,jet.scale.y,0)).project(ext)
+     width.push(Math.hypot(b.x-a.x,b.y-a.y)*jet.material.uniforms.strength.value)
+    }
+    return {n:active.length,force:force.length(),span:moment.z,arm:m.rcs.mount.span,width,at:m.time-m.milestones.landerSeparation,w:m.wz,burn:m.burn}
+   },sign)
+   assert.ok(live.n===2&&live.at<7&&live.w<0&&live.burn===0,JSON.stringify(live))
+   assert.ok(live.force<1e-6&&Math.abs(live.span-sign*live.arm)<1e-6)
+   assert.ok(Math.min(...live.width)>.04,'Both opposed plumes must read in frame')
+   await shot(sign===-1?'jets':'brake')
+  }
   assert.deepEqual(errors,[])
   console.log(mode,{initial,transition,release,tilt:b.joint,offset:b.rim.map((x,i)=>x-a.rim[i])})
  }finally{await browser.close()}

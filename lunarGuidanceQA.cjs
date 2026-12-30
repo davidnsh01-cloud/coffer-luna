@@ -40,10 +40,14 @@ for(const [turn,pitchIn] of [[1,0],[-1,0],[0,1],[0,-1],[1,1]]){
 
 for(const [i,preset] of S.PRESETS.entries()){
  const m=S.createMission(preset.cfg,true),s=state(m)
- let peak=0,rollStep=null,held=0,cutoff,drift,sep,rate=0,coast=0
+ let peak=0,rollStep=null,held=0,cutoff,drift,sep,rate=0,coast=0,insertion=0
  for(let tick=0;tick<48000&&m.phase==='out';tick++){
-  const was=m.body,before=body(m),beforeWarp=m.warp
+  const was=m.body,before=body(m),beforeWarp=m.warp,lastQ=m.q
   S.runFlights(s,.05)
+  if(m.body==='earth'&&m.height>30000&&m.height<70000){
+   const dot=lastQ.reduce((a,v,j)=>a+v*m.q[j],0)
+   insertion=Math.max(insertion,2*Math.acos(Math.min(1,Math.abs(dot))))
+  }
   if(m.body!=='moon')continue
   if(was!==m.body){
    rollStep=Math.abs(wrap(body(m)-before))
@@ -74,11 +78,13 @@ for(const [i,preset] of S.PRESETS.entries()){
    }
   }
  }
+ assert.ok(insertion>0&&insertion<.035,'Insertion jump '+deg(insertion)+' deg')
+ assert.ok(m.rcs.kg>0&&m.rcs.kg<m.rcs.maxKg)
  assert.ok(rollStep!=null&&cutoff&&peak>.035&&peak<=S.TVC_LIMIT+.00001)
  assert.ok(coast>=178)
  assert.ok(rate<.56,'Lunar attitude rate '+deg(rate)+' deg/s')
  if(held<m.stages.length-1)assert.ok(sep)
  if(i===3)assert.ok(held===2&&sep&&peak>.09)
  assert.ok(m.phase==='landed'&&m.impactSpeed<2)
- console.log(preset.name,'handoff',deg(rollStep),'deg; peak joint',deg(peak),'deg; coast',coast,'steps; touchdown',m.impactSpeed.toFixed(2),'m/s')
+ console.log(preset.name,'insertion',deg(insertion),'deg, handoff',deg(rollStep),'deg; peak joint',deg(peak),'deg; coast',coast,'steps; touchdown',m.impactSpeed.toFixed(2),'m/s')
 }

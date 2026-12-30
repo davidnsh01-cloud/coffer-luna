@@ -12,6 +12,7 @@ function trial(preset,hz){
  assert(turn>1&&turn<20)
  m.turn=0;tick(hz*4)
  assert(Math.abs(m.wz)<.04)
+ assert.equal(m.rcs.spent,0,'A gentle turn under full thrust should not use the RCS reserve')
  return [turn,m.height,m.massNow,m.time]
 }
 for(let p of S.PRESETS){

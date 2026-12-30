@@ -20,7 +20,7 @@ async function run(){
    window.sample=[]
    const render=Flight3D.render
    Flight3D.render=(m,cv,dt)=>{
-    if(flightPage.approachTick)sample.push({t:m.time,dir:m.gimbal,stage:m.stageIdx,power:m.burn,
+    if(flightPage.approachTick)sample.push({t:m.time,dir:m.gimbal,stage:m.stageIdx,power:m.burn,rcs:m.rcs?.flash[2],gas:m.rcs?.kg,w:m.wz,
      close:Flight3D.engineView(),released:m.milestones.landerSeparation||0,v:m.speed})
     return render(m,cv,dt)
    }
@@ -49,7 +49,12 @@ async function run(){
   assert.ok(log[0].stage===2&&log.at(-1).stage===3&&log[0].v<20)
   const elapsed=log.at(-1).t-log[0].t
   assert.ok(elapsed>15&&elapsed<19)
-  assert.ok(log.some(x=>x.close&&x.dir>.08)&&log.every(x=>x.stage===2||!x.power))
+  assert.ok(log.some(x=>x.close&&x.dir>.036)&&log.some(x=>x.close&&x.dir<-.1))
+  assert.ok(log.every(x=>x.stage===2||!x.power))
+  const lander=log.filter(x=>x.stage===3)
+  assert.ok(lander.some(x=>x.rcs<0)&&lander.some(x=>x.rcs>0))
+  assert.ok(lander.some(x=>Math.abs(x.w)>.17)&&Math.abs(lander.at(-1).w)<.024)
+  assert.ok(lander.at(-1).gas<lander[0].gas&&lander.at(-1).gas>0)
   assert.ok(await visible())
   await hit('#watchPlay')
   await page.waitForFunction(time=>sample.at(-1).t<time-8,log.at(-1).t)

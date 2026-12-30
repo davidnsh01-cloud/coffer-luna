@@ -13,25 +13,28 @@ const airNoiseGLSL=`
    }
 `
 function makeStreetSky(){
- const u={...Climate.props,winter:{value:0},vacuum:{value:0},upVec:{value:V()},sunVec:{value:V()},moonVec:{value:V()},time:{value:0},day:{value:1},haze:{value:new T.Color()}}
+ const u={...Climate.props,winter:{value:0},vacuum:{value:0},dip:{value:0},upVec:{value:V()},sunVec:{value:V()},moonVec:{value:V()},time:{value:0},day:{value:1},haze:{value:new T.Color()}}
  const dome=new T.Mesh(new T.SphereGeometry(32,30,16),new T.ShaderMaterial({
   uniforms:u,side:T.BackSide,depthWrite:false,depthTest:false,
   vertexShader:'varying vec3 ray;void main(){ray=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
   fragmentShader:`
    varying vec3 ray;
    uniform vec3 upVec,sunVec,moonVec,haze;
-   uniform float day,time,vacuum,winter;
+   uniform float day,time,vacuum,winter,dip;
    uniform vec4 storm,treeWind;
    ${airNoiseGLSL}
    void main(){
     vec3 d=normalize(ray);
-    float h=max(.0,dot(upVec,d)),s=max(.0,dot(d,sunVec));
+    float skyY=dot(upVec,d),h=max(.0,skyY),s=max(.0,dot(d,sunVec));
+    // From a launch camera the haze follows the curved limb. Keeping
+    // it at the horizontal plane drew a second horizon through the ship.
+    float air=max(.0,skyY+sin(dip));
     float ht=smoothstep(-.04,.9,h);
     float elevation=dot(sunVec,upVec);
     float reddening=smoothstep(-.194,.031,elevation)*(1.-smoothstep(.024,.34,elevation));
-    float thinAir=1.-exp(-4.45*h);
+    float thinAir=1.-exp(-4.45*air);
     vec3 zenith=mix(vec3(.0013,.0048,.019),vec3(.022,.141,.386),day);
-    vec3 sky=mix(haze,zenith,.47*thinAir+.53*pow(h,.59));
+    vec3 sky=mix(haze,zenith,.47*thinAir+.53*pow(min(1.,air),.59));
     sky+=vec3(.066,.078,.111)*day*pow(s,3.)*(.82+.18*ht);
     sky+=vec3(.368,.111,.056)*reddening*pow(s,3.)*exp(-4.7*h);
     float dusk=day*(1.-day)*4.;
@@ -68,7 +71,8 @@ function makeStreetSky(){
     float solar=smoothstep(-.056,.028,elevation);
     float rayFalloff=.021/(.0085+1.-s);
     sky+=sunlight*solar*(.26*pow(s,19.)+.39*pow(s,86.)+.57*rayFalloff+3.4*smoothstep(.999925,.999976,s));
-    if(h>.015){
+    vec3 clearSky=sky;
+    if(h>.015&&dip<.197){
      // A broad, high cirrus veil above the lower, self-shaded banks.
      // Both fields travel in world space, independently of the player's yaw.
      vec3 p=d*(1.13/(h+.063))+time*vec3(.0044,.00017,-.0025);
@@ -100,6 +104,7 @@ function makeStreetSky(){
      sky+=sunlight*solar*(.073+.25*reddening)*pow(s,11.)*fade*4.*cloud*(1.-cloud);
      sky+=vec3(.18,.21,.32)*dusk*(1.-s)*exp(-12.*abs(h-.114));
     }
+    sky=mix(sky,clearSky,smoothstep(.084,.197,dip));
     if(storm.z>.006){
      vec3 ceiling=mix(vec3(.021,.033,.058),vec3(.393,.448,.507),day);
      float body=.5+.5*noise(d*5.+vec3(storm.w*.021,0.,0.));

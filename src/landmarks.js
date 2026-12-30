@@ -345,12 +345,16 @@ DistrictPlans.register(29,['Стартовый стол','Заправочный
   if(plus)rail(X+s*.392,.167,.887,.137,1,yellow)
  }
  drum('#444d52',X,.193,Z,.463,.127)
+ drum('#283340',X,.228,Z,.466,.012)
  drum('#b1b7b3',X,.25,Z,.454,.052)
  drum(deep,X,.279,Z,.317,.019)
  hoop('#e9ae49',X,.282,Z,.407,.19)
  for(let j=0;j<8;j++)place(X,.276,Z,j*pi*.25,()=>{
   panel(steel,0,.054,.373,.089,.133,.103)
   panel(yellow,0,.119,.348,.113,.046,.148)
+  panel(ink,0,.149,.329,.077,.016,.084)
+  panel(structure,0,.065,.427,.062,.096,.012)
+  for(const u of [-1,1])panel(light,u*.045,.082,.427,.009,.042,.008)
   glow('#ffbf53',0,.067,.426,.063,.028,.012)
  })
  // The doors and service bridges open to the side for an actual expedition.
@@ -362,9 +366,10 @@ DistrictPlans.register(29,['Стартовый стол','Заправочный
   for(let a of [-1,1]){
    for(let b of [-1,1]){
     const u=x0+width*.448*a
-    panel(c,u,y+step/2,Z+b*.171,.052,step+.011,.052)
-    beam(c,u,y,Z+.155*b,u,y+step,Z-.155*b,.023)
-    if(!C||a===b)beam(c,x0+.441*width*a,y,Z+.17*b,x0-.441*width*a,y+step,Z+.17*b,.031)
+    panel(c,u,y+step/2,Z+b*.171,.039,step+.011,.039)
+    panel(structure,u,y+.053,Z+b*.171,.049,.045,.049)
+    beam(c,u,y,Z+.155*b,u,y+step,Z-.155*b,.016)
+    if(!C||a===b)beam(c,x0+.441*width*a,y,Z+.17*b,x0-.441*width*a,y+step,Z+.17*b,.019)
    }
   }
   if(C){
@@ -375,8 +380,15 @@ DistrictPlans.register(29,['Стартовый стол','Заправочный
    panel(steel,x0-.016,y+step*.5,Z-.043,.037,step,.041)
    if(B)panel(light,x0+.016,y+step*.56,Z,.209,step*.713,.278)
   }
-  panel(structure,x0,y,Z,width+.062,.055,.443)
-  if(!small)rail(x0,y+.027,Z+.21,width+.044,4,bright)
+  panel(structure,x0,y,Z,width+.062,.039,.443)
+  // Rear safety gallery facing the service tanks. Repeated elements use
+  // the existing city batches, so a second pad needs no new materials.
+  const edge=Z-.216
+  panel('#303b49',x0,y-.017,edge,width+.063,.016,.018)
+  panel(yellow,x0,y+.016,edge,width+.063,.007,.016)
+  for(const h of [.048,.078])box(silver,x0,y+h,edge,width+.057,.005,.005)
+  for(let j=-2;j<=2;j++)box(steel,x0+j*(width+.054)/4,y+.047,edge,.006,.064,.006)
+  if(!small)rail(x0,y+.019,Z+.21,width+.044,4,bright)
   glow('#ffcf79',x0,y-.022,Z+.228,width*.622,.018,.023)
   if(i===floors-1||i===1||full&&i===3){
    const x=x0+.145,span=X-x-rad+.012
@@ -387,7 +399,14 @@ DistrictPlans.register(29,['Стартовый стол','Заправочный
       rail(span*.5,0,.054*a,span,3,bright)
       beam(color,0,-.146,.051*a,span*.853,.013,.051*a,.031)
      }
-     panel(silver,span,.061,0,.046,.11,.135)
+     panel(ink,span,.059,0,.039,.105,.126)
+     panel(light,span+.021,.038,0,.009,.039,.113)
+     panel(yellow,span+.024,.101,0,.009,.011,.124)
+     for(const s of [-1,1]){
+      panel(structure,span+.021,.064,s*.055,.013,.102,.013)
+      drum(silver,span+.036,.067,s*.026,.018,.032,0,pi/2)
+      drum(black,span+.053,.067,s*.026,.012,.004,0,pi/2)
+     }
     })
    })
   }
@@ -431,7 +450,13 @@ DistrictPlans.register(29,['Стартовый стол','Заправочный
   panel(ink,x,Ht-.062,Z+.319,.104,.065,.045)
   for(let j of [-1,1])glow('#ffeabe',x+.021*j,Ht-.062,Z+.345,.034,.04,.021)
  }
- panel(light,x0,Ht,Z,width+.078,.068,.471)
+ panel(light,x0,Ht,Z,width+.078,.043,.471)
+ for(let j=0;j<2;j++){
+  const x=x0+width*(j?.24:.36)
+  const y=.5*(Ht+.154)
+  drum(j?steel:'#c9964a',x,y,Z-.096,.009,Ht-.154)
+  for(let i=0;i<floors;i++)drum(ink,x,.26+i*step,Z-.096,.013,.023)
+ }
  ladder(x0-width*.491,.24,Z+.209,Ht-.196,.066,silver)
  tube(steel,x0-.034,Ht+.159,Z-.122,.018,.347)
  glow('#ff4825',x0-.034,Ht+.332,Z-.122,.042,.058,.042)

@@ -1,3 +1,4 @@
+if(process.argv[2]==='--city-launch'){require('./cityAscentQA.cjs');return}
 if(process.argv[2]==='--lunar'){require('./lunarTake.cjs');return}
 if(process.argv[2]==='--drive-check'){require('./driveTake.cjs');return}
 if(process.argv[2]==='--current'){require('./currentTake.cjs');return}

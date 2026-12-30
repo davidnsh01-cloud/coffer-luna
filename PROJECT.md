@@ -62,8 +62,9 @@ src/ + economy.js + selene.svg
 | Космодром, полёт и Луна | [launchGround.js](src/launchGround.js), [space.js](src/space.js), [flight.js](src/flight.js), [flight3d.js](src/flight3d.js), [colony.js](src/colony.js) |
 | Детали и стыки, симметрия, порядок сборки и прогноз | [space.js](src/space.js), [assembly.js](src/assembly.js) |
 | Ангар и геометрия корабля | [workshop.js](src/workshop.js), [workshop.css](src/workshop.css), [hangar.js](src/hangar.js), [rocketArt.js](src/rocketArt.js) |
-| Запись лунной экспедиции | [reelTake.cjs](reelTake.cjs), [lunarTake.cjs](lunarTake.cjs), [lunarMix.py](lunarMix.py), [порядок съёмки](REELS.md) |
-| Проверка направления тяги, работы подвесов и камеры | [lunarGuidanceQA.cjs](lunarGuidanceQA.cjs), [vectorViewQA.cjs](vectorViewQA.cjs), [ascentQA.cjs](ascentQA.cjs) |
+| Запись старта и лунной экспедиции | [reelTake.cjs](reelTake.cjs), [lunarTake.cjs](lunarTake.cjs), [lunarMix.py](lunarMix.py), [порядок съёмки](REELS.md) |
+| Проверка поворота корпуса, сопел и RCS | [attitudeQA.cjs](attitudeQA.cjs), [lunarGuidanceQA.cjs](lunarGuidanceQA.cjs), [vectorViewQA.cjs](vectorViewQA.cjs) |
+| Проверка старта, горизонта и подлёта | [portViewQA.cjs](portViewQA.cjs), [ascentQA.cjs](ascentQA.cjs), [cityAscentQA.cjs](cityAscentQA.cjs), [approachQA.cjs](approachQA.cjs) |
 
 ## Почему в корне столько скриптов
 

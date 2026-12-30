@@ -4,6 +4,7 @@
 const LaunchGround=(()=>{
  const V3=(...q)=>new T.Vector3(...q),unit=StreetUnits.metres
  let live=null,checked=null,anchor=null
+ const previews=new WeakMap()
  function clear(){
   if(!live)return
   live.root.removeFromParent()
@@ -11,6 +12,7 @@ const LaunchGround=(()=>{
   for(const m of live.materials.values())m.dispose()
   for(const g of live.own)g.dispose()
   if(live.pad){live.pad.last=NaN;live.pad.away=true}
+  if(live.d.rehearsal)releaseTrial(live.d)
   live=null
  }
  function horizon(lat,lon,normal,out){
@@ -183,20 +185,76 @@ const LaunchGround=(()=>{
   }
   return mat
  }
- function prefab(m,scene){
-  const cell=byId.get(m.homeId),t=s.towns[m.homeId]
+ // A rehearsal can use an existing launch site or try the very same
+ // access road, feeder and parcel the planner quotes. No world command.
+ function rehearse(m,selected){
+  const owned=Object.values(s.towns).filter(t=>t.lots?.some(([k])=>k===29))
+  const built=owned.map(t=>t.id)
+  const choices=new Set([...(built.includes(selected)?[selected]:[]),...built,selected,10026,10025,0])
+  for(const i of choices){
+   const cell=byId.get(i)
+   if(!cell||cell.r<0)continue
+   const town=townOf(i),built=town.lots.findIndex(([k])=>k===29)
+   if(built>=0&&s.towns[i]){
+    m.homeId=i;m.launchSite=built;return true
+   }
+   let t={fund:[100,100,100],...town,lots:town.lots.slice(),walk:{...town.walk}}
+   if(!t.electric){
+    const g=E.streetGraph(E.groundMap(t))
+    t=E.inheritedLines(t,t.roads||E.starter(t,g),g).t
+   }
+   const plan=E.padQuote(t,s)
+   if(!plan)continue
+   t.roads=plan.roads;t.electric={...t.electric,lines:plan.lines}
+   for(const e in t.walk)if(t.roads[e])delete t.walk[e]
+   t.lots[plan.n]=[29,1]
+   m.homeId=i;m.launchSite=plan.n
+   // render() interpolates the ship by shallow copying the mission.
+   // Keep the trial town out of mission JSON and the live tile cache.
+   m.trialPad=true
+   previews.set(m.cfg,t)
+   return true
+  }
+  return false
+ }
+ // Direct links on a fresh world have no player-selected city. Start
+ // at a sunlit regional centre instead of an arbitrary night-side tile.
+ function launchCity(){
+  if(s.towns[id]||currentCell?.r>=0&&zoom>34)return id
+  if(!['1','launch','approach'].includes(new URLSearchParams(location.search).get('hangar')))return id
+  const bright=[10026,0].map(i=>byId.get(i)).find(c=>c&&sunlight(c.v)>.7)
+  return (bright||land.find(c=>E.hub(c.id)&&sunlight(c.v)>.82))?.id??id
+ }
+ function trialDistrict(cell,t){
+  const saved=seed
+  let d
+  try{
+   d=drain(districtSteps(cell,null,0,false,t))
+   buildModels(d)
+   return d
+  }catch(error){
+   if(d)releaseTrial(d)
+   throw error
+  }finally{seed=saved}
+ }
+ function releaseTrial(d){
+  d.signalLED?.material.dispose()
+  dispose(d.root)
+ }
+ function prefab(m,scene,t){
+  const cell=byId.get(m.homeId)
   if(!cell||!t)return null
   const n=m.launchSite??t.lots.findIndex(([k])=>k===29)
   if(n<0||t.lots[n]?.[0]!==29||m.homeId!==id&&m.launchSite==null)return null
-  let d=cache.get(m.homeId)
-  if(d?.inProgress||d?.buildings&&d.signature!==signature(t)){
+  let d=m.trialPad?trialDistrict(cell,t):cache.get(m.homeId)
+  if(!m.trialPad&&(d?.inProgress||d?.buildings&&d.signature!==signature(t))){
    if(d&&activeJob?.d===d)activeJob=null
    drop(d);d=null
   }
   d??=district(cell)
   if(!d?.buildings)buildModels(d)
   const pad=d.works.find(q=>q.index===n&&q.pad)
-  if(!pad)return null
+  if(!pad){if(d.rehearsal)releaseTrial(d);return null}
   // The launch table is shared with DistrictPlans[29], including a moved
   // public court. Placement is in city units, along the local radial.
   const p=V3(...SpaceDock.mount).applyMatrix4(pad.base)
@@ -262,11 +320,24 @@ const LaunchGround=(()=>{
   const nearby=d.lots.filter(h=>h.k&&h.k!==29),focus=V3()
   for(const h of nearby)focus.add(h._spot||h.v)
   focus.multiplyScalar(1/Math.max(1,nearby.length))
-  // The only permanently empty sector of the model is its marked +Z
-  // exhaust corridor. Start there, even if the city lies behind the radar.
+  // Score sightlines from outside the pad. The tower is on -X and
+  // the city faces the exhaust trench only on some parcels.
   const bearing=Math.atan2(p.x-focus.x,p.z-focus.z),front=Math.atan2(pad.base.elements[8],pad.base.elements[10])
-  const diff=Math.atan2(Math.sin(bearing-front),Math.cos(bearing-front))
-  const view=front+Math.min(.22,Math.max(-.22,diff))
+  const tower=front-Math.PI*.5
+  const angle=x=>Math.atan2(Math.sin(x),Math.cos(x))
+  let view=front,best=-Infinity
+  for(let j=-32;j<=32;j++){
+   const a=bearing+j*.045
+   // Keep the truss and the ends of the retracted bridges off the nose.
+   const side=Math.abs(angle(a-tower))
+   if(side<.86||side>2.48)continue
+   let score=-Math.abs(j)*.24
+   for(const lot of nearby){
+    const h=lot._spot||lot.v,delta=Math.abs(angle(a-Math.atan2(p.x-h.x,p.z-h.z)))
+    if(delta<.31)score+=(lot.k===3?.25:1)*(1-smooth(.14,.31,delta))
+   }
+   if(score>best){best=score;view=a}
+  }
   const half=Math.hypot(pad.base.elements[0],pad.base.elements[2])*unit
   let liveTime=m.time
   // A camera dispatch never ticks the economy. Moving stock and the pad
@@ -278,11 +349,11 @@ const LaunchGround=(()=>{
    if(live)clear()
    checked=null;return null
   }
-  const t=s.towns[m.homeId],key=[m.homeId,m.launchSite,t?.lots.length,t?.lots.findIndex(([k])=>k===29)].join(':')
-  if(live&&(live.d!==cache.get(m.homeId)||live.d.buildings!==live.source||live.key!==key))clear()
+  const t=m.trialPad?previews.get(m.cfg):s.towns[m.homeId],key=[m.homeId,m.launchSite,!!m.trialPad,t?.lots.length,t?.lots.findIndex(([k])=>k===29)].join(':')
+  if(live&&((m.trialPad?live.t!==t:live.d!==cache.get(m.homeId))||live.d.buildings!==live.source||live.key!==key))clear()
   if(!live&&checked!==key){
    checked=key;anchor=null
-   live=prefab(m,scene)
+   live=prefab(m,scene,t)
    if(live){live.source=live.d.buildings;live.key=key;checked=null}
   }
   return live
@@ -299,7 +370,7 @@ const LaunchGround=(()=>{
     animatePeople(a.sim,cam)
     d.fleet.crowd.updateWorldMatrix(true,true)
    }
-   Industry.update(d,h>900?255:825,mission.time,true,s.towns[mission.homeId],true)
+   Industry.update(d,h>900?255:825,mission.time,true,a.t,true)
    a.sim=0
   }
   for(const {src,model,detail,tag} of a.links){
@@ -320,5 +391,5 @@ const LaunchGround=(()=>{
   }
  }
  function release(){clear();checked=null;anchor=null}
- return {resolve,show,release,surroundings,soil,get current(){return live},get anchor(){return anchor}}
+ return {launchCity,rehearse,resolve,show,release,surroundings,soil,get current(){return live},get anchor(){return anchor}}
 })()

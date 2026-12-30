@@ -2225,32 +2225,16 @@ t.mission=S.createMission(d.cfg,k?.auto!==false,k?.target||'moon');t.mission.hom
 return ''}
 if(!m)return 'Нет активной экспедиции'
 if(n==='pilot'&&['out','back'].includes(m.phase)){
-if(k&&typeof k==='object'){
-if(k.auto!=null)m.auto=!!k.auto
-if(k.engineOn!=null){m.auto=false;m.engineOn=!!k.engineOn;m.throttle=m.engineOn?(m.throttleSet??1):0}
-if(typeof k.throttleSet==='number'){m.auto=false;m.throttleSet=Math.max(0,Math.min(1,k.throttleSet));if(m.engineOn)m.throttle=m.throttleSet}
-if(typeof k.throttle==='number'){m.auto=false;m.throttle=Math.max(0,Math.min(1,k.throttle));m.throttleSet=m.throttle;m.engineOn=m.throttle>.005}
-if(typeof k.turn==='number'){m.auto=false;m.turn=Math.max(-1,Math.min(1,Math.round(k.turn)))}
-if(typeof k.pitchIn==='number'){m.auto=false;m.pitchIn=Math.max(-1,Math.min(1,Math.round(k.pitchIn)))}
-if(typeof k.rollIn==='number'){m.auto=false;m.rollIn=Math.max(-1,Math.min(1,Math.round(k.rollIn)))}
-if(['off','hold','prograde','retrograde','radial','radial_in','normal','antinormal','moon','mars'].includes(k.sas)){m.auto=false;m.sas=k.sas;if(k.sas==='hold'&&m.q)m.sasQ=[...m.q]}
-if([1,5,25,100,500,2500].includes(k.warp))m.warp=k.warp
-if(k.fairing)S.jettison(m)
-if(k.stage)S.stageRocket(m)
-if(k.legs!=null)m.legsOpen=!!k.legs
-if(k.chute!=null&&m.hasChute&&m.chute<2)m.chute=k.chute?1:0
-return ''}
-if(k==='auto'){m.auto=true;return ''}
-if(k==='manual'){m.auto=false;m.turn=0;return ''}
+if(k&&typeof k==='object'){S.pilot(m,k);return ''}
+if(k==='auto'){S.pilot(m,{auto:true});return ''}
+if(k==='manual'){S.pilot(m,{auto:false,turn:0});return ''}
 if(k==='stage'){S.stageRocket(m);return ''}
 if(k==='chute'&&m.hasChute){m.chute=m.chute||1;return ''}
 if(typeof k==='string'&&/^warp(1|5|25|100|500)$/.test(k)){m.warp=+k.slice(4);return ''}
-if(typeof k==='string'&&/^sas_(off|prograde|retrograde|radial|moon)$/.test(k)){m.auto=false;m.sas=k.slice(4);return ''}
-if(k==='coast'){m.auto=false;m.throttle=0;m.turn=0;return ''}
-if(k==='boost'){m.auto=false;m.sas='prograde';m.throttle=1;m.turn=0;return ''}
-if(k==='brake'){m.auto=false;m.sas='retrograde';m.throttle=1;m.turn=0;return ''}
-if(k==='left'){m.auto=false;m.turn=1;return ''}
-if(k==='right'){m.auto=false;m.turn=-1;return ''}}
+if(typeof k==='string'&&/^sas_(off|prograde|retrograde|radial|moon)$/.test(k)){S.pilot(m,{sas:k.slice(4)});return ''}
+if(k==='coast'){S.pilot(m,{throttle:0,turn:0});return ''}
+if(k==='boost'||k==='brake'){S.pilot(m,{sas:k==='boost'?'prograde':'retrograde',throttle:1,turn:0});return ''}
+if(k==='left'||k==='right'){S.pilot(m,{turn:k==='left'?1:-1});return ''}}
 if(n==='mine'&&m.phase==='landed'&&[0,1].includes(k)){
 if((m.capacity||0)<=0)return 'На ракете нет лунного бура'
 m.phase='drill';m.sub='drill';m.ore=k;m.age=0;m.progress=0;return ''}

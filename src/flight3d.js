@@ -97,8 +97,9 @@ engFilter.frequency.setTargetAtTime(110+atmo*440+burn*160,t,.07)
 engGain.gain.setTargetAtTime(burn*(.04+.15*atmo),t,.06)
 lfoGain.gain.setTargetAtTime(burn*.02*(.3+.7*atmo),t,.06)
 windGain.gain.setTargetAtTime(atmo*Math.min(1,(spd*spd)/130000)*.095,t,.07)
-let rcsActive=!m.auto&&m.sub!=='pad'&&((m.turn||0)||(m.pitchIn||0)||(m.rollIn||0))?1:0
-rcsGain.gain.setTargetAtTime(rcsActive*.032,t,.03)}
+const rcsActive=m.rcs?Math.min(1,Math.max(...m.rcs.hold)/.099):
+ !m.auto&&m.sub!=='pad'&&(m.turn||m.pitchIn||m.rollIn)?1:0
+rcsGain.gain.setTargetAtTime(rcsActive*.069,t,rcsActive?.009:.036)}
 
 function playStage(){
 unlock();if(!ctx||muted||!noiseBuf)return
@@ -707,22 +708,25 @@ function flightWeather(uSun,uCrags,uFlight){
  const shell=new T.Group()
  const haze=new T.ShaderMaterial({
   transparent:true,depthWrite:false,side:T.BackSide,uniforms:{sunDir:uSun,flight:uFlight},
-  vertexShader:`varying vec3 viewP,centre,loc;
+  vertexShader:`varying vec3 viewP,centre,light;
+   uniform vec3 sunDir;
    void main(){
     vec4 p=modelViewMatrix*vec4(position,1.);
     float invR=1./length(modelViewMatrix[0].xyz);
     viewP=p.xyz*invR;centre=modelViewMatrix[3].xyz*invR;
-    loc=position;gl_Position=projectionMatrix*p;
+    light=mat3(modelViewMatrix)*sunDir*invR;gl_Position=projectionMatrix*p;
    }`,
-  fragmentShader:`varying vec3 viewP,centre,loc;uniform vec3 sunDir; uniform float flight;
+  fragmentShader:`varying vec3 viewP,centre,light;uniform float flight;
    void main(){
     vec3 ray=normalize(viewP);
     float nearest=max(0.,dot(ray,centre));
     float h=max(0.,length(centre-nearest*ray)-1.);
     float a=exp(-h*105.)*(1.-smoothstep(.022,.047,h));
-    float lit=smoothstep(-.46,.25,dot(normalize(loc),sunDir));
-    vec3 scatter=mix(vec3(.037,.21,.59),vec3(.51,.81,1.),a*a);
-    gl_FragColor=vec4(scatter,a*flight*(.065+.88*lit));
+    // Use the tangent, not the far wall of the atmosphere, to find
+    // the illuminated arc. Keep a faint airglow on the night side.
+    float lit=smoothstep(-.38,.24,dot(normalize(nearest*ray-centre),light));
+    vec3 scatter=mix(vec3(.033,.16,.42),mix(vec3(.037,.21,.59),vec3(.51,.81,1.),a*a),lit);
+    gl_FragColor=vec4(scatter,a*flight*(.259+.686*lit));
     #include <colorspace_fragment>
    }`
  })
@@ -755,13 +759,58 @@ function flightWeather(uSun,uCrags,uFlight){
    }`
  })
  shell.add(new T.Mesh(new T.SphereGeometry(1.047,128,80),haze))
- const veil=new T.Mesh(new T.SphereGeometry(1.011,144,88),cloud)
+ const veil=new T.Mesh(new T.SphereGeometry(1.005,168,96),cloud)
  shell.add(veil)
  return {shell,veil}
 }
 
+// One batched, depth-tested point at each settlement. The same centre
+// and uplift as the terrain keep lights attached during the scale change.
+function nightTowns(sunDir,flight,relief){
+ const p=[],power=[]
+ for(const c of cells){
+  if(c.r<0)continue
+  const k=1+(c.massif||0)*relief+.00012,v=c.v
+  p.push(v.x*k,v.y*k,v.z*k)
+  const town=s.towns?.[c.id],hub=E.hub(c.id)
+  const density=town?Math.min(1,town.lots.filter(([kind])=>kind).length/70):hub?.85:.14
+  const seed=Math.imul(c.id+1,2654435761)>>>0
+  power.push(.16+density*(.32+.52*(seed/4294967296)))
+ }
+ const geo=new T.BufferGeometry()
+ geo.setAttribute('position',new T.Float32BufferAttribute(p,3))
+ geo.setAttribute('power',new T.Float32BufferAttribute(power,1))
+ const mat=new T.ShaderMaterial({
+  transparent:true,depthWrite:false,blending:T.AdditiveBlending,
+  uniforms:{sunDir,flight},
+  vertexShader:`
+   uniform vec3 sunDir;uniform float flight;attribute float power;
+   varying float intensity;
+   void main(){
+    vec4 p=modelViewMatrix*vec4(position,1.);
+    vec3 normal=normalize(position);
+    float viewCos=dot(normalize(mat3(modelViewMatrix)*normal),normalize(-p.xyz));
+    float dark=1.-smoothstep(-.31,-.025,dot(normal,sunDir));
+    float arc=length(modelViewMatrix[0].xyz)/max(1.,length(modelViewMatrix[3].xyz));
+    intensity=dark*power*flight*smoothstep(.08,.39,viewCos)*smoothstep(.065,.29,arc);
+    gl_PointSize=2.16+power*4.13;
+    gl_Position=projectionMatrix*p;
+   }`,
+  fragmentShader:`
+   varying float intensity;
+   void main(){
+    vec2 p=gl_PointCoord-.5;
+    float r=dot(p,p);
+    gl_FragColor=vec4(vec3(1.,.668,.31),intensity*(.52*exp(-19.*r)+.65*exp(-86.*r)));
+    #include <colorspace_fragment>
+   }`
+ })
+ const points=new T.Points(geo,mat)
+ points.name='SELENE • Night towns'
+ return points
+}
 function buildSeleneGlobeGroup(opts={}){
-let grp=new T.Group(),relief=opts.reliefScale??.008,uFlight={value:0}
+let grp=new T.Group(),relief=opts.reliefScale??.008,uFlight={value:0},uClear={value:1},uHaze={value:new T.Color()}
 let uTide={value:0},uFade={value:opts.fadeMap??0},uSpot={value:new T.Vector3(0,0,1)},uSun={value:new T.Vector3(.55,.45,.7).normalize()},uNight={value:opts.nightFloor??.34},uCrags={value:makeSeleneCragTex()}
 if(typeof globe!=='undefined'&&globe?.geometry?.attributes?.position&&globe?.geometry?.attributes?.color){
 let rSrc=(typeof R==='number'&&R>100)?R:4000,invR=1/rSrc
@@ -797,9 +846,9 @@ let gMat=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide})
 gMat.customProgramCacheKey=()=>'selene_planet_v2'
 gMat.onBeforeCompile=sh=>{
 sh.uniforms.tide=uTide;sh.uniforms.lightSpot=uSpot;sh.uniforms.fadeMap=uFade;sh.uniforms.crags=uCrags
-sh.uniforms.sunDir=uSun;sh.uniforms.nightFloor=uNight;sh.uniforms.flight=uFlight
+sh.uniforms.sunDir=uSun;sh.uniforms.nightFloor=uNight;sh.uniforms.flight=uFlight;sh.uniforms.landClear=uClear;sh.uniforms.skyHaze=uHaze
 sh.vertexShader='attribute float settlement,uplift; varying float zone,alt; varying vec3 loc,eyeLocal;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nzone=settlement;alt=uplift;loc=position;eyeLocal=-(mat3(modelViewMatrix)*position+modelViewMatrix[3].xyz)*mat3(modelViewMatrix);')
-sh.fragmentShader='varying float zone,alt; varying vec3 loc,eyeLocal;uniform float fadeMap,tide,nightFloor,flight;uniform vec3 lightSpot,sunDir;uniform sampler2D crags;\n'+sh.fragmentShader.replace('#include <color_fragment>',`
+sh.fragmentShader='varying float zone,alt; varying vec3 loc,eyeLocal;uniform float fadeMap,tide,nightFloor,flight,landClear;uniform vec3 lightSpot,sunDir,skyHaze;uniform sampler2D crags;\n'+sh.fragmentShader.replace('#include <color_fragment>',`
 #include <color_fragment>
 if(zone>-.5){
 vec3 n=normalize(loc);
@@ -847,6 +896,7 @@ diffuseColor.rgb*=mix(nightFloor,1.,incidence);
 float path=1.-abs(dot(normalize(eyeLocal),normalize(loc)));
 float mist=flight*(.088+.798*pow(path,3.4));
 diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.39,.692,.999)*(.021+.95*incidence),mist);
+diffuseColor.rgb=mix(skyHaze,diffuseColor.rgb,landClear);
 `)}
 grp.add(new T.Mesh(geo,gMat))
 grp.userData.geo=geo
@@ -872,9 +922,10 @@ grp.userData.isSelene=true
 }else{
 let tex=makePlanetTex('earth')
 grp.add(new T.Mesh(new T.SphereGeometry(1,64,48),new T.MeshLambertMaterial({map:tex,color:tex?0xffffff:0x4a90d9})))}
-grp.userData.uniforms={tide:uTide,lightSpot:uSpot,fadeMap:uFade,sunDir:uSun,nightFloor:uNight,crags:uCrags}
+grp.userData.uniforms={tide:uTide,lightSpot:uSpot,fadeMap:uFade,sunDir:uSun,nightFloor:uNight,crags:uCrags,landClear:uClear,skyHaze:uHaze}
 if(opts.natural){
  const weather=flightWeather(uSun,uCrags,uFlight)
+ if(typeof cells!=='undefined')grp.add(nightTowns(uSun,uFlight,relief))
  grp.add(weather.shell);grp.userData.clouds=weather.veil;grp.userData.flight=uFlight
 }else{
 let cTex=makeEarthCloudTex()
@@ -1281,7 +1332,7 @@ function drawSky(m){
  if(luna){
   const u=companion.userData.uniforms
   u.sunDir.value.copy(solarRay);u.lightSpot.value.copy(solarRay)
-  companion.userData.flight.value=1
+  companion.userData.flight.value=1;u.landClear.value=1
   companion.quaternion.setFromAxisAngle(_vRefZ,-surfaceSpin(m)).multiply(_qHome).premultiply(_qFrameInv)
  }else companion.quaternion.setFromAxisAngle(_vRefZ,moon.angle).premultiply(_qFrameInv)
 }
@@ -1423,16 +1474,23 @@ if(m.phase==='drill'&&m.bank>0){
  const d=Math.min(m.bank,.1),perSecond=m.age>0?m.progress/m.age:1/(m.ore?14:9)
  m={...m,age:m.age+d,time:m.time+d,progress:cl((m.age+d)*perSecond,0,1)}
 }
-if(m.auto&&m.bank>0&&m.warp===1&&m.sub!=='pad'&&(m.phase==='out'||m.phase==='back')){
- const d=Math.min(m.bank,.05),x=m.x+m.vx*d,y=m.y+m.vy*d,z=(m.z||0)+(m.vz||0)*d
+const cruise=m.rcs&&m.auto&&m.warp>1&&!m.burn
+if(m.auto&&m.bank>0&&(m.warp===1||cruise)&&m.sub!=='pad'&&(m.phase==='out'||m.phase==='back')){
+ // At 25x one ballistic step spans 1.25 simulation seconds. Carry the
+ // local curvature through that fraction of a step, including in demo
+ // playback, without changing the authoritative mission or warp.
+ const d=Math.min(m.bank,cruise?Math.min(1.6,m.warp/20):.05),mz=m.z||0
+ const radius=Math.hypot(m.x,m.y,mz)
+ const g=cruise?-.5*Space.bodyOf(m.body).mu*d*d/(radius**3):0
+ const x=m.x*(1+g)+m.vx*d,y=m.y*(1+g)+m.vy*d,z=mz*(1+g)+(m.vz||0)*d
  subFrame=d
- m={...m,x,y,z,time:m.time+d,height:Math.max(0,m.height+Math.hypot(x,y,z)-Math.hypot(m.x,m.y,m.z||0))}
+ m={...m,x,y,z,time:m.time+d,height:Math.max(0,m.height+Math.hypot(x,y,z)-radius)}
 }
 const pose=m.previousPose
-if(pose?.step>0&&pose.stage===m.stageIdx&&m.q&&m.warp===1&&['out','back'].includes(m.phase)){
+if(pose?.step>0&&pose.stage===m.stageIdx&&m.q&&(m.warp===1||cruise)&&['out','back'].includes(m.phase)){
  // The integrator can step more slowly than a phone display. Follow
  // the short arc between samples, including a wrap through ±pi.
- const f=cl((m.bank||0)/pose.step,0,1)
+ const f=m.warp===1&&pose.step>.08?1:cl((m.bank||0)/pose.step,0,1)
  m={...m,q:_poseFrom.fromArray(pose.q).slerp(_poseTo.fromArray(m.q),f).toArray(),
   gimbal:pose.yaw+(m.gimbal-pose.yaw)*f,gimbalPitch:pose.pitch+(m.gimbalPitch-pose.pitch)*f}
 }
@@ -1484,10 +1542,10 @@ fog.color.copy(_bgWork);fog.density=(m.body==='mars'?.0001:.000085)*cl(1-alt/680
 
 let visParts=[...(m.payloadParts||[]),...m.stages.slice(m.stageIdx).flatMap(st=>st.parts||[])]
 if(!visParts.length){let d=E.design(m.cfg);visParts=[...d.payloadParts,...d.stages.slice(m.stageIdx).flatMap(st=>st.parts||[])]}
-let sig=visParts.map(p=>p.join(',')).join('|')+'|'+!!m.fairingOpen
+let sig=visParts.map(p=>p.join(',')).join('|')+'|'+!!m.fairingOpen+'|'+(m.rcs?.revision??'old')
 if(sig!==shipSig){
 if(shipGroup){disposeGroupGeos(shipGroup);shipFrame.remove(shipGroup)}
-shipMeta=buildRocketGroup(visParts,{fairingOpen:!!m.fairingOpen})
+shipMeta=buildRocketGroup(visParts,{fairingOpen:!!m.fairingOpen,mount:m.rcs?.mount})
 shipGroup=shipMeta?.grp||new T.Group();shipFrame.add(shipGroup);shipSig=sig}
 if(!shipMeta)return false
 if(shipMeta&&shipGroup){
@@ -1500,6 +1558,7 @@ for(let it of (curSt?.parts||[]))burnKeys.add(pKey(it))
 if(curSt?.boosters>0&&nextSt)for(let it of (nextSt.parts||[]))burnKeys.add(pKey(it))
 let vac=m.body==='moon'||alt>(m.body==='mars'?9000:16000),burn=m.burn||0,nowMs=window.cineMS??performance.now()
 if(shipMeta){
+RocketArt.fireJets(shipMeta.jets,['out','back'].includes(m.phase)?m.rcs:null,m.time,subFrame)
 for(let eg of shipMeta.engines){
 const online=burnKeys.has(eg.key)
 RocketArt.steer(eg,online?(m.gimbal||0):0,online?(m.gimbalPitch||0):0)
@@ -1557,18 +1616,26 @@ ensurePlanet(m.body,m.homeId);drawSky(m)
 let belowCom=shipMeta?Math.max(1,(shipMeta.maxY-(m.comY??shipMeta.baseCy))*CELL):4
 let useDome=!b.gas&&!b.star
 if(planetMesh){
-let showSphere=!useDome||alt>=1800
+let showSphere=!useDome||alt>=(earth?210:1800)
 planetMesh.visible=showSphere
 if(atmoMesh)atmoMesh.visible=showSphere
 if(showSphere){
 // While a local terrain mesh is fading, the sphere must remain *behind*
  // it. Compressing only the sphere into the far plane would put the
  // continental map in front of the streets at roughly 1.9 km altitude.
-const compact=Math.min(1,55000/Math.max(1,b.r+alt)),nearHome=earth&&!!LaunchGround.anchor
-const sc=nearHome?1+(compact-1)*smooth(5900,17600,alt):compact
-let rVis=Math.max(4,b.r*sc),surfGap=nearHome?2100*(1-smooth(4500,9300,alt)):useDome?cl(1-(alt-1800)/3000,0,1)*1600:0
-let effR=planetMesh.userData?.isSelene?rVis*homeLocalR:rVis
-planetMesh.scale.setScalar(rVis);planetMesh.position.set(0,-effR-alt*sc-belowCom-surfGap,0)
+const compact=Math.min(1,55000/Math.max(1,b.r+alt))
+const sc=earth?1+(compact-1)*smooth(6400,24000,alt):compact
+const rVis=Math.max(4,b.r*sc)
+if(earth){
+ // Preserve the angular radius across depth compression. Keep the
+ // launch datum behind the hills until the local scene has faded.
+ const clearance=520*(1-smooth(6000,18400,alt))
+ planetMesh.position.set(0,-sc*(b.r*homeLocalR+alt+belowCom+clearance),0)
+}else{
+ const gap=useDome?cl(1-(alt-1800)/3000,0,1)*1600:0
+ planetMesh.position.set(0,-rVis-alt*sc-belowCom-gap,0)
+}
+planetMesh.scale.setScalar(rVis)
 if(planetMesh.userData?.isSelene){
 let dLon=wrapPi(radAng-Math.PI*.5+surfaceSpin(m)),dLat=cl(mz/b.r,-1.4,1.4)
 _ePlanet.set(-dLat,0,-dLon,'XYZ')
@@ -1578,11 +1645,11 @@ let u=planetMesh.userData.uniforms
 if(u){
 u.sunDir.value.copy(solarRay);u.lightSpot.value.copy(solarRay)
 u.tide.value+=dt*.75
-u.fadeMap.value=1}
+u.fadeMap.value=1;u.landClear.value=smooth(310,6350,alt)}
 }else{
 if(m.body==='moon')planetMesh.quaternion.setFromAxisAngle(_vRefZ,E.lunarBody(m.time).angle).premultiply(_qFrameInv)
 else planetMesh.rotation.y=radAng}
-if(planetMesh.userData?.flight)planetMesh.userData.flight.value=smooth(3130,7900,alt)
+if(planetMesh.userData?.flight)planetMesh.userData.flight.value=smooth(2900,10500,alt)
 if(planetMesh.userData?.clouds)planetMesh.userData.clouds.rotation.y=m.time*.000013
 if(atmoMesh){atmoMesh.scale.setScalar(rVis+(b.atm||0)*sc);atmoMesh.position.copy(planetMesh.position)}}}
 
@@ -1696,7 +1763,7 @@ exhaustAcc=0
 let exX=_vThr.x*(belowCom+2.2),exY=_vThr.y*(belowCom+2.2),exZ=_vThr.z*(belowCom+2.2)
 spawnPuff(exX,exY,exZ,_vThr.x*32-_vVel.x*.25+(Math.random()-.5)*4,_vThr.y*32-_vVel.y*.25+(Math.random()-.5)*4,_vThr.z*32-_vVel.z*.25+(Math.random()-.5)*4,0xf5f8fc,1.4,.95,2.6,.3)
 exhaustAcc=0}
-if(!m.auto&&m.sub!=='pad'&&((m.turn||0)||(m.pitchIn||0)||(m.rollIn||0))&&Math.random()<.35){
+if(!m.rcs&&!m.auto&&m.sub!=='pad'&&((m.turn||0)||(m.pitchIn||0)||(m.rollIn||0))&&Math.random()<.35){
 spawnPuff((Math.random()-.5)*2,2.5,(Math.random()-.5)*2,(Math.random()-.5)*8,(Math.random()-.5)*4,(Math.random()-.5)*8,0xdff2ff,.45,.32,2.2,.25)}
 
 let dc=m.debris?.length||0
@@ -1737,7 +1804,7 @@ const climbing=earth&&m.phase==='out'&&alt<21000
 // The manual controls disappear when AUTO is pressed. Keep one framing
 // rectangle for both modes through vertical flight, including the pad.
 // Otherwise the rocket moves down by half the height of the controls.
-const liftoff=earth&&m.phase==='out'&&!chute?1-smooth(24500,57000,alt):0
+const liftoff=earth&&m.phase==='out'&&!chute?1-(transfer?.blend||0):0
 const verticalHold=climbing&&!chute?smooth(.63,.976,aim.y)*(1-smooth(1550,10500,alt)):0
 const topPad=narrow?Math.min(h*.17,136):Math.min(h*.095,56)
 const lowPad=narrow?Math.min(h*.245,191):Math.min(h*.19,132)
@@ -1758,25 +1825,36 @@ let dh=neutral
 if(!freeCamera){
  let az=.34,elevation=.16,range=0
  const horizon=Math.acos(cl(b.r/Math.max(1,b.r+alt),0,1))
- if(climbing){
-  // Track the stack from below. Looking back down at the launch site
-  // during liftoff makes the tree line climb faster than the rocket.
-  // Let it sink out of frame before rounding the hull for the turn.
-  // One continuous pitch curve. Near the tower, h grows roughly as
-  // t². A rational falloff eases into tracking without a second surge.
-  const risen=Math.max(0,alt-.5)
-  const padWeight=142/(142+risen)*(1-smooth(870,2400,alt))
-  const turn=smooth(900,8800,alt),limb=smooth(9100,21000,alt)
-  const low=((port ? .198 : .16)+.318)*padWeight-.318
-  elevation=low+(cl(horizon-.142,.23,1.34)-low)*limb
+ if(liftoff>0){
   if(port){
    portCamera=true
-   portRange=Math.max(port.half*2.16,span*1.46)
-   portView=port.view
+   portRange=Math.max(port.half*2.71,span*1.61)
+   // Move into the launch corridor only after clearing the tower.
+   portView=port.view+wrapPi(port.bearing-port.view)*smooth(24,224,alt)
   }
+  const turn=smooth(290,4900,alt)
   if(portCamera)az=portView+wrapPi(.34-portView)*turn
-  az+=.14*smooth(8000,110000,alt)*limb
+  az+=.14*smooth(8000,110000,alt)
   range=(portCamera?portRange:span*1.46)*(1-turn)
+  // No cut from looking up to looking down. A single tangent angle
+  // keeps the limb moving away from the vehicle as distance increases.
+  // The ground observation merges with the true tangent at 1.5 km.
+  const risen=Math.max(0,alt-.5)
+  const initial=portCamera?.278:.16
+  const low=(initial+.193)*180/(180+risen)-.193
+  const radius=b.r*homeLocalR
+  const tangent=Math.acos(cl(b.r/(radius+alt+belowCom+520*(1-smooth(6000,18400,alt))),0,1))
+  const limit=Math.acos(cl(b.r/(radius+1624),0,1))+.193-(initial+.193)*180/1270
+  const gap=limit+.012*smooth(970,3910,alt)+.023*smooth(1210,10500,alt)+(.314-limit-.035)*Math.max(0,alt-1100)/(alt+37000)
+  // Smooth minimum of two increasing angular separations. Interpolating
+  // the pitch angles themselves overshoots when the local hills fade.
+  const local=tangent-low,overlap=Math.max(0,.025-Math.abs(gap-local))
+  elevation=tangent-Math.min(gap,local)+overlap*overlap/.1
+  if(transfer){
+   const limb=Math.acos(cl(Space.MOON.r/transfer.range,0,1))
+   elevation+=(cl(limb-.272,.216,1.24)-elevation)*transfer.blend
+   az+=(.16+.2*smooth(9000,195000,transfer.range-Space.MOON.r)-az)*transfer.blend
+  }
  }else if(alt<4500&&(!earth||m.phase==='back')){
   const wide=smooth(90,4500,alt)
   az=.39+.26*wide
@@ -1797,7 +1875,11 @@ if(!freeCamera){
   }
  }
  const k=follow?1:1-Math.exp(-dt*(alt<3200?6:2.4))
- camYaw+=wrapPi(az-camYaw)*k;camPitch+=(elevation-camPitch)*k
+ camYaw+=wrapPi(az-camYaw)*k
+ // Delaying only the camera while the planet moves at 250× produces
+ // an apparent closing motion when the filter finally catches up.
+ const tracking=liftoff*smooth(740,1560,alt)
+ camPitch+=(elevation-camPitch)*(k+(1-k)*tracking)
  const yawS=Math.sin(camYaw),yawC=Math.cos(camYaw),upS=Math.sin(camPitch),upC=Math.cos(camPitch)
  const viewAxis=_trackedAxis.copy(aim).applyAxisAngle(_vRefZ,-roll)
  const horizontal=viewAxis.x*yawC-viewAxis.z*yawS
@@ -1820,21 +1902,24 @@ if(!freeCamera){
   const steady=cl(Math.max(portCamera?portRange:0,span*1.46,
    L*(1/safeH+.23)+radius*.67,L*.35+radius*Math.hypot(1,1/safeW)),6.25,360)
   distance+=(steady-distance)*verticalHold
-  const startPitch=portCamera ? .198 : .16
-  const rise=cl((startPitch-camPitch)/(startPitch+.318),0,1)
-  const correction=h/(2*tan)*L*(1/steady-upC/(steady-L*upS))
-  dh+=verticalHold*(correction+(rise-.5)*.092*(h-top-bottom))
+  const startPitch=portCamera ? .278 : .16
+  const low=(startPitch+.193)*180/(180+Math.max(0,alt-.5))-.193
+  const pitch=camPitch+(low-camPitch)*smooth(750,1190,alt)
+  const rise=cl((startPitch-pitch)/(startPitch+.193),0,1)
+  const correction=h/(2*tan)*L*(1/steady-Math.cos(pitch)/(steady-L*Math.sin(pitch)))
+  const level=bars*(lowPad-topPad)*.5+correction+(rise-.5)*.092*(h-bars*(topPad+lowPad))
+  dh+=verticalHold*(level-neutral)
  }
  // Keep the gained screen height through the gravity turn. Returning
  // to a centred shot while still vertical reads as another descent.
  if(liftoff>verticalHold&&alt>1000){
-  const level=.099*h+bars*((lowPad-topPad)*.5+.095*(h-topPad-lowPad)-.099*h)
+  const level=.082*h+bars*((lowPad-topPad)*.5+.071*(h-topPad-lowPad)-.082*h)
   dh+=(liftoff-verticalHold)*smooth(1000,1550,alt)*(level-neutral)
  }
  camDist=cl(distance,6.25,360)
  // A stage moving towards the camera must not be cropped while the
  // camera catches up. Ease in after separation and out of close-up.
- camDistCur=follow?camDist:Math.max(fit*.94,camDistCur+(camDist-camDistCur)*ease)
+ camDistCur=follow?camDist:Math.max(fit*.94*(1-verticalHold),camDistCur+(camDist-camDistCur)*ease)
 }else camDistCur+=(camDist-camDistCur)*Math.min(1,dt*10)
 if(freeCamera&&cam.view?.fullWidth===w&&cam.view.fullHeight===h)dh=cam.view.offsetY
 if(cam.view?.fullWidth!==w||cam.view?.fullHeight!==h||cam.view?.offsetY!==dh)cam.setViewOffset(w,h,0,dh,w,h)
@@ -1860,8 +1945,10 @@ if(launchSky.dome.visible){
  u.moonVec.value.copy(ephemeris.moonBody).applyQuaternion(_qHome).normalize()
  u.haze.value.lerp(_bgWork,smooth(500,13000,alt))
  u.vacuum.value=smooth(1400,21000,alt)
+ u.dip.value=Math.acos(b.r/(b.r+alt))
  u.time.value=m.time
  if(scene.fog)fog.color.copy(u.haze.value)
+ planetMesh?.userData?.uniforms?.skyHaze?.value.copy(u.haze.value).multiplyScalar(1-u.vacuum.value)
 }
 renderer.render(scene,cam);return true}
 

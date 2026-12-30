@@ -471,7 +471,7 @@ function* countryRing(tile,band,P,C,meadow,streets,syncNeighbors=true,allowPass=
 tile._meadow=meadow
 streets=streets||tile._streets||{}
 tile._streets=streets
-let town=townOf(tile.c.id),{c,poly,city}=tile,nP=poly.length
+let town=tile.rehearsal||townOf(tile.c.id),{c,poly,city}=tile,nP=poly.length
 let half=Math.max(64,Math.ceil(Math.max(...poly.map(p=>p.length()))*.5)+3),stride=2*half
 let clearGrid=new Float32Array(stride*stride).fill(1)
 function clearAt(v,inR,outR,grid=clearGrid){
@@ -2538,8 +2538,9 @@ return {c,coreNodes:data.coreNodes,coreLots:data.coreLots,nodes,ps,lots:ps,edges
 
 function drain(iter){let r;do{r=iter.next()}while(!r.done);return r.value}
 function district(c){return cache.get(c.id)||drain(districtSteps(c))}
-function* districtSteps(c,streets=null,round=0,streaming=false){
-let town=townOf(c.id),tile=E.groundMap(town,takeStreets(c))
+function* districtSteps(c,streets=null,round=0,streaming=false,rehearsal=null){
+let town=rehearsal||townOf(c.id),tile=E.groundMap(town,rehearsal?undefined:takeStreets(c))
+if(rehearsal)tile.rehearsal=town
 if(streets){tile.starter=streets;tile.starterRound=town.council?.round;tile.replanned=round}
 for(let [j,n] of c.near.entries())if(town.routes?.includes(n.id)&&tile.optional[j]){let path=tile.highways[j]=tile.optional[j];tile.edges.push([path.at(-2),path.at(-1),true])}
 let root=group(scene,...c.origin.toArray());root.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(c.east,c.v,c.south))
@@ -2550,16 +2551,17 @@ fitRiver(tile,town)
 // A paint job yields between land, kerbs and road markings. A map layer
 // can close while another district is half-built. Use one view throughout,
 // never the selected city's service colours for its neighbours.
-const editor=tool?.id===c.id&&!GridDesk.active?tool:null
+const editor=!rehearsal&&tool?.id===c.id&&!GridDesk.active?tool:null
 const work=paint(tile,town,editor,editor?lens:'',streaming)
 if(!streaming)yield* work
 else while(!work.next().done){const saved=seed;yield;seed=saved}
 if(tile.moreStreets){
  dispose(root)
- if(cache.has(c.id)||initial!==signature(townOf(c.id))){dirty=true;return cache.get(c.id)}
- return yield* districtSteps(c,tile.moreStreets,round+1,streaming)
+ if(!rehearsal&&(cache.has(c.id)||initial!==signature(townOf(c.id)))){dirty=true;return cache.get(c.id)}
+ return yield* districtSteps(c,tile.moreStreets,round+1,streaming,rehearsal)
 }
 estuary(tile)
+if(rehearsal){root.removeFromParent();return tile}
 if(cache.has(c.id)||initial!==signature(townOf(c.id))){dispose(root);dirty=true;return cache.get(c.id)}
 cache.set(c.id,tile);connectNearby(tile);root.visible=zoom>32;syncTileRoutes(tile);return tile}
 function route(a,b){
@@ -4977,7 +4979,7 @@ function growGardens(d,budget=Infinity){
  }while(performance.now()<end)
 }
 function* gardenSteps(d){
- const town=townOf(d.c.id),root=new T.Group(),step=d.step
+ const town=d.rehearsal||townOf(d.c.id),root=new T.Group(),step=d.step
  const stones=[],shrubs=[]
  if(!town)return
  const snow=!!d.c.snow,dry=!snow&&d.c._arid>.55,coast=!snow&&!d.c.high&&d.c.near.some(n=>n.r<0)
@@ -5237,12 +5239,12 @@ function* modelSteps(tile,streaming=false){
 // local placement sequence across visits to other towns' generators.
 function* pauseModels(){const saved=seed;yield;seed=saved}
 tile.approachHeight=null
-GridArt.prepare(tile,townOf(tile.c.id))
+GridArt.prepare(tile,tile.rehearsal||townOf(tile.c.id))
 tile._hotWires=null
 tile.gridCode=JSON.stringify(tile.wireTown?.electric?.lines)
 tile.parkBeds=null;tile.pathLights=[];tile.hothouses=[];tile.parkSeats=[];tile.gardenStones=[]
 tile.fireDoors=new Map();tile.streetTrunks=[];tile.parkSurface=null;tile.parkObstacles=[];tile.gardens=null;tile.gardenTask=null;tile.flues=[];tile.works=[];tile.factoryBatches=[];tile.lampShrubs=[];tile.perches=[];tile.fallenTrees=[];tile.plotTimber=[];tile.palms=[];tile.verandas=0
-let town=townOf(tile.c.id),m=group(tile.root),{step}=tile;tile.buildings=m;tile.bldBorn=performance.now();seed=tile.c.i+113
+let town=tile.rehearsal||townOf(tile.c.id),m=group(tile.root),{step}=tile;tile.buildings=m;tile.bldBorn=performance.now();seed=tile.c.i+113
 if(!tile.woodsGroup)buildWoods(tile)
 if(tile.popGroup){dispose(tile.popGroup);tile.popGroup=null}
 if(tile.popRing){dispose(tile.popRing);tile.popRing=null;tile.popRingMat=null}
@@ -10925,7 +10927,7 @@ requestAnimationFrame(ms=>{
  if(!online&&!dlg.open){
   const bay=new URLSearchParams(location.search).get('hangar')
   if(bay==='1')spaceProgram(true)
-  else if(bay==='approach')openLunarApproach()
+  else if(bay==='approach'||bay==='launch')openFlightReplay(bay)
  }
 })
 }

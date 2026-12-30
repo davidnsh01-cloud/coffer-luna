@@ -33,7 +33,7 @@ const targetBody=(name,t)=>name==='moon'?lunarBody(t):planetPos(name,t)
 // independent from the bounding box (nose, adapter, skirt, folded leg).
 // This catalogue is shared by the client, solo physics and LAN authority.
 const SFS_PARTS=[
- ['pod','base','Капсула «Селена»',2,2,1.5,0,10,{top:.8,crew:2},'Два места · узел спасения сверху'],
+ ['pod','base','Капсула «Селена»',2,2,1.5,0,10,{top:.8,crew:2},'Два места · система ориентации RCS · узел спасения сверху'],
  ['chute','base','Парашют ПС-1',2,1,.2,0,6,{top:0,bottom:.8,isChute:true,canopy:930},'Вытяжной и основной купол'],
  ['chute_xl','base','Парашют «Трио»',2,1,.32,0,11,{top:0,bottom:.8,isChute:true,canopy:1340},'Три купола для тяжёлого груза'],
  ['shield','base','Тепловой щит ТЗ-2',2,1,.26,0,5,{isShield:true,ablation:1},'Защита дна и отстрел служебного блока'],
@@ -532,13 +532,118 @@ if(Math.hypot(x,y)<SUN.r)break}
 return best}
 return null}
 
+// Thruster stations on the exposed hull, in blueprint coordinates. One
+// station above and one below form a force couple. Roll uses two opposed
+// tangential ports on the forward ring. Physics and the mesh use this
+// exact same layout, including after fairing and stage separation.
+function rcsLayout(parts,open){
+ let nose=null,tail=null,crew=null,cover=-Infinity
+ const obstacles=[]
+ for(const [k,x,y,z] of parts){
+  const d=PART_BY_ID[k]
+  if(!d)continue
+  if(d.isFairing&&!open)cover=Math.max(cover,y+d.h)
+  if(d.radial||d.fin||d.isLegs||Math.abs(x+d.w*.5)>.1||Math.abs((z??-d.w/2)+d.w*.5)>.1)
+   obstacles.push([y-.36,y+d.h+.36])
+  if(d.crew)crew={y:y+.81*d.h,r:d.w*.47}
+ }
+ obstacles.sort((a,b)=>a[0]-b[0])
+ for(const [k,x,y,z] of parts){
+  const d=PART_BY_ID[k]
+  if(!d||y<cover||!(d.fuel>0)||d.solid||d.radial||Math.abs(x+d.w*.5)>.1||Math.abs((z??-d.w/2)+d.w*.5)>.1)continue
+  // The four cardinal outlets need clear lateral paths. Avoid side
+  // tanks, solid motors and the folded feet on each individual stage.
+  let high=y+.22,low=y+d.h-.32
+  for(const [start,end] of obstacles){
+   if(start<=high&&high<=end)high=end
+  }
+  for(let j=obstacles.length-1;j>=0;j--){
+   const [start,end]=obstacles[j]
+   if(start<=low&&low<=end)low=start
+  }
+  if(low<high)continue
+  if(!nose||high<nose.y)nose={y:high,r:d.w*.495}
+  if(!tail||low>tail.y)tail={y:low,r:d.w*.495}
+ }
+ if(crew&&crew.y<cover)crew=null
+ const a=crew||nose||{y:0,r:.64}
+ if(!tail||tail.y<a.y+.4){
+  // A recovered capsule retains the jets recessed into its base ring.
+  tail={y:a.y+.42,r:a.r*1.04}
+  a.y-=.48;a.r*=.85
+ }
+ const span=(tail.y-a.y)*CELL_M,roll=2*a.r*CELL_M
+ return {a,tail,span,roll,force:clamp(.86+span*.58,2.45,8)}
+}
+
+// Keep the flight deck, rehearsal and authoritative LAN pilot on the
+// same actuator commands. Reaction wheels and valves retain their state
+// when control changes hands. Never inherit the autopilot's time warp.
+const WARP_STEPS=[1,5,25,100,500,2500]
+function pilot(m,cmd,sandbox=false){
+ if(!cmd||typeof cmd!=='object')return
+ const axes=['turn','pitchIn','rollIn']
+ const sas=['off','hold','prograde','retrograde','radial','radial_in','normal','antinormal','moon','mars'].includes(cmd.sas)||
+  sandbox&&typeof cmd.sas==='string'&&Object.hasOwn(BODY_BY_ID,cmd.sas)
+ const hand=sas||cmd.engineOn!=null||Number.isFinite(cmd.throttle)||Number.isFinite(cmd.throttleSet)||
+  axes.some(k=>Number.isFinite(cmd[k])&&(!m.auto||cmd[k]!==0))
+ const auto=hand?false:cmd.auto==null?m.auto:!!cmd.auto
+ if(m.rcs&&auto!==m.auto){
+  for(const k of axes)m[k]=0
+  m.cmdYaw=m.cmdPitch=m.cmdRoll=0
+  m.bank=(m.bank||0)/(m.bankWarp||m.warp||1)
+  m.warp=m.bankWarp=1
+  m.angle=m.rcs.heading??m.angle
+  if(m.q)m.sasQ=m.q.slice()
+ }
+ m.auto=auto
+ if(cmd.engineOn!=null){
+  m.engineOn=!!cmd.engineOn;m.throttle=m.engineOn?(m.throttleSet??1):0
+ }
+ if(Number.isFinite(cmd.throttleSet)){
+  m.throttleSet=clamp(cmd.throttleSet,0,1)
+  if(m.engineOn)m.throttle=m.throttleSet
+ }
+ if(Number.isFinite(cmd.throttle)){
+  m.throttle=m.throttleSet=clamp(cmd.throttle,0,1);m.engineOn=m.throttle>.005
+ }
+ for(const k of axes)if(Number.isFinite(cmd[k]))m[k]=clamp(Math.round(cmd[k]),-1,1)
+ if(sas){m.sas=cmd.sas;if(cmd.sas==='hold'&&m.q)m.sasQ=m.q.slice()}
+ if(WARP_STEPS.includes(cmd.warp))m.warp=cmd.warp
+ if(cmd.fairing)jettison(m)
+ if(cmd.stage)stageRocket(m)
+ if(cmd.legs!=null)m.legsOpen=!!cmd.legs
+ if(cmd.chute!=null&&m.hasChute&&m.chute<2)m.chute=cmd.chute?1:0
+}
+
+function gasReserve(parts,wetMass){
+ const cabin=parts.find(p=>PART_BY_ID[p[0]].crew)
+ return Math.min(180,(PART_BY_ID[cabin?.[0]]?.dry||.3)*120,64+wetMass*.46)
+}
+function controls(m){
+ // The sealed reserve is included in the command module's wet equipment
+ // allowance. Expelled gas is gone, even after changing pilots or staging.
+ const maxKg=gasReserve(m.payloadParts,massOf(m))
+ m.rcs={maxKg,kg:maxKg,spent:0,x:0,y:0,z:0,pulses:0,gas:[0,0,0],pending:[0,0,0],wheel:[0,0,0],flash:[0,0,0],hold:[0,0,0]}
+}
+
+function fitControls(m,items){
+ const r=m.rcs,revision=m.stageIdx*4+Number(!!m.fairingOpen)*2+Number(!!m.capsule)
+ if(revision===r.revision)return
+ r.revision=revision
+ r.mount=rcsLayout(items.map(a=>a[0]),m.fairingOpen)
+ r.pending.fill(0);r.gas.fill(0);r.flash.fill(0);r.hold.fill(0)
+ r.x=r.y=r.z=0
+}
+
+function gasUsed(m){return m.rcs?.spent*.001||0}
 function massOf(m){
-let mass=m.payloadDry+(m.cargo||0)*.06
+let mass=m.payloadDry+(m.cargo||0)*.06-gasUsed(m)
 for(let i=m.stageIdx;i<m.stages.length;i++)mass+=m.stages[i].dry+m.stages[i].fuel
 return mass}
 
 function dvRemaining(m){
-let upper=m.payloadDry+(m.cargo||0)*.06,dv=0
+let upper=m.payloadDry+(m.cargo||0)*.06-gasUsed(m),dv=0
 for(let i=m.stages.length-1;i>=m.stageIdx;i--){
 let st=m.stages[i],m0=upper+st.dry+st.fuel,mf=upper+st.dry
 if(st.fuel>1e-5)dv+=st.isp*G0*Math.log(m0/mf)
@@ -553,11 +658,13 @@ let st=m.stages[i],frac=st.maxFuel>1e-4?clamp(st.fuel/st.maxFuel,0,1):0
 if(parallel&&i===m.stageIdx)frac=parallel.left/parallel.initial
 if(parallel&&i===m.stageIdx+1)frac=(st.fuel+parallel.core)/parallel.main
 for(let p of (st.parts||[]))items.push([p,frac,i===m.stageIdx||!!parallel&&i===m.stageIdx+1])}
+if(m.rcs)fitControls(m,items)
+let rollI=0
 let massSum=0,mx=0,my=0,mz=0,engYSum=0,engCnt=0,minY=1e9,maxY=-1e9,minX=1e9,maxX=-1e9,minZ=1e9,maxZ=-1e9,hasNose=false
 for(let [p,frac,isAct] of items){
 let def=PART_BY_ID[p[0]];if(!def)continue
 let gz=p[3]!=null?p[3]:defaultGz(def)
-let pm=(def.dry||.2)+(def.fuel||0)*frac-(m.fairingOpen&&def.shell||0)
+let pm=(def.dry||.2)+(def.fuel||0)*frac-(m.fairingOpen&&def.shell||0)-(def.crew?gasUsed(m):0)
 let px=(p[1]+def.w*.5)*CELL_M,py=(p[2]+def.h*.5)*CELL_M,pz=(gz+def.w*.5)*CELL_M
 massSum+=pm;mx+=pm*px;my+=pm*py;mz+=pm*pz
 minX=Math.min(minX,p[1]);maxX=Math.max(maxX,p[1]+def.w)
@@ -570,9 +677,11 @@ let comX=massSum>0?mx/massSum:0,comY=massSum>0?my/massSum:0,comZ=massSum>0?mz/ma
 for(let [p,frac] of items){
 let def=PART_BY_ID[p[0]];if(!def)continue
 let gz=p[3]!=null?p[3]:defaultGz(def)
-let pm=(def.dry||.2)+(def.fuel||0)*frac-(m.fairingOpen&&def.shell||0),pw=def.w*CELL_M,ph=def.h*CELL_M
+let pm=(def.dry||.2)+(def.fuel||0)*frac-(m.fairingOpen&&def.shell||0)-(def.crew?gasUsed(m):0),pw=def.w*CELL_M,ph=def.h*CELL_M
 let dx=(p[1]+def.w*.5)*CELL_M-comX,dy=(p[2]+def.h*.5)*CELL_M-comY,dz=(gz+def.w*.5)*CELL_M-comZ
-I+=pm*(dx*dx+dy*dy+dz*dz+(pw*pw+ph*ph)/12)}
+I+=pm*(dx*dx+dy*dy+dz*dz+(pw*pw+ph*ph)/12)
+rollI+=pm*(dx*dx+dz*dz+pw*pw/8)}
+if(m.rcs)m.rollI=Math.max(.75,rollI)
 let avgEngY=engCnt>0?engYSum/engCnt:(isFinite(maxY)?maxY*CELL_M:comY+3)
 let leverArm=Math.max(1.5,Math.abs(avgEngY-comY))
 let halfLen=isFinite(minY)?Math.max(1.2,(maxY-minY)*CELL_M*.5):3
@@ -726,7 +835,7 @@ time:0,age:0,cargo:0,ore:0,progress:0,fuel:d.fuel,maxFuel:d.fuel,dvLeft:d.totalD
 massNow:d.totalMass,twrNow:d.liftoffTwr,qDyn:0,gForce:1,vEsc:Math.sqrt(2*EARTH.mu/EARTH.r),
 speed:0,height:0,burn:0,heat:0,path:[[0,EARTH.r+.5]],bank:0,encT:-1,enc:null}
 m.shieldMax=m.shieldLeft
-computeInertia(m);return m}
+controls(m);computeInertia(m);return m}
 
 function setSub(m,sub){if(m.sub!==sub){m.sub=sub;if(['coast_moon','coast_earth'].includes(sub))m.encT=-1}}
 
@@ -789,19 +898,24 @@ let nearAp=orb.ap-h<3500||Math.abs(orb.vr)<180||(Math.abs(orb.nu)>2.5&&orb.vr<12
 // thrust lifts apoapsis used to chatter between single and 25x time.
 if(m.model===2){
  const firing=nearAp||m.rounding
- if(firing&&aMax>0){
-  m.rounding=true
+ // Transition into the insertion attitude during free flight.
+ const ready=m.rcs?clamp(Math.max((5700-(orb.ap-h))/2200,(228-Math.abs(orb.vr))/48),0,1):0
+ if((firing||ready)&&aMax>0){
+  if(firing)m.rounding=true
   const up=EARTH.mu/orb.r**2-orb.vt*orb.vt/orb.r-orb.vr/18
   const alpha=Math.asin(clamp(up/aMax,-.47,.47))
-  aimAngle(m,radAngle+Math.sign(orb.vt||-1)*(Math.PI/2-alpha),dt,4)
- }else aimAngle(m,proAngle,dt,4)
+  aimAngle(m,radAngle+Math.sign(orb.vt||-1)*(Math.PI/2-alpha*(firing?1:ready*ready*(3-2*ready))),dt,m.rcs?.13:4)
+ }else aimAngle(m,m.rcs?radAngle+Math.sign(orb.vt||-1)*Math.PI/2:proAngle,dt,4)
  nearAp=firing
 }
 if(nearAp){m.warp=1;m.throttle=orb.pe>30000?.45:1}
-else{m.throttle=0;m.warp=h>31000?25:1}
+else{
+ const prepare=m.rcs&&(orb.ap-h<6160||Math.abs(orb.vr)<237)
+ m.throttle=0;m.warp=h>31000&&!prepare?25:1
+}
 return}
 if(m.sub==='leo'){
-m.throttle=0;aimAngle(m,proAngle,dt,4)
+m.throttle=0;aimAngle(m,proAngle,dt,m.rcs ? .014 : 4)
 let lead=wrapPi(orb.posAngle-tb.angle)
 let lo=tgt==='mars'?1.76:1.70,hi=tgt==='mars'?2.02:1.92
 if(lead>=lo&&lead<=hi){m.warp=1;setSub(m,'tli')}
@@ -826,6 +940,12 @@ const heading=frame?proAngle+frame.blend*wrapPi(frame.retro-proAngle):proAngle
 aimAngle(m,heading,dt,3)
 let moonPos=lunarBody(m.time),d=Math.hypot(m.x-moonPos.x,m.y-moonPos.y)
 m.warp=tgt==='mars'?2500:(d<520000?10:d<950000?50:250)
+if(m.rcs&&m.warp===250&&h<579000){
+ // Remain above 32× so this visual pacing never changes the 1.6 s
+ // integration step. The first half of the transfer stays legible.
+ const u=clamp((h-94000)/485000,0,1)
+ m.warp=Math.round(34+216*u*u*(3-2*u))
+}
 return}
 }else if(m.body==='sun'){
 m.throttle=0;aimAngle(m,proAngle,dt,3);m.warp=2500;return
@@ -837,6 +957,7 @@ if(m.sub==='loi'){
 // Rotate to retrograde before capture. Once past periapsis brake
 // along the tangent, never push an outbound craft into the ground.
 if(approach&&orb.vr>0)retroAngle=radAngle-Math.sign(orb.vt||-1)*Math.PI/2
+if(approach&&m.rcs)retroAngle=radAngle+clamp(wrapPi(retroAngle-radAngle),-1.5695,1.5695)
 aimAngle(m,retroAngle,dt,approach?.29:5)
 let maxCap=m.body==='mars'?640000:280000,peTarget=m.body==='mars'?10000:12000
 if(orb.e<.85&&orb.ap<maxCap){m.milestones.moonOrbit=true;if(m.body==='mars')m.milestones.marsOrbit=true}
@@ -873,6 +994,10 @@ if(approach){
   if(m.milestones.brakeEnd==null){
    m.milestones.brakeEnd=m.time
    m.coastTilt=wrapPi(m.angle-radAngle)
+   if(m.rcs){
+    const n=qRot(m.q,0,1,0)
+    m.coastTilt=wrapPi(Math.atan2(n[1],n[0])-radAngle+m.wz*.35)
+   }
   }
   const elapsed=m.time-m.milestones.brakeEnd
   if(m.hasLegs&&m.stageIdx<m.stages.length-1&&elapsed>.7&&
@@ -890,11 +1015,12 @@ if(approach){
  if(m.milestones.brakeEnd&&side<2){
   if(axCmd<.08){m.throttle=0;aimAngle(m,radAngle,dt,.32);return}
   const lean=clamp((axCmd-.12)/1.65,0,1)
-  atCmd=-orb.vt*Math.min(.8,axCmd*.064)*lean*lean
+  atCmd=-orb.vt*(m.rcs?Math.min(.15,axCmd*.032):Math.min(.8,axCmd*.064))*lean*lean
  }else if(high){
   // Fade in support against gravity as the last lateral drift is
   // nulled. Let the lander continue sinking, without a flip or hover.
   atCmd=-orb.vt*.52
+   if(m.rcs)axCmd=Math.max(axCmd,.0013*Math.abs(atCmd))
   if(!m.milestones.brakeEnd&&orb.vr<0){
    const support=clamp((14-side)/12,0,1)*clamp(-orb.vr/2,0,1)
    axCmd=Math.max(axCmd,free*support*side/Math.hypot(side,.8))
@@ -1076,12 +1202,181 @@ m.vx+=dt/6*(ax1+2*ax2+2*ax3+ax4);m.vy+=dt/6*(ay1+2*ay2+2*ay3+ay4);m.vz=mvz+dt/6*
 let rPost=Math.hypot(m.x,m.y,m.z),hPost=Math.max(0,rPost-b.r),vPost=airSpeed(m)
 let rhoPost=b.atm>0&&hPost<b.atm?b.rho0*Math.exp(-hPost/b.scaleH):0
 let gLoc=b.mu/(rPost*rPost)
-m.massNow=mass;m.twrNow=gLoc>0?thrustN/(mass*1000*gLoc):0
+m.massNow=m.rcs?massOf(m):mass;m.twrNow=gLoc>0?thrustN/(mass*1000*gLoc):0
 m.qDyn=.5*rhoPost*vPost*vPost
 let fgPost=-b.mu/(rPost*rPost*rPost)
 m.gForce=Math.hypot(ax1-m.x*fgPost,ay1-m.y*fgPost,az1-(mz)*fgPost)/G0
 m.vEsc=Math.sqrt(2*b.mu/rPost)}
 
+// SI except for the game's tonnes and kN. Opposed jets deliver the
+// same impulse in opposite directions, so their net linear force is 0.
+// Duty modulation gives real, finite firings even on a long warp step.
+const RCS_ISP=238,WHEEL_LIMIT=13.5
+function jetPair(r,i,requested,arm,dt){
+ const max=r.mount.force*arm
+ const duty=clamp(requested/max,-1,1)
+ let impulse=0,open=r.gas[i]
+ r.hold[i]=Math.max(0,r.hold[i]-dt)
+ if(!r.hold[i])r.flash[i]=0
+ if(r.kg<=0){r.pending[i]=0;r.gas[i]=0;return 0}
+ // Accumulate valve time. Tiny corrections use a smaller metered pulse.
+ r.pending[i]=clamp(r.pending[i]+duty*dt,-.22,.22)
+ const need=r.pending[i]
+ if(open*need<0&&Math.abs(need)>.02)open=0
+ if(!open&&Math.abs(need)>=.0095){
+  open=Math.sign(need)*Math.min(.115,Math.max(.012,Math.abs(need)))
+  r.pulses++
+ }
+ if(open){
+  const seconds=Math.min(Math.abs(open),dt,r.kg*(RCS_ISP*G0)/(2000*r.mount.force))
+  const kg=seconds*2*r.mount.force*1000/(RCS_ISP*G0)
+  r.kg=Math.max(0,r.kg-kg);r.spent=r.maxKg-r.kg
+  const fire=seconds*Math.sign(open)
+  r.pending[i]-=fire
+  impulse=max*fire
+  r.hold[i]=.126;r.flash[i]=Math.sign(open)
+  open-=fire
+ }
+ r.gas[i]=open
+ return impulse/dt
+}
+
+function airTorque(m,b,h,fwd,right,belly,halfLen){
+let tauAeroX=0,tauAeroY=0,tauAeroZ=0
+let w=m.body==='earth'?(m.spin||0):0,airX=m.vx-w*m.y,airY=m.vy+w*m.x
+let v=airSpeed(m)
+if(b.atm>0&&h<b.atm&&v>8){
+let rho=b.rho0*Math.exp(-Math.max(0,h)/b.scaleH),q=.5*rho*v*v/1000,mz=m.z||0,mvz=m.vz||0
+let tu
+if(m.chute>=2){let rn=Math.hypot(m.x,m.y,mz)||1;tu=[m.x/rn,m.y/rn,mz/rn]}
+else if(m.phase==='back'&&m.stageIdx>=m.stages.length-1){tu=[-airX/v,-airY/v,-mvz/v]}
+else{tu=[airX/v,airY/v,mvz/v]}
+let cx=fwd[1]*tu[2]-fwd[2]*tu[1],cy=fwd[2]*tu[0]-fwd[0]*tu[2],cz=fwd[0]*tu[1]-fwd[1]*tu[0]
+let kAero=q*(m.chute>=2?95:Math.max(.1,1.1*halfLen+(m.finArm||0)*.37)),dAero=q*(.55*halfLen+.44*(m.finArea||0))
+tauAeroX=(cx*right[0]+cy*right[1]+cz*right[2])*kAero-(m.wx||0)*dAero
+tauAeroZ=(cx*belly[0]+cy*belly[1]+cz*belly[2])*kAero-(m.wz||0)*dAero
+tauAeroY=-(m.wy||0)*dAero*.35}
+return [tauAeroX,tauAeroY,tauAeroZ]}
+
+// Guidance, SAS and the hand controller all command torques. Angular
+// momentum is carried through cut-off and staging. Steering the bell to
+// starboard pushes the tail to port, so its moment opposes deflection.
+function attitude(m,dt,b,h,thrustKN,commandRate=0){
+ const r=m.rcs,I=m.moi,Iy=m.rollI,moment=thrustKN*m.leverArm
+ const tvc=moment*Math.sin(TVC_LIMIT),jets=r.mount.force*r.mount.span
+ const spinJets=r.mount.force*r.mount.roll
+ const maxRate=clamp(1.19/Math.pow(Math.max(1,I/35),.29),.22,.95)
+ const lunar=m.auto&&m.body==='moon'&&m.phase==='out'&&h>4000
+ const thin=b.atm>0?1-Math.exp(-Math.max(0,h)/b.scaleH):1
+ const cap=lunar?Math.min(.458,maxRate):m.auto?maxRate:Math.min(.27+.68*thin,maxRate)
+ const n=Math.ceil(dt/(dt>.2&&thrustKN===0?.079:.025)-1e-9),step=dt/n
+ const final=m.auto&&m.body==='moon'&&m.milestones.brakeEnd!=null&&m.time-m.milestones.brakeEnd>10
+ const pilot=[m.pitchIn||0,m.rollIn||0,m.turn||0]
+ const key=['cmdPitch','cmdRoll','cmdYaw']
+ const armed=pilot.some(Boolean),rate=m.auto&&!final?commandRate:0
+ const impulse=[0,0,0]
+ r.tvc=r.tvcX=0;r.rate=rate
+ for(let j=0;j<n;j++){
+  const fwd=qRot(m.q,0,1,0),right=qRot(m.q,1,0,0),belly=qRot(m.q,0,0,1)
+  const aero=airTorque(m,b,h,fwd,right,belly,m.halfLen)
+  const w=[m.wx,m.wy,m.wz]
+  const gyro=[(Iy-I)*w[1]*w[2],0,(I-Iy)*w[0]*w[1]]
+  const torque=[0,0,0]
+  const aim=m.angle-rate*(dt-step*(j+.5))
+  const tgt=m.auto?[Math.cos(aim),Math.sin(aim),0]:sasVec3(m)
+  const hold=!m.auto&&m.sas==='hold'
+  let err=[0,0,0],feed=[0,0,0]
+  if(tgt){
+   const inv=qConj(m.q)
+   const [x,y,z]=qRot(inv,...tgt),s=Math.hypot(x,z)
+   const k=Math.atan2(s,y)/Math.max(1e-8,s)
+   err=[z*k,0,s<1e-8&&y<0?Math.PI:-x*k]
+   if(m.auto)feed=qRot(inv,0,0,rate)
+  }else if(hold){
+   const e=qMul(qConj(m.q),m.sasQ||m.q),k=e[3]<0?-2:2
+   err=[k*e[0],k*e[1],k*e[2]]
+  }
+  const oldPitch=m.gimbalPitch,oldYaw=m.gimbal
+  for(let i=0;i<3;i++){
+   const roll=i===1,inertia=roll?Iy:I,limit=roll?cap*1.3:cap
+   const aMax=((roll?spinJets:jets+tvc)+.001)/inertia
+   const trimCoast=m.auto&&!moment&&Math.abs(rate)<.0145&&Math.abs(err[i])<.12&&Math.abs(w[i])<.021
+   const toward=Math.sign(err[i])*Math.min((trimCoast?.76:hold?1.58:3.3)*Math.abs(err[i]),Math.sqrt(1.45*aMax*Math.abs(err[i])))
+   m[key[i]]+=(pilot[i]-m[key[i]])*(-Math.expm1(-step/.15))
+   const hand=!m.auto&&(pilot[i]||hold&&Math.abs(m[key[i]])>.045)
+   if(hand||tgt||hold){
+    const goal=hand?(pilot[i]?m[key[i]]*limit:0):clamp(feed[i]+toward,-limit,limit)
+    const coast=trimCoast?1.55:5.1
+    if(m.auto)torque[i]=(goal-w[i])*inertia*coast-aero[i]-gyro[i]
+    else{
+     // Predict the rate still to come while the servo recentres.
+     const offset=roll?0:i===0?oldPitch:oldYaw
+     const ext=aero[i]+gyro[i]
+     const ahead=(ext-moment*Math.sin(offset))*(roll?0:.13+Math.abs(offset)*.54)
+     const ask=((goal-w[i])*inertia-ahead)*(hand?4.9:4.2)-ext
+     torque[i]=!roll&&tvc>0&&thin<.75?clamp(ask,-tvc,tvc):ask
+    }
+   }
+  }
+  const bell=v=>moment>0?-Math.asin(clamp(v/moment,-1,1)):0
+  m.gimbalPitch=servo(oldPitch,bell(torque[0]),step)
+  let yaw=bell(torque[2]),usable=tvc
+  if(lunar&&moment>0){
+   const tilt=wrapPi(Math.atan2(fwd[1],fwd[0])-Math.atan2(m.y,m.x))
+   const margin=Math.max(0,Math.PI*.5-Math.abs(tilt)-.0007)
+   if(yaw*tilt>0){
+    usable=moment*Math.sin(Math.min(TVC_LIMIT,margin))
+    yaw=clamp(yaw,-margin,margin)
+   }
+  }
+  m.gimbal=servo(oldYaw,yaw,step)
+  const scale=Math.max(1,Math.hypot(m.gimbal,m.gimbalPitch)/TVC_LIMIT)
+  m.gimbalPitch/=scale;m.gimbal/=scale
+  const drive=[-moment*Math.sin(m.gimbalPitch)*Math.cos(m.gimbal),0,-moment*Math.sin(m.gimbal)]
+  r.tvc+=drive[2]/n;r.tvcX+=drive[0]/n
+  const dv=[0,0,0]
+  for(let i=0;i<3;i++){
+   const roll=i===1,inertia=roll?Iy:I,arm=roll?r.mount.roll:r.mount.span
+   const authority=roll?0:i===2?usable:tvc
+   // Do not burn gas to fight a valve still slewing within its range.
+   const demand=torque[i]-clamp(torque[i],-authority,authority)
+   const trim=Math.min(1.35,inertia*.007,arm*r.mount.force*.071)
+   // A wheel lives on the command module. Dropping a booster cannot
+   // eject its stored momentum into the lighter ship in one tick.
+   const capacity=WHEEL_LIMIT
+   const wheel=clamp(clamp(demand,-trim,trim),(r.wheel[i]-capacity)/step,(r.wheel[i]+capacity)/step)
+   r.wheel[i]-=wheel*step
+   const residual=demand-wheel
+   // A small limit cycle should never fire a pair of valves every
+   // frame. Trim inside the dead band with stored wheel momentum only.
+   const still=Math.abs(err[i])<.00065&&Math.abs(feed[i]-w[i])<.00032
+   const passive=m.auto&&m.capsule&&m.qDyn>225
+   if(passive||still&&!armed)r.pending[i]=0
+   const impulseTorque=jetPair(r,i,passive||still&&!armed?0:residual,arm,step)
+   impulse[i]+=impulseTorque/(arm*r.mount.force*n)
+   dv[i]=(drive[i]+impulseTorque+wheel+aero[i])*step/inertia
+  }
+  // Integrate the body-frame exponential at the midpoint of the step.
+  // In torque-free flight the transverse rate precesses at constant
+  // magnitude. Split the external impulses around an exact free spin.
+  const y=w[1]+dv[1]*.5,precession=y*(1-Iy/I)*step
+  const c=Math.cos(precession),s=Math.sin(precession)
+  const u=w[0]+dv[0]*.5,v=w[2]+dv[2]*.5
+  const nextX=c*u-s*v+dv[0]*.5,nextZ=s*u+c*v+dv[2]*.5
+  const x=w[0]+(nextX-w[0])*.5,z=w[2]+(nextZ-w[2])*.5
+  const speed=Math.hypot(x,y,z),theta=speed*step*.5,k=speed?Math.sin(theta)/speed:0
+  m.q=qNorm(qMul(m.q,[x*k,y*k,z*k,Math.cos(theta)]))
+  m.wx=nextX;m.wy+=dv[1];m.wz=nextZ
+ }
+ r.x=impulse[0];r.y=impulse[1];r.z=impulse[2]
+ m.omega=m.wz
+ if(armed||m.auto||m.sas==='hold'&&Math.max(Math.abs(m.cmdYaw),Math.abs(m.cmdRoll),Math.abs(m.cmdPitch))>.02)m.sasQ=m.q.slice()
+ const u=qRot(m.q,0,1,0)
+ r.heading=Math.atan2(u[1],u[0])
+ if(!m.auto)m.angle=r.heading
+}
+
+// Legacy missions replay on the original controller.
 function stepRotation(m,dt,b,h,v){
 computeInertia(m)
 if(!m.q)m.q=qFromAngleZ(m.angle||Math.PI*.5)
@@ -1096,20 +1391,7 @@ let tauGimbal=thrustKN*(m.model===2?Math.sin(TVC_LIMIT):.043)*leverArm,maxTau=ta
 const oldX=m.gimbalPitch,oldZ=m.gimbal
 let maxOmega=clamp(1.02/Math.pow(Math.max(1,I/35),.31),.20,.92),alphaMax=maxTau/Math.max(1,I),alphaRoll=tauRoll/Math.max(1,Iy)
 let fwd=qRot(m.q,0,1,0),right=qRot(m.q,1,0,0),belly=qRot(m.q,0,0,1)
-let tauAeroX=0,tauAeroY=0,tauAeroZ=0
-let w=m.body==='earth'?(m.spin||0):0,airX=m.vx-w*m.y,airY=m.vy+w*m.x
-v=airSpeed(m)
-if(b.atm>0&&h<b.atm&&v>8){
-let rho=b.rho0*Math.exp(-Math.max(0,h)/b.scaleH),q=.5*rho*v*v/1000,mz=m.z||0,mvz=m.vz||0
-let tu
-if(m.chute>=2){let rn=Math.hypot(m.x,m.y,mz)||1;tu=[m.x/rn,m.y/rn,mz/rn]}
-else if(m.phase==='back'&&m.stageIdx>=m.stages.length-1){tu=[-airX/v,-airY/v,-mvz/v]}
-else{tu=[airX/v,airY/v,mvz/v]}
-let cx=fwd[1]*tu[2]-fwd[2]*tu[1],cy=fwd[2]*tu[0]-fwd[0]*tu[2],cz=fwd[0]*tu[1]-fwd[1]*tu[0]
-let kAero=q*(m.chute>=2?95:Math.max(.1,1.1*halfLen+(m.finArm||0)*.37)),dAero=q*(.55*halfLen+.44*(m.finArea||0))
-tauAeroX=(cx*right[0]+cy*right[1]+cz*right[2])*kAero-(m.wx||0)*dAero
-tauAeroZ=(cx*belly[0]+cy*belly[1]+cz*belly[2])*kAero-(m.wz||0)*dAero
-tauAeroY=-(m.wy||0)*dAero*.35}
+let [tauAeroX,tauAeroY,tauAeroZ]=airTorque(m,b,h,fwd,right,belly,halfLen)
 let pIn=m.pitchIn||0,yIn=m.turn||0,rIn=m.rollIn||0
 let ramp=-Math.expm1(-dt/.19)
 m.cmdPitch=(m.cmdPitch||0)+(pIn-(m.cmdPitch||0))*ramp
@@ -1204,26 +1486,32 @@ if(m.model===2&&m.q){
  a.q=m.q;a.pitch=m.gimbalPitch;a.yaw=m.gimbal;a.step=dt;a.stage=m.stageIdx
 }
 let bPre=bodyOf(m.body),rPre=Math.hypot(m.x,m.y,m.z||0),hPre=rPre-bPre.r,vPre=Math.hypot(m.vx,m.vy,m.vz||0)
+let rate=0
 if(m.auto){
-let prevAng=m.angle
-stepAutopilot(m,dt)
-if(m.model===2&&(m.stages[m.stageIdx]?.parallel?.lit||m.debris?.some(d=>d.age<2.5)))m.warp=1
-computeInertia(m)
-m.engineOn=m.throttle>.005;m.omega=0;m.wx=0;m.wy=0;m.wz=0;m.gimbalPitch=0
-if(m.model===2){
- // The pilot commands a thrust bearing. Lead with the airframe and
- // countersteer the bells, keeping the resultant on that bearing.
- const rate=wrapPi(m.angle-prevAng)/dt
- m.gimbal=servo(m.gimbal,m.engineOn?-rate*.65:0,dt)
- m.q=qFromAngleZ(m.angle-m.gimbal);m.sasQ=[...m.q]
-}else{
-m.q=qFromAngleZ(m.angle);m.sasQ=[...m.q]
-let tgtG=m.engineOn?clamp(-(wrapPi(m.angle-prevAng)/Math.max(.005,dt))*.14,-.09,.09):0
-m.gimbal=clamp((m.gimbal||0)+(tgtG-(m.gimbal||0))*Math.min(1,dt*12),-.09,.09)
-}
-if(m.body!=='earth'&&m.sub==='descent'&&hPre<2500)m.legsOpen=true
-else if(m.body!=='earth'&&m.sub==='moon_ascent'&&hPre>400)m.legsOpen=false
-}else stepRotation(m,dt,bPre,hPre,vPre)
+ let before=m.angle
+ stepAutopilot(m,dt)
+ if(m.model===2&&(m.stages[m.stageIdx]?.parallel?.lit||m.debris?.some(d=>d.age<2.5)))m.warp=1
+ m.engineOn=m.throttle>.005
+ if(m.rcs)rate=wrapPi(m.angle-before)/dt
+ else{
+  computeInertia(m)
+  let prevAng=before
+  m.omega=0;m.wx=0;m.wy=0;m.wz=0;m.gimbalPitch=0
+  if(m.model===2){
+   // The pilot commands a thrust bearing. Lead with the airframe and
+   // countersteer the bells, keeping the resultant on that bearing.
+   const rate=wrapPi(m.angle-prevAng)/dt
+   m.gimbal=servo(m.gimbal,m.engineOn?-rate*.65:0,dt)
+   m.q=qFromAngleZ(m.angle-m.gimbal);m.sasQ=[...m.q]
+  }else{
+  m.q=qFromAngleZ(m.angle);m.sasQ=[...m.q]
+  let tgtG=m.engineOn?clamp(-(wrapPi(m.angle-prevAng)/Math.max(.005,dt))*.14,-.09,.09):0
+  m.gimbal=clamp((m.gimbal||0)+(tgtG-(m.gimbal||0))*Math.min(1,dt*12),-.09,.09)
+  }
+ }
+ if(m.body!=='earth'&&m.sub==='descent'&&hPre<2500)m.legsOpen=true
+ else if(m.body!=='earth'&&m.sub==='moon_ascent'&&hPre>400)m.legsOpen=false
+}else if(!m.rcs||m.sub==='pad')stepRotation(m,dt,bPre,hPre,vPre)
 let b=bodyOf(m.body)
 const ignited=m.stages[m.stageIdx]?.parallel
 const hotSolid=ignited?.lit&&ignited.left>1e-7
@@ -1246,7 +1534,15 @@ if(m.sub==='pad'&&(m.throttle>0||hotSolid)){
   m.x=0;m.y=EARTH.r+.5;m.z=0;m.vx=m.vy=m.vz=0
  }
 }
-if(m.sub!=='pad')integrateRK4(m,dt,heldForce,heldMass)
+if(m.sub!=='pad'){
+ if(m.rcs){
+  computeInertia(m)
+  heldMass??=massOf(m)
+  heldForce??=burnChannels(m,m.stages[m.stageIdx],dt,b.atm>0?Math.exp(-Math.max(0,hPre)/b.scaleH):0)
+  attitude(m,dt,b,hPre,heldForce*.001,rate)
+ }
+ integrateRK4(m,dt,heldForce,heldMass)
+}
 // Existing fragments advance with the vehicle. A fairing released at
 // the new position must not also travel one extra integration step.
 stepDebris(m,dt,b)
@@ -1350,6 +1646,6 @@ if(m.phase==='landed'){m.phase='drill';m.ore=ore;m.age=0;for(let i=0;i<40&&m.pha
 if(m.phase==='loaded'){launchReturn(m);for(let i=0;i<2400&&m.phase==='back';i++)runFlights(s,1.5)}
 return m}
 
-return {jettison,recover,bounds,pack,partsTouch,partsOverlap,axisMate,resizeStack,fitStack,extent,LIMITS,labelPort,G0,AU_M,SUN,PLANETS,BODY_BY_ID,EARTH,MOON,MARS,CELL_M,PARTS,SFS_PARTS,PART_BY_ID,PRESETS,earthBody,lunarBody,marsBody,planetPos,bodyOf,targetBody,qRot,qConj,thrustAxis,TVC_LIMIT,lunarTransfer,normalizeConfig,compileBlueprint,design,orbitInfo,conicPoints,predictEncounter,massOf,dvRemaining,computeInertia,stageRocket,createMission,launchReturn,motion,runFlights,flightLive,previewFlight}
+return {pilot,WARP_STEPS,jettison,recover,bounds,pack,partsTouch,partsOverlap,axisMate,resizeStack,fitStack,extent,LIMITS,labelPort,G0,AU_M,SUN,PLANETS,BODY_BY_ID,EARTH,MOON,MARS,CELL_M,PARTS,SFS_PARTS,PART_BY_ID,PRESETS,earthBody,lunarBody,marsBody,planetPos,bodyOf,targetBody,qRot,qConj,thrustAxis,TVC_LIMIT,rcsLayout,gasReserve,RCS_ISP,WHEEL_LIMIT,lunarTransfer,normalizeConfig,compileBlueprint,design,orbitInfo,conicPoints,predictEncounter,massOf,dvRemaining,computeInertia,stageRocket,createMission,launchReturn,motion,runFlights,flightLive,previewFlight}
 })()
 if(typeof module!=='undefined')module.exports=Space

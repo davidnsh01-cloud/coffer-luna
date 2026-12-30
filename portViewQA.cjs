@@ -11,6 +11,8 @@ run(async({page,init})=>{
   const linked=E.electricity(cur(),s).served[plan.n],spent=cash-cur().cash
   if(!await act('expedition','assemble',[1,1,0])||!await act('expedition','start',{auto:true,target:'moon'}))throw Error('launch failed '+cur().cash)
   const m=cur().mission
+  const rehearsal=Space.createMission(Space.PRESETS[3].cfg,false)
+  if(!LaunchGround.rehearse(rehearsal,id)||rehearsal.trialPad||rehearsal.homeId!==m.homeId||rehearsal.launchSite!==m.launchSite)throw Error('Rehearsal missed the built pad')
   window.padCanvas=document.createElement('canvas')
   document.body.append(padCanvas);padCanvas.style.cssText='position:fixed;display:block!important;inset:0;width:100vw;height:100vh;z-index:300'
   tickCity(1)
@@ -29,6 +31,27 @@ run(async({page,init})=>{
   if(data)fs.writeFileSync(path.join(out,'port'+city+'-'+distance+'-'+mode+'.jpg'),Buffer.from(data,'base64'))
   if(distance<2000){assert.equal(state.n,deal.n);assert(state.city>6&&state.land);if(distance<25){assert(Math.abs(state.dx)<30);assert(Number.isFinite(state.forest)&&Number.isFinite(state.approaches))}}
   else assert.equal(state.n,undefined)
+  if(!distance){
+   // Cold pad: identify the full-height cylindrical display body by its
+   // mount. Check the actual instanced transform, not only the "away" flag.
+   const sizes=await page.evaluate(()=>{
+    const {pad,d,t,n}=LaunchGround.current
+    const hull=pad.moving.find(({part:{local:{elements:e}}})=>Math.abs(e[12]-SpaceDock.mount[0])<.001&&
+     Math.abs(e[14]-SpaceDock.mount[2])<.001&&e[5]>.7)
+    if(!hull)throw Error('Missing display body')
+    const m=new THREE.Matrix4(),matrix=pad.base.determinant()*hull.part.local.determinant()
+    const power=d.power,without={...t,mission:null}
+    d.power={...power,served:{...power?.served,[n]:false}}
+    try{
+     return [false,true].map((on,i)=>{
+      Industry.update(d,815,.03+i*.05,true,without,on)
+      hull.mesh.getMatrixAt(hull.i,m)
+      return Math.cbrt(Math.abs(m.determinant()/matrix))
+     })
+    }finally{d.power=power}
+   })
+   assert.ok(Math.abs(sizes[0]-1)<1e-4&&Math.abs(sizes[1]-.001)<1e-5,JSON.stringify(sizes))
+  }
   if(distance)assert(state.height>=distance)
  }
  assert(await page.evaluate(()=>{Flight3D.dispose();padCanvas.remove();tickCity(2);return !LaunchGround.current&&!!current()?.buildings}))

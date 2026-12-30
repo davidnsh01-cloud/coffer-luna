@@ -2150,7 +2150,7 @@ body>dialog[open]:has(#spaceDeck){
 #spaceDeck #sfsStage button.partCard b,#spaceDeck #sfsStage .flightStep b{color:#edf5ff}
 
 
-/* One-tap lunar rehearsal. The complete frame is clear during playback. */
+/* Single-tap city and lunar rehearsals. */
 #spaceDeck .lunarWatch{background:radial-gradient(ellipse at 45% 86%,#223752,#0a1427 55%,#050917)}
 #spaceDeck .lunarWatch #watchMenu{
  position:absolute;inset:0;z-index:3;pointer-events:none;color:#f9fbff;
@@ -2163,6 +2163,23 @@ body>dialog[open]:has(#spaceDeck){
  padding:10px 17px;font:650 14px/1.15 -apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;color:#eff6ff;white-space:nowrap;touch-action:manipulation;
 }
 #spaceDeck #watchBack{position:absolute;top:var(--up);left:var(--pl);padding-inline:14px}
+#spaceDeck #watchChange{position:absolute;top:var(--up);right:var(--pr)}
+#spaceDeck #watchMeter:not([hidden]){
+ pointer-events:none;position:absolute;bottom:max(var(--down),5%);left:50%;transform:translateX(-50%);
+ display:grid;grid-template-columns:auto 1fr;align-items:center;gap:7px 16px;min-width:168px;
+ color:#a5eadf;background:#061328dc;border:1px solid #dcf5ff2e;border-radius:15px;
+ font:600 12px/1.3 -apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;
+ white-space:nowrap;font-variant-numeric:tabular-nums;padding:10px 15px;
+}
+#spaceDeck #watchMeter b{font:inherit;font-size:15px;text-align:right;color:#f8fcff}
+#spaceDeck #watchMeter.pulse span{color:#8df7eb;text-shadow:0 0 8px #65ffdf78}
+#spaceDeck #watchMeter i:not([hidden]){
+ grid-column:1/-1;height:7px;position:relative;
+ background:linear-gradient(#eff7ffb5,#eff7ffb5) center/1px 100% no-repeat,
+  repeating-linear-gradient(90deg,#c2d0df88 0 1px,transparent 1px 10%) center/100% 4px no-repeat,
+  linear-gradient(#b0c8e03d,#b0c8e03d) center/100% 1px no-repeat
+}
+#spaceDeck #watchMeter i:after{content:"";position:absolute;background:#9ff2d7;width:4px;height:9px;top:-1px;border-radius:3px;left:calc(var(--needle) - 2px);box-shadow:0 0 7px #76ffd1ab}
 #spaceDeck #watchInfo{
  position:absolute;bottom:max(var(--down),6%);left:max(var(--pl),4%);display:grid;justify-items:start;
  gap:8px;text-shadow:0 2px 16px #050b16c9;
@@ -2174,7 +2191,7 @@ body>dialog[open]:has(#spaceDeck){
 #spaceDeck #watchPlay:before{content:'';border-block:6px solid transparent;border-left:9px solid currentColor}
 #spaceDeck #watchMenu button:active{transform:scale(.975)}
 @media(max-width:760px) and (orientation:portrait){
- #spaceDeck .lunarWatch #watchMenu{background:linear-gradient(0deg,#040a16ba,transparent 17%)}
+ #spaceDeck .lunarWatch #watchMenu{background:linear-gradient(180deg,#040d20c4,#06162b91 17%,transparent 33%),linear-gradient(0deg,#040a16ba,transparent 17%)}
  #spaceDeck #watchInfo{
   top:max(76px,calc(var(--up) + 13%));left:0;right:0;bottom:max(var(--down),4%);
   display:flex;align-items:center;flex-direction:column;text-align:center
@@ -2228,6 +2245,8 @@ body>dialog[open]:has(#spaceDeck){
 #spaceDeck #flightStage .sfsReadout strong{color:#96efd4}
 #spaceDeck #flightStage .sfsReadout b{font-weight:720;color:#fff}
 #spaceDeck .sfsReadout .flightClock{display:block;font-size:11px;letter-spacing:.025em}
+#spaceDeck .flightClock .rcsLevel{display:inline-block;margin-inline-start:7px;letter-spacing:0;color:#bcd1ec;font-variant-numeric:tabular-nums}
+#spaceDeck .flightClock .rcsLevel.firing{color:#8afaff;text-shadow:0 0 7px #70cffe94}
 #spaceDeck #flightStage #sfsHudBL{bottom:var(--down);left:var(--pl);max-width:calc(50% - 167px);gap:8px}
 #spaceDeck #flightStage #sfsHudRight{right:var(--pr);bottom:var(--down)}
 #spaceDeck #flightStage #sfsHudBC{bottom:var(--down)}
@@ -2439,7 +2458,7 @@ const targetBody=(name,t)=>name==='moon'?lunarBody(t):planetPos(name,t)
 // independent from the bounding box (nose, adapter, skirt, folded leg).
 // This catalogue is shared by the client, solo physics and LAN authority.
 const SFS_PARTS=[
- ['pod','base','Капсула «Селена»',2,2,1.5,0,10,{top:.8,crew:2},'Два места · узел спасения сверху'],
+ ['pod','base','Капсула «Селена»',2,2,1.5,0,10,{top:.8,crew:2},'Два места · система ориентации RCS · узел спасения сверху'],
  ['chute','base','Парашют ПС-1',2,1,.2,0,6,{top:0,bottom:.8,isChute:true,canopy:930},'Вытяжной и основной купол'],
  ['chute_xl','base','Парашют «Трио»',2,1,.32,0,11,{top:0,bottom:.8,isChute:true,canopy:1340},'Три купола для тяжёлого груза'],
  ['shield','base','Тепловой щит ТЗ-2',2,1,.26,0,5,{isShield:true,ablation:1},'Защита дна и отстрел служебного блока'],
@@ -2938,13 +2957,118 @@ if(Math.hypot(x,y)<SUN.r)break}
 return best}
 return null}
 
+// Thruster stations on the exposed hull, in blueprint coordinates. One
+// station above and one below form a force couple. Roll uses two opposed
+// tangential ports on the forward ring. Physics and the mesh use this
+// exact same layout, including after fairing and stage separation.
+function rcsLayout(parts,open){
+ let nose=null,tail=null,crew=null,cover=-Infinity
+ const obstacles=[]
+ for(const [k,x,y,z] of parts){
+  const d=PART_BY_ID[k]
+  if(!d)continue
+  if(d.isFairing&&!open)cover=Math.max(cover,y+d.h)
+  if(d.radial||d.fin||d.isLegs||Math.abs(x+d.w*.5)>.1||Math.abs((z??-d.w/2)+d.w*.5)>.1)
+   obstacles.push([y-.36,y+d.h+.36])
+  if(d.crew)crew={y:y+.81*d.h,r:d.w*.47}
+ }
+ obstacles.sort((a,b)=>a[0]-b[0])
+ for(const [k,x,y,z] of parts){
+  const d=PART_BY_ID[k]
+  if(!d||y<cover||!(d.fuel>0)||d.solid||d.radial||Math.abs(x+d.w*.5)>.1||Math.abs((z??-d.w/2)+d.w*.5)>.1)continue
+  // The four cardinal outlets need clear lateral paths. Avoid side
+  // tanks, solid motors and the folded feet on each individual stage.
+  let high=y+.22,low=y+d.h-.32
+  for(const [start,end] of obstacles){
+   if(start<=high&&high<=end)high=end
+  }
+  for(let j=obstacles.length-1;j>=0;j--){
+   const [start,end]=obstacles[j]
+   if(start<=low&&low<=end)low=start
+  }
+  if(low<high)continue
+  if(!nose||high<nose.y)nose={y:high,r:d.w*.495}
+  if(!tail||low>tail.y)tail={y:low,r:d.w*.495}
+ }
+ if(crew&&crew.y<cover)crew=null
+ const a=crew||nose||{y:0,r:.64}
+ if(!tail||tail.y<a.y+.4){
+  // A recovered capsule retains the jets recessed into its base ring.
+  tail={y:a.y+.42,r:a.r*1.04}
+  a.y-=.48;a.r*=.85
+ }
+ const span=(tail.y-a.y)*CELL_M,roll=2*a.r*CELL_M
+ return {a,tail,span,roll,force:clamp(.86+span*.58,2.45,8)}
+}
+
+// Keep the flight deck, rehearsal and authoritative LAN pilot on the
+// same actuator commands. Reaction wheels and valves retain their state
+// when control changes hands. Never inherit the autopilot's time warp.
+const WARP_STEPS=[1,5,25,100,500,2500]
+function pilot(m,cmd,sandbox=false){
+ if(!cmd||typeof cmd!=='object')return
+ const axes=['turn','pitchIn','rollIn']
+ const sas=['off','hold','prograde','retrograde','radial','radial_in','normal','antinormal','moon','mars'].includes(cmd.sas)||
+  sandbox&&typeof cmd.sas==='string'&&Object.hasOwn(BODY_BY_ID,cmd.sas)
+ const hand=sas||cmd.engineOn!=null||Number.isFinite(cmd.throttle)||Number.isFinite(cmd.throttleSet)||
+  axes.some(k=>Number.isFinite(cmd[k])&&(!m.auto||cmd[k]!==0))
+ const auto=hand?false:cmd.auto==null?m.auto:!!cmd.auto
+ if(m.rcs&&auto!==m.auto){
+  for(const k of axes)m[k]=0
+  m.cmdYaw=m.cmdPitch=m.cmdRoll=0
+  m.bank=(m.bank||0)/(m.bankWarp||m.warp||1)
+  m.warp=m.bankWarp=1
+  m.angle=m.rcs.heading??m.angle
+  if(m.q)m.sasQ=m.q.slice()
+ }
+ m.auto=auto
+ if(cmd.engineOn!=null){
+  m.engineOn=!!cmd.engineOn;m.throttle=m.engineOn?(m.throttleSet??1):0
+ }
+ if(Number.isFinite(cmd.throttleSet)){
+  m.throttleSet=clamp(cmd.throttleSet,0,1)
+  if(m.engineOn)m.throttle=m.throttleSet
+ }
+ if(Number.isFinite(cmd.throttle)){
+  m.throttle=m.throttleSet=clamp(cmd.throttle,0,1);m.engineOn=m.throttle>.005
+ }
+ for(const k of axes)if(Number.isFinite(cmd[k]))m[k]=clamp(Math.round(cmd[k]),-1,1)
+ if(sas){m.sas=cmd.sas;if(cmd.sas==='hold'&&m.q)m.sasQ=m.q.slice()}
+ if(WARP_STEPS.includes(cmd.warp))m.warp=cmd.warp
+ if(cmd.fairing)jettison(m)
+ if(cmd.stage)stageRocket(m)
+ if(cmd.legs!=null)m.legsOpen=!!cmd.legs
+ if(cmd.chute!=null&&m.hasChute&&m.chute<2)m.chute=cmd.chute?1:0
+}
+
+function gasReserve(parts,wetMass){
+ const cabin=parts.find(p=>PART_BY_ID[p[0]].crew)
+ return Math.min(180,(PART_BY_ID[cabin?.[0]]?.dry||.3)*120,64+wetMass*.46)
+}
+function controls(m){
+ // The sealed reserve is included in the command module's wet equipment
+ // allowance. Expelled gas is gone, even after changing pilots or staging.
+ const maxKg=gasReserve(m.payloadParts,massOf(m))
+ m.rcs={maxKg,kg:maxKg,spent:0,x:0,y:0,z:0,pulses:0,gas:[0,0,0],pending:[0,0,0],wheel:[0,0,0],flash:[0,0,0],hold:[0,0,0]}
+}
+
+function fitControls(m,items){
+ const r=m.rcs,revision=m.stageIdx*4+Number(!!m.fairingOpen)*2+Number(!!m.capsule)
+ if(revision===r.revision)return
+ r.revision=revision
+ r.mount=rcsLayout(items.map(a=>a[0]),m.fairingOpen)
+ r.pending.fill(0);r.gas.fill(0);r.flash.fill(0);r.hold.fill(0)
+ r.x=r.y=r.z=0
+}
+
+function gasUsed(m){return m.rcs?.spent*.001||0}
 function massOf(m){
-let mass=m.payloadDry+(m.cargo||0)*.06
+let mass=m.payloadDry+(m.cargo||0)*.06-gasUsed(m)
 for(let i=m.stageIdx;i<m.stages.length;i++)mass+=m.stages[i].dry+m.stages[i].fuel
 return mass}
 
 function dvRemaining(m){
-let upper=m.payloadDry+(m.cargo||0)*.06,dv=0
+let upper=m.payloadDry+(m.cargo||0)*.06-gasUsed(m),dv=0
 for(let i=m.stages.length-1;i>=m.stageIdx;i--){
 let st=m.stages[i],m0=upper+st.dry+st.fuel,mf=upper+st.dry
 if(st.fuel>1e-5)dv+=st.isp*G0*Math.log(m0/mf)
@@ -2959,11 +3083,13 @@ let st=m.stages[i],frac=st.maxFuel>1e-4?clamp(st.fuel/st.maxFuel,0,1):0
 if(parallel&&i===m.stageIdx)frac=parallel.left/parallel.initial
 if(parallel&&i===m.stageIdx+1)frac=(st.fuel+parallel.core)/parallel.main
 for(let p of (st.parts||[]))items.push([p,frac,i===m.stageIdx||!!parallel&&i===m.stageIdx+1])}
+if(m.rcs)fitControls(m,items)
+let rollI=0
 let massSum=0,mx=0,my=0,mz=0,engYSum=0,engCnt=0,minY=1e9,maxY=-1e9,minX=1e9,maxX=-1e9,minZ=1e9,maxZ=-1e9,hasNose=false
 for(let [p,frac,isAct] of items){
 let def=PART_BY_ID[p[0]];if(!def)continue
 let gz=p[3]!=null?p[3]:defaultGz(def)
-let pm=(def.dry||.2)+(def.fuel||0)*frac-(m.fairingOpen&&def.shell||0)
+let pm=(def.dry||.2)+(def.fuel||0)*frac-(m.fairingOpen&&def.shell||0)-(def.crew?gasUsed(m):0)
 let px=(p[1]+def.w*.5)*CELL_M,py=(p[2]+def.h*.5)*CELL_M,pz=(gz+def.w*.5)*CELL_M
 massSum+=pm;mx+=pm*px;my+=pm*py;mz+=pm*pz
 minX=Math.min(minX,p[1]);maxX=Math.max(maxX,p[1]+def.w)
@@ -2976,9 +3102,11 @@ let comX=massSum>0?mx/massSum:0,comY=massSum>0?my/massSum:0,comZ=massSum>0?mz/ma
 for(let [p,frac] of items){
 let def=PART_BY_ID[p[0]];if(!def)continue
 let gz=p[3]!=null?p[3]:defaultGz(def)
-let pm=(def.dry||.2)+(def.fuel||0)*frac-(m.fairingOpen&&def.shell||0),pw=def.w*CELL_M,ph=def.h*CELL_M
+let pm=(def.dry||.2)+(def.fuel||0)*frac-(m.fairingOpen&&def.shell||0)-(def.crew?gasUsed(m):0),pw=def.w*CELL_M,ph=def.h*CELL_M
 let dx=(p[1]+def.w*.5)*CELL_M-comX,dy=(p[2]+def.h*.5)*CELL_M-comY,dz=(gz+def.w*.5)*CELL_M-comZ
-I+=pm*(dx*dx+dy*dy+dz*dz+(pw*pw+ph*ph)/12)}
+I+=pm*(dx*dx+dy*dy+dz*dz+(pw*pw+ph*ph)/12)
+rollI+=pm*(dx*dx+dz*dz+pw*pw/8)}
+if(m.rcs)m.rollI=Math.max(.75,rollI)
 let avgEngY=engCnt>0?engYSum/engCnt:(isFinite(maxY)?maxY*CELL_M:comY+3)
 let leverArm=Math.max(1.5,Math.abs(avgEngY-comY))
 let halfLen=isFinite(minY)?Math.max(1.2,(maxY-minY)*CELL_M*.5):3
@@ -3132,7 +3260,7 @@ time:0,age:0,cargo:0,ore:0,progress:0,fuel:d.fuel,maxFuel:d.fuel,dvLeft:d.totalD
 massNow:d.totalMass,twrNow:d.liftoffTwr,qDyn:0,gForce:1,vEsc:Math.sqrt(2*EARTH.mu/EARTH.r),
 speed:0,height:0,burn:0,heat:0,path:[[0,EARTH.r+.5]],bank:0,encT:-1,enc:null}
 m.shieldMax=m.shieldLeft
-computeInertia(m);return m}
+controls(m);computeInertia(m);return m}
 
 function setSub(m,sub){if(m.sub!==sub){m.sub=sub;if(['coast_moon','coast_earth'].includes(sub))m.encT=-1}}
 
@@ -3195,19 +3323,24 @@ let nearAp=orb.ap-h<3500||Math.abs(orb.vr)<180||(Math.abs(orb.nu)>2.5&&orb.vr<12
 // thrust lifts apoapsis used to chatter between single and 25x time.
 if(m.model===2){
  const firing=nearAp||m.rounding
- if(firing&&aMax>0){
-  m.rounding=true
+ // Transition into the insertion attitude during free flight.
+ const ready=m.rcs?clamp(Math.max((5700-(orb.ap-h))/2200,(228-Math.abs(orb.vr))/48),0,1):0
+ if((firing||ready)&&aMax>0){
+  if(firing)m.rounding=true
   const up=EARTH.mu/orb.r**2-orb.vt*orb.vt/orb.r-orb.vr/18
   const alpha=Math.asin(clamp(up/aMax,-.47,.47))
-  aimAngle(m,radAngle+Math.sign(orb.vt||-1)*(Math.PI/2-alpha),dt,4)
- }else aimAngle(m,proAngle,dt,4)
+  aimAngle(m,radAngle+Math.sign(orb.vt||-1)*(Math.PI/2-alpha*(firing?1:ready*ready*(3-2*ready))),dt,m.rcs?.13:4)
+ }else aimAngle(m,m.rcs?radAngle+Math.sign(orb.vt||-1)*Math.PI/2:proAngle,dt,4)
  nearAp=firing
 }
 if(nearAp){m.warp=1;m.throttle=orb.pe>30000?.45:1}
-else{m.throttle=0;m.warp=h>31000?25:1}
+else{
+ const prepare=m.rcs&&(orb.ap-h<6160||Math.abs(orb.vr)<237)
+ m.throttle=0;m.warp=h>31000&&!prepare?25:1
+}
 return}
 if(m.sub==='leo'){
-m.throttle=0;aimAngle(m,proAngle,dt,4)
+m.throttle=0;aimAngle(m,proAngle,dt,m.rcs ? .014 : 4)
 let lead=wrapPi(orb.posAngle-tb.angle)
 let lo=tgt==='mars'?1.76:1.70,hi=tgt==='mars'?2.02:1.92
 if(lead>=lo&&lead<=hi){m.warp=1;setSub(m,'tli')}
@@ -3232,6 +3365,12 @@ const heading=frame?proAngle+frame.blend*wrapPi(frame.retro-proAngle):proAngle
 aimAngle(m,heading,dt,3)
 let moonPos=lunarBody(m.time),d=Math.hypot(m.x-moonPos.x,m.y-moonPos.y)
 m.warp=tgt==='mars'?2500:(d<520000?10:d<950000?50:250)
+if(m.rcs&&m.warp===250&&h<579000){
+ // Remain above 32× so this visual pacing never changes the 1.6 s
+ // integration step. The first half of the transfer stays legible.
+ const u=clamp((h-94000)/485000,0,1)
+ m.warp=Math.round(34+216*u*u*(3-2*u))
+}
 return}
 }else if(m.body==='sun'){
 m.throttle=0;aimAngle(m,proAngle,dt,3);m.warp=2500;return
@@ -3243,6 +3382,7 @@ if(m.sub==='loi'){
 // Rotate to retrograde before capture. Once past periapsis brake
 // along the tangent, never push an outbound craft into the ground.
 if(approach&&orb.vr>0)retroAngle=radAngle-Math.sign(orb.vt||-1)*Math.PI/2
+if(approach&&m.rcs)retroAngle=radAngle+clamp(wrapPi(retroAngle-radAngle),-1.5695,1.5695)
 aimAngle(m,retroAngle,dt,approach?.29:5)
 let maxCap=m.body==='mars'?640000:280000,peTarget=m.body==='mars'?10000:12000
 if(orb.e<.85&&orb.ap<maxCap){m.milestones.moonOrbit=true;if(m.body==='mars')m.milestones.marsOrbit=true}
@@ -3279,6 +3419,10 @@ if(approach){
   if(m.milestones.brakeEnd==null){
    m.milestones.brakeEnd=m.time
    m.coastTilt=wrapPi(m.angle-radAngle)
+   if(m.rcs){
+    const n=qRot(m.q,0,1,0)
+    m.coastTilt=wrapPi(Math.atan2(n[1],n[0])-radAngle+m.wz*.35)
+   }
   }
   const elapsed=m.time-m.milestones.brakeEnd
   if(m.hasLegs&&m.stageIdx<m.stages.length-1&&elapsed>.7&&
@@ -3296,11 +3440,12 @@ if(approach){
  if(m.milestones.brakeEnd&&side<2){
   if(axCmd<.08){m.throttle=0;aimAngle(m,radAngle,dt,.32);return}
   const lean=clamp((axCmd-.12)/1.65,0,1)
-  atCmd=-orb.vt*Math.min(.8,axCmd*.064)*lean*lean
+  atCmd=-orb.vt*(m.rcs?Math.min(.15,axCmd*.032):Math.min(.8,axCmd*.064))*lean*lean
  }else if(high){
   // Fade in support against gravity as the last lateral drift is
   // nulled. Let the lander continue sinking, without a flip or hover.
   atCmd=-orb.vt*.52
+   if(m.rcs)axCmd=Math.max(axCmd,.0013*Math.abs(atCmd))
   if(!m.milestones.brakeEnd&&orb.vr<0){
    const support=clamp((14-side)/12,0,1)*clamp(-orb.vr/2,0,1)
    axCmd=Math.max(axCmd,free*support*side/Math.hypot(side,.8))
@@ -3482,12 +3627,181 @@ m.vx+=dt/6*(ax1+2*ax2+2*ax3+ax4);m.vy+=dt/6*(ay1+2*ay2+2*ay3+ay4);m.vz=mvz+dt/6*
 let rPost=Math.hypot(m.x,m.y,m.z),hPost=Math.max(0,rPost-b.r),vPost=airSpeed(m)
 let rhoPost=b.atm>0&&hPost<b.atm?b.rho0*Math.exp(-hPost/b.scaleH):0
 let gLoc=b.mu/(rPost*rPost)
-m.massNow=mass;m.twrNow=gLoc>0?thrustN/(mass*1000*gLoc):0
+m.massNow=m.rcs?massOf(m):mass;m.twrNow=gLoc>0?thrustN/(mass*1000*gLoc):0
 m.qDyn=.5*rhoPost*vPost*vPost
 let fgPost=-b.mu/(rPost*rPost*rPost)
 m.gForce=Math.hypot(ax1-m.x*fgPost,ay1-m.y*fgPost,az1-(mz)*fgPost)/G0
 m.vEsc=Math.sqrt(2*b.mu/rPost)}
 
+// SI except for the game's tonnes and kN. Opposed jets deliver the
+// same impulse in opposite directions, so their net linear force is 0.
+// Duty modulation gives real, finite firings even on a long warp step.
+const RCS_ISP=238,WHEEL_LIMIT=13.5
+function jetPair(r,i,requested,arm,dt){
+ const max=r.mount.force*arm
+ const duty=clamp(requested/max,-1,1)
+ let impulse=0,open=r.gas[i]
+ r.hold[i]=Math.max(0,r.hold[i]-dt)
+ if(!r.hold[i])r.flash[i]=0
+ if(r.kg<=0){r.pending[i]=0;r.gas[i]=0;return 0}
+ // Accumulate valve time. Tiny corrections use a smaller metered pulse.
+ r.pending[i]=clamp(r.pending[i]+duty*dt,-.22,.22)
+ const need=r.pending[i]
+ if(open*need<0&&Math.abs(need)>.02)open=0
+ if(!open&&Math.abs(need)>=.0095){
+  open=Math.sign(need)*Math.min(.115,Math.max(.012,Math.abs(need)))
+  r.pulses++
+ }
+ if(open){
+  const seconds=Math.min(Math.abs(open),dt,r.kg*(RCS_ISP*G0)/(2000*r.mount.force))
+  const kg=seconds*2*r.mount.force*1000/(RCS_ISP*G0)
+  r.kg=Math.max(0,r.kg-kg);r.spent=r.maxKg-r.kg
+  const fire=seconds*Math.sign(open)
+  r.pending[i]-=fire
+  impulse=max*fire
+  r.hold[i]=.126;r.flash[i]=Math.sign(open)
+  open-=fire
+ }
+ r.gas[i]=open
+ return impulse/dt
+}
+
+function airTorque(m,b,h,fwd,right,belly,halfLen){
+let tauAeroX=0,tauAeroY=0,tauAeroZ=0
+let w=m.body==='earth'?(m.spin||0):0,airX=m.vx-w*m.y,airY=m.vy+w*m.x
+let v=airSpeed(m)
+if(b.atm>0&&h<b.atm&&v>8){
+let rho=b.rho0*Math.exp(-Math.max(0,h)/b.scaleH),q=.5*rho*v*v/1000,mz=m.z||0,mvz=m.vz||0
+let tu
+if(m.chute>=2){let rn=Math.hypot(m.x,m.y,mz)||1;tu=[m.x/rn,m.y/rn,mz/rn]}
+else if(m.phase==='back'&&m.stageIdx>=m.stages.length-1){tu=[-airX/v,-airY/v,-mvz/v]}
+else{tu=[airX/v,airY/v,mvz/v]}
+let cx=fwd[1]*tu[2]-fwd[2]*tu[1],cy=fwd[2]*tu[0]-fwd[0]*tu[2],cz=fwd[0]*tu[1]-fwd[1]*tu[0]
+let kAero=q*(m.chute>=2?95:Math.max(.1,1.1*halfLen+(m.finArm||0)*.37)),dAero=q*(.55*halfLen+.44*(m.finArea||0))
+tauAeroX=(cx*right[0]+cy*right[1]+cz*right[2])*kAero-(m.wx||0)*dAero
+tauAeroZ=(cx*belly[0]+cy*belly[1]+cz*belly[2])*kAero-(m.wz||0)*dAero
+tauAeroY=-(m.wy||0)*dAero*.35}
+return [tauAeroX,tauAeroY,tauAeroZ]}
+
+// Guidance, SAS and the hand controller all command torques. Angular
+// momentum is carried through cut-off and staging. Steering the bell to
+// starboard pushes the tail to port, so its moment opposes deflection.
+function attitude(m,dt,b,h,thrustKN,commandRate=0){
+ const r=m.rcs,I=m.moi,Iy=m.rollI,moment=thrustKN*m.leverArm
+ const tvc=moment*Math.sin(TVC_LIMIT),jets=r.mount.force*r.mount.span
+ const spinJets=r.mount.force*r.mount.roll
+ const maxRate=clamp(1.19/Math.pow(Math.max(1,I/35),.29),.22,.95)
+ const lunar=m.auto&&m.body==='moon'&&m.phase==='out'&&h>4000
+ const thin=b.atm>0?1-Math.exp(-Math.max(0,h)/b.scaleH):1
+ const cap=lunar?Math.min(.458,maxRate):m.auto?maxRate:Math.min(.27+.68*thin,maxRate)
+ const n=Math.ceil(dt/(dt>.2&&thrustKN===0?.079:.025)-1e-9),step=dt/n
+ const final=m.auto&&m.body==='moon'&&m.milestones.brakeEnd!=null&&m.time-m.milestones.brakeEnd>10
+ const pilot=[m.pitchIn||0,m.rollIn||0,m.turn||0]
+ const key=['cmdPitch','cmdRoll','cmdYaw']
+ const armed=pilot.some(Boolean),rate=m.auto&&!final?commandRate:0
+ const impulse=[0,0,0]
+ r.tvc=r.tvcX=0;r.rate=rate
+ for(let j=0;j<n;j++){
+  const fwd=qRot(m.q,0,1,0),right=qRot(m.q,1,0,0),belly=qRot(m.q,0,0,1)
+  const aero=airTorque(m,b,h,fwd,right,belly,m.halfLen)
+  const w=[m.wx,m.wy,m.wz]
+  const gyro=[(Iy-I)*w[1]*w[2],0,(I-Iy)*w[0]*w[1]]
+  const torque=[0,0,0]
+  const aim=m.angle-rate*(dt-step*(j+.5))
+  const tgt=m.auto?[Math.cos(aim),Math.sin(aim),0]:sasVec3(m)
+  const hold=!m.auto&&m.sas==='hold'
+  let err=[0,0,0],feed=[0,0,0]
+  if(tgt){
+   const inv=qConj(m.q)
+   const [x,y,z]=qRot(inv,...tgt),s=Math.hypot(x,z)
+   const k=Math.atan2(s,y)/Math.max(1e-8,s)
+   err=[z*k,0,s<1e-8&&y<0?Math.PI:-x*k]
+   if(m.auto)feed=qRot(inv,0,0,rate)
+  }else if(hold){
+   const e=qMul(qConj(m.q),m.sasQ||m.q),k=e[3]<0?-2:2
+   err=[k*e[0],k*e[1],k*e[2]]
+  }
+  const oldPitch=m.gimbalPitch,oldYaw=m.gimbal
+  for(let i=0;i<3;i++){
+   const roll=i===1,inertia=roll?Iy:I,limit=roll?cap*1.3:cap
+   const aMax=((roll?spinJets:jets+tvc)+.001)/inertia
+   const trimCoast=m.auto&&!moment&&Math.abs(rate)<.0145&&Math.abs(err[i])<.12&&Math.abs(w[i])<.021
+   const toward=Math.sign(err[i])*Math.min((trimCoast?.76:hold?1.58:3.3)*Math.abs(err[i]),Math.sqrt(1.45*aMax*Math.abs(err[i])))
+   m[key[i]]+=(pilot[i]-m[key[i]])*(-Math.expm1(-step/.15))
+   const hand=!m.auto&&(pilot[i]||hold&&Math.abs(m[key[i]])>.045)
+   if(hand||tgt||hold){
+    const goal=hand?(pilot[i]?m[key[i]]*limit:0):clamp(feed[i]+toward,-limit,limit)
+    const coast=trimCoast?1.55:5.1
+    if(m.auto)torque[i]=(goal-w[i])*inertia*coast-aero[i]-gyro[i]
+    else{
+     // Predict the rate still to come while the servo recentres.
+     const offset=roll?0:i===0?oldPitch:oldYaw
+     const ext=aero[i]+gyro[i]
+     const ahead=(ext-moment*Math.sin(offset))*(roll?0:.13+Math.abs(offset)*.54)
+     const ask=((goal-w[i])*inertia-ahead)*(hand?4.9:4.2)-ext
+     torque[i]=!roll&&tvc>0&&thin<.75?clamp(ask,-tvc,tvc):ask
+    }
+   }
+  }
+  const bell=v=>moment>0?-Math.asin(clamp(v/moment,-1,1)):0
+  m.gimbalPitch=servo(oldPitch,bell(torque[0]),step)
+  let yaw=bell(torque[2]),usable=tvc
+  if(lunar&&moment>0){
+   const tilt=wrapPi(Math.atan2(fwd[1],fwd[0])-Math.atan2(m.y,m.x))
+   const margin=Math.max(0,Math.PI*.5-Math.abs(tilt)-.0007)
+   if(yaw*tilt>0){
+    usable=moment*Math.sin(Math.min(TVC_LIMIT,margin))
+    yaw=clamp(yaw,-margin,margin)
+   }
+  }
+  m.gimbal=servo(oldYaw,yaw,step)
+  const scale=Math.max(1,Math.hypot(m.gimbal,m.gimbalPitch)/TVC_LIMIT)
+  m.gimbalPitch/=scale;m.gimbal/=scale
+  const drive=[-moment*Math.sin(m.gimbalPitch)*Math.cos(m.gimbal),0,-moment*Math.sin(m.gimbal)]
+  r.tvc+=drive[2]/n;r.tvcX+=drive[0]/n
+  const dv=[0,0,0]
+  for(let i=0;i<3;i++){
+   const roll=i===1,inertia=roll?Iy:I,arm=roll?r.mount.roll:r.mount.span
+   const authority=roll?0:i===2?usable:tvc
+   // Do not burn gas to fight a valve still slewing within its range.
+   const demand=torque[i]-clamp(torque[i],-authority,authority)
+   const trim=Math.min(1.35,inertia*.007,arm*r.mount.force*.071)
+   // A wheel lives on the command module. Dropping a booster cannot
+   // eject its stored momentum into the lighter ship in one tick.
+   const capacity=WHEEL_LIMIT
+   const wheel=clamp(clamp(demand,-trim,trim),(r.wheel[i]-capacity)/step,(r.wheel[i]+capacity)/step)
+   r.wheel[i]-=wheel*step
+   const residual=demand-wheel
+   // A small limit cycle should never fire a pair of valves every
+   // frame. Trim inside the dead band with stored wheel momentum only.
+   const still=Math.abs(err[i])<.00065&&Math.abs(feed[i]-w[i])<.00032
+   const passive=m.auto&&m.capsule&&m.qDyn>225
+   if(passive||still&&!armed)r.pending[i]=0
+   const impulseTorque=jetPair(r,i,passive||still&&!armed?0:residual,arm,step)
+   impulse[i]+=impulseTorque/(arm*r.mount.force*n)
+   dv[i]=(drive[i]+impulseTorque+wheel+aero[i])*step/inertia
+  }
+  // Integrate the body-frame exponential at the midpoint of the step.
+  // In torque-free flight the transverse rate precesses at constant
+  // magnitude. Split the external impulses around an exact free spin.
+  const y=w[1]+dv[1]*.5,precession=y*(1-Iy/I)*step
+  const c=Math.cos(precession),s=Math.sin(precession)
+  const u=w[0]+dv[0]*.5,v=w[2]+dv[2]*.5
+  const nextX=c*u-s*v+dv[0]*.5,nextZ=s*u+c*v+dv[2]*.5
+  const x=w[0]+(nextX-w[0])*.5,z=w[2]+(nextZ-w[2])*.5
+  const speed=Math.hypot(x,y,z),theta=speed*step*.5,k=speed?Math.sin(theta)/speed:0
+  m.q=qNorm(qMul(m.q,[x*k,y*k,z*k,Math.cos(theta)]))
+  m.wx=nextX;m.wy+=dv[1];m.wz=nextZ
+ }
+ r.x=impulse[0];r.y=impulse[1];r.z=impulse[2]
+ m.omega=m.wz
+ if(armed||m.auto||m.sas==='hold'&&Math.max(Math.abs(m.cmdYaw),Math.abs(m.cmdRoll),Math.abs(m.cmdPitch))>.02)m.sasQ=m.q.slice()
+ const u=qRot(m.q,0,1,0)
+ r.heading=Math.atan2(u[1],u[0])
+ if(!m.auto)m.angle=r.heading
+}
+
+// Legacy missions replay on the original controller.
 function stepRotation(m,dt,b,h,v){
 computeInertia(m)
 if(!m.q)m.q=qFromAngleZ(m.angle||Math.PI*.5)
@@ -3502,20 +3816,7 @@ let tauGimbal=thrustKN*(m.model===2?Math.sin(TVC_LIMIT):.043)*leverArm,maxTau=ta
 const oldX=m.gimbalPitch,oldZ=m.gimbal
 let maxOmega=clamp(1.02/Math.pow(Math.max(1,I/35),.31),.20,.92),alphaMax=maxTau/Math.max(1,I),alphaRoll=tauRoll/Math.max(1,Iy)
 let fwd=qRot(m.q,0,1,0),right=qRot(m.q,1,0,0),belly=qRot(m.q,0,0,1)
-let tauAeroX=0,tauAeroY=0,tauAeroZ=0
-let w=m.body==='earth'?(m.spin||0):0,airX=m.vx-w*m.y,airY=m.vy+w*m.x
-v=airSpeed(m)
-if(b.atm>0&&h<b.atm&&v>8){
-let rho=b.rho0*Math.exp(-Math.max(0,h)/b.scaleH),q=.5*rho*v*v/1000,mz=m.z||0,mvz=m.vz||0
-let tu
-if(m.chute>=2){let rn=Math.hypot(m.x,m.y,mz)||1;tu=[m.x/rn,m.y/rn,mz/rn]}
-else if(m.phase==='back'&&m.stageIdx>=m.stages.length-1){tu=[-airX/v,-airY/v,-mvz/v]}
-else{tu=[airX/v,airY/v,mvz/v]}
-let cx=fwd[1]*tu[2]-fwd[2]*tu[1],cy=fwd[2]*tu[0]-fwd[0]*tu[2],cz=fwd[0]*tu[1]-fwd[1]*tu[0]
-let kAero=q*(m.chute>=2?95:Math.max(.1,1.1*halfLen+(m.finArm||0)*.37)),dAero=q*(.55*halfLen+.44*(m.finArea||0))
-tauAeroX=(cx*right[0]+cy*right[1]+cz*right[2])*kAero-(m.wx||0)*dAero
-tauAeroZ=(cx*belly[0]+cy*belly[1]+cz*belly[2])*kAero-(m.wz||0)*dAero
-tauAeroY=-(m.wy||0)*dAero*.35}
+let [tauAeroX,tauAeroY,tauAeroZ]=airTorque(m,b,h,fwd,right,belly,halfLen)
 let pIn=m.pitchIn||0,yIn=m.turn||0,rIn=m.rollIn||0
 let ramp=-Math.expm1(-dt/.19)
 m.cmdPitch=(m.cmdPitch||0)+(pIn-(m.cmdPitch||0))*ramp
@@ -3610,26 +3911,32 @@ if(m.model===2&&m.q){
  a.q=m.q;a.pitch=m.gimbalPitch;a.yaw=m.gimbal;a.step=dt;a.stage=m.stageIdx
 }
 let bPre=bodyOf(m.body),rPre=Math.hypot(m.x,m.y,m.z||0),hPre=rPre-bPre.r,vPre=Math.hypot(m.vx,m.vy,m.vz||0)
+let rate=0
 if(m.auto){
-let prevAng=m.angle
-stepAutopilot(m,dt)
-if(m.model===2&&(m.stages[m.stageIdx]?.parallel?.lit||m.debris?.some(d=>d.age<2.5)))m.warp=1
-computeInertia(m)
-m.engineOn=m.throttle>.005;m.omega=0;m.wx=0;m.wy=0;m.wz=0;m.gimbalPitch=0
-if(m.model===2){
- // The pilot commands a thrust bearing. Lead with the airframe and
- // countersteer the bells, keeping the resultant on that bearing.
- const rate=wrapPi(m.angle-prevAng)/dt
- m.gimbal=servo(m.gimbal,m.engineOn?-rate*.65:0,dt)
- m.q=qFromAngleZ(m.angle-m.gimbal);m.sasQ=[...m.q]
-}else{
-m.q=qFromAngleZ(m.angle);m.sasQ=[...m.q]
-let tgtG=m.engineOn?clamp(-(wrapPi(m.angle-prevAng)/Math.max(.005,dt))*.14,-.09,.09):0
-m.gimbal=clamp((m.gimbal||0)+(tgtG-(m.gimbal||0))*Math.min(1,dt*12),-.09,.09)
-}
-if(m.body!=='earth'&&m.sub==='descent'&&hPre<2500)m.legsOpen=true
-else if(m.body!=='earth'&&m.sub==='moon_ascent'&&hPre>400)m.legsOpen=false
-}else stepRotation(m,dt,bPre,hPre,vPre)
+ let before=m.angle
+ stepAutopilot(m,dt)
+ if(m.model===2&&(m.stages[m.stageIdx]?.parallel?.lit||m.debris?.some(d=>d.age<2.5)))m.warp=1
+ m.engineOn=m.throttle>.005
+ if(m.rcs)rate=wrapPi(m.angle-before)/dt
+ else{
+  computeInertia(m)
+  let prevAng=before
+  m.omega=0;m.wx=0;m.wy=0;m.wz=0;m.gimbalPitch=0
+  if(m.model===2){
+   // The pilot commands a thrust bearing. Lead with the airframe and
+   // countersteer the bells, keeping the resultant on that bearing.
+   const rate=wrapPi(m.angle-prevAng)/dt
+   m.gimbal=servo(m.gimbal,m.engineOn?-rate*.65:0,dt)
+   m.q=qFromAngleZ(m.angle-m.gimbal);m.sasQ=[...m.q]
+  }else{
+  m.q=qFromAngleZ(m.angle);m.sasQ=[...m.q]
+  let tgtG=m.engineOn?clamp(-(wrapPi(m.angle-prevAng)/Math.max(.005,dt))*.14,-.09,.09):0
+  m.gimbal=clamp((m.gimbal||0)+(tgtG-(m.gimbal||0))*Math.min(1,dt*12),-.09,.09)
+  }
+ }
+ if(m.body!=='earth'&&m.sub==='descent'&&hPre<2500)m.legsOpen=true
+ else if(m.body!=='earth'&&m.sub==='moon_ascent'&&hPre>400)m.legsOpen=false
+}else if(!m.rcs||m.sub==='pad')stepRotation(m,dt,bPre,hPre,vPre)
 let b=bodyOf(m.body)
 const ignited=m.stages[m.stageIdx]?.parallel
 const hotSolid=ignited?.lit&&ignited.left>1e-7
@@ -3652,7 +3959,15 @@ if(m.sub==='pad'&&(m.throttle>0||hotSolid)){
   m.x=0;m.y=EARTH.r+.5;m.z=0;m.vx=m.vy=m.vz=0
  }
 }
-if(m.sub!=='pad')integrateRK4(m,dt,heldForce,heldMass)
+if(m.sub!=='pad'){
+ if(m.rcs){
+  computeInertia(m)
+  heldMass??=massOf(m)
+  heldForce??=burnChannels(m,m.stages[m.stageIdx],dt,b.atm>0?Math.exp(-Math.max(0,hPre)/b.scaleH):0)
+  attitude(m,dt,b,hPre,heldForce*.001,rate)
+ }
+ integrateRK4(m,dt,heldForce,heldMass)
+}
 // Existing fragments advance with the vehicle. A fairing released at
 // the new position must not also travel one extra integration step.
 stepDebris(m,dt,b)
@@ -3756,7 +4071,7 @@ if(m.phase==='landed'){m.phase='drill';m.ore=ore;m.age=0;for(let i=0;i<40&&m.pha
 if(m.phase==='loaded'){launchReturn(m);for(let i=0;i<2400&&m.phase==='back';i++)runFlights(s,1.5)}
 return m}
 
-return {jettison,recover,bounds,pack,partsTouch,partsOverlap,axisMate,resizeStack,fitStack,extent,LIMITS,labelPort,G0,AU_M,SUN,PLANETS,BODY_BY_ID,EARTH,MOON,MARS,CELL_M,PARTS,SFS_PARTS,PART_BY_ID,PRESETS,earthBody,lunarBody,marsBody,planetPos,bodyOf,targetBody,qRot,qConj,thrustAxis,TVC_LIMIT,lunarTransfer,normalizeConfig,compileBlueprint,design,orbitInfo,conicPoints,predictEncounter,massOf,dvRemaining,computeInertia,stageRocket,createMission,launchReturn,motion,runFlights,flightLive,previewFlight}
+return {pilot,WARP_STEPS,jettison,recover,bounds,pack,partsTouch,partsOverlap,axisMate,resizeStack,fitStack,extent,LIMITS,labelPort,G0,AU_M,SUN,PLANETS,BODY_BY_ID,EARTH,MOON,MARS,CELL_M,PARTS,SFS_PARTS,PART_BY_ID,PRESETS,earthBody,lunarBody,marsBody,planetPos,bodyOf,targetBody,qRot,qConj,thrustAxis,TVC_LIMIT,rcsLayout,gasReserve,RCS_ISP,WHEEL_LIMIT,lunarTransfer,normalizeConfig,compileBlueprint,design,orbitInfo,conicPoints,predictEncounter,massOf,dvRemaining,computeInertia,stageRocket,createMission,launchReturn,motion,runFlights,flightLive,previewFlight}
 })()
 if(typeof module!=='undefined')module.exports=Space
 </script><script data-sim>// One plan in metres drives the editor, the first-person room and the footprint on the street.
@@ -6790,32 +7105,16 @@ t.mission=S.createMission(d.cfg,k?.auto!==false,k?.target||'moon');t.mission.hom
 return ''}
 if(!m)return 'Нет активной экспедиции'
 if(n==='pilot'&&['out','back'].includes(m.phase)){
-if(k&&typeof k==='object'){
-if(k.auto!=null)m.auto=!!k.auto
-if(k.engineOn!=null){m.auto=false;m.engineOn=!!k.engineOn;m.throttle=m.engineOn?(m.throttleSet??1):0}
-if(typeof k.throttleSet==='number'){m.auto=false;m.throttleSet=Math.max(0,Math.min(1,k.throttleSet));if(m.engineOn)m.throttle=m.throttleSet}
-if(typeof k.throttle==='number'){m.auto=false;m.throttle=Math.max(0,Math.min(1,k.throttle));m.throttleSet=m.throttle;m.engineOn=m.throttle>.005}
-if(typeof k.turn==='number'){m.auto=false;m.turn=Math.max(-1,Math.min(1,Math.round(k.turn)))}
-if(typeof k.pitchIn==='number'){m.auto=false;m.pitchIn=Math.max(-1,Math.min(1,Math.round(k.pitchIn)))}
-if(typeof k.rollIn==='number'){m.auto=false;m.rollIn=Math.max(-1,Math.min(1,Math.round(k.rollIn)))}
-if(['off','hold','prograde','retrograde','radial','radial_in','normal','antinormal','moon','mars'].includes(k.sas)){m.auto=false;m.sas=k.sas;if(k.sas==='hold'&&m.q)m.sasQ=[...m.q]}
-if([1,5,25,100,500,2500].includes(k.warp))m.warp=k.warp
-if(k.fairing)S.jettison(m)
-if(k.stage)S.stageRocket(m)
-if(k.legs!=null)m.legsOpen=!!k.legs
-if(k.chute!=null&&m.hasChute&&m.chute<2)m.chute=k.chute?1:0
-return ''}
-if(k==='auto'){m.auto=true;return ''}
-if(k==='manual'){m.auto=false;m.turn=0;return ''}
+if(k&&typeof k==='object'){S.pilot(m,k);return ''}
+if(k==='auto'){S.pilot(m,{auto:true});return ''}
+if(k==='manual'){S.pilot(m,{auto:false,turn:0});return ''}
 if(k==='stage'){S.stageRocket(m);return ''}
 if(k==='chute'&&m.hasChute){m.chute=m.chute||1;return ''}
 if(typeof k==='string'&&/^warp(1|5|25|100|500)$/.test(k)){m.warp=+k.slice(4);return ''}
-if(typeof k==='string'&&/^sas_(off|prograde|retrograde|radial|moon)$/.test(k)){m.auto=false;m.sas=k.slice(4);return ''}
-if(k==='coast'){m.auto=false;m.throttle=0;m.turn=0;return ''}
-if(k==='boost'){m.auto=false;m.sas='prograde';m.throttle=1;m.turn=0;return ''}
-if(k==='brake'){m.auto=false;m.sas='retrograde';m.throttle=1;m.turn=0;return ''}
-if(k==='left'){m.auto=false;m.turn=1;return ''}
-if(k==='right'){m.auto=false;m.turn=-1;return ''}}
+if(typeof k==='string'&&/^sas_(off|prograde|retrograde|radial|moon)$/.test(k)){S.pilot(m,{sas:k.slice(4)});return ''}
+if(k==='coast'){S.pilot(m,{throttle:0,turn:0});return ''}
+if(k==='boost'||k==='brake'){S.pilot(m,{sas:k==='boost'?'prograde':'retrograde',throttle:1,turn:0});return ''}
+if(k==='left'||k==='right'){S.pilot(m,{turn:k==='left'?1:-1});return ''}}
 if(n==='mine'&&m.phase==='landed'&&[0,1].includes(k)){
 if((m.capacity||0)<=0)return 'На ракете нет лунного бура'
 m.phase='drill';m.sub='drill';m.ore=k;m.age=0;m.progress=0;return ''}
@@ -14419,12 +14718,16 @@ DistrictPlans.register(29,['Стартовый стол','Заправочный
   if(plus)rail(X+s*.392,.167,.887,.137,1,yellow)
  }
  drum('#444d52',X,.193,Z,.463,.127)
+ drum('#283340',X,.228,Z,.466,.012)
  drum('#b1b7b3',X,.25,Z,.454,.052)
  drum(deep,X,.279,Z,.317,.019)
  hoop('#e9ae49',X,.282,Z,.407,.19)
  for(let j=0;j<8;j++)place(X,.276,Z,j*pi*.25,()=>{
   panel(steel,0,.054,.373,.089,.133,.103)
   panel(yellow,0,.119,.348,.113,.046,.148)
+  panel(ink,0,.149,.329,.077,.016,.084)
+  panel(structure,0,.065,.427,.062,.096,.012)
+  for(const u of [-1,1])panel(light,u*.045,.082,.427,.009,.042,.008)
   glow('#ffbf53',0,.067,.426,.063,.028,.012)
  })
  // The doors and service bridges open to the side for an actual expedition.
@@ -14436,9 +14739,10 @@ DistrictPlans.register(29,['Стартовый стол','Заправочный
   for(let a of [-1,1]){
    for(let b of [-1,1]){
     const u=x0+width*.448*a
-    panel(c,u,y+step/2,Z+b*.171,.052,step+.011,.052)
-    beam(c,u,y,Z+.155*b,u,y+step,Z-.155*b,.023)
-    if(!C||a===b)beam(c,x0+.441*width*a,y,Z+.17*b,x0-.441*width*a,y+step,Z+.17*b,.031)
+    panel(c,u,y+step/2,Z+b*.171,.039,step+.011,.039)
+    panel(structure,u,y+.053,Z+b*.171,.049,.045,.049)
+    beam(c,u,y,Z+.155*b,u,y+step,Z-.155*b,.016)
+    if(!C||a===b)beam(c,x0+.441*width*a,y,Z+.17*b,x0-.441*width*a,y+step,Z+.17*b,.019)
    }
   }
   if(C){
@@ -14449,8 +14753,15 @@ DistrictPlans.register(29,['Стартовый стол','Заправочный
    panel(steel,x0-.016,y+step*.5,Z-.043,.037,step,.041)
    if(B)panel(light,x0+.016,y+step*.56,Z,.209,step*.713,.278)
   }
-  panel(structure,x0,y,Z,width+.062,.055,.443)
-  if(!small)rail(x0,y+.027,Z+.21,width+.044,4,bright)
+  panel(structure,x0,y,Z,width+.062,.039,.443)
+  // Rear safety gallery facing the service tanks. Repeated elements use
+  // the existing city batches, so a second pad needs no new materials.
+  const edge=Z-.216
+  panel('#303b49',x0,y-.017,edge,width+.063,.016,.018)
+  panel(yellow,x0,y+.016,edge,width+.063,.007,.016)
+  for(const h of [.048,.078])box(silver,x0,y+h,edge,width+.057,.005,.005)
+  for(let j=-2;j<=2;j++)box(steel,x0+j*(width+.054)/4,y+.047,edge,.006,.064,.006)
+  if(!small)rail(x0,y+.019,Z+.21,width+.044,4,bright)
   glow('#ffcf79',x0,y-.022,Z+.228,width*.622,.018,.023)
   if(i===floors-1||i===1||full&&i===3){
    const x=x0+.145,span=X-x-rad+.012
@@ -14461,7 +14772,14 @@ DistrictPlans.register(29,['Стартовый стол','Заправочный
       rail(span*.5,0,.054*a,span,3,bright)
       beam(color,0,-.146,.051*a,span*.853,.013,.051*a,.031)
      }
-     panel(silver,span,.061,0,.046,.11,.135)
+     panel(ink,span,.059,0,.039,.105,.126)
+     panel(light,span+.021,.038,0,.009,.039,.113)
+     panel(yellow,span+.024,.101,0,.009,.011,.124)
+     for(const s of [-1,1]){
+      panel(structure,span+.021,.064,s*.055,.013,.102,.013)
+      drum(silver,span+.036,.067,s*.026,.018,.032,0,pi/2)
+      drum(black,span+.053,.067,s*.026,.012,.004,0,pi/2)
+     }
     })
    })
   }
@@ -14505,7 +14823,13 @@ DistrictPlans.register(29,['Стартовый стол','Заправочный
   panel(ink,x,Ht-.062,Z+.319,.104,.065,.045)
   for(let j of [-1,1])glow('#ffeabe',x+.021*j,Ht-.062,Z+.345,.034,.04,.021)
  }
- panel(light,x0,Ht,Z,width+.078,.068,.471)
+ panel(light,x0,Ht,Z,width+.078,.043,.471)
+ for(let j=0;j<2;j++){
+  const x=x0+width*(j?.24:.36)
+  const y=.5*(Ht+.154)
+  drum(j?steel:'#c9964a',x,y,Z-.096,.009,Ht-.154)
+  for(let i=0;i<floors;i++)drum(ink,x,.26+i*step,Z-.096,.013,.023)
+ }
  ladder(x0-width*.491,.24,Z+.209,Ht-.196,.066,silver)
  tube(steel,x0-.034,Ht+.159,Z-.122,.018,.347)
  glow('#ff4825',x0-.034,Ht+.332,Z-.122,.042,.058,.042)
@@ -19297,18 +19621,20 @@ function update(tile,zoom,time,active,town,launch=false){
   const cat=bench&&walker.d===tile&&bench.b?.site?.i===site.index
    ? (walker.rest?smooth(.039,.43,walker.elapsed-bench.start):1-smooth(0,.375,walker.elapsed-bench.start)):0
   const handleChanged=(site.lastGuest||0)!==(site.guestOpen||0)||cat!==(site.catInterest||0)
-  if(site.sleeping&&!handleChanged)continue
+  if(site.sleeping&&!handleChanged&&!site.pad)continue
   // Power loss stops the machines. A visitor can still push a door
   // open or leave. Advance just the leaves during a manual passage.
   const lot=site.model.entrance&&tile.lots?.[site.index]
   const visitor=(lot?.visitorUntil||0)>time
   const movingDoor=handleChanged||!!(closed&&lod===2&&site.last!==time&&(visitor||site.entry>0))
   const clockMoved=site.model.hasClock&&site.local!==local
+  let moveCarrier=false
   if(site.pad){
    // The carrier and maintenance arms also respond to a multiplayer
    // launch when the local service lift and tracking dish are paused.
    const m=town?.mission,away=launch||!!m&&m.sub!=='pad'&&!['done','lost','ready'].includes(m.phase)
    if(!movingDoor&&away===!!site.away&&(lod!==2||closed||site.last===time&&!clockMoved))continue
+   moveCarrier=away!==!!site.away
    site.away=away
   }else if(!movingDoor&&((lod!==2&&!(site.model.continuous&&zoom>76))||closed||site.last===time&&!clockMoved||!site.moving.length))continue
   site.lastGuest=site.guestOpen
@@ -19328,11 +19654,15 @@ function update(tile,zoom,time,active,town,launch=false){
   }
   if(!closed&&site.model.station)site.job=Railway.visit(tile,site.index,online?Regional.time():time)
   site.last=time;site.local=local
-  pose(site,time,local,closed)
+  // With power off, still park the carrier and service bridges exactly
+  // once when entering/leaving flight. The display ship must not remain
+  // superimposed on the physical ship during a rehearsal.
+  const stationary=closed&&!moveCarrier
+  pose(site,time,local,stationary)
   const repaint=!closed&&site.model.production&&site.batch!==site.job.batch
   if(repaint)site.batch=site.job.batch
   for(const {mesh,i,part} of site.moving){
-   if(closed&&!part.joint.leaf)continue
+   if(stationary&&!part.joint.leaf)continue
    if(repaint&&part.swatches){
     mesh.setColorAt(i,part.swatches[site.batch])
     mesh.instanceColor.needsUpdate=true
@@ -33940,25 +34270,28 @@ const airNoiseGLSL=`
    }
 `
 function makeStreetSky(){
- const u={...Climate.props,winter:{value:0},vacuum:{value:0},upVec:{value:V()},sunVec:{value:V()},moonVec:{value:V()},time:{value:0},day:{value:1},haze:{value:new T.Color()}}
+ const u={...Climate.props,winter:{value:0},vacuum:{value:0},dip:{value:0},upVec:{value:V()},sunVec:{value:V()},moonVec:{value:V()},time:{value:0},day:{value:1},haze:{value:new T.Color()}}
  const dome=new T.Mesh(new T.SphereGeometry(32,30,16),new T.ShaderMaterial({
   uniforms:u,side:T.BackSide,depthWrite:false,depthTest:false,
   vertexShader:'varying vec3 ray;void main(){ray=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
   fragmentShader:`
    varying vec3 ray;
    uniform vec3 upVec,sunVec,moonVec,haze;
-   uniform float day,time,vacuum,winter;
+   uniform float day,time,vacuum,winter,dip;
    uniform vec4 storm,treeWind;
    ${airNoiseGLSL}
    void main(){
     vec3 d=normalize(ray);
-    float h=max(.0,dot(upVec,d)),s=max(.0,dot(d,sunVec));
+    float skyY=dot(upVec,d),h=max(.0,skyY),s=max(.0,dot(d,sunVec));
+    // From a launch camera the haze follows the curved limb. Keeping
+    // it at the horizontal plane drew a second horizon through the ship.
+    float air=max(.0,skyY+sin(dip));
     float ht=smoothstep(-.04,.9,h);
     float elevation=dot(sunVec,upVec);
     float reddening=smoothstep(-.194,.031,elevation)*(1.-smoothstep(.024,.34,elevation));
-    float thinAir=1.-exp(-4.45*h);
+    float thinAir=1.-exp(-4.45*air);
     vec3 zenith=mix(vec3(.0013,.0048,.019),vec3(.022,.141,.386),day);
-    vec3 sky=mix(haze,zenith,.47*thinAir+.53*pow(h,.59));
+    vec3 sky=mix(haze,zenith,.47*thinAir+.53*pow(min(1.,air),.59));
     sky+=vec3(.066,.078,.111)*day*pow(s,3.)*(.82+.18*ht);
     sky+=vec3(.368,.111,.056)*reddening*pow(s,3.)*exp(-4.7*h);
     float dusk=day*(1.-day)*4.;
@@ -33995,7 +34328,8 @@ function makeStreetSky(){
     float solar=smoothstep(-.056,.028,elevation);
     float rayFalloff=.021/(.0085+1.-s);
     sky+=sunlight*solar*(.26*pow(s,19.)+.39*pow(s,86.)+.57*rayFalloff+3.4*smoothstep(.999925,.999976,s));
-    if(h>.015){
+    vec3 clearSky=sky;
+    if(h>.015&&dip<.197){
      // A broad, high cirrus veil above the lower, self-shaded banks.
      // Both fields travel in world space, independently of the player's yaw.
      vec3 p=d*(1.13/(h+.063))+time*vec3(.0044,.00017,-.0025);
@@ -34027,6 +34361,7 @@ function makeStreetSky(){
      sky+=sunlight*solar*(.073+.25*reddening)*pow(s,11.)*fade*4.*cloud*(1.-cloud);
      sky+=vec3(.18,.21,.32)*dusk*(1.-s)*exp(-12.*abs(h-.114));
     }
+    sky=mix(sky,clearSky,smoothstep(.084,.197,dip));
     if(storm.z>.006){
      vec3 ceiling=mix(vec3(.021,.033,.058),vec3(.393,.448,.507),day);
      float body=.5+.5*noise(d*5.+vec3(storm.w*.021,0.,0.));
@@ -45446,7 +45781,7 @@ function* countryRing(tile,band,P,C,meadow,streets,syncNeighbors=true,allowPass=
 tile._meadow=meadow
 streets=streets||tile._streets||{}
 tile._streets=streets
-let town=townOf(tile.c.id),{c,poly,city}=tile,nP=poly.length
+let town=tile.rehearsal||townOf(tile.c.id),{c,poly,city}=tile,nP=poly.length
 let half=Math.max(64,Math.ceil(Math.max(...poly.map(p=>p.length()))*.5)+3),stride=2*half
 let clearGrid=new Float32Array(stride*stride).fill(1)
 function clearAt(v,inR,outR,grid=clearGrid){
@@ -47513,8 +47848,9 @@ return {c,coreNodes:data.coreNodes,coreLots:data.coreLots,nodes,ps,lots:ps,edges
 
 function drain(iter){let r;do{r=iter.next()}while(!r.done);return r.value}
 function district(c){return cache.get(c.id)||drain(districtSteps(c))}
-function* districtSteps(c,streets=null,round=0,streaming=false){
-let town=townOf(c.id),tile=E.groundMap(town,takeStreets(c))
+function* districtSteps(c,streets=null,round=0,streaming=false,rehearsal=null){
+let town=rehearsal||townOf(c.id),tile=E.groundMap(town,rehearsal?undefined:takeStreets(c))
+if(rehearsal)tile.rehearsal=town
 if(streets){tile.starter=streets;tile.starterRound=town.council?.round;tile.replanned=round}
 for(let [j,n] of c.near.entries())if(town.routes?.includes(n.id)&&tile.optional[j]){let path=tile.highways[j]=tile.optional[j];tile.edges.push([path.at(-2),path.at(-1),true])}
 let root=group(scene,...c.origin.toArray());root.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(c.east,c.v,c.south))
@@ -47525,16 +47861,17 @@ fitRiver(tile,town)
 // A paint job yields between land, kerbs and road markings. A map layer
 // can close while another district is half-built. Use one view throughout,
 // never the selected city's service colours for its neighbours.
-const editor=tool?.id===c.id&&!GridDesk.active?tool:null
+const editor=!rehearsal&&tool?.id===c.id&&!GridDesk.active?tool:null
 const work=paint(tile,town,editor,editor?lens:'',streaming)
 if(!streaming)yield* work
 else while(!work.next().done){const saved=seed;yield;seed=saved}
 if(tile.moreStreets){
  dispose(root)
- if(cache.has(c.id)||initial!==signature(townOf(c.id))){dirty=true;return cache.get(c.id)}
- return yield* districtSteps(c,tile.moreStreets,round+1,streaming)
+ if(!rehearsal&&(cache.has(c.id)||initial!==signature(townOf(c.id)))){dirty=true;return cache.get(c.id)}
+ return yield* districtSteps(c,tile.moreStreets,round+1,streaming,rehearsal)
 }
 estuary(tile)
+if(rehearsal){root.removeFromParent();return tile}
 if(cache.has(c.id)||initial!==signature(townOf(c.id))){dispose(root);dirty=true;return cache.get(c.id)}
 cache.set(c.id,tile);connectNearby(tile);root.visible=zoom>32;syncTileRoutes(tile);return tile}
 function route(a,b){
@@ -49952,7 +50289,7 @@ function growGardens(d,budget=Infinity){
  }while(performance.now()<end)
 }
 function* gardenSteps(d){
- const town=townOf(d.c.id),root=new T.Group(),step=d.step
+ const town=d.rehearsal||townOf(d.c.id),root=new T.Group(),step=d.step
  const stones=[],shrubs=[]
  if(!town)return
  const snow=!!d.c.snow,dry=!snow&&d.c._arid>.55,coast=!snow&&!d.c.high&&d.c.near.some(n=>n.r<0)
@@ -50212,12 +50549,12 @@ function* modelSteps(tile,streaming=false){
 // local placement sequence across visits to other towns' generators.
 function* pauseModels(){const saved=seed;yield;seed=saved}
 tile.approachHeight=null
-GridArt.prepare(tile,townOf(tile.c.id))
+GridArt.prepare(tile,tile.rehearsal||townOf(tile.c.id))
 tile._hotWires=null
 tile.gridCode=JSON.stringify(tile.wireTown?.electric?.lines)
 tile.parkBeds=null;tile.pathLights=[];tile.hothouses=[];tile.parkSeats=[];tile.gardenStones=[]
 tile.fireDoors=new Map();tile.streetTrunks=[];tile.parkSurface=null;tile.parkObstacles=[];tile.gardens=null;tile.gardenTask=null;tile.flues=[];tile.works=[];tile.factoryBatches=[];tile.lampShrubs=[];tile.perches=[];tile.fallenTrees=[];tile.plotTimber=[];tile.palms=[];tile.verandas=0
-let town=townOf(tile.c.id),m=group(tile.root),{step}=tile;tile.buildings=m;tile.bldBorn=performance.now();seed=tile.c.i+113
+let town=tile.rehearsal||townOf(tile.c.id),m=group(tile.root),{step}=tile;tile.buildings=m;tile.bldBorn=performance.now();seed=tile.c.i+113
 if(!tile.woodsGroup)buildWoods(tile)
 if(tile.popGroup){dispose(tile.popGroup);tile.popGroup=null}
 if(tile.popRing){dispose(tile.popRing);tile.popRing=null;tile.popRingMat=null}
@@ -55900,7 +56237,7 @@ requestAnimationFrame(ms=>{
  if(!online&&!dlg.open){
   const bay=new URLSearchParams(location.search).get('hangar')
   if(bay==='1')spaceProgram(true)
-  else if(bay==='approach')openLunarApproach()
+  else if(bay==='approach'||bay==='launch')openFlightReplay(bay)
  }
 })
 }
@@ -55910,6 +56247,7 @@ requestAnimationFrame(ms=>{
 const LaunchGround=(()=>{
  const V3=(...q)=>new T.Vector3(...q),unit=StreetUnits.metres
  let live=null,checked=null,anchor=null
+ const previews=new WeakMap()
  function clear(){
   if(!live)return
   live.root.removeFromParent()
@@ -55917,6 +56255,7 @@ const LaunchGround=(()=>{
   for(const m of live.materials.values())m.dispose()
   for(const g of live.own)g.dispose()
   if(live.pad){live.pad.last=NaN;live.pad.away=true}
+  if(live.d.rehearsal)releaseTrial(live.d)
   live=null
  }
  function horizon(lat,lon,normal,out){
@@ -56089,20 +56428,76 @@ const LaunchGround=(()=>{
   }
   return mat
  }
- function prefab(m,scene){
-  const cell=byId.get(m.homeId),t=s.towns[m.homeId]
+ // A rehearsal can use an existing launch site or try the very same
+ // access road, feeder and parcel the planner quotes. No world command.
+ function rehearse(m,selected){
+  const owned=Object.values(s.towns).filter(t=>t.lots?.some(([k])=>k===29))
+  const built=owned.map(t=>t.id)
+  const choices=new Set([...(built.includes(selected)?[selected]:[]),...built,selected,10026,10025,0])
+  for(const i of choices){
+   const cell=byId.get(i)
+   if(!cell||cell.r<0)continue
+   const town=townOf(i),built=town.lots.findIndex(([k])=>k===29)
+   if(built>=0&&s.towns[i]){
+    m.homeId=i;m.launchSite=built;return true
+   }
+   let t={fund:[100,100,100],...town,lots:town.lots.slice(),walk:{...town.walk}}
+   if(!t.electric){
+    const g=E.streetGraph(E.groundMap(t))
+    t=E.inheritedLines(t,t.roads||E.starter(t,g),g).t
+   }
+   const plan=E.padQuote(t,s)
+   if(!plan)continue
+   t.roads=plan.roads;t.electric={...t.electric,lines:plan.lines}
+   for(const e in t.walk)if(t.roads[e])delete t.walk[e]
+   t.lots[plan.n]=[29,1]
+   m.homeId=i;m.launchSite=plan.n
+   // render() interpolates the ship by shallow copying the mission.
+   // Keep the trial town out of mission JSON and the live tile cache.
+   m.trialPad=true
+   previews.set(m.cfg,t)
+   return true
+  }
+  return false
+ }
+ // Direct links on a fresh world have no player-selected city. Start
+ // at a sunlit regional centre instead of an arbitrary night-side tile.
+ function launchCity(){
+  if(s.towns[id]||currentCell?.r>=0&&zoom>34)return id
+  if(!['1','launch','approach'].includes(new URLSearchParams(location.search).get('hangar')))return id
+  const bright=[10026,0].map(i=>byId.get(i)).find(c=>c&&sunlight(c.v)>.7)
+  return (bright||land.find(c=>E.hub(c.id)&&sunlight(c.v)>.82))?.id??id
+ }
+ function trialDistrict(cell,t){
+  const saved=seed
+  let d
+  try{
+   d=drain(districtSteps(cell,null,0,false,t))
+   buildModels(d)
+   return d
+  }catch(error){
+   if(d)releaseTrial(d)
+   throw error
+  }finally{seed=saved}
+ }
+ function releaseTrial(d){
+  d.signalLED?.material.dispose()
+  dispose(d.root)
+ }
+ function prefab(m,scene,t){
+  const cell=byId.get(m.homeId)
   if(!cell||!t)return null
   const n=m.launchSite??t.lots.findIndex(([k])=>k===29)
   if(n<0||t.lots[n]?.[0]!==29||m.homeId!==id&&m.launchSite==null)return null
-  let d=cache.get(m.homeId)
-  if(d?.inProgress||d?.buildings&&d.signature!==signature(t)){
+  let d=m.trialPad?trialDistrict(cell,t):cache.get(m.homeId)
+  if(!m.trialPad&&(d?.inProgress||d?.buildings&&d.signature!==signature(t))){
    if(d&&activeJob?.d===d)activeJob=null
    drop(d);d=null
   }
   d??=district(cell)
   if(!d?.buildings)buildModels(d)
   const pad=d.works.find(q=>q.index===n&&q.pad)
-  if(!pad)return null
+  if(!pad){if(d.rehearsal)releaseTrial(d);return null}
   // The launch table is shared with DistrictPlans[29], including a moved
   // public court. Placement is in city units, along the local radial.
   const p=V3(...SpaceDock.mount).applyMatrix4(pad.base)
@@ -56168,11 +56563,24 @@ const LaunchGround=(()=>{
   const nearby=d.lots.filter(h=>h.k&&h.k!==29),focus=V3()
   for(const h of nearby)focus.add(h._spot||h.v)
   focus.multiplyScalar(1/Math.max(1,nearby.length))
-  // The only permanently empty sector of the model is its marked +Z
-  // exhaust corridor. Start there, even if the city lies behind the radar.
+  // Score sightlines from outside the pad. The tower is on -X and
+  // the city faces the exhaust trench only on some parcels.
   const bearing=Math.atan2(p.x-focus.x,p.z-focus.z),front=Math.atan2(pad.base.elements[8],pad.base.elements[10])
-  const diff=Math.atan2(Math.sin(bearing-front),Math.cos(bearing-front))
-  const view=front+Math.min(.22,Math.max(-.22,diff))
+  const tower=front-Math.PI*.5
+  const angle=x=>Math.atan2(Math.sin(x),Math.cos(x))
+  let view=front,best=-Infinity
+  for(let j=-32;j<=32;j++){
+   const a=bearing+j*.045
+   // Keep the truss and the ends of the retracted bridges off the nose.
+   const side=Math.abs(angle(a-tower))
+   if(side<.86||side>2.48)continue
+   let score=-Math.abs(j)*.24
+   for(const lot of nearby){
+    const h=lot._spot||lot.v,delta=Math.abs(angle(a-Math.atan2(p.x-h.x,p.z-h.z)))
+    if(delta<.31)score+=(lot.k===3?.25:1)*(1-smooth(.14,.31,delta))
+   }
+   if(score>best){best=score;view=a}
+  }
   const half=Math.hypot(pad.base.elements[0],pad.base.elements[2])*unit
   let liveTime=m.time
   // A camera dispatch never ticks the economy. Moving stock and the pad
@@ -56184,11 +56592,11 @@ const LaunchGround=(()=>{
    if(live)clear()
    checked=null;return null
   }
-  const t=s.towns[m.homeId],key=[m.homeId,m.launchSite,t?.lots.length,t?.lots.findIndex(([k])=>k===29)].join(':')
-  if(live&&(live.d!==cache.get(m.homeId)||live.d.buildings!==live.source||live.key!==key))clear()
+  const t=m.trialPad?previews.get(m.cfg):s.towns[m.homeId],key=[m.homeId,m.launchSite,!!m.trialPad,t?.lots.length,t?.lots.findIndex(([k])=>k===29)].join(':')
+  if(live&&((m.trialPad?live.t!==t:live.d!==cache.get(m.homeId))||live.d.buildings!==live.source||live.key!==key))clear()
   if(!live&&checked!==key){
    checked=key;anchor=null
-   live=prefab(m,scene)
+   live=prefab(m,scene,t)
    if(live){live.source=live.d.buildings;live.key=key;checked=null}
   }
   return live
@@ -56205,7 +56613,7 @@ const LaunchGround=(()=>{
     animatePeople(a.sim,cam)
     d.fleet.crowd.updateWorldMatrix(true,true)
    }
-   Industry.update(d,h>900?255:825,mission.time,true,s.towns[mission.homeId],true)
+   Industry.update(d,h>900?255:825,mission.time,true,a.t,true)
    a.sim=0
   }
   for(const {src,model,detail,tag} of a.links){
@@ -56226,7 +56634,7 @@ const LaunchGround=(()=>{
   }
  }
  function release(){clear();checked=null;anchor=null}
- return {resolve,show,release,surroundings,soil,get current(){return live},get anchor(){return anchor}}
+ return {launchCity,rehearse,resolve,show,release,surroundings,soil,get current(){return live},get anchor(){return anchor}}
 })()
 // SELENE launch vehicles. The editor, pad, vacuum scene and separated
 // assemblies share the same graded surfaces, datum planes and paint.
@@ -56655,6 +57063,116 @@ const RocketArt=(()=>{
   lines.setAttribute('position',new T.Float32BufferAttribute(cords,3))
   group.add(new T.LineSegments(lines,M.cord))
  }
+ // The housing is welded once. Each outlet has its own jet axis.
+ // Project a widening sheet along that local axis so that even the
+ // near edge of a plume stays attached to the throat while rolling.
+ function jetMaterial(){
+  const m=new T.ShaderMaterial({
+   transparent:true,depthWrite:false,side:T.DoubleSide,blending:T.AdditiveBlending,
+   uniforms:{strength:{value:0},clock:{value:0}},
+   vertexShader:`
+    varying vec2 p;
+    void main(){
+     vec3 mouth=(modelViewMatrix*vec4(0.,0.,0.,1.)).xyz;
+     vec3 flow=modelViewMatrix[1].xyz;
+     vec3 across=cross(flow,-mouth);
+     across/=max(.001,length(across));
+     float along=uv.y;
+     p=vec2(uv.x*2.-1.,along);
+     vec3 v=mouth+flow*along+across*p.x*(.081+along*.393)*length(modelViewMatrix[0].xyz);
+     gl_Position=projectionMatrix*vec4(v,1.);
+    }`,
+   fragmentShader:`
+    varying vec2 p;uniform float strength,clock;
+    void main(){
+     float t=p.y,x=p.x;
+     float wind=sin(22.*t-clock*39.+x*4.)+.53*sin(47.*t-clock*51.-x*5.);
+     x+=wind*.056*t;
+     float soft=exp(-3.2*x*x)*(1.-smoothstep(.44,1.,abs(x)));
+     float core=exp(-12.*x*x-4.4*t);
+     float vapor=soft*(1.-smoothstep(.089,1.,t))*(.92+wind*.112);
+     vec3 light=mix(vec3(.20,.63,1.),vec3(.91,.99,1.),smoothstep(.22,1.,vapor));
+     gl_FragColor=vec4(light,min(1.,vapor*.95+core)*strength);
+     #include <colorspace_fragment>
+    }`
+  })
+  m.forceSinglePass=true;m.userData.rocketTransient=true
+  return m
+ }
+ function reactionPack(grp,mount,cx,cy,cz,C,glow,editor){
+  const jets=[],Y=new T.Vector3(0,1,0)
+  let metal
+  const unit=Math.min(1.27,.81+mount.span*.043)
+  function fitting(obj,origin,axis,along){
+   obj.position.copy(origin).addScaledVector(axis,along)
+   obj.quaternion.setFromUnitVectors(Y,axis)
+   return obj
+  }
+  function port(axis,sign,slot,origin,dir){
+   const u=unit
+   fitting(tube(metal,.046*u,.057*u,.072*u,0,paint.copper,12),origin,dir,.032*u)
+   fitting(tube(metal,.081*u,.043*u,.094*u,0,paint.frame,14),origin,dir,.112*u)
+   fitting(tube(metal,.084*u,.081*u,.021*u,0,paint.silver,14),origin,dir,.161*u)
+   fitting(tube(metal,.068*u,.068*u,.003*u,0,paint.rubber,14),origin,dir,.174*u)
+   if(editor)return
+   const out=fitting(new T.Group(),origin,dir,.179*u)
+   out.name='rcs:'+axis+':'+sign+':'+slot
+   out.visible=false;grp.add(out)
+   const jet=add(out,new T.PlaneGeometry(1,1),jetMaterial())
+   jet.frustumCulled=false;jet.renderOrder=26
+   const pin=new T.Sprite(new T.SpriteMaterial({map:glow,blending:T.AdditiveBlending,color:0xb7eaff,transparent:true,depthWrite:false}))
+   pin.material.userData.rocketTransient=true;pin.renderOrder=27
+   pin.position.y=.094;out.add(pin)
+   jets.push({axis,sign,slot,out,jet,pin,unit})
+  }
+  for(const [slot,ring] of [mount.a,mount.tail].entries()){
+   if(editor){
+    // The ring joins with its host module, even during a drag preview.
+    const item=editor.find(p=>(p.def.crew||p.def.fuel&&!p.def.solid)&&
+     Math.abs(p.gx+p.def.w/2)<.1&&Math.abs(p.gz+p.def.w/2)<.1&&
+     p.gy<=ring.y&&p.gy+p.def.h+.06>=ring.y)
+    if(!item)continue
+    const host=grp.children.find(node=>node.userData.partIdx===item.i)
+    if(!host)continue
+    metal=new T.Group();host.add(metal)
+    metal.position.copy(host.position).negate()
+   }else if(!metal){metal=new T.Group();grp.add(metal)}
+   metal.name='RCS · manifolds'
+   const height=(cy-ring.y)*C,rad=ring.r*C
+   for(const side of [-1,1])for(const horizontal of [true,false]){
+    const dir=new T.Vector3(horizontal?side:0,0,horizontal?0:side)
+    const p=new T.Vector3(-cx*C,height,-cz*C).addScaledVector(dir,rad+.018*unit)
+    fitting(box(metal,.316*unit,.232*unit,.292*unit,0,0,0,paint.ink),p,dir,-.034*unit)
+    fitting(box(metal,.268*unit,.041*unit,.248*unit,0,0,0,paint.silver),p,dir,.088*unit)
+    const lip=p.clone().addScaledVector(dir,.105*unit)
+    const sign=side*(slot?-1:1)
+    port(horizontal?2:0,horizontal?sign:-sign,slot,lip,dir)
+    if(horizontal&&!slot){
+     for(const z of [-1,1]){
+      const d=new T.Vector3(0,0,z)
+      port(1,side*z,side,p.clone().addScaledVector(dir,-.018*unit).addScaledVector(d,.145*unit),d)
+     }
+    }
+   }
+   if(editor)weld(metal)
+  }
+  if(!editor)weld(metal)
+  return jets
+ }
+ function fireJets(jets,r,time,sub){
+  for(const {axis,sign,out,jet,pin,unit} of jets){
+   const remain=r&&r.flash[axis]===sign?r.hold[axis]-sub:0
+   out.visible=remain>0
+   if(!out.visible)continue
+   const f=Math.min(1,remain/.092),strength=f*f*(3-2*f)
+   const age=time+axis*.3
+   const len=(1.91+unit*.86)*(.89+.106*Math.sin(age*45)+.34*(1-f))
+   jet.scale.set(unit*(1.29+.36*(1-f)),len,1)
+   const u=jet.material.uniforms
+   u.strength.value=strength;u.clock.value=age%40
+   pin.material.opacity=.91*strength;pin.scale.setScalar((.84+.067*Math.cos(age*54))*unit)
+  }
+ }
  function build(parts,opts,M,glow){
   const P=E.partById,C=E.CELL_M,shape=Space.extent(parts)
   if(!parts.length)return null
@@ -56787,7 +57305,9 @@ const RocketArt=(()=>{
   chuteGrp.visible=false;grp.add(chuteGrp)
   const plasmaCone=add(grp,new T.ConeGeometry(Math.max(maxX-minX,maxZ-minZ)*C*.825,Math.max(2.7,(maxY-minY)*C*1.24),28,1,true),M.plasma)
   plasmaCone.rotation.x=pi;plasmaCone.position.y=-(maxY-cy)*C+(maxY-minY)*C*.56;plasmaCone.visible=false
-  return {grp,engines,legs,drills,chuteGrp,plasmaCone,cx,cy,baseCy:cy,minY,maxY,
+  const mount=opts.mount||(opts.editor&&centre&&Space.rcsLayout(parts,opts.cutaway))
+  const jets=mount?reactionPack(grp,mount,cx,cy,cz,C,glow,opts.editor?items:null):[]
+  return {grp,engines,legs,drills,jets,chuteGrp,plasmaCone,cx,cy,baseCy:cy,minY,maxY,
    radius:Math.max(maxX-minX,maxZ-minZ,opts.fairingOpen?0:shape.cover?.width||0)*C/2,
    multi:parts.some(p=>p[0]==='chute_xl')}
  }
@@ -56804,7 +57324,7 @@ const RocketArt=(()=>{
    arm.bar.quaternion.setFromUnitVectors(up,from.sub(arm.end).negate().normalize())
   }
  }
- return {build,steer}
+ return {build,steer,fireJets}
 })()
 const FlightAudio=(()=>{
 let ctx=null,master=null,comp=null,engGain=null,engFilter=null,subGain=null,subFilter=null,windGain=null,rcsGain=null,lfoGain=null
@@ -56905,8 +57425,9 @@ engFilter.frequency.setTargetAtTime(110+atmo*440+burn*160,t,.07)
 engGain.gain.setTargetAtTime(burn*(.04+.15*atmo),t,.06)
 lfoGain.gain.setTargetAtTime(burn*.02*(.3+.7*atmo),t,.06)
 windGain.gain.setTargetAtTime(atmo*Math.min(1,(spd*spd)/130000)*.095,t,.07)
-let rcsActive=!m.auto&&m.sub!=='pad'&&((m.turn||0)||(m.pitchIn||0)||(m.rollIn||0))?1:0
-rcsGain.gain.setTargetAtTime(rcsActive*.032,t,.03)}
+const rcsActive=m.rcs?Math.min(1,Math.max(...m.rcs.hold)/.099):
+ !m.auto&&m.sub!=='pad'&&(m.turn||m.pitchIn||m.rollIn)?1:0
+rcsGain.gain.setTargetAtTime(rcsActive*.069,t,rcsActive?.009:.036)}
 
 function playStage(){
 unlock();if(!ctx||muted||!noiseBuf)return
@@ -57515,22 +58036,25 @@ function flightWeather(uSun,uCrags,uFlight){
  const shell=new T.Group()
  const haze=new T.ShaderMaterial({
   transparent:true,depthWrite:false,side:T.BackSide,uniforms:{sunDir:uSun,flight:uFlight},
-  vertexShader:`varying vec3 viewP,centre,loc;
+  vertexShader:`varying vec3 viewP,centre,light;
+   uniform vec3 sunDir;
    void main(){
     vec4 p=modelViewMatrix*vec4(position,1.);
     float invR=1./length(modelViewMatrix[0].xyz);
     viewP=p.xyz*invR;centre=modelViewMatrix[3].xyz*invR;
-    loc=position;gl_Position=projectionMatrix*p;
+    light=mat3(modelViewMatrix)*sunDir*invR;gl_Position=projectionMatrix*p;
    }`,
-  fragmentShader:`varying vec3 viewP,centre,loc;uniform vec3 sunDir; uniform float flight;
+  fragmentShader:`varying vec3 viewP,centre,light;uniform float flight;
    void main(){
     vec3 ray=normalize(viewP);
     float nearest=max(0.,dot(ray,centre));
     float h=max(0.,length(centre-nearest*ray)-1.);
     float a=exp(-h*105.)*(1.-smoothstep(.022,.047,h));
-    float lit=smoothstep(-.46,.25,dot(normalize(loc),sunDir));
-    vec3 scatter=mix(vec3(.037,.21,.59),vec3(.51,.81,1.),a*a);
-    gl_FragColor=vec4(scatter,a*flight*(.065+.88*lit));
+    // Use the tangent, not the far wall of the atmosphere, to find
+    // the illuminated arc. Keep a faint airglow on the night side.
+    float lit=smoothstep(-.38,.24,dot(normalize(nearest*ray-centre),light));
+    vec3 scatter=mix(vec3(.033,.16,.42),mix(vec3(.037,.21,.59),vec3(.51,.81,1.),a*a),lit);
+    gl_FragColor=vec4(scatter,a*flight*(.259+.686*lit));
     #include <colorspace_fragment>
    }`
  })
@@ -57563,13 +58087,58 @@ function flightWeather(uSun,uCrags,uFlight){
    }`
  })
  shell.add(new T.Mesh(new T.SphereGeometry(1.047,128,80),haze))
- const veil=new T.Mesh(new T.SphereGeometry(1.011,144,88),cloud)
+ const veil=new T.Mesh(new T.SphereGeometry(1.005,168,96),cloud)
  shell.add(veil)
  return {shell,veil}
 }
 
+// One batched, depth-tested point at each settlement. The same centre
+// and uplift as the terrain keep lights attached during the scale change.
+function nightTowns(sunDir,flight,relief){
+ const p=[],power=[]
+ for(const c of cells){
+  if(c.r<0)continue
+  const k=1+(c.massif||0)*relief+.00012,v=c.v
+  p.push(v.x*k,v.y*k,v.z*k)
+  const town=s.towns?.[c.id],hub=E.hub(c.id)
+  const density=town?Math.min(1,town.lots.filter(([kind])=>kind).length/70):hub?.85:.14
+  const seed=Math.imul(c.id+1,2654435761)>>>0
+  power.push(.16+density*(.32+.52*(seed/4294967296)))
+ }
+ const geo=new T.BufferGeometry()
+ geo.setAttribute('position',new T.Float32BufferAttribute(p,3))
+ geo.setAttribute('power',new T.Float32BufferAttribute(power,1))
+ const mat=new T.ShaderMaterial({
+  transparent:true,depthWrite:false,blending:T.AdditiveBlending,
+  uniforms:{sunDir,flight},
+  vertexShader:`
+   uniform vec3 sunDir;uniform float flight;attribute float power;
+   varying float intensity;
+   void main(){
+    vec4 p=modelViewMatrix*vec4(position,1.);
+    vec3 normal=normalize(position);
+    float viewCos=dot(normalize(mat3(modelViewMatrix)*normal),normalize(-p.xyz));
+    float dark=1.-smoothstep(-.31,-.025,dot(normal,sunDir));
+    float arc=length(modelViewMatrix[0].xyz)/max(1.,length(modelViewMatrix[3].xyz));
+    intensity=dark*power*flight*smoothstep(.08,.39,viewCos)*smoothstep(.065,.29,arc);
+    gl_PointSize=2.16+power*4.13;
+    gl_Position=projectionMatrix*p;
+   }`,
+  fragmentShader:`
+   varying float intensity;
+   void main(){
+    vec2 p=gl_PointCoord-.5;
+    float r=dot(p,p);
+    gl_FragColor=vec4(vec3(1.,.668,.31),intensity*(.52*exp(-19.*r)+.65*exp(-86.*r)));
+    #include <colorspace_fragment>
+   }`
+ })
+ const points=new T.Points(geo,mat)
+ points.name='SELENE • Night towns'
+ return points
+}
 function buildSeleneGlobeGroup(opts={}){
-let grp=new T.Group(),relief=opts.reliefScale??.008,uFlight={value:0}
+let grp=new T.Group(),relief=opts.reliefScale??.008,uFlight={value:0},uClear={value:1},uHaze={value:new T.Color()}
 let uTide={value:0},uFade={value:opts.fadeMap??0},uSpot={value:new T.Vector3(0,0,1)},uSun={value:new T.Vector3(.55,.45,.7).normalize()},uNight={value:opts.nightFloor??.34},uCrags={value:makeSeleneCragTex()}
 if(typeof globe!=='undefined'&&globe?.geometry?.attributes?.position&&globe?.geometry?.attributes?.color){
 let rSrc=(typeof R==='number'&&R>100)?R:4000,invR=1/rSrc
@@ -57605,9 +58174,9 @@ let gMat=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide})
 gMat.customProgramCacheKey=()=>'selene_planet_v2'
 gMat.onBeforeCompile=sh=>{
 sh.uniforms.tide=uTide;sh.uniforms.lightSpot=uSpot;sh.uniforms.fadeMap=uFade;sh.uniforms.crags=uCrags
-sh.uniforms.sunDir=uSun;sh.uniforms.nightFloor=uNight;sh.uniforms.flight=uFlight
+sh.uniforms.sunDir=uSun;sh.uniforms.nightFloor=uNight;sh.uniforms.flight=uFlight;sh.uniforms.landClear=uClear;sh.uniforms.skyHaze=uHaze
 sh.vertexShader='attribute float settlement,uplift; varying float zone,alt; varying vec3 loc,eyeLocal;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nzone=settlement;alt=uplift;loc=position;eyeLocal=-(mat3(modelViewMatrix)*position+modelViewMatrix[3].xyz)*mat3(modelViewMatrix);')
-sh.fragmentShader='varying float zone,alt; varying vec3 loc,eyeLocal;uniform float fadeMap,tide,nightFloor,flight;uniform vec3 lightSpot,sunDir;uniform sampler2D crags;\n'+sh.fragmentShader.replace('#include <color_fragment>',`
+sh.fragmentShader='varying float zone,alt; varying vec3 loc,eyeLocal;uniform float fadeMap,tide,nightFloor,flight,landClear;uniform vec3 lightSpot,sunDir,skyHaze;uniform sampler2D crags;\n'+sh.fragmentShader.replace('#include <color_fragment>',`
 #include <color_fragment>
 if(zone>-.5){
 vec3 n=normalize(loc);
@@ -57655,6 +58224,7 @@ diffuseColor.rgb*=mix(nightFloor,1.,incidence);
 float path=1.-abs(dot(normalize(eyeLocal),normalize(loc)));
 float mist=flight*(.088+.798*pow(path,3.4));
 diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.39,.692,.999)*(.021+.95*incidence),mist);
+diffuseColor.rgb=mix(skyHaze,diffuseColor.rgb,landClear);
 `)}
 grp.add(new T.Mesh(geo,gMat))
 grp.userData.geo=geo
@@ -57680,9 +58250,10 @@ grp.userData.isSelene=true
 }else{
 let tex=makePlanetTex('earth')
 grp.add(new T.Mesh(new T.SphereGeometry(1,64,48),new T.MeshLambertMaterial({map:tex,color:tex?0xffffff:0x4a90d9})))}
-grp.userData.uniforms={tide:uTide,lightSpot:uSpot,fadeMap:uFade,sunDir:uSun,nightFloor:uNight,crags:uCrags}
+grp.userData.uniforms={tide:uTide,lightSpot:uSpot,fadeMap:uFade,sunDir:uSun,nightFloor:uNight,crags:uCrags,landClear:uClear,skyHaze:uHaze}
 if(opts.natural){
  const weather=flightWeather(uSun,uCrags,uFlight)
+ if(typeof cells!=='undefined')grp.add(nightTowns(uSun,uFlight,relief))
  grp.add(weather.shell);grp.userData.clouds=weather.veil;grp.userData.flight=uFlight
 }else{
 let cTex=makeEarthCloudTex()
@@ -58089,7 +58660,7 @@ function drawSky(m){
  if(luna){
   const u=companion.userData.uniforms
   u.sunDir.value.copy(solarRay);u.lightSpot.value.copy(solarRay)
-  companion.userData.flight.value=1
+  companion.userData.flight.value=1;u.landClear.value=1
   companion.quaternion.setFromAxisAngle(_vRefZ,-surfaceSpin(m)).multiply(_qHome).premultiply(_qFrameInv)
  }else companion.quaternion.setFromAxisAngle(_vRefZ,moon.angle).premultiply(_qFrameInv)
 }
@@ -58231,16 +58802,23 @@ if(m.phase==='drill'&&m.bank>0){
  const d=Math.min(m.bank,.1),perSecond=m.age>0?m.progress/m.age:1/(m.ore?14:9)
  m={...m,age:m.age+d,time:m.time+d,progress:cl((m.age+d)*perSecond,0,1)}
 }
-if(m.auto&&m.bank>0&&m.warp===1&&m.sub!=='pad'&&(m.phase==='out'||m.phase==='back')){
- const d=Math.min(m.bank,.05),x=m.x+m.vx*d,y=m.y+m.vy*d,z=(m.z||0)+(m.vz||0)*d
+const cruise=m.rcs&&m.auto&&m.warp>1&&!m.burn
+if(m.auto&&m.bank>0&&(m.warp===1||cruise)&&m.sub!=='pad'&&(m.phase==='out'||m.phase==='back')){
+ // At 25x one ballistic step spans 1.25 simulation seconds. Carry the
+ // local curvature through that fraction of a step, including in demo
+ // playback, without changing the authoritative mission or warp.
+ const d=Math.min(m.bank,cruise?Math.min(1.6,m.warp/20):.05),mz=m.z||0
+ const radius=Math.hypot(m.x,m.y,mz)
+ const g=cruise?-.5*Space.bodyOf(m.body).mu*d*d/(radius**3):0
+ const x=m.x*(1+g)+m.vx*d,y=m.y*(1+g)+m.vy*d,z=mz*(1+g)+(m.vz||0)*d
  subFrame=d
- m={...m,x,y,z,time:m.time+d,height:Math.max(0,m.height+Math.hypot(x,y,z)-Math.hypot(m.x,m.y,m.z||0))}
+ m={...m,x,y,z,time:m.time+d,height:Math.max(0,m.height+Math.hypot(x,y,z)-radius)}
 }
 const pose=m.previousPose
-if(pose?.step>0&&pose.stage===m.stageIdx&&m.q&&m.warp===1&&['out','back'].includes(m.phase)){
+if(pose?.step>0&&pose.stage===m.stageIdx&&m.q&&(m.warp===1||cruise)&&['out','back'].includes(m.phase)){
  // The integrator can step more slowly than a phone display. Follow
  // the short arc between samples, including a wrap through ±pi.
- const f=cl((m.bank||0)/pose.step,0,1)
+ const f=m.warp===1&&pose.step>.08?1:cl((m.bank||0)/pose.step,0,1)
  m={...m,q:_poseFrom.fromArray(pose.q).slerp(_poseTo.fromArray(m.q),f).toArray(),
   gimbal:pose.yaw+(m.gimbal-pose.yaw)*f,gimbalPitch:pose.pitch+(m.gimbalPitch-pose.pitch)*f}
 }
@@ -58292,10 +58870,10 @@ fog.color.copy(_bgWork);fog.density=(m.body==='mars'?.0001:.000085)*cl(1-alt/680
 
 let visParts=[...(m.payloadParts||[]),...m.stages.slice(m.stageIdx).flatMap(st=>st.parts||[])]
 if(!visParts.length){let d=E.design(m.cfg);visParts=[...d.payloadParts,...d.stages.slice(m.stageIdx).flatMap(st=>st.parts||[])]}
-let sig=visParts.map(p=>p.join(',')).join('|')+'|'+!!m.fairingOpen
+let sig=visParts.map(p=>p.join(',')).join('|')+'|'+!!m.fairingOpen+'|'+(m.rcs?.revision??'old')
 if(sig!==shipSig){
 if(shipGroup){disposeGroupGeos(shipGroup);shipFrame.remove(shipGroup)}
-shipMeta=buildRocketGroup(visParts,{fairingOpen:!!m.fairingOpen})
+shipMeta=buildRocketGroup(visParts,{fairingOpen:!!m.fairingOpen,mount:m.rcs?.mount})
 shipGroup=shipMeta?.grp||new T.Group();shipFrame.add(shipGroup);shipSig=sig}
 if(!shipMeta)return false
 if(shipMeta&&shipGroup){
@@ -58308,6 +58886,7 @@ for(let it of (curSt?.parts||[]))burnKeys.add(pKey(it))
 if(curSt?.boosters>0&&nextSt)for(let it of (nextSt.parts||[]))burnKeys.add(pKey(it))
 let vac=m.body==='moon'||alt>(m.body==='mars'?9000:16000),burn=m.burn||0,nowMs=window.cineMS??performance.now()
 if(shipMeta){
+RocketArt.fireJets(shipMeta.jets,['out','back'].includes(m.phase)?m.rcs:null,m.time,subFrame)
 for(let eg of shipMeta.engines){
 const online=burnKeys.has(eg.key)
 RocketArt.steer(eg,online?(m.gimbal||0):0,online?(m.gimbalPitch||0):0)
@@ -58365,18 +58944,26 @@ ensurePlanet(m.body,m.homeId);drawSky(m)
 let belowCom=shipMeta?Math.max(1,(shipMeta.maxY-(m.comY??shipMeta.baseCy))*CELL):4
 let useDome=!b.gas&&!b.star
 if(planetMesh){
-let showSphere=!useDome||alt>=1800
+let showSphere=!useDome||alt>=(earth?210:1800)
 planetMesh.visible=showSphere
 if(atmoMesh)atmoMesh.visible=showSphere
 if(showSphere){
 // While a local terrain mesh is fading, the sphere must remain *behind*
  // it. Compressing only the sphere into the far plane would put the
  // continental map in front of the streets at roughly 1.9 km altitude.
-const compact=Math.min(1,55000/Math.max(1,b.r+alt)),nearHome=earth&&!!LaunchGround.anchor
-const sc=nearHome?1+(compact-1)*smooth(5900,17600,alt):compact
-let rVis=Math.max(4,b.r*sc),surfGap=nearHome?2100*(1-smooth(4500,9300,alt)):useDome?cl(1-(alt-1800)/3000,0,1)*1600:0
-let effR=planetMesh.userData?.isSelene?rVis*homeLocalR:rVis
-planetMesh.scale.setScalar(rVis);planetMesh.position.set(0,-effR-alt*sc-belowCom-surfGap,0)
+const compact=Math.min(1,55000/Math.max(1,b.r+alt))
+const sc=earth?1+(compact-1)*smooth(6400,24000,alt):compact
+const rVis=Math.max(4,b.r*sc)
+if(earth){
+ // Preserve the angular radius across depth compression. Keep the
+ // launch datum behind the hills until the local scene has faded.
+ const clearance=520*(1-smooth(6000,18400,alt))
+ planetMesh.position.set(0,-sc*(b.r*homeLocalR+alt+belowCom+clearance),0)
+}else{
+ const gap=useDome?cl(1-(alt-1800)/3000,0,1)*1600:0
+ planetMesh.position.set(0,-rVis-alt*sc-belowCom-gap,0)
+}
+planetMesh.scale.setScalar(rVis)
 if(planetMesh.userData?.isSelene){
 let dLon=wrapPi(radAng-Math.PI*.5+surfaceSpin(m)),dLat=cl(mz/b.r,-1.4,1.4)
 _ePlanet.set(-dLat,0,-dLon,'XYZ')
@@ -58386,11 +58973,11 @@ let u=planetMesh.userData.uniforms
 if(u){
 u.sunDir.value.copy(solarRay);u.lightSpot.value.copy(solarRay)
 u.tide.value+=dt*.75
-u.fadeMap.value=1}
+u.fadeMap.value=1;u.landClear.value=smooth(310,6350,alt)}
 }else{
 if(m.body==='moon')planetMesh.quaternion.setFromAxisAngle(_vRefZ,E.lunarBody(m.time).angle).premultiply(_qFrameInv)
 else planetMesh.rotation.y=radAng}
-if(planetMesh.userData?.flight)planetMesh.userData.flight.value=smooth(3130,7900,alt)
+if(planetMesh.userData?.flight)planetMesh.userData.flight.value=smooth(2900,10500,alt)
 if(planetMesh.userData?.clouds)planetMesh.userData.clouds.rotation.y=m.time*.000013
 if(atmoMesh){atmoMesh.scale.setScalar(rVis+(b.atm||0)*sc);atmoMesh.position.copy(planetMesh.position)}}}
 
@@ -58504,7 +59091,7 @@ exhaustAcc=0
 let exX=_vThr.x*(belowCom+2.2),exY=_vThr.y*(belowCom+2.2),exZ=_vThr.z*(belowCom+2.2)
 spawnPuff(exX,exY,exZ,_vThr.x*32-_vVel.x*.25+(Math.random()-.5)*4,_vThr.y*32-_vVel.y*.25+(Math.random()-.5)*4,_vThr.z*32-_vVel.z*.25+(Math.random()-.5)*4,0xf5f8fc,1.4,.95,2.6,.3)
 exhaustAcc=0}
-if(!m.auto&&m.sub!=='pad'&&((m.turn||0)||(m.pitchIn||0)||(m.rollIn||0))&&Math.random()<.35){
+if(!m.rcs&&!m.auto&&m.sub!=='pad'&&((m.turn||0)||(m.pitchIn||0)||(m.rollIn||0))&&Math.random()<.35){
 spawnPuff((Math.random()-.5)*2,2.5,(Math.random()-.5)*2,(Math.random()-.5)*8,(Math.random()-.5)*4,(Math.random()-.5)*8,0xdff2ff,.45,.32,2.2,.25)}
 
 let dc=m.debris?.length||0
@@ -58545,7 +59132,7 @@ const climbing=earth&&m.phase==='out'&&alt<21000
 // The manual controls disappear when AUTO is pressed. Keep one framing
 // rectangle for both modes through vertical flight, including the pad.
 // Otherwise the rocket moves down by half the height of the controls.
-const liftoff=earth&&m.phase==='out'&&!chute?1-smooth(24500,57000,alt):0
+const liftoff=earth&&m.phase==='out'&&!chute?1-(transfer?.blend||0):0
 const verticalHold=climbing&&!chute?smooth(.63,.976,aim.y)*(1-smooth(1550,10500,alt)):0
 const topPad=narrow?Math.min(h*.17,136):Math.min(h*.095,56)
 const lowPad=narrow?Math.min(h*.245,191):Math.min(h*.19,132)
@@ -58566,25 +59153,36 @@ let dh=neutral
 if(!freeCamera){
  let az=.34,elevation=.16,range=0
  const horizon=Math.acos(cl(b.r/Math.max(1,b.r+alt),0,1))
- if(climbing){
-  // Track the stack from below. Looking back down at the launch site
-  // during liftoff makes the tree line climb faster than the rocket.
-  // Let it sink out of frame before rounding the hull for the turn.
-  // One continuous pitch curve. Near the tower, h grows roughly as
-  // t². A rational falloff eases into tracking without a second surge.
-  const risen=Math.max(0,alt-.5)
-  const padWeight=142/(142+risen)*(1-smooth(870,2400,alt))
-  const turn=smooth(900,8800,alt),limb=smooth(9100,21000,alt)
-  const low=((port ? .198 : .16)+.318)*padWeight-.318
-  elevation=low+(cl(horizon-.142,.23,1.34)-low)*limb
+ if(liftoff>0){
   if(port){
    portCamera=true
-   portRange=Math.max(port.half*2.16,span*1.46)
-   portView=port.view
+   portRange=Math.max(port.half*2.71,span*1.61)
+   // Move into the launch corridor only after clearing the tower.
+   portView=port.view+wrapPi(port.bearing-port.view)*smooth(24,224,alt)
   }
+  const turn=smooth(290,4900,alt)
   if(portCamera)az=portView+wrapPi(.34-portView)*turn
-  az+=.14*smooth(8000,110000,alt)*limb
+  az+=.14*smooth(8000,110000,alt)
   range=(portCamera?portRange:span*1.46)*(1-turn)
+  // No cut from looking up to looking down. A single tangent angle
+  // keeps the limb moving away from the vehicle as distance increases.
+  // The ground observation merges with the true tangent at 1.5 km.
+  const risen=Math.max(0,alt-.5)
+  const initial=portCamera?.278:.16
+  const low=(initial+.193)*180/(180+risen)-.193
+  const radius=b.r*homeLocalR
+  const tangent=Math.acos(cl(b.r/(radius+alt+belowCom+520*(1-smooth(6000,18400,alt))),0,1))
+  const limit=Math.acos(cl(b.r/(radius+1624),0,1))+.193-(initial+.193)*180/1270
+  const gap=limit+.012*smooth(970,3910,alt)+.023*smooth(1210,10500,alt)+(.314-limit-.035)*Math.max(0,alt-1100)/(alt+37000)
+  // Smooth minimum of two increasing angular separations. Interpolating
+  // the pitch angles themselves overshoots when the local hills fade.
+  const local=tangent-low,overlap=Math.max(0,.025-Math.abs(gap-local))
+  elevation=tangent-Math.min(gap,local)+overlap*overlap/.1
+  if(transfer){
+   const limb=Math.acos(cl(Space.MOON.r/transfer.range,0,1))
+   elevation+=(cl(limb-.272,.216,1.24)-elevation)*transfer.blend
+   az+=(.16+.2*smooth(9000,195000,transfer.range-Space.MOON.r)-az)*transfer.blend
+  }
  }else if(alt<4500&&(!earth||m.phase==='back')){
   const wide=smooth(90,4500,alt)
   az=.39+.26*wide
@@ -58605,7 +59203,11 @@ if(!freeCamera){
   }
  }
  const k=follow?1:1-Math.exp(-dt*(alt<3200?6:2.4))
- camYaw+=wrapPi(az-camYaw)*k;camPitch+=(elevation-camPitch)*k
+ camYaw+=wrapPi(az-camYaw)*k
+ // Delaying only the camera while the planet moves at 250× produces
+ // an apparent closing motion when the filter finally catches up.
+ const tracking=liftoff*smooth(740,1560,alt)
+ camPitch+=(elevation-camPitch)*(k+(1-k)*tracking)
  const yawS=Math.sin(camYaw),yawC=Math.cos(camYaw),upS=Math.sin(camPitch),upC=Math.cos(camPitch)
  const viewAxis=_trackedAxis.copy(aim).applyAxisAngle(_vRefZ,-roll)
  const horizontal=viewAxis.x*yawC-viewAxis.z*yawS
@@ -58628,21 +59230,24 @@ if(!freeCamera){
   const steady=cl(Math.max(portCamera?portRange:0,span*1.46,
    L*(1/safeH+.23)+radius*.67,L*.35+radius*Math.hypot(1,1/safeW)),6.25,360)
   distance+=(steady-distance)*verticalHold
-  const startPitch=portCamera ? .198 : .16
-  const rise=cl((startPitch-camPitch)/(startPitch+.318),0,1)
-  const correction=h/(2*tan)*L*(1/steady-upC/(steady-L*upS))
-  dh+=verticalHold*(correction+(rise-.5)*.092*(h-top-bottom))
+  const startPitch=portCamera ? .278 : .16
+  const low=(startPitch+.193)*180/(180+Math.max(0,alt-.5))-.193
+  const pitch=camPitch+(low-camPitch)*smooth(750,1190,alt)
+  const rise=cl((startPitch-pitch)/(startPitch+.193),0,1)
+  const correction=h/(2*tan)*L*(1/steady-Math.cos(pitch)/(steady-L*Math.sin(pitch)))
+  const level=bars*(lowPad-topPad)*.5+correction+(rise-.5)*.092*(h-bars*(topPad+lowPad))
+  dh+=verticalHold*(level-neutral)
  }
  // Keep the gained screen height through the gravity turn. Returning
  // to a centred shot while still vertical reads as another descent.
  if(liftoff>verticalHold&&alt>1000){
-  const level=.099*h+bars*((lowPad-topPad)*.5+.095*(h-topPad-lowPad)-.099*h)
+  const level=.082*h+bars*((lowPad-topPad)*.5+.071*(h-topPad-lowPad)-.082*h)
   dh+=(liftoff-verticalHold)*smooth(1000,1550,alt)*(level-neutral)
  }
  camDist=cl(distance,6.25,360)
  // A stage moving towards the camera must not be cropped while the
  // camera catches up. Ease in after separation and out of close-up.
- camDistCur=follow?camDist:Math.max(fit*.94,camDistCur+(camDist-camDistCur)*ease)
+ camDistCur=follow?camDist:Math.max(fit*.94*(1-verticalHold),camDistCur+(camDist-camDistCur)*ease)
 }else camDistCur+=(camDist-camDistCur)*Math.min(1,dt*10)
 if(freeCamera&&cam.view?.fullWidth===w&&cam.view.fullHeight===h)dh=cam.view.offsetY
 if(cam.view?.fullWidth!==w||cam.view?.fullHeight!==h||cam.view?.offsetY!==dh)cam.setViewOffset(w,h,0,dh,w,h)
@@ -58668,8 +59273,10 @@ if(launchSky.dome.visible){
  u.moonVec.value.copy(ephemeris.moonBody).applyQuaternion(_qHome).normalize()
  u.haze.value.lerp(_bgWork,smooth(500,13000,alt))
  u.vacuum.value=smooth(1400,21000,alt)
+ u.dip.value=Math.acos(b.r/(b.r+alt))
  u.time.value=m.time
  if(scene.fog)fog.color.copy(u.haze.value)
+ planetMesh?.userData?.uniforms?.skyHaze?.value.copy(u.haze.value).multiplyScalar(1-u.vacuum.value)
 }
 renderer.render(scene,cam);return true}
 
@@ -60199,7 +60806,8 @@ function openWorkshop({deck,editor,t,m,phase,site,sandbox,cmd}){
    preview=action
   }else if(selected>=0){
    const p=graph.items[selected],d=p.def
-   const row=tray(d.name,spec(d)+' · '+d.cost+' ◈',d)
+   const fuel=d.crew?' · RCS '+Math.round(Space.gasReserve(bp,curDesign.totalMass))+' кг':''
+   const row=tray(d.name,spec(d)+fuel+' · '+d.cost+' ◈',d)
    button(row,'Крепить к узлу',()=>{showParts=true;if(small())showData=false;panels()},'bayMint','bayToPart')
    if(!d.crew)button(row,icon('remove')+(graph.core.includes(p)||d.radial&&!d.isRadialSep?'Снять':'Снять блок'),drop,'bayRemove','bayDrop')
    if(curDesign.hasFairing&&p.gy<=curDesign.shape.cover.base)cut=true
@@ -60237,8 +60845,12 @@ function openWorkshop({deck,editor,t,m,phase,site,sandbox,cmd}){
    head('Тренировки')
    add('Подлёт к Лунаре','Рассвет · 1×',()=>{
     testFlightTown.craft=E.normalizeConfig(vabCfg)
-    openLunarApproach()
+    openFlightReplay('approach')
    }).id='bayApproach'
+   add('Старт из города','Рассвет · до 300 км',()=>{
+    testFlightTown.craft=E.normalizeConfig(vabCfg)
+    openFlightReplay('launch')
+   }).id='bayLaunch'
    for(const body of [Space.MOON,Space.MARS,...Space.PLANETS.slice(0,2)]){
     add('Посадка · '+body.name,'450 м',()=>{
      if(!curDesign.valid)return flash('Сначала заверши сборку')
@@ -60274,7 +60886,10 @@ function openWorkshop({deck,editor,t,m,phase,site,sandbox,cmd}){
   if(typeof FlightAudio!=='undefined')FlightAudio.unlock()
   if(sandbox){
    testFlightTown.craft=d.cfg;testFlightTown.mission=Space.createMission(d.cfg,launchAuto,launchTarget)
-   testFlightTown.mission.homeId=id;testFlightTown.mission.launchSite=cur()?.lots?.findIndex(b=>b[0]===29)??-1
+   if(!LaunchGround.rehearse(testFlightTown.mission,LaunchGround.launchCity())){
+    testFlightTown.mission=null
+    return flash('Нет свободного участка для старта')
+   }
    spaceProgram(true)
   }else{
    pricePending=true;launch.disabled=true
@@ -60532,21 +61147,25 @@ function openWorkshop({deck,editor,t,m,phase,site,sandbox,cmd}){
 // A short, playable excerpt for a phone. Start a real sandbox flight,
 // advance it off screen in small slices, and retain one in-memory checkpoint.
 // No recorded transforms, URL-supplied save data or edits to a city.
-function openLunarApproach(){
+function openFlightReplay(kind){
+ const launch=kind==='launch',heading=launch?'Старт из города':'Подлёт к Лунаре'
  if(typeof Flight3D==='undefined'||Space.flightLive(testFlightTown.mission))return spaceProgram(true)
  flightPage?.disposeVab?.()
  cleanFlight=true;reelPace=false
- const preview=flightPage={id:-1,phase:'approach',sandbox:true}
- box('Подлёт к Лунаре','<div id=spaceDeck><div id=flightStage class=lunarWatch>'+
-  '<canvas id=flight3dCanvas aria-label="Рассвет на подлёте к Лунаре"></canvas>'+
+ const preview=flightPage={id:-1,phase:kind,sandbox:true}
+ box(heading,'<div id=spaceDeck><div id=flightStage class=lunarWatch>'+
+  '<canvas id=flight3dCanvas aria-label="'+heading+'"></canvas>'+
+  '<div id=watchMeter hidden><span></span><b></b><i></i></div>'+
   '<div id=watchMenu><button type=button id=watchBack>'+shotIcon('back')+'Ангар</button>'+
+  '<button type=button id=watchChange>'+(launch?'У Луны':'Старт из города')+' '+shotIcon('next')+'</button>'+
   '<div id=watchInfo><div id=watchLine>РАССВЕТ</div>'+
   '<h2 id=watchTitle>Рассчитываем перелёт</h2>'+
   '<div id=watchActions hidden><button type=button id=watchPlay></button>'+
   '<button type=button id=watchFly>К приборам</button></div></div></div></div></div>')
  const canvas=$('#flight3dCanvas'),menu=$('#watchMenu'),line=$('#watchLine')
  const play=$('#watchPlay'),fly=$('#watchFly'),actions=$('#watchActions'),title=$('#watchTitle')
- const trial=Assembly.forecast(Space.PRESETS[3].cfg)
+ const trial=Assembly.forecast(Space.PRESETS[3].cfg),cfg=trial.m.cfg
+ const meter=$('#watchMeter'),[label,value,dial]=meter.children
  const town={lots:[[29,1]],mission:trial.m},session={towns:[town]}
  $('#watchBack').blur()
  let state='loading',checkpoint=null,started=0,manualCamera=false,dirty=true,size=''
@@ -60554,17 +61173,19 @@ function openLunarApproach(){
  function view(next){
   state=next
   menu.hidden=next==='playing'
+  meter.hidden=!menu.hidden
   if(menu.hidden)return
   stop()
   const m=town.mission
-  line.textContent='Рассвет  /  '+(m.height/1000).toFixed(1).replace('.',',')+' км'
+  line.textContent=(launch?nameOf(m.homeId):'Рассвет')+'  /  '+fmtAlt(m.height).replace('.',',')
   const done=next==='end',paused=next==='paused'
-  title.textContent=done?'Ступень отделена':paused?'Полёт на паузе':'Подлёт к Лунаре'
-  play.textContent=done?'Повторить':paused?'Продолжить':'Смотреть · 17 с'
+  title.textContent=done?(launch?'Выше 300 км':'Ступень отделена'):paused?'Полёт на паузе':heading
+  play.textContent=done?'Повторить':paused?'Продолжить':launch?'Смотреть старт':'Смотреть · 17 с'
   actions.hidden=false
  }
  function reset(){
   town.mission=JSON.parse(checkpoint)
+  town.mission.cfg=cfg
   manualCamera=false
   Flight3D.resetCamera()
   dirty=true
@@ -60580,8 +61201,11 @@ function openLunarApproach(){
  function failure(){
   stop()
   state='error';menu.hidden=false;actions.hidden=true
-  title.textContent='Не удалось открыть подлёт'
+  title.textContent='Не удалось открыть полёт'
   line.textContent='Попробуй запуск из ангара'
+ }
+ $('#watchChange').onclick=()=>{
+  stop();Flight3D.dispose();openFlightReplay(launch?'approach':'launch')
  }
  $('#watchBack').onclick=()=>{
   stop();Flight3D.dispose();spaceProgram(true)
@@ -60608,7 +61232,12 @@ function openLunarApproach(){
   if(state==='error')return
   if(state==='loading'){
    const until=performance.now()+8
-   do{
+   if(launch){
+    if(!LaunchGround.rehearse(trial.m,LaunchGround.launchCity()))return failure()
+    checkpoint=JSON.stringify(trial.m)
+    Flight3D.resetCamera()
+    view('ready')
+   }else do{
     if(trial.next())return failure()
     const {m}=trial
     if(m.body==='moon'&&m.sub==='descent'&&m.stageIdx===2&&m.speed<=18&&m.burn){
@@ -60623,16 +61252,32 @@ function openLunarApproach(){
   const m=town.mission
   if(state==='playing'&&document.hidden)view('paused')
   if(state==='playing'){
-   Space.runFlights(session,dt)
+   if(launch)advanceRehearsal(session,m,dt,true)
+   else Space.runFlights(session,dt)
    const elapsed=m.time-started
-   if(!manualCamera){
-    const close=elapsed>.7&&elapsed<4.15
+   if(!launch&&!manualCamera){
+    const close=elapsed>1.08&&elapsed<8.43
     if(Flight3D.engineView()!==close)Flight3D.engineView(close)
    }
-   if(typeof FlightAudio!=='undefined')FlightAudio.update(m,m.height,m.speed,Space.MOON)
+   if(typeof FlightAudio!=='undefined')FlightAudio.update(m,m.height,m.speed,Space.bodyOf(m.body))
    dirty=true
-   if(m.milestones.landerSeparation&&m.time-m.milestones.landerSeparation>7.95)view('end')
-   else if(m.phase!=='out'||elapsed>26)return failure()
+   if(launch?m.height>=300000:m.milestones.landerSeparation&&m.time-m.milestones.landerSeparation>7.95)view('end')
+   else if(m.phase!=='out'||elapsed>(launch?1400:26))return failure()
+  }
+  if(!meter.hidden||state==='end'){
+   const close=Flight3D.engineView(),r=m.rcs
+   const speed=(m.x*m.vx+m.y*m.vy)/(Math.hypot(m.x,m.y)||1)
+   const degrees=(close?m.gimbal:m.wz)*180/Math.PI
+   const reading=launch&&!close
+   const firing=r?.hold.some(t=>t>0)
+   const drive=close?'Сопла':firing?'RCS · импульс':m.burn?'Торможение':'Поворот'
+   const multiplier=Math.max(1,Math.round(demoRate(m,true)*(m.warp||1)))
+   label.textContent=reading?fmtAlt(m.height).replace('.',',')+'  ·  '+multiplier+'×':drive
+   value.textContent=reading?(speed<0?'↓ ':'↑ ')+Math.abs(speed).toFixed(0)+' м/с':
+    (Math.abs(degrees)<.05?'0,0':(degrees>0?'+':'')+degrees.toFixed(1).replace('.',','))+(close?'°':'°/с')
+   dial.hidden=reading
+   dial.style.setProperty('--needle',50+Math.max(-49,Math.min(49,degrees*(close?6.45:2.61)))+'%')
+   meter.classList.toggle('pulse',!reading&&firing)
   }
   const now=canvas.clientWidth+'x'+canvas.clientHeight
   if(dirty||size!==now){
@@ -60664,15 +61309,23 @@ if(m?.model===2&&m.body==='moon'&&m.phase==='out'){
 }
 const tgtN=m?.target==='mars'?'Охрии':'Лунаре'
 return ({pad:'На столе',ascent:'Взлёт',circ:'Выход в НОО',leo:'НОО (ожидание)',tli:m?.target==='mars'?'Отлёт к Охрии':'Разгон к '+tgtN,coast_moon:'К '+tgtN,helio:'Межпланетный перелёт',loi:'Торможение',descent:'Посадка',landed:'На поверхности',drill:'Бурение',loaded:'Готов к старту',moon_ascent:'Обратный старт',coast_earth:'К Селене',reentry:'Атмосфера',chute:'Парашют',done:'На Селене',lost:'Завершён'}[m?.sub]||m?.sub||'')}
-const WARP_STEPS=[1,5,25,100,500,2500]
+const WARP_STEPS=Space.WARP_STEPS
 const fmtAlt=m=>!isFinite(m)?'∞':Math.abs(m)>=10000?(m/1000).toFixed(1)+' км':Math.round(m)+' м'
 const fmtTime=sec=>{let s=Math.max(0,Math.floor(sec)),h=Math.floor(s/3600),m=Math.floor((s%3600)/60),r=s%60;return 'T+ '+(h?h+':':'')+String(m).padStart(2,'0')+':'+String(r).padStart(2,'0')}
 
 // Time compression belongs to the free simulator. Every change of orbit,
 // separation and landing still goes through the fixed-step integrator.
 let reelPace=false
-function demoRate(m){
- if(!reelPace||!m.auto||!flightPage?.sandbox||!['out','back'].includes(m.phase))return 1
+function demoRate(m,launch=false){
+ if(!m.auto||!flightPage?.sandbox||!['out','back'].includes(m.phase))return 1
+ const fast=launch||reelPace
+ // The initial transfer would sweep over the surface in less than a
+ // second at 250× (or in one slow frame at the old demo speed).
+ if(m.rcs&&m.phase==='out'&&m.body==='earth'&&m.sub==='coast_moon'&&m.target==='moon'&&m.height<900000){
+  const rate=(fast?48:34)+216*smooth(94000,579000,m.height)
+  return fast?(rate+(9900-rate)*smooth(530000,900000,m.height))/(m.warp||1):Math.min(1,rate/(m.warp||1))
+ }
+ if(!fast)return 1
  const h=m.height||0
  if(m.debris?.some(o=>o.age<2.2))return Math.min(1,1/m.warp)
  // Even the optional condensed flight keeps the vertical climb at
@@ -60699,10 +61352,33 @@ function demoRate(m){
   if(h<3000)return 11
   if(h<50000)return 5
  }
+ if(m.rcs&&m.body==='earth'&&m.phase==='out'){
+  if(m.sub==='circ')return (m.throttle?7:11)/(m.warp||1)
+  if(m.sub==='leo')return 11/(m.warp||1)
+  if(m.sub==='tli')return 5
+ }
  if(m.warp>=100)return Math.min(110,9900/m.warp)
  if(m.sub==='ascent')return 8
  return 48
 }
+// The sandbox may accelerate between events. Bill one step at its
+// current rate. A frame that crosses ignition or orbit insertion must
+// never spend the remaining launch-time budget at the new 250× warp.
+function advanceRehearsal(session,m,dt,launch=false){
+ let remaining=dt
+ while(remaining>1e-10&&Space.flightLive(m)){
+  const pace=demoRate(m,launch)
+  if(!m.rcs||!m.auto||m.body!=='earth'||m.phase!=='out'||m.height>800000){
+   Space.runFlights(session,remaining*pace)
+   break
+  }
+  const w=m.warp||1,bank=(m.bank||0)/(m.bankWarp||w)
+  const slice=Math.min(remaining,Math.max(1e-8,(Math.min(1.6,w/20)/w-bank)/pace))
+  Space.runFlights(session,slice*pace)
+  remaining-=slice
+ }
+}
+
 function toggleCameraUI(value){
  cleanFlight=value
  const deck=$('#spaceDeck')
@@ -60715,6 +61391,7 @@ function shotIcon(type){
   mute:'M3 9h4l6-5v16l-6-5H3z M16 10l5 5 M21 10l-5 5',
   focus:'M3 8V4h5 M16 4h5v4 M21 16v4h-5 M8 20H3v-4 M9 9h6v6H9z',
   back:'M5 12h15 M11 6l-6 6 6 6',
+  next:'M4 12h15 M13 6l6 6-6 6',
   end:'M6 6l12 12 M6 18 18 6'
  }
  return '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="'+paths[type]+'"/></svg>'
@@ -60746,20 +61423,7 @@ if(cmd?.stage||cmd?.fairing)FlightAudio.playStage()
 if(cmd?.chute!=null)FlightAudio.playChute()
 if(cmd?.legs!=null||cmd?.engineOn!=null)FlightAudio.playToggle(cmd.legs!=null?!!cmd.legs:!!cmd.engineOn)}
 if(flightPage?.sandbox){
-if(cmd&&typeof cmd==='object'){
-if(cmd.auto!=null)m.auto=!!cmd.auto
-if(cmd.engineOn!=null){m.auto=false;m.engineOn=!!cmd.engineOn;m.throttle=m.engineOn?(m.throttleSet??1):0}
-if(typeof cmd.throttleSet==='number'){m.auto=false;m.throttleSet=clamp(cmd.throttleSet,0,1);if(m.engineOn)m.throttle=m.throttleSet}
-if(typeof cmd.throttle==='number'){m.auto=false;m.throttle=clamp(cmd.throttle,0,1);m.throttleSet=m.throttle;m.engineOn=m.throttle>.005}
-if(typeof cmd.turn==='number'){m.auto=false;m.turn=Math.max(-1,Math.min(1,Math.round(cmd.turn)))}
-if(typeof cmd.pitchIn==='number'){m.auto=false;m.pitchIn=Math.max(-1,Math.min(1,Math.round(cmd.pitchIn)))}
-if(typeof cmd.rollIn==='number'){m.auto=false;m.rollIn=Math.max(-1,Math.min(1,Math.round(cmd.rollIn)))}
-if(['off','hold','prograde','retrograde','radial','radial_in','normal','antinormal','moon','mars'].includes(cmd.sas)||Space.BODY_BY_ID?.[cmd.sas]){m.auto=false;m.sas=cmd.sas;if(cmd.sas==='hold'&&m.q)m.sasQ=[...m.q]}
-if(WARP_STEPS.includes(cmd.warp))m.warp=cmd.warp
-if(cmd.fairing)Space.jettison(m)
-if(cmd.stage)Space.stageRocket(m)
-if(cmd.legs!=null)m.legsOpen=!!cmd.legs
-if(cmd.chute!=null&&m.hasChute&&m.chute<2)m.chute=cmd.chute?1:0}
+Space.pilot(m,cmd,true)
 syncFlightControls(m);return}
 if(!online){E.act(s,uid,{op:'expedition',id,n:'pilot',k:cmd});try{localStorage.setItem(key,JSON.stringify(s))}catch{}}
 else{let now=performance.now();if(typeof cmd==='object'&&(cmd.throttle!=null||cmd.throttleSet!=null)&&now-lastPilotSync<110)return
@@ -61419,7 +62083,9 @@ if(!flightPage?.metaAt||performance.now()-flightPage.metaAt>100||flightPage.sect
  const state=subLabelFor(m)
  const a=$('#sfsMetaTL'),r=$('#sfsMetaTR')
  if(a)a.innerHTML='<strong>'+origin+'</strong> · '+state+'<br><b>'+fmtAlt(alt)+'</b> · <b>'+velTxt+'</b><br>'+detail
- if(r)r.innerHTML=line+'<br><span class=orbitHeights>Ап '+fmtAlt(orb.ap)+' · Пе '+fmtAlt(orb.pe)+'</span><b class=flightClock>'+fmtTime(m.time)+'</b>'
+ const gas=m.rcs&&['out','back'].includes(m.phase)?
+  '<span class="rcsLevel'+(m.rcs.hold.some(v=>v>0)?' firing':'')+'" title="Запас газа для поворота">RCS '+Math.ceil(m.rcs.kg/m.rcs.maxKg*100)+'%</span>':''
+ if(r)r.innerHTML=line+'<br><span class=orbitHeights>Ап '+fmtAlt(orb.ap)+' · Пе '+fmtAlt(orb.pe)+'</span><b class=flightClock>'+fmtTime(m.time)+gas+'</b>'
 }
 if(m.phase==='drill'){
 if($('#drillStat'))$('#drillStat').textContent=(m.ore?'Добыча кристаллов: ':'Добыча руды: ')+Math.floor((m.progress||0)*100)+'%'
@@ -61534,7 +62200,7 @@ let burnKeys=new Set(),curSt=m.stages[m.stageIdx],nextSt=m.stages[m.stageIdx+1]
 let pKey=it=>{let d=P[it[0]];return it[0]+':'+it[1]+':'+it[2]+':'+(it.length>=4&&it[3]!=null?it[3]:-((d?.w||2)*.5))}
 for(let it of (curSt?.parts||[]))burnKeys.add(pKey(it))
 if(curSt?.boosters>0&&nextSt)for(let it of (nextSt.parts||[]))burnKeys.add(pKey(it))
-let relAngle=radAng-m.angle+(m.model===2&&m.auto?m.gimbal||0:0)
+let relAngle=radAng-(m.rcs?m.rcs.heading??m.angle:m.angle-(m.model===2&&m.auto?m.gimbal||0:0))
 
 g.save();g.translate(shipX,shipY)
 if(['out','back'].includes(m.phase)){
@@ -61609,7 +62275,7 @@ let leadAng=m.target==='mars'?1.1:1.78
 let winAng=targBodyPos.angle+leadAng,[wx,wy]=toScr(bodyOrb.r*Math.cos(winAng),bodyOrb.r*Math.sin(winAng))
 g.strokeStyle='#ffde7a';g.lineWidth=1.5;g.beginPath();g.arc(wx,wy,5,0,tau);g.stroke();g.fillStyle='#ffde7a';g.fillText('Окно TLI',wx+8,wy+4)}
 let [sx,sy]=toScr(shipE.x,shipE.y)
-g.save();g.translate(sx,sy);g.rotate(-(m.angle||0)+pi/2)
+g.save();g.translate(sx,sy);g.rotate(-(m.rcs?.heading??m.angle??0)+pi/2)
 g.fillStyle='#ffffff';g.beginPath();g.moveTo(0,-5.5);g.lineTo(4,4.5);g.lineTo(-4,4.5);g.closePath();g.fill();g.restore()}}
 
 window.addEventListener('keydown',e=>{
@@ -61656,7 +62322,7 @@ if(holdThr&&dlg.open&&$('#spaceDeck')&&flightPage){
 let m=activeMission()
 if(m&&['out','back'].includes(m.phase))pilotCmd({throttleSet:clamp((m.throttleSet??m.throttle??1)+holdThr*dt*.75,0,1)})}
 if(Space.flightLive(testFlightTown.mission)){
-Space.runFlights({towns:[testFlightTown]},dt*demoRate(testFlightTown.mission))}
+advanceRehearsal({towns:[testFlightTown]},testFlightTown.mission,dt)}
 let moving=Object.values(s.towns).some(t=>E.flightLive(t.mission))
 if(moving&&!online){
 let changed=E.runFlights(s,rate===0?0:dt)

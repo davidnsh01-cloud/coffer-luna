@@ -425,6 +425,116 @@ const RocketArt=(()=>{
   lines.setAttribute('position',new T.Float32BufferAttribute(cords,3))
   group.add(new T.LineSegments(lines,M.cord))
  }
+ // The housing is welded once. Each outlet has its own jet axis.
+ // Project a widening sheet along that local axis so that even the
+ // near edge of a plume stays attached to the throat while rolling.
+ function jetMaterial(){
+  const m=new T.ShaderMaterial({
+   transparent:true,depthWrite:false,side:T.DoubleSide,blending:T.AdditiveBlending,
+   uniforms:{strength:{value:0},clock:{value:0}},
+   vertexShader:`
+    varying vec2 p;
+    void main(){
+     vec3 mouth=(modelViewMatrix*vec4(0.,0.,0.,1.)).xyz;
+     vec3 flow=modelViewMatrix[1].xyz;
+     vec3 across=cross(flow,-mouth);
+     across/=max(.001,length(across));
+     float along=uv.y;
+     p=vec2(uv.x*2.-1.,along);
+     vec3 v=mouth+flow*along+across*p.x*(.081+along*.393)*length(modelViewMatrix[0].xyz);
+     gl_Position=projectionMatrix*vec4(v,1.);
+    }`,
+   fragmentShader:`
+    varying vec2 p;uniform float strength,clock;
+    void main(){
+     float t=p.y,x=p.x;
+     float wind=sin(22.*t-clock*39.+x*4.)+.53*sin(47.*t-clock*51.-x*5.);
+     x+=wind*.056*t;
+     float soft=exp(-3.2*x*x)*(1.-smoothstep(.44,1.,abs(x)));
+     float core=exp(-12.*x*x-4.4*t);
+     float vapor=soft*(1.-smoothstep(.089,1.,t))*(.92+wind*.112);
+     vec3 light=mix(vec3(.20,.63,1.),vec3(.91,.99,1.),smoothstep(.22,1.,vapor));
+     gl_FragColor=vec4(light,min(1.,vapor*.95+core)*strength);
+     #include <colorspace_fragment>
+    }`
+  })
+  m.forceSinglePass=true;m.userData.rocketTransient=true
+  return m
+ }
+ function reactionPack(grp,mount,cx,cy,cz,C,glow,editor){
+  const jets=[],Y=new T.Vector3(0,1,0)
+  let metal
+  const unit=Math.min(1.27,.81+mount.span*.043)
+  function fitting(obj,origin,axis,along){
+   obj.position.copy(origin).addScaledVector(axis,along)
+   obj.quaternion.setFromUnitVectors(Y,axis)
+   return obj
+  }
+  function port(axis,sign,slot,origin,dir){
+   const u=unit
+   fitting(tube(metal,.046*u,.057*u,.072*u,0,paint.copper,12),origin,dir,.032*u)
+   fitting(tube(metal,.081*u,.043*u,.094*u,0,paint.frame,14),origin,dir,.112*u)
+   fitting(tube(metal,.084*u,.081*u,.021*u,0,paint.silver,14),origin,dir,.161*u)
+   fitting(tube(metal,.068*u,.068*u,.003*u,0,paint.rubber,14),origin,dir,.174*u)
+   if(editor)return
+   const out=fitting(new T.Group(),origin,dir,.179*u)
+   out.name='rcs:'+axis+':'+sign+':'+slot
+   out.visible=false;grp.add(out)
+   const jet=add(out,new T.PlaneGeometry(1,1),jetMaterial())
+   jet.frustumCulled=false;jet.renderOrder=26
+   const pin=new T.Sprite(new T.SpriteMaterial({map:glow,blending:T.AdditiveBlending,color:0xb7eaff,transparent:true,depthWrite:false}))
+   pin.material.userData.rocketTransient=true;pin.renderOrder=27
+   pin.position.y=.094;out.add(pin)
+   jets.push({axis,sign,slot,out,jet,pin,unit})
+  }
+  for(const [slot,ring] of [mount.a,mount.tail].entries()){
+   if(editor){
+    // The ring joins with its host module, even during a drag preview.
+    const item=editor.find(p=>(p.def.crew||p.def.fuel&&!p.def.solid)&&
+     Math.abs(p.gx+p.def.w/2)<.1&&Math.abs(p.gz+p.def.w/2)<.1&&
+     p.gy<=ring.y&&p.gy+p.def.h+.06>=ring.y)
+    if(!item)continue
+    const host=grp.children.find(node=>node.userData.partIdx===item.i)
+    if(!host)continue
+    metal=new T.Group();host.add(metal)
+    metal.position.copy(host.position).negate()
+   }else if(!metal){metal=new T.Group();grp.add(metal)}
+   metal.name='RCS · manifolds'
+   const height=(cy-ring.y)*C,rad=ring.r*C
+   for(const side of [-1,1])for(const horizontal of [true,false]){
+    const dir=new T.Vector3(horizontal?side:0,0,horizontal?0:side)
+    const p=new T.Vector3(-cx*C,height,-cz*C).addScaledVector(dir,rad+.018*unit)
+    fitting(box(metal,.316*unit,.232*unit,.292*unit,0,0,0,paint.ink),p,dir,-.034*unit)
+    fitting(box(metal,.268*unit,.041*unit,.248*unit,0,0,0,paint.silver),p,dir,.088*unit)
+    const lip=p.clone().addScaledVector(dir,.105*unit)
+    const sign=side*(slot?-1:1)
+    port(horizontal?2:0,horizontal?sign:-sign,slot,lip,dir)
+    if(horizontal&&!slot){
+     for(const z of [-1,1]){
+      const d=new T.Vector3(0,0,z)
+      port(1,side*z,side,p.clone().addScaledVector(dir,-.018*unit).addScaledVector(d,.145*unit),d)
+     }
+    }
+   }
+   if(editor)weld(metal)
+  }
+  if(!editor)weld(metal)
+  return jets
+ }
+ function fireJets(jets,r,time,sub){
+  for(const {axis,sign,out,jet,pin,unit} of jets){
+   const remain=r&&r.flash[axis]===sign?r.hold[axis]-sub:0
+   out.visible=remain>0
+   if(!out.visible)continue
+   const f=Math.min(1,remain/.092),strength=f*f*(3-2*f)
+   const age=time+axis*.3
+   const len=(1.91+unit*.86)*(.89+.106*Math.sin(age*45)+.34*(1-f))
+   jet.scale.set(unit*(1.29+.36*(1-f)),len,1)
+   const u=jet.material.uniforms
+   u.strength.value=strength;u.clock.value=age%40
+   pin.material.opacity=.91*strength;pin.scale.setScalar((.84+.067*Math.cos(age*54))*unit)
+  }
+ }
  function build(parts,opts,M,glow){
   const P=E.partById,C=E.CELL_M,shape=Space.extent(parts)
   if(!parts.length)return null
@@ -557,7 +667,9 @@ const RocketArt=(()=>{
   chuteGrp.visible=false;grp.add(chuteGrp)
   const plasmaCone=add(grp,new T.ConeGeometry(Math.max(maxX-minX,maxZ-minZ)*C*.825,Math.max(2.7,(maxY-minY)*C*1.24),28,1,true),M.plasma)
   plasmaCone.rotation.x=pi;plasmaCone.position.y=-(maxY-cy)*C+(maxY-minY)*C*.56;plasmaCone.visible=false
-  return {grp,engines,legs,drills,chuteGrp,plasmaCone,cx,cy,baseCy:cy,minY,maxY,
+  const mount=opts.mount||(opts.editor&&centre&&Space.rcsLayout(parts,opts.cutaway))
+  const jets=mount?reactionPack(grp,mount,cx,cy,cz,C,glow,opts.editor?items:null):[]
+  return {grp,engines,legs,drills,jets,chuteGrp,plasmaCone,cx,cy,baseCy:cy,minY,maxY,
    radius:Math.max(maxX-minX,maxZ-minZ,opts.fairingOpen?0:shape.cover?.width||0)*C/2,
    multi:parts.some(p=>p[0]==='chute_xl')}
  }
@@ -574,5 +686,5 @@ const RocketArt=(()=>{
    arm.bar.quaternion.setFromUnitVectors(up,from.sub(arm.end).negate().normalize())
   }
  }
- return {build,steer}
+ return {build,steer,fireJets}
 })()

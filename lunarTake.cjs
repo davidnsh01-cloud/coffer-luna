@@ -10,7 +10,7 @@ const fps=48
 const width=preview?405:720,height=preview?720:1280
 const story=[
  ['assembly',264],['tower',156],['climb',420],['turn',120],['shroud',128],['pair',128],
- ['orbit',96],['moon',124],['capture',1404],['bells',154],['lander',634],['gear',90],['surface',214],['home',112]
+ ['orbit',96],['moon',124],['capture',1404],['bells',340],['lander',448],['gear',90],['surface',214],['home',112]
 ]
 fs.mkdirSync(out)
 console.log(out)
@@ -73,9 +73,9 @@ run(async({page,init})=>{
     if(name==='turn')at(37.5)
     if(name==='shroud')at(61.26)
     if(name==='pair')at(76.38)
-    if(name==='orbit')at(222.69)
+    if(name==='orbit')at(215.39)
     if(name==='moon')advance(()=>m.body!=='moon'||m.height>211000)
-    if(name==='capture')advance(()=>m.sub!=='loi'||m.height>76000||(m.x*m.vx+m.y*m.vy)/Math.hypot(m.x,m.y)<-.54)
+    if(name==='capture')advance(()=>m.sub!=='loi'||m.height>120000||(m.x*m.vx+m.y*m.vy)/Math.hypot(m.x,m.y)<-.54)
     if(name==='bells'&&(m.sub!=='descent'||m.stageIdx!==2||m.speed>16))throw Error('Wrong braking window')
     if(name==='gear')advance(()=>m.stageIdx!==3||m.height>2590)
     if(name==='surface')advance(()=>m.height>5.25)
@@ -129,8 +129,9 @@ run(async({page,init})=>{
    }
    if(!draw)return
    const m=testFlightTown.mission
-   const state=m?[m.time,m.phase,m.body,m.stageIdx,m.height,m.speed,m.burn,m.angle,m.fairingOpen,m.debris.length,m.legsOpen,m.impactSpeed??null,
-    (m.x*m.vx+m.y*m.vy+(m.z||0)*(m.vz||0))/Math.hypot(m.x,m.y,m.z||0),m.time+(m.bank||0),m.gimbal||0,Math.atan2(m.y,m.x),m.milestones.brakeEnd||0,m.milestones.landerSeparation||0]:[vabCfg.bp.length]
+   const axis=m?Space.thrustAxis(m):null
+   const state=m?[m.time,m.phase,m.body,m.stageIdx,m.height,m.speed,m.burn,Math.atan2(axis[1],axis[0]),m.fairingOpen,m.debris.length,m.legsOpen,m.impactSpeed??null,
+    (m.x*m.vx+m.y*m.vy+(m.z||0)*(m.vz||0))/Math.hypot(m.x,m.y,m.z||0),m.time+(m.bank||0),m.gimbal||0,Math.atan2(m.y,m.x),m.milestones.brakeEnd||0,m.milestones.landerSeparation||0,m.rcs.kg,m.rcs.flash[2],m.wz,m.rcs.heading]:[vabCfg.bp.length]
    if(state.some(v=>typeof v==='number'&&!Number.isFinite(v)))throw Error('Invalid telemetry')
    const data=canvas.toDataURL('image/jpeg',.965).split(',')[1]
    return {data,state,w:canvas.width,h:canvas.height}

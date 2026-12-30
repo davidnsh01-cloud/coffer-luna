@@ -29,6 +29,9 @@ def verify(folder):
     repeats = 0
     entered = settled = False
     peak = 0
+    gas = None
+    pulses = set()
+    tilt = []
     for i, frame in enumerate(frames):
         check((frame['number'], frame['id']) == (i, story[i]), f'Shot mismatch at {i}')
         pic = folder / f'{i:05d}.jpg'
@@ -40,7 +43,7 @@ def verify(folder):
         state = frame['state']
         if story[i] == 'assembly':
             continue
-        time, phase, body, stage, height, speed, burn, angle, open_, debris, legs, impact, radial, clock, gimbal, local_up, cutoff, separation = state
+        time, phase, body, stage, height, speed, burn, angle, open_, debris, legs, impact, radial, clock, gimbal, local_up, cutoff, separation = state[:18]
         if story[i] in ('tower', 'climb'):
             check(radial > 0 and height >= last_height, f'Ascent reversed at frame {i}')
             if i and story[i-1] in ('tower', 'climb'):
@@ -58,7 +61,14 @@ def verify(folder):
                 entered |= stage == 2 and burn > .99
             if story[i] == 'bells':
                 peak = max(peak, abs(gimbal))
+                tilt.append(gimbal)
             if separation:
+                if len(state) >= 22:
+                    if gas is None:
+                        gas = state[18]
+                    pulses.add(state[19])
+                    last_gas = state[18]
+                    last_rate = state[20]
                 check(separation - cutoff >= .69 and not burn and stage == 3, 'Unsafe staging')
                 settled |= clock - separation > 6.7 and abs(math.sin(angle-local_up)) < .01
         check(time >= last_time and phase != 'lost', f'Invalid flight at frame {i}')
@@ -68,6 +78,10 @@ def verify(folder):
         lunar |= body == 'moon' and phase == 'out'
         if body == 'moon' and phase == 'landed' and legs:
             touchdown = impact
+    if gas is not None:
+        check(min(tilt) < -.1 and max(tilt) > .038, 'Missing signed TVC directions')
+        check({-1, 1} <= pulses and 0 < last_gas < gas, 'Missing RCS braking or paired impulse')
+        check(abs(last_rate) < .024, 'Residual spin after staging')
     check(entered and settled and peak > .09, 'Missing capture burn, steering or separation')
     check(stages == {0, 1, 2, 3} and released and lunar, 'Missing separation or encounter')
     check(touchdown is not None and 0 <= touchdown < 3, 'Soft landing not confirmed')
@@ -76,19 +90,35 @@ def verify(folder):
     return story, data['fps']
 
 
+def ascent(folder):
+    frames = json.loads((folder / 'launch.json').read_text(encoding='utf-8'))
+    check(len(frames) == len(list(folder.glob('*.jpg'))) > 48, 'Missing city launch frames')
+    check(frames[0]['alt'] < 2 and frames[-1]['alt'] >= 300000, 'Incomplete city launch')
+    last = None
+    for i, row in enumerate(frames):
+        check(abs(row['real'] * 48 - (i + 1)) < 1e-5, f'Timing gap at frame {i}')
+        check(row['alt'] < 210 or row['visible'], f'Invisible globe at {i}')
+        if 1750 < row['alt'] < 5900 or 75000 < row['alt'] < 300000:
+            check(row['vr'] > 0, f'Vertical speed at {i}')
+        img = (folder / f'{i:05d}.jpg').read_bytes()
+        check(len(img) > 2200 and img != last, f'Blank or repeated frame {i}')
+        last = img
+    return frames, 48
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('folder', type=Path)
     parser.add_argument('mp4', type=Path)
-    parser.add_argument('--cut', choices=('reel', 'approach', 'launch', 'full'), default='reel')
+    parser.add_argument('--cut', choices=('reel', 'approach', 'control', 'launch', 'ascent', 'full'), default='reel')
     args = parser.parse_args()
     if args.mp4.exists() or args.mp4.suffix.lower() != '.mp4':
         parser.error('Give a new .mp4 filename')
-    story, fps = verify(args.folder)
+    story, fps = ascent(args.folder) if args.cut == 'ascent' else verify(args.folder)
     first, total = 0, len(story)
     filters = []
-    if args.cut in ('launch', 'approach'):
-        begin, end = ('tower', 'turn') if args.cut == 'launch' else ('capture', 'gear')
+    if args.cut in ('launch', 'approach', 'control'):
+        begin, end = {'launch': ('tower', 'turn'), 'approach': ('capture', 'gear'), 'control': ('bells', 'gear')}[args.cut]
         first = story.index(begin)
         total = story.index(end) - first
     elif args.cut == 'reel':

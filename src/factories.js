@@ -1428,18 +1428,20 @@ function update(tile,zoom,time,active,town,launch=false){
   const cat=bench&&walker.d===tile&&bench.b?.site?.i===site.index
    ? (walker.rest?smooth(.039,.43,walker.elapsed-bench.start):1-smooth(0,.375,walker.elapsed-bench.start)):0
   const handleChanged=(site.lastGuest||0)!==(site.guestOpen||0)||cat!==(site.catInterest||0)
-  if(site.sleeping&&!handleChanged)continue
+  if(site.sleeping&&!handleChanged&&!site.pad)continue
   // Power loss stops the machines. A visitor can still push a door
   // open or leave. Advance just the leaves during a manual passage.
   const lot=site.model.entrance&&tile.lots?.[site.index]
   const visitor=(lot?.visitorUntil||0)>time
   const movingDoor=handleChanged||!!(closed&&lod===2&&site.last!==time&&(visitor||site.entry>0))
   const clockMoved=site.model.hasClock&&site.local!==local
+  let moveCarrier=false
   if(site.pad){
    // The carrier and maintenance arms also respond to a multiplayer
    // launch when the local service lift and tracking dish are paused.
    const m=town?.mission,away=launch||!!m&&m.sub!=='pad'&&!['done','lost','ready'].includes(m.phase)
    if(!movingDoor&&away===!!site.away&&(lod!==2||closed||site.last===time&&!clockMoved))continue
+   moveCarrier=away!==!!site.away
    site.away=away
   }else if(!movingDoor&&((lod!==2&&!(site.model.continuous&&zoom>76))||closed||site.last===time&&!clockMoved||!site.moving.length))continue
   site.lastGuest=site.guestOpen
@@ -1459,11 +1461,15 @@ function update(tile,zoom,time,active,town,launch=false){
   }
   if(!closed&&site.model.station)site.job=Railway.visit(tile,site.index,online?Regional.time():time)
   site.last=time;site.local=local
-  pose(site,time,local,closed)
+  // With power off, still park the carrier and service bridges exactly
+  // once when entering/leaving flight. The display ship must not remain
+  // superimposed on the physical ship during a rehearsal.
+  const stationary=closed&&!moveCarrier
+  pose(site,time,local,stationary)
   const repaint=!closed&&site.model.production&&site.batch!==site.job.batch
   if(repaint)site.batch=site.job.batch
   for(const {mesh,i,part} of site.moving){
-   if(closed&&!part.joint.leaf)continue
+   if(stationary&&!part.joint.leaf)continue
    if(repaint&&part.swatches){
     mesh.setColorAt(i,part.swatches[site.batch])
     mesh.instanceColor.needsUpdate=true

@@ -21,15 +21,23 @@ if(m?.model===2&&m.body==='moon'&&m.phase==='out'){
 }
 const tgtN=m?.target==='mars'?'Охрии':'Лунаре'
 return ({pad:'На столе',ascent:'Взлёт',circ:'Выход в НОО',leo:'НОО (ожидание)',tli:m?.target==='mars'?'Отлёт к Охрии':'Разгон к '+tgtN,coast_moon:'К '+tgtN,helio:'Межпланетный перелёт',loi:'Торможение',descent:'Посадка',landed:'На поверхности',drill:'Бурение',loaded:'Готов к старту',moon_ascent:'Обратный старт',coast_earth:'К Селене',reentry:'Атмосфера',chute:'Парашют',done:'На Селене',lost:'Завершён'}[m?.sub]||m?.sub||'')}
-const WARP_STEPS=[1,5,25,100,500,2500]
+const WARP_STEPS=Space.WARP_STEPS
 const fmtAlt=m=>!isFinite(m)?'∞':Math.abs(m)>=10000?(m/1000).toFixed(1)+' км':Math.round(m)+' м'
 const fmtTime=sec=>{let s=Math.max(0,Math.floor(sec)),h=Math.floor(s/3600),m=Math.floor((s%3600)/60),r=s%60;return 'T+ '+(h?h+':':'')+String(m).padStart(2,'0')+':'+String(r).padStart(2,'0')}
 
 // Time compression belongs to the free simulator. Every change of orbit,
 // separation and landing still goes through the fixed-step integrator.
 let reelPace=false
-function demoRate(m){
- if(!reelPace||!m.auto||!flightPage?.sandbox||!['out','back'].includes(m.phase))return 1
+function demoRate(m,launch=false){
+ if(!m.auto||!flightPage?.sandbox||!['out','back'].includes(m.phase))return 1
+ const fast=launch||reelPace
+ // The initial transfer would sweep over the surface in less than a
+ // second at 250× (or in one slow frame at the old demo speed).
+ if(m.rcs&&m.phase==='out'&&m.body==='earth'&&m.sub==='coast_moon'&&m.target==='moon'&&m.height<900000){
+  const rate=(fast?48:34)+216*smooth(94000,579000,m.height)
+  return fast?(rate+(9900-rate)*smooth(530000,900000,m.height))/(m.warp||1):Math.min(1,rate/(m.warp||1))
+ }
+ if(!fast)return 1
  const h=m.height||0
  if(m.debris?.some(o=>o.age<2.2))return Math.min(1,1/m.warp)
  // Even the optional condensed flight keeps the vertical climb at
@@ -56,10 +64,33 @@ function demoRate(m){
   if(h<3000)return 11
   if(h<50000)return 5
  }
+ if(m.rcs&&m.body==='earth'&&m.phase==='out'){
+  if(m.sub==='circ')return (m.throttle?7:11)/(m.warp||1)
+  if(m.sub==='leo')return 11/(m.warp||1)
+  if(m.sub==='tli')return 5
+ }
  if(m.warp>=100)return Math.min(110,9900/m.warp)
  if(m.sub==='ascent')return 8
  return 48
 }
+// The sandbox may accelerate between events. Bill one step at its
+// current rate. A frame that crosses ignition or orbit insertion must
+// never spend the remaining launch-time budget at the new 250× warp.
+function advanceRehearsal(session,m,dt,launch=false){
+ let remaining=dt
+ while(remaining>1e-10&&Space.flightLive(m)){
+  const pace=demoRate(m,launch)
+  if(!m.rcs||!m.auto||m.body!=='earth'||m.phase!=='out'||m.height>800000){
+   Space.runFlights(session,remaining*pace)
+   break
+  }
+  const w=m.warp||1,bank=(m.bank||0)/(m.bankWarp||w)
+  const slice=Math.min(remaining,Math.max(1e-8,(Math.min(1.6,w/20)/w-bank)/pace))
+  Space.runFlights(session,slice*pace)
+  remaining-=slice
+ }
+}
+
 function toggleCameraUI(value){
  cleanFlight=value
  const deck=$('#spaceDeck')
@@ -72,6 +103,7 @@ function shotIcon(type){
   mute:'M3 9h4l6-5v16l-6-5H3z M16 10l5 5 M21 10l-5 5',
   focus:'M3 8V4h5 M16 4h5v4 M21 16v4h-5 M8 20H3v-4 M9 9h6v6H9z',
   back:'M5 12h15 M11 6l-6 6 6 6',
+  next:'M4 12h15 M13 6l6 6-6 6',
   end:'M6 6l12 12 M6 18 18 6'
  }
  return '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="'+paths[type]+'"/></svg>'
@@ -103,20 +135,7 @@ if(cmd?.stage||cmd?.fairing)FlightAudio.playStage()
 if(cmd?.chute!=null)FlightAudio.playChute()
 if(cmd?.legs!=null||cmd?.engineOn!=null)FlightAudio.playToggle(cmd.legs!=null?!!cmd.legs:!!cmd.engineOn)}
 if(flightPage?.sandbox){
-if(cmd&&typeof cmd==='object'){
-if(cmd.auto!=null)m.auto=!!cmd.auto
-if(cmd.engineOn!=null){m.auto=false;m.engineOn=!!cmd.engineOn;m.throttle=m.engineOn?(m.throttleSet??1):0}
-if(typeof cmd.throttleSet==='number'){m.auto=false;m.throttleSet=clamp(cmd.throttleSet,0,1);if(m.engineOn)m.throttle=m.throttleSet}
-if(typeof cmd.throttle==='number'){m.auto=false;m.throttle=clamp(cmd.throttle,0,1);m.throttleSet=m.throttle;m.engineOn=m.throttle>.005}
-if(typeof cmd.turn==='number'){m.auto=false;m.turn=Math.max(-1,Math.min(1,Math.round(cmd.turn)))}
-if(typeof cmd.pitchIn==='number'){m.auto=false;m.pitchIn=Math.max(-1,Math.min(1,Math.round(cmd.pitchIn)))}
-if(typeof cmd.rollIn==='number'){m.auto=false;m.rollIn=Math.max(-1,Math.min(1,Math.round(cmd.rollIn)))}
-if(['off','hold','prograde','retrograde','radial','radial_in','normal','antinormal','moon','mars'].includes(cmd.sas)||Space.BODY_BY_ID?.[cmd.sas]){m.auto=false;m.sas=cmd.sas;if(cmd.sas==='hold'&&m.q)m.sasQ=[...m.q]}
-if(WARP_STEPS.includes(cmd.warp))m.warp=cmd.warp
-if(cmd.fairing)Space.jettison(m)
-if(cmd.stage)Space.stageRocket(m)
-if(cmd.legs!=null)m.legsOpen=!!cmd.legs
-if(cmd.chute!=null&&m.hasChute&&m.chute<2)m.chute=cmd.chute?1:0}
+Space.pilot(m,cmd,true)
 syncFlightControls(m);return}
 if(!online){E.act(s,uid,{op:'expedition',id,n:'pilot',k:cmd});try{localStorage.setItem(key,JSON.stringify(s))}catch{}}
 else{let now=performance.now();if(typeof cmd==='object'&&(cmd.throttle!=null||cmd.throttleSet!=null)&&now-lastPilotSync<110)return
@@ -776,7 +795,9 @@ if(!flightPage?.metaAt||performance.now()-flightPage.metaAt>100||flightPage.sect
  const state=subLabelFor(m)
  const a=$('#sfsMetaTL'),r=$('#sfsMetaTR')
  if(a)a.innerHTML='<strong>'+origin+'</strong> · '+state+'<br><b>'+fmtAlt(alt)+'</b> · <b>'+velTxt+'</b><br>'+detail
- if(r)r.innerHTML=line+'<br><span class=orbitHeights>Ап '+fmtAlt(orb.ap)+' · Пе '+fmtAlt(orb.pe)+'</span><b class=flightClock>'+fmtTime(m.time)+'</b>'
+ const gas=m.rcs&&['out','back'].includes(m.phase)?
+  '<span class="rcsLevel'+(m.rcs.hold.some(v=>v>0)?' firing':'')+'" title="Запас газа для поворота">RCS '+Math.ceil(m.rcs.kg/m.rcs.maxKg*100)+'%</span>':''
+ if(r)r.innerHTML=line+'<br><span class=orbitHeights>Ап '+fmtAlt(orb.ap)+' · Пе '+fmtAlt(orb.pe)+'</span><b class=flightClock>'+fmtTime(m.time)+gas+'</b>'
 }
 if(m.phase==='drill'){
 if($('#drillStat'))$('#drillStat').textContent=(m.ore?'Добыча кристаллов: ':'Добыча руды: ')+Math.floor((m.progress||0)*100)+'%'
@@ -891,7 +912,7 @@ let burnKeys=new Set(),curSt=m.stages[m.stageIdx],nextSt=m.stages[m.stageIdx+1]
 let pKey=it=>{let d=P[it[0]];return it[0]+':'+it[1]+':'+it[2]+':'+(it.length>=4&&it[3]!=null?it[3]:-((d?.w||2)*.5))}
 for(let it of (curSt?.parts||[]))burnKeys.add(pKey(it))
 if(curSt?.boosters>0&&nextSt)for(let it of (nextSt.parts||[]))burnKeys.add(pKey(it))
-let relAngle=radAng-m.angle+(m.model===2&&m.auto?m.gimbal||0:0)
+let relAngle=radAng-(m.rcs?m.rcs.heading??m.angle:m.angle-(m.model===2&&m.auto?m.gimbal||0:0))
 
 g.save();g.translate(shipX,shipY)
 if(['out','back'].includes(m.phase)){
@@ -966,7 +987,7 @@ let leadAng=m.target==='mars'?1.1:1.78
 let winAng=targBodyPos.angle+leadAng,[wx,wy]=toScr(bodyOrb.r*Math.cos(winAng),bodyOrb.r*Math.sin(winAng))
 g.strokeStyle='#ffde7a';g.lineWidth=1.5;g.beginPath();g.arc(wx,wy,5,0,tau);g.stroke();g.fillStyle='#ffde7a';g.fillText('Окно TLI',wx+8,wy+4)}
 let [sx,sy]=toScr(shipE.x,shipE.y)
-g.save();g.translate(sx,sy);g.rotate(-(m.angle||0)+pi/2)
+g.save();g.translate(sx,sy);g.rotate(-(m.rcs?.heading??m.angle??0)+pi/2)
 g.fillStyle='#ffffff';g.beginPath();g.moveTo(0,-5.5);g.lineTo(4,4.5);g.lineTo(-4,4.5);g.closePath();g.fill();g.restore()}}
 
 window.addEventListener('keydown',e=>{
@@ -1013,7 +1034,7 @@ if(holdThr&&dlg.open&&$('#spaceDeck')&&flightPage){
 let m=activeMission()
 if(m&&['out','back'].includes(m.phase))pilotCmd({throttleSet:clamp((m.throttleSet??m.throttle??1)+holdThr*dt*.75,0,1)})}
 if(Space.flightLive(testFlightTown.mission)){
-Space.runFlights({towns:[testFlightTown]},dt*demoRate(testFlightTown.mission))}
+advanceRehearsal({towns:[testFlightTown]},testFlightTown.mission,dt)}
 let moving=Object.values(s.towns).some(t=>E.flightLive(t.mission))
 if(moving&&!online){
 let changed=E.runFlights(s,rate===0?0:dt)

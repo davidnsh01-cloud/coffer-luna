@@ -232,7 +232,7 @@ body>dialog[open]:has(#spaceDeck){
 #spaceDeck #sfsStage button.partCard b,#spaceDeck #sfsStage .flightStep b{color:#edf5ff}
 
 
-/* One-tap lunar rehearsal. The complete frame is clear during playback. */
+/* Single-tap city and lunar rehearsals. */
 #spaceDeck .lunarWatch{background:radial-gradient(ellipse at 45% 86%,#223752,#0a1427 55%,#050917)}
 #spaceDeck .lunarWatch #watchMenu{
  position:absolute;inset:0;z-index:3;pointer-events:none;color:#f9fbff;
@@ -245,6 +245,23 @@ body>dialog[open]:has(#spaceDeck){
  padding:10px 17px;font:650 14px/1.15 -apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;color:#eff6ff;white-space:nowrap;touch-action:manipulation;
 }
 #spaceDeck #watchBack{position:absolute;top:var(--up);left:var(--pl);padding-inline:14px}
+#spaceDeck #watchChange{position:absolute;top:var(--up);right:var(--pr)}
+#spaceDeck #watchMeter:not([hidden]){
+ pointer-events:none;position:absolute;bottom:max(var(--down),5%);left:50%;transform:translateX(-50%);
+ display:grid;grid-template-columns:auto 1fr;align-items:center;gap:7px 16px;min-width:168px;
+ color:#a5eadf;background:#061328dc;border:1px solid #dcf5ff2e;border-radius:15px;
+ font:600 12px/1.3 -apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;
+ white-space:nowrap;font-variant-numeric:tabular-nums;padding:10px 15px;
+}
+#spaceDeck #watchMeter b{font:inherit;font-size:15px;text-align:right;color:#f8fcff}
+#spaceDeck #watchMeter.pulse span{color:#8df7eb;text-shadow:0 0 8px #65ffdf78}
+#spaceDeck #watchMeter i:not([hidden]){
+ grid-column:1/-1;height:7px;position:relative;
+ background:linear-gradient(#eff7ffb5,#eff7ffb5) center/1px 100% no-repeat,
+  repeating-linear-gradient(90deg,#c2d0df88 0 1px,transparent 1px 10%) center/100% 4px no-repeat,
+  linear-gradient(#b0c8e03d,#b0c8e03d) center/100% 1px no-repeat
+}
+#spaceDeck #watchMeter i:after{content:"";position:absolute;background:#9ff2d7;width:4px;height:9px;top:-1px;border-radius:3px;left:calc(var(--needle) - 2px);box-shadow:0 0 7px #76ffd1ab}
 #spaceDeck #watchInfo{
  position:absolute;bottom:max(var(--down),6%);left:max(var(--pl),4%);display:grid;justify-items:start;
  gap:8px;text-shadow:0 2px 16px #050b16c9;
@@ -256,7 +273,7 @@ body>dialog[open]:has(#spaceDeck){
 #spaceDeck #watchPlay:before{content:'';border-block:6px solid transparent;border-left:9px solid currentColor}
 #spaceDeck #watchMenu button:active{transform:scale(.975)}
 @media(max-width:760px) and (orientation:portrait){
- #spaceDeck .lunarWatch #watchMenu{background:linear-gradient(0deg,#040a16ba,transparent 17%)}
+ #spaceDeck .lunarWatch #watchMenu{background:linear-gradient(180deg,#040d20c4,#06162b91 17%,transparent 33%),linear-gradient(0deg,#040a16ba,transparent 17%)}
  #spaceDeck #watchInfo{
   top:max(76px,calc(var(--up) + 13%));left:0;right:0;bottom:max(var(--down),4%);
   display:flex;align-items:center;flex-direction:column;text-align:center
@@ -310,6 +327,8 @@ body>dialog[open]:has(#spaceDeck){
 #spaceDeck #flightStage .sfsReadout strong{color:#96efd4}
 #spaceDeck #flightStage .sfsReadout b{font-weight:720;color:#fff}
 #spaceDeck .sfsReadout .flightClock{display:block;font-size:11px;letter-spacing:.025em}
+#spaceDeck .flightClock .rcsLevel{display:inline-block;margin-inline-start:7px;letter-spacing:0;color:#bcd1ec;font-variant-numeric:tabular-nums}
+#spaceDeck .flightClock .rcsLevel.firing{color:#8afaff;text-shadow:0 0 7px #70cffe94}
 #spaceDeck #flightStage #sfsHudBL{bottom:var(--down);left:var(--pl);max-width:calc(50% - 167px);gap:8px}
 #spaceDeck #flightStage #sfsHudRight{right:var(--pr);bottom:var(--down)}
 #spaceDeck #flightStage #sfsHudBC{bottom:var(--down)}
