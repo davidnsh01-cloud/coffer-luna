@@ -10,7 +10,7 @@ const fps=48
 const width=preview?405:720,height=preview?720:1280
 const story=[
  ['assembly',264],['tower',156],['climb',420],['turn',120],['shroud',128],['pair',128],
- ['orbit',96],['moon',124],['capture',1404],['bells',340],['lander',448],['gear',90],['surface',214],['home',112]
+ ['orbit',96],['moon',124],['capture',1404],['bells',340],['lander',448],['gear',90],['surface',384],['home',112]
 ]
 fs.mkdirSync(out)
 console.log(out)
@@ -131,7 +131,7 @@ run(async({page,init})=>{
    const m=testFlightTown.mission
    const axis=m?Space.thrustAxis(m):null
    const state=m?[m.time,m.phase,m.body,m.stageIdx,m.height,m.speed,m.burn,Math.atan2(axis[1],axis[0]),m.fairingOpen,m.debris.length,m.legsOpen,m.impactSpeed??null,
-    (m.x*m.vx+m.y*m.vy+(m.z||0)*(m.vz||0))/Math.hypot(m.x,m.y,m.z||0),m.time+(m.bank||0),m.gimbal||0,Math.atan2(m.y,m.x),m.milestones.brakeEnd||0,m.milestones.landerSeparation||0,m.rcs.kg,m.rcs.flash[2],m.wz,m.rcs.heading]:[vabCfg.bp.length]
+    (m.x*m.vx+m.y*m.vy+(m.z||0)*(m.vz||0))/Math.hypot(m.x,m.y,m.z||0),m.time+(m.bank||0),m.gimbal||0,Math.atan2(m.y,m.x),m.milestones.brakeEnd||0,m.milestones.landerSeparation||0,m.rcs.kg,m.rcs.flash[2],m.wz,m.rcs.heading,Space.instruments(m).stroke,m.gear?.elapsed||0,m.gear?.touching||0]:[vabCfg.bp.length]
    if(state.some(v=>typeof v==='number'&&!Number.isFinite(v)))throw Error('Invalid telemetry')
    const data=canvas.toDataURL('image/jpeg',.965).split(',')[1]
    return {data,state,w:canvas.width,h:canvas.height}
@@ -139,7 +139,8 @@ run(async({page,init})=>{
  },fps)
  const frames=[]
  let start=0
- for(const [id,total] of story){
+ for(const shot of story){
+  const [id,total]=shot
   console.log(id,start)
   for(let n=0;n<total;n++){
    const number=start+n
@@ -151,8 +152,11 @@ run(async({page,init})=>{
    assert.ok(v.data?.length>2200,'Blank frame '+number)
    frames.push({number,id,state:v.state})
    fs.writeFileSync(path.join(out,name(number)),Buffer.from(v.data,'base64'))
+   // Keep the entire physical settling interval. The first stationary
+   // sample makes the cut to the auger, without a held still frame.
+   if(id==='surface'&&v.state[1]==='landed'){shot[1]=n+1;break}
   }
-  start+=total
+  start+=shot[1]
   fs.writeFileSync(path.join(out,'lunar.json'),JSON.stringify({fps,width,height,preview,story,frames}))
  }
  const arrival=await page.evaluate(()=>{
@@ -172,6 +176,7 @@ run(async({page,init})=>{
    if(v[16]&&v[13]-v[16]<8)assert.ok(!v[6],'Exhaust at separation')
    approach=v
   }
+  if(f.id==='surface'&&f.state[23]>0)assert.ok(!f.state[6],'Powered on the surface')
   if(!['tower','climb'].includes(f.id))continue
   const v=f.state
   assert.ok(v[12]>0,'No ascent at '+f.number)

@@ -59,12 +59,14 @@ src/ + economy.js + selene.svg
 | Звуки города и природы | [audio.js](src/audio.js), [acoustics.js](src/acoustics.js), [звуковые материалы](STREET-ASSETS.md) |
 | Положение светил и затмения | [solar.js](src/solar.js), [skywatch.js](src/skywatch.js), [streetSky.js](src/streetSky.js) |
 | Межгородские заказы, сроки и остатки | [economy.js](economy.js), [orbit.js](src/orbit.js), [template.html](src/template.html) |
-| Космодром, полёт и Луна | [launchGround.js](src/launchGround.js), [space.js](src/space.js), [flight.js](src/flight.js), [flight3d.js](src/flight3d.js), [colony.js](src/colony.js) |
+| Космодром, полёт и Луна | [launchGround.js](src/launchGround.js), [space.js](src/space.js), [flight.js](src/flight.js), [flight3d.js](src/flight3d.js), [lunarSurface.js](src/lunarSurface.js), [colony.js](src/colony.js) |
 | Детали и стыки, симметрия, порядок сборки и прогноз | [space.js](src/space.js), [assembly.js](src/assembly.js) |
 | Ангар и геометрия корабля | [workshop.js](src/workshop.js), [workshop.css](src/workshop.css), [hangar.js](src/hangar.js), [rocketArt.js](src/rocketArt.js) |
 | Запись старта и лунной экспедиции | [reelTake.cjs](reelTake.cjs), [lunarTake.cjs](lunarTake.cjs), [lunarMix.py](lunarMix.py), [порядок съёмки](REELS.md) |
 | Проверка поворота корпуса, сопел и RCS | [attitudeQA.cjs](attitudeQA.cjs), [lunarGuidanceQA.cjs](lunarGuidanceQA.cjs), [vectorViewQA.cjs](vectorViewQA.cjs) |
 | Проверка старта, горизонта и подлёта | [portViewQA.cjs](portViewQA.cjs), [ascentQA.cjs](ascentQA.cjs), [cityAscentQA.cjs](cityAscentQA.cjs), [approachQA.cjs](approachQA.cjs) |
+| Свободное падение, контакт с грунтом, отдельные амортизаторы и камера | [flightDynamicsQA.cjs](flightDynamicsQA.cjs), [suspensionQA.cjs](suspensionQA.cjs), [landingQA.cjs](landingQA.cjs) |
+| Перелёт на Охрию, возврат и прогноз | [planetFlightQA.cjs](planetFlightQA.cjs), [planetViewQA.cjs](planetViewQA.cjs), [workshopQA.cjs](workshopQA.cjs) |
 
 ## Почему в корне столько скриптов
 

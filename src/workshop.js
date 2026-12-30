@@ -225,6 +225,7 @@ function openWorkshop({deck,editor,t,m,phase,site,sandbox,cmd}){
   dlg.close()
  }
  function lesson(scheme=sandbox?3:1){
+  launchTarget=E.rocketPresets[scheme].target
   guided={groups:A.steps(scheme),step:1,scheme}
   loadBlueprint(A.fresh(),{reset:true,keepLesson:true})
  }
@@ -278,12 +279,15 @@ function openWorkshop({deck,editor,t,m,phase,site,sandbox,cmd}){
  function dashboard(){
   clearTimeout(checkTimer)
   const d=curDesign,stage=d.stages[0],target=launchTarget==='moon'?Space.MOON:Space.MARS
+  if(launchTarget==='mars'&&typeof LunarSurface!=='undefined')LunarSurface.ochria.warm(handheld)
   const upper=d.stages.at(-1),lander=upper.thrust/(Math.max(.01,upper.m0)*target.mu/target.r**2)
   const preset=match(bp),title=preset?.name.split(' · ')[0].replace('Стандарт ','')||'Мой проект'
   report=d.errors[0]||(!sandbox&&t.cash<d.cost?'Не хватает '+(d.cost-t.cash)+' ◈':'')
   const ready=!report
   const hints=[...d.warnings]
-  if(launchTarget==='mars')hints.unshift('Охрия · экспериментальный маршрут. Автопилот может пройти мимо цели.')
+  if(launchTarget==='mars')hints.unshift(preset?.target==='mars'?
+   'Охрия · старт из опорной орбиты. Автопилот дождётся окна перелёта.':
+   'Охрия · выбери «Дальний рейс» или проверь свой проект в прогнозе.')
   if(d.valid&&lander<=1)hints.push('Не хватит тяги для торможения у цели')
   if(d.valid&&d.totalDv<(launchTarget==='moon'?5500:8100))hints.push('Малый запас скорости для пути туда и обратно')
   const extra=report||hints[0]
@@ -446,7 +450,7 @@ function openWorkshop({deck,editor,t,m,phase,site,sandbox,cmd}){
   head('Проекты')
   for(const pr of E.rocketPresets){
    const d=E.design(pr.cfg)
-   add(pr.name,num(d.shape.height)+' м · '+d.cost+' ◈',()=>loadBlueprint(pr.cfg.bp,{reset:true}),same(pr.cfg.bp,bp)?'on':'')
+   add(pr.name,num(d.shape.height)+' м · '+d.cost+' ◈',()=>{launchTarget=pr.target;loadBlueprint(pr.cfg.bp,{reset:true})},same(pr.cfg.bp,bp)?'on':'')
   }
   if(sandbox){
    head('Тренировки')
@@ -454,6 +458,10 @@ function openWorkshop({deck,editor,t,m,phase,site,sandbox,cmd}){
     testFlightTown.craft=E.normalizeConfig(vabCfg)
     openFlightReplay('approach')
    }).id='bayApproach'
+   add('Касание Луны','Рассвет · камера опор',()=>{
+    testFlightTown.craft=E.normalizeConfig(vabCfg)
+    openFlightReplay('landing')
+   }).id='bayLanding'
    add('Старт из города','Рассвет · до 300 км',()=>{
     testFlightTown.craft=E.normalizeConfig(vabCfg)
     openFlightReplay('launch')
@@ -463,6 +471,10 @@ function openWorkshop({deck,editor,t,m,phase,site,sandbox,cmd}){
      if(!curDesign.valid)return flash('Сначала заверши сборку')
      const sm=Space.createMission(vabCfg,false)
      Object.assign(sm,{homeId:id,body:body.id,target:body.id,sub:'descent',y:body.r+450,vy:-8,height:450,speed:8,legsOpen:sm.hasLegs,throttleSet:.35,path:[[0,body.r+450]]})
+     if(body.id==='moon'){
+      sm.vx=-body.omega*sm.y;sm.wz=body.omega
+     }
+     sm.deployment=sm.legsOpen?1:0
      sm.milestones.liftoff=true
      Space.jettison(sm)
      while(sm.stageIdx<sm.stages.length-1)Space.stageRocket(sm)
@@ -754,17 +766,27 @@ function openWorkshop({deck,editor,t,m,phase,site,sandbox,cmd}){
 // A short, playable excerpt for a phone. Start a real sandbox flight,
 // advance it off screen in small slices, and retain one in-memory checkpoint.
 // No recorded transforms, URL-supplied save data or edits to a city.
+function landingRate(m){
+ const h=m.height
+ if(m.gear?.touched)return .25+.75*smooth(.65,1.53,m.gear.elapsed)
+ return .25+.75*smooth(.24,1.87,h)+2*smooth(6,42,h)+4*smooth(140,1370,h)
+}
 function openFlightReplay(kind){
- const launch=kind==='launch',heading=launch?'Старт из города':'Подлёт к Лунаре'
+ const launch=kind==='launch',landing=kind==='landing'
+ const heading=launch?'Старт из города':landing?'Касание Луны':'Подлёт к Лунаре'
  if(typeof Flight3D==='undefined'||Space.flightLive(testFlightTown.mission))return spaceProgram(true)
  flightPage?.disposeVab?.()
  cleanFlight=true;reelPace=false
  const preview=flightPage={id:-1,phase:kind,sandbox:true}
+ const prepared=LunarSurface.warm(handheld)
+ let terrainReady=false
+ prepared.then(()=>{terrainReady=true})
  box(heading,'<div id=spaceDeck><div id=flightStage class=lunarWatch>'+
   '<canvas id=flight3dCanvas aria-label="'+heading+'"></canvas>'+
   '<div id=watchMeter hidden><span></span><b></b><i></i></div>'+
   '<div id=watchMenu><button type=button id=watchBack>'+shotIcon('back')+'Ангар</button>'+
-  '<button type=button id=watchChange>'+(launch?'У Луны':'Старт из города')+' '+shotIcon('next')+'</button>'+
+  '<div id=watchSwitch><button type=button id=watchLanding>'+(landing?'Подлёт':'Посадка')+'</button>'+
+  '<button type=button id=watchChange>'+(launch?'Подлёт':'Старт')+' '+shotIcon('next')+'</button></div>'+
   '<div id=watchInfo><div id=watchLine>РАССВЕТ</div>'+
   '<h2 id=watchTitle>Рассчитываем перелёт</h2>'+
   '<div id=watchActions hidden><button type=button id=watchPlay></button>'+
@@ -786,8 +808,9 @@ function openFlightReplay(kind){
   const m=town.mission
   line.textContent=(launch?nameOf(m.homeId):'Рассвет')+'  /  '+fmtAlt(m.height).replace('.',',')
   const done=next==='end',paused=next==='paused'
-  title.textContent=done?(launch?'Выше 300 км':'Ступень отделена'):paused?'Полёт на паузе':heading
-  play.textContent=done?'Повторить':paused?'Продолжить':launch?'Смотреть старт':'Смотреть · 17 с'
+  if(landing&&done)line.textContent='КАСАНИЕ  /  '+m.impactSpeed.toFixed(2).replace('.',',')+' м/с  ·  '+Math.round(m.gear.peak*100)+' см'
+  title.textContent=done?(launch?'Выше 300 км':landing?'На поверхности':'Ступень отделена'):paused?'Полёт на паузе':heading
+  play.textContent=done?'Повторить':paused?'Продолжить':launch?'Смотреть старт':landing?'Смотреть посадку':'Смотреть · 17 с'
   actions.hidden=false
  }
  function reset(){
@@ -795,6 +818,7 @@ function openFlightReplay(kind){
   town.mission.cfg=cfg
   manualCamera=false
   Flight3D.resetCamera()
+  if(landing)Flight3D.gearView(true)
   dirty=true
  }
  function toggle(){
@@ -810,6 +834,9 @@ function openFlightReplay(kind){
   state='error';menu.hidden=false;actions.hidden=true
   title.textContent='Не удалось открыть полёт'
   line.textContent='Попробуй запуск из ангара'
+ }
+ $('#watchLanding').onclick=()=>{
+  stop();Flight3D.dispose();openFlightReplay(landing?'approach':'landing')
  }
  $('#watchChange').onclick=()=>{
   stop();Flight3D.dispose();openFlightReplay(launch?'approach':'launch')
@@ -845,12 +872,14 @@ function openFlightReplay(kind){
     Flight3D.resetCamera()
     view('ready')
    }else do{
+    if(!terrainReady)return
     if(trial.next())return failure()
     const {m}=trial
-    if(m.body==='moon'&&m.sub==='descent'&&m.stageIdx===2&&m.speed<=18&&m.burn){
+    if(m.body==='moon'&&m.sub==='descent'&&(landing?m.stageIdx===3&&m.height<8200:m.stageIdx===2&&m.speed<=18&&m.burn)){
      m.homeId=id;started=m.time
      checkpoint=JSON.stringify(m)
      Flight3D.resetCamera()
+     if(landing)Flight3D.gearView(true)
      view('ready');break
     }
    }while(performance.now()<until)
@@ -860,18 +889,39 @@ function openFlightReplay(kind){
   if(state==='playing'&&document.hidden)view('paused')
   if(state==='playing'){
    if(launch)advanceRehearsal(session,m,dt,true)
-   else Space.runFlights(session,dt)
+   else if(landing){
+    // Change playback speed only. The same fixed steps and pad forces
+    // as in a piloted launch run from the checkpoint to a full stop.
+    for(let left=dt;left>1e-8&&m.phase==='out';){
+     const step=Math.min(1/60,left)
+     Space.runFlights(session,step*landingRate(m))
+     left-=step
+    }
+   }else Space.runFlights(session,dt)
    const elapsed=m.time-started
-   if(!launch&&!manualCamera){
+   if(!launch&&!landing&&!manualCamera){
     const close=elapsed>1.08&&elapsed<8.43
     if(Flight3D.engineView()!==close)Flight3D.engineView(close)
    }
    if(typeof FlightAudio!=='undefined')FlightAudio.update(m,m.height,m.speed,Space.bodyOf(m.body))
    dirty=true
-   if(launch?m.height>=300000:m.milestones.landerSeparation&&m.time-m.milestones.landerSeparation>7.95)view('end')
-   else if(m.phase!=='out'||elapsed>(launch?1400:26))return failure()
+   if(landing?m.phase==='landed':launch?m.height>=300000:m.milestones.landerSeparation&&m.time-m.milestones.landerSeparation>7.95)view('end')
+   else if(m.phase!=='out'||elapsed>(launch?1400:landing?230:26))return failure()
   }
-  if(!meter.hidden||state==='end'){
+  if(landing&&(!meter.hidden||state==='end')){
+   const {stroke,load}=Space.instruments(m)
+   const rate=landingRate(m)
+   const fixed=(v,d=1)=>v.toFixed(d).replace('.',',')
+   const vr=(m.x*m.vx+m.y*m.vy+m.z*m.vz)/Math.hypot(m.x,m.y,m.z)
+   const gear=m.gear
+   const rateName=rate===.25?'¼×':(Number.isInteger(rate)?rate:fixed(rate,rate<1?2:1))+'×'
+   label.textContent=gear?'Опоры '+gear.touching+'/'+gear.pads.length+' · '+rateName:
+    (m.height>10?fmtAlt(m.height).replace('.',','):fixed(m.height)+' м')+' · '+rateName
+   value.textContent=gear?fixed(stroke*100)+' см · '+fixed(load,2)+' g':
+    (vr<0?'↓ ':'↑ ')+fixed(Math.abs(vr),Math.abs(vr)>40?0:1)+' м/с'
+   dial.hidden=!gear;meter.classList.toggle('pulse',!!gear?.touching)
+   dial.style.setProperty('--needle',Math.min(100,stroke/Space.LEG_STROKE*100)+'%')
+  }else if(!meter.hidden||state==='end'){
    const close=Flight3D.engineView(),r=m.rcs
    const speed=(m.x*m.vx+m.y*m.vy)/(Math.hypot(m.x,m.y)||1)
    const degrees=(close?m.gimbal:m.wz)*180/Math.PI

@@ -245,7 +245,11 @@ body>dialog[open]:has(#spaceDeck){
  padding:10px 17px;font:650 14px/1.15 -apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;color:#eff6ff;white-space:nowrap;touch-action:manipulation;
 }
 #spaceDeck #watchBack{position:absolute;top:var(--up);left:var(--pl);padding-inline:14px}
-#spaceDeck #watchChange{position:absolute;top:var(--up);right:var(--pr)}
+#spaceDeck #watchSwitch{position:absolute;top:var(--up);right:var(--pr);display:flex;gap:6px}
+@media(max-width:418px){
+ #spaceDeck #watchMenu :is(#watchChange,#watchLanding,#watchBack){padding-inline:10px;font-size:13px;gap:4px}
+}
+@media(max-width:338px){#spaceDeck #watchMenu :is(#watchChange,#watchBack) svg{display:none}}
 #spaceDeck #watchMeter:not([hidden]){
  pointer-events:none;position:absolute;bottom:max(var(--down),5%);left:50%;transform:translateX(-50%);
  display:grid;grid-template-columns:auto 1fr;align-items:center;gap:7px 16px;min-width:168px;
@@ -275,7 +279,7 @@ body>dialog[open]:has(#spaceDeck){
 @media(max-width:760px) and (orientation:portrait){
  #spaceDeck .lunarWatch #watchMenu{background:linear-gradient(180deg,#040d20c4,#06162b91 17%,transparent 33%),linear-gradient(0deg,#040a16ba,transparent 17%)}
  #spaceDeck #watchInfo{
-  top:max(76px,calc(var(--up) + 13%));left:0;right:0;bottom:max(var(--down),4%);
+  top:max(68px,calc(var(--up) + 10%));left:0;right:0;bottom:max(var(--down),4%);
   display:flex;align-items:center;flex-direction:column;text-align:center
  }
  #spaceDeck #watchActions{margin-top:auto}
@@ -315,6 +319,14 @@ body>dialog[open]:has(#spaceDeck){
 #spaceDeck #flightStage .pillBtn.danger{color:#ffb5a4}
 #spaceDeck #flightStage #warpLbl{font-variant-numeric:tabular-nums;min-width:42px}
 #spaceDeck #flightStage #warpLbl:disabled{opacity:.84;color:#b7f2df}
+#spaceDeck .flightCameras{justify-content:flex-end;gap:5px}
+#spaceDeck .flightCameras:not(:has(button:not([hidden]))){display:none}
+#spaceDeck .sfsReadout .flightLoad{display:block;font-size:.94em;color:#c9daee;font-variant-numeric:tabular-nums}
+#spaceDeck .sfsReadout .flightLoad.coast{color:#95f1db}
+#spaceDeck #flightStage #flightPads{pointer-events:auto;display:inline-flex;align-items:center;justify-content:center;gap:5px}
+#spaceDeck #flightStage .flightCameras{max-width:100%;flex-wrap:wrap}
+@media(max-width:366px){#spaceDeck #flightStage #flightPads{font-size:0;gap:0;width:40px}}
+#spaceDeck #flightStage #flightPads[hidden]{display:none}
 #spaceDeck #flightStage #flightNozzles{pointer-events:auto;align-self:flex-end;min-width:74px;font-variant-numeric:tabular-nums}
 #spaceDeck #flightStage #flightNozzles[hidden]{display:none}
 @media(max-height:500px){#spaceDeck #flightStage:not(.flightAssist) #flightNozzles{display:none}}

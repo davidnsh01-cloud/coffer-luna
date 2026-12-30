@@ -38,7 +38,7 @@ const SFS_PARTS=[
  ['chute_xl','base','Парашют «Трио»',2,1,.32,0,11,{top:0,bottom:.8,isChute:true,canopy:1340},'Три купола для тяжёлого груза'],
  ['shield','base','Тепловой щит ТЗ-2',2,1,.26,0,5,{isShield:true,ablation:1},'Защита дна и отстрел служебного блока'],
  ['shield_plus','base','Щит «Базальт»',2,1,.41,0,12,{isShield:true,ablation:1.8},'Усиленная теплозащита для быстрого входа'],
- ['legs','base','Опора посадки',1,2,.25,0,3,{isLegs:true,radial:true},'Раскладная стойка для мягкой посадки'],
+ ['legs','base','Опора посадки',1,2,.25,0,3,{isLegs:true,radial:true},'Телескопическая опора с амортизатором · ход 39 см'],
  ['drill_s','base','Бур «Геолог-6»',2,1,.4,0,18,{capacity:6,isDrill:true},'Грузовой отсек на 6 ед. руды'],
  ['drill_l','base','Бур «Титан-20»',2,2,1.2,0,80,{capacity:20,isDrill:true},'Добыча до 20 ед. за экспедицию'],
 
@@ -90,7 +90,7 @@ const labelPort=n=>(n*CELL_M).toFixed(2).replace('.',',')+' м'
 
 // Presets use the same ports and bounding boxes as a hand-built stack.
 // Rows count downwards from the top of the capsule, including the skirt.
-function series(name,stack,side=[]){
+function series(name,stack,side=[],target='moon'){
  let bp=[],y=-1
  for(const id of stack.split(' ')){
   const d=PART_BY_ID[id],x=-d.w/2
@@ -105,7 +105,7 @@ function series(name,stack,side=[]){
    }
   }
  }
- return {name,cfg:{bp}}
+ return {name,cfg:{bp},target}
 }
 const landing=id=>[id,[['legs',-2]]]
 const vanes=(id,count=4,axis=0)=>[id,[['fin',-2]],count,axis]
@@ -119,7 +119,7 @@ const PRESETS=[
  series('«Рассвет» · ускорители','chute_xl pod shield_plus drill_s t_md e_lander fairing_stage t_xl e_4v sep_4 ad_46 t_6l e_6s',
   [landing('t_md'),['t_6l',[['sep_r',-5],['srb_l',-9,1]],2],['t_6l',[['fin_delta',-3]],2,2]]),
  series('Дальний рейс «Охрия»','chute_xl pod shield_plus fairing drill_s t_lg e_orb sep_2 ad_24 t_hd e_4v sep_4 ad_46 t_6l e_6s',
-  [landing('t_lg'),['t_6l',[['sep_r',-6],['cone',-7,1],['t_sm',-6,1],['t_lg',-4,1],['e_main',0,1]]]]),
+  [landing('t_lg'),['t_6l',[['sep_r',-6],['cone',-7,1],['t_sm',-6,1],['t_lg',-4,1],['e_main',0,1]]]],'mars'),
  series('«Полюс» · лунный экспресс','chute_xl pod shield_plus fairing drill_s t_md e_lander sep_2 ad_23 t_3l e_3v sep_3 ad_34 t_atlas e_4s',
   [landing('t_md'),['t_atlas',[['sep_r',-5],['srb_l',-9,1]],2],['t_atlas',[['fin_delta',-3]],2,2]])
 ]
@@ -384,7 +384,7 @@ if(x.def.isLegs)hasLegs=true
 if(x.def.capacity)capacity+=x.def.capacity}
 if(!hasChute)warnings.push('Для возвращения нужен парашют')
 if(!shield)warnings.push('Без щита капсула вернётся с тяжёлым разгонным блоком')
-if(!hasLegs)warnings.push('Нет опор посадки — предел на Луне 8 м/с')
+if(!hasLegs)warnings.push('Нет опор — у сопла почти нет запаса хода')
 if(!capacity)warnings.push('Нет бура — нельзя добывать руду')
 
 let layers=[]
@@ -487,8 +487,94 @@ let r=p/denom;if(r>maxR)continue
 let ang=argP+nu;pts.push([r*Math.cos(ang),r*Math.sin(ang),r<=bodyR])}
 return pts}
 
+// Accelerations are in non-rotating axes, relative to the centre of the
+// selected body. The SOI is a change of origin, never an engine impulse.
+// In the Earth-Moon pair use BOTH fields even during approach and escape.
+// Subtract the acceleration of the prescribed circular lunar ephemeris
+// when changing origin. The Moon is a test body on its published orbit.
+function pointField(mu,x,y,z){
+ const d2=Math.max(1,x*x+y*y+z*z),f=-mu/(d2*Math.sqrt(d2))
+ return [x*f,y*f,z*f]
+}
+function ramp(lo,hi,x){
+ const u=clamp((x-lo)/(hi-lo),0,1)
+ return u*u*(3-2*u)
+}
+function gravityAt(b,x,y,z,t){
+ const a=pointField(b.mu,x,y,z)
+ if(b===MOON){
+  const u=lunarBody(t),p=pointField(EARTH.mu,x+u.x,y+u.y,z)
+  const w2=MOON.omega**2
+  a[0]+=p[0]+u.x*w2;a[1]+=p[1]+u.y*w2;a[2]+=p[2]
+ }else if(b===SUN){
+  // Limit perturbations to each planet's neighbourhood: the miniature
+  // system uses independent Kepler orbits, not a self-gravitating N-body.
+  const r=Math.hypot(x,y,z)
+  for(const planet of PLANETS){
+   if(Math.abs(r-planet.orbitR)>planet.soi*1.48)continue
+   const u=planetPos(planet.id,t),dx=x-u.x,dy=y-u.y
+   const f=1-ramp(1.04,1.48,Math.hypot(dx,dy,z)/planet.soi)
+   if(!f)continue
+   const p=pointField(planet.mu,dx,dy,z)
+   for(let i=0;i<3;i++)a[i]+=p[i]*f
+  }
+ }else{
+  const solar=ramp(.66,.98,Math.hypot(x,y,z)/b.soi)
+  if(b===EARTH&&solar<1){
+   const u=lunarBody(t),p=pointField(MOON.mu,x-u.x,y-u.y,z)
+   for(let i=0;i<3;i++)a[i]+=p[i]*(1-solar)
+  }
+  if(solar){
+   const u=planetPos(b.id,t),p=pointField(SUN.mu,x+u.x,y+u.y,z)
+   const w2=b.omega**2
+   a[0]+=solar*(p[0]+u.x*w2);a[1]+=solar*(p[1]+u.y*w2);a[2]+=solar*p[2]
+  }
+ }
+ return a
+}
+
+// One 3D RK4 path for spacecraft, encounter prediction and spent stages.
+// Sample external bodies at the instant of each substep, including k2/k3.
+function advanceOrbit(m,dt,accel){
+ const mz=m.z||0,mvz=m.vz||0
+ let [ax1,ay1,az1]=accel(m.x,m.y,mz,m.vx,m.vy,mvz,0)
+ let x2=m.x+m.vx*dt/2,y2=m.y+m.vy*dt/2,z2=mz+mvz*dt/2,vx2=m.vx+ax1*dt/2,vy2=m.vy+ay1*dt/2,vz2=mvz+az1*dt/2
+ let [ax2,ay2,az2]=accel(x2,y2,z2,vx2,vy2,vz2,dt/2)
+ let x3=m.x+vx2*dt/2,y3=m.y+vy2*dt/2,z3=mz+vz2*dt/2,vx3=m.vx+ax2*dt/2,vy3=m.vy+ay2*dt/2,vz3=mvz+az2*dt/2
+ let [ax3,ay3,az3]=accel(x3,y3,z3,vx3,vy3,vz3,dt/2)
+ let x4=m.x+vx3*dt,y4=m.y+vy3*dt,z4=mz+vz3*dt,vx4=m.vx+ax3*dt,vy4=m.vy+ay3*dt,vz4=mvz+az3*dt
+ let [ax4,ay4,az4]=accel(x4,y4,z4,vx4,vy4,vz4,dt)
+ m.x+=dt/6*(m.vx+2*vx2+2*vx3+vx4);m.y+=dt/6*(m.vy+2*vy2+2*vy3+vy4);m.z=mz+dt/6*(mvz+2*vz2+2*vz3+vz4)
+ m.vx+=dt/6*(ax1+2*ax2+2*ax3+ax4);m.vy+=dt/6*(ay1+2*ay2+2*ay3+ay4);m.vz=mvz+dt/6*(az1+2*az2+2*az3+az4)
+}
+function predictTransfer(m,tb){
+ const b=bodyOf(m.body),o=orbitInfo(m.x,m.y,m.vx,m.vy,b.mu,b.r,m.z||0,m.vz||0)
+ if(tb===MOON&&o.ap<1100000&&o.e<1)return {hit:false,dist:Infinity}
+ const limit=tb===MOON?12000:120000,interval=tb===MOON?18:90
+ const end=m.time+Math.min(o.period*.85,limit)
+ const p={x:m.x,y:m.y,z:m.z||0,vx:m.vx,vy:m.vy,vz:m.vz||0}
+ let best={hit:false,dist:Infinity},t=m.time
+ const accel=(x,y,z,vx,vy,vz,d)=>gravityAt(b,x,y,z,t+d)
+ while(t<end){
+  const u=targetBody(tb.id,t),x=p.x-u.x,y=p.y-u.y,d=Math.hypot(x,y,p.z)
+  if(d<best.dist){
+   best={hit:d<=tb.soi,dist:d,t,x:p.x,y:p.y,z:p.z,moonX:u.x,moonY:u.y,target:tb.id}
+   if(best.hit){
+    best.lunarOrbit=orbitInfo(x,y,p.vx-u.vx,p.vy-u.vy,tb.mu,tb.r,p.z,p.vz)
+    return best
+   }
+  }
+  if(Math.hypot(p.x,p.y,p.z)<b.r)break
+  const closing=Math.max(1,Math.hypot(p.vx-u.vx,p.vy-u.vy,p.vz))
+  const dt=clamp(.92*(d-tb.soi)/closing,.25,interval)
+  advanceOrbit(p,dt,accel);t+=dt
+ }
+ return best
+}
+
 function predictEncounter(m,targetName){
 let tgt=targetName||m.target||'moon',tb=BODY_BY_ID[tgt]||MOON
+if(m.physics&&(m.body==='earth'&&tgt==='moon'||m.body==='sun'&&tb.parent==='sun'))return predictTransfer(m,tb)
 if(m.body==='earth'&&tgt==='moon'){
 let orb=orbitInfo(m.x,m.y,m.vx,m.vy,EARTH.mu,EARTH.r)
 if(orb.ap<1100000&&orb.e<1)return {hit:false,dist:Infinity}
@@ -581,6 +667,7 @@ function rcsLayout(parts,open){
 // when control changes hands. Never inherit the autopilot's time warp.
 const WARP_STEPS=[1,5,25,100,500,2500]
 function pilot(m,cmd,sandbox=false){
+ if(m.sub==='contact'||m.gear?.lifting)return
  if(!cmd||typeof cmd!=='object')return
  const axes=['turn','pitchIn','rollIn']
  const sas=['off','hold','prograde','retrograde','radial','radial_in','normal','antinormal','moon','mars'].includes(cmd.sas)||
@@ -637,13 +724,19 @@ function fitControls(m,items){
 }
 
 function gasUsed(m){return m.rcs?.spent*.001||0}
+// Mining adds weight continuously but spends/rewards whole ore units
+// only once, at the same mission milestones as before.
+function oreMass(m){
+ const amount=m.physics&&m.phase==='drill'?(m.capacity||0)*(m.progress||0):m.cargo||0
+ return amount*.06
+}
 function massOf(m){
-let mass=m.payloadDry+(m.cargo||0)*.06-gasUsed(m)
+let mass=m.payloadDry+oreMass(m)-gasUsed(m)
 for(let i=m.stageIdx;i<m.stages.length;i++)mass+=m.stages[i].dry+m.stages[i].fuel
 return mass}
 
 function dvRemaining(m){
-let upper=m.payloadDry+(m.cargo||0)*.06-gasUsed(m),dv=0
+let upper=m.payloadDry+oreMass(m)-gasUsed(m),dv=0
 for(let i=m.stages.length-1;i>=m.stageIdx;i--){
 let st=m.stages[i],m0=upper+st.dry+st.fuel,mf=upper+st.dry
 if(st.fuel>1e-5)dv+=st.isp*G0*Math.log(m0/mf)
@@ -672,7 +765,19 @@ minY=Math.min(minY,p[2]);maxY=Math.max(maxY,p[2]+def.h)
 minZ=Math.min(minZ,gz);maxZ=Math.max(maxZ,gz+def.w)
 if(p[0]==='cone'||p[0]==='pod'||p[0]==='chute')hasNose=true
 if((def.thrust||0)>0&&isAct){engYSum+=(p[2]+def.h)*CELL_M;engCnt++}}
-if((m.cargo||0)>0){let cm=m.cargo*.06;massSum+=cm}
+let cargo
+const cm=oreMass(m)
+if(cm>0){
+ massSum+=cm
+ if(m.physics){
+  const item=items.find(([p])=>PART_BY_ID[p[0]].isDrill)||items.find(([p])=>PART_BY_ID[p[0]].crew)
+  if(item){
+   const {gx,gy,gz,def}=pack(item[0])
+   cargo={mass:cm,x:(gx+def.w*.5)*CELL_M,y:(gy+def.h*.5)*CELL_M,z:(gz+def.w*.5)*CELL_M}
+   mx+=cm*cargo.x;my+=cm*cargo.y;mz+=cm*cargo.z
+  }
+ }
+}
 let comX=massSum>0?mx/massSum:0,comY=massSum>0?my/massSum:0,comZ=massSum>0?mz/massSum:0,I=0
 for(let [p,frac] of items){
 let def=PART_BY_ID[p[0]];if(!def)continue
@@ -681,7 +786,12 @@ let pm=(def.dry||.2)+(def.fuel||0)*frac-(m.fairingOpen&&def.shell||0)-(def.crew?
 let dx=(p[1]+def.w*.5)*CELL_M-comX,dy=(p[2]+def.h*.5)*CELL_M-comY,dz=(gz+def.w*.5)*CELL_M-comZ
 I+=pm*(dx*dx+dy*dy+dz*dz+(pw*pw+ph*ph)/12)
 rollI+=pm*(dx*dx+dz*dz+pw*pw/8)}
+if(cargo){
+ const radial=(cargo.x-comX)**2+(cargo.z-comZ)**2
+ I+=cargo.mass*(radial+(cargo.y-comY)**2);rollI+=cargo.mass*radial
+}
 if(m.rcs)m.rollI=Math.max(.75,rollI)
+if(m.physics){m.comX=comX;m.comZ=comZ}
 let avgEngY=engCnt>0?engYSum/engCnt:(isFinite(maxY)?maxY*CELL_M:comY+3)
 let leverArm=Math.max(1.5,Math.abs(avgEngY-comY))
 let halfLen=isFinite(minY)?Math.max(1.2,(maxY-minY)*CELL_M*.5):3
@@ -738,6 +848,27 @@ function shed(m,parts,sx,sy,sz,spin,half=0){
   angle:m.angle,q:[...q],rollAxis:sz?0:2,omega:spin,age:0,puff:1,...(half?{half,cap:m.coverTop,shoulder:m.shoulder}:{fairingOpen:!!m.fairingOpen})})
  while(debris.length>12)debris.shift()
 }
+// Separation velocities are relative to the remaining vehicle. Apply
+// the equal and opposite impulse once per group, including unburned fuel.
+function separate(m,initial,pieces){
+ if(!m.physics||!pieces||initial<=m.massNow)return
+ const group=m.debris.slice(-pieces)
+ const wet=initial-m.massNow
+ let total=0,x=0,y=0,z=0
+ for(const d of group){
+  d.mass=d.parts.reduce((s,p)=>s+(PART_BY_ID[p[0]].dry||0),0)||.1
+  total+=d.mass
+  x+=(d.vx-m.vx)*d.mass;y+=(d.vy-m.vy)*d.mass;z+=(d.vz-m.vz)*d.mass
+ }
+ const ratio=wet/(total*initial)
+ for(const d of group){
+  d.mass*=wet/total
+  const size=extent(d.parts),width=Math.max(CELL_M,...d.parts.map(p=>PART_BY_ID[p[0]].w*CELL_M))
+  d.endArea=width*width*(d.half?.095:.34)
+  d.sideArea=Math.max(d.endArea,width*size.height*(d.half?.33:.71))
+ }
+ for(const o of [m,...group]){o.vx-=x*ratio;o.vy-=y*ratio;o.vz-=z*ratio}
+}
 function jettison(m){
  if(!m.hasFairing||m.fairingOpen||m.sub==='pad')return false
  let owner=null,piece
@@ -754,7 +885,9 @@ function jettison(m){
  computeInertia(m);m.massNow=massOf(m);m.dvLeft=dvRemaining(m)
  // The aft lip must move out far enough before the accelerating
  // strap-ons overtake it. Spin about each half's own midpoint.
- for(const sign of [-1,1])shed(m,[piece],sign*6.65,.75,0,sign*-.26,sign)
+ const outward=6.65+(m.physics?clamp(m.qDyn/1775,0,7):0)
+ for(const sign of [-1,1])shed(m,[piece],sign*outward,.75,0,sign*-.26,sign)
+ separate(m,m.massNow+shell,2)
  return true
 }
 function recover(m){
@@ -767,6 +900,7 @@ function recover(m){
   ;(d.crew||d.isChute||d.isShield?keep:service).push(p)
  }
  if(!keep.some(p=>PART_BY_ID[p[0]].isShield))return false
+ const initial=massOf(m)
  m.capsule=m.milestones.capsule=true;m.stageIdx=m.stages.length
  m.payloadParts=keep;m.payloadDry=keep.reduce((n,p)=>n+PART_BY_ID[p[0]].dry,0)
  m.throttle=m.actualBurn=m.burn=m.fuel=m.dvLeft=m.mainBurn=m.boostBurn=0
@@ -774,13 +908,14 @@ function recover(m){
  if(m.hasChute)m.chute=Math.max(m.chute,1)
  computeInertia(m)
  shed(m,service,.2,-3,0,.15)
+ if(service.length)separate(m,initial,1)
  return true
 }
 function stageRocket(m){
- if(m.sub==='pad')return false
+ if(m.sub==='pad'||m.sub==='contact'||m.gear?.lifting)return false
  if(m.stageIdx>=m.stages.length-1)return recover(m)
  if(!m.fairingOpen&&m.stages[m.stageIdx].parts?.some(p=>PART_BY_ID[p[0]].isFairing))jettison(m)
- const dropped=m.stages[m.stageIdx++]
+ const initial=massOf(m),dropped=m.stages[m.stageIdx++]
  if(dropped.parallel){
   const next=m.stages[m.stageIdx]
   next.fuel+=dropped.parallel.core
@@ -799,8 +934,10 @@ function stageRocket(m){
     sides[Math.abs(z)>Math.abs(x)?z<0?2:3:x<0?0:1].push(p)
    }
    for(let i=0;i<4;i++)shed(m,sides[i],[-3.6,3.6,0,0][i],-1.6,[0,0,-3.6,3.6][i],i%2?-.22:.22)
+   separate(m,initial,sides.filter(batch=>batch.length).length)
   }else{
    shed(m,dropped.parts,0,-3.2,0,(m.omega||0)+.16)
+   separate(m,initial,1)
    // Keep the interstage skirt with the spent tank, leaving the
    // engine itself free to ignite on the newly exposed upper stage.
    const collar=dropped.parts.find(p=>PART_BY_ID[p[0]]?.isSep)
@@ -819,8 +956,8 @@ function stageRocket(m){
 function createMission(raw,auto=true,target='moon'){
 let d=design(raw),tgt=target==='mars'?'mars':'moon'
 let m={
-cfg:d.cfg,target:tgt,capacity:d.capacity,model:2,
-hasShield:d.hasShield,shieldLeft:d.cfg.bp.reduce((s,p)=>s+(PART_BY_ID[p[0]].ablation||0),0),
+cfg:d.cfg,target:tgt,capacity:d.capacity,model:2,physics:3,
+deployment:0,hasShield:d.hasShield,shieldLeft:d.cfg.bp.reduce((s,p)=>s+(PART_BY_ID[p[0]].ablation||0),0),
 canopy:d.cfg.bp.reduce((s,p)=>s+(PART_BY_ID[p[0]].canopy||0),0),cabinHeat:0,
 hasFairing:d.hasFairing,coverTop:d.shape.cover?.top,shoulder:d.shape.cover?.shoulder,fairingOpen:false,
 hasChute:d.hasChute,hasLegs:d.hasLegs,payloadParts:cloneBp(d.payloadParts),
@@ -870,14 +1007,201 @@ function lunarTransfer(m){
  const roll=wrapPi(Math.atan2(y,x)-Math.atan2(m.y,m.x))
  return {range,blend,roll:roll*blend,retro:Math.atan2(moon.vy-m.vy,moon.vx-m.vx)}
 }
+// Predict the approach velocity at the inner boundary of the arrival frame.
+// Outside the SOI integrate in solar coordinates, then use the same
+// planet-relative field as the flight. Stop before atmospheric entry.
+function aimPass(m,to,dx,dy){
+ const p={x:m.x,y:m.y,z:m.z,vx:m.vx+dx,vy:m.vy+dy,vz:m.vz}
+ let t=m.time,b=SUN,best=Infinity
+ const force=(x,y,z,vx,vy,vz,d)=>gravityAt(b,x,y,z,t+d)
+ let r,v,radial,side
+ for(let j=0;j<380&&t<m.time+transferTime*1.23;j++){
+  let {x,y,vx,vy}=p
+  if(b===SUN){
+   const u=planetPos(to.id,t)
+   x-=u.x;y-=u.y;vx-=u.vx;vy-=u.vy
+   if(Math.hypot(x,y,p.z)<=to.soi){
+    b=to;p.x=x;p.y=y;p.vx=vx;p.vy=vy
+   }
+  }
+  r=Math.hypot(x,y,p.z);v=Math.hypot(vx,vy,p.vz)
+  radial=(x*vx+y*vy+p.z*p.vz)/r
+  side=(x*vy-y*vx)/r
+  if(r<to.soi*.535||r>best&&r<to.soi*5||t-m.time>transferTime*1.2)break
+  best=r
+  const dt=Math.min(155,Math.max(10,.075*r/Math.max(1,v)))
+  advanceOrbit(p,dt,force);t+=dt
+ }
+ return {v,radial,side,r}
+}
+// Minimise the correction plus the expected fuel cost of setting
+// periapsis. Only the predictor gets a trial impulse. The flight turns
+// first and integrates the actual thrust, mass flow and resulting delta-v.
+function courseCorrection(m,to){
+ const rp=to.r+(to===EARTH?7200:72000)
+ let best
+ function check(x,y){
+  const a=aimPass(m,to,x,y),dv=Math.hypot(x,y)
+  const lateral=rp*Math.sqrt(a.radial*a.radial+2*to.mu*(1/rp-1/a.r))/Math.sqrt(a.r*a.r-rp*rp)
+  const trim=Math.hypot(lateral-Math.abs(a.side),Math.max(0,190+a.radial))
+  const off=Math.max(0,a.r/to.soi-.54)
+  const score=dv+trim+off*1800+Math.max(0,a.v-1050)*.6
+  if(!best||score<best.score)best={x,y,dv,trim,score}
+ }
+ check(0,0)
+ if(best.score<225)return best
+ for(let span=80;span>=5;span*=.5){
+  const {x,y}=best
+  check(x-span,y);check(x+span,y);check(x,y-span);check(x,y+span)
+ }
+ return best
+}
+// The Earth-Mars route starts from a parking orbit. Use the phase
+// of the destination at arrival, then refine against the live state.
+const transferTime=Math.PI*Math.sqrt(((EARTH.orbitR+MARS.orbitR)*.5)**3/SUN.mu)
+function departureWindow(origin,target,time){
+ const rate=target.omega-origin.omega
+ const lead=planetPos(target.id,time).angle-planetPos(origin.id,time).angle
+ const delay=wrapPi(-Math.PI-target.omega*transferTime-lead)/rate
+ return time+(delay<0?delay+tau/Math.abs(rate):delay)
+}
+function interplanetary(m,dt,b,orb,amax){
+ const forward=m.phase==='out',from=forward?EARTH:MARS,to=forward?MARS:EARTH
+ const path=forward?(m.outward??={}):(m.inward??={})
+ const t=m.time,dir=Math.atan2(m.vy,m.vx),h=orb.r-b.r
+ if(b===from){
+  if(!forward&&m.sub==='moon_ascent'){
+   const radius=orb.r,up=from.mu/(radius*radius)-orb.vt*orb.vt/radius
+   m.warp=1
+   if(orb.pe>23400&&orb.ap<80000){
+    m.throttle=0;setSub(m,'leo')
+    return true
+   }
+   const circular=Math.sqrt(from.mu/radius),need=Math.max(0,circular+orb.vt)
+   if(orb.ap>=34000)path.arc=true
+   if(!path.arc){
+    const pitch=1.53*ramp(50,9500,h)
+    aimAngle(m,orb.posAngle-pitch,dt,.16)
+    m.throttle=1
+    return true
+   }
+   if(amax&&orb.vr<Math.max(2,need/amax*up*.58))path.inserting=true
+   const correction=path.inserting&&amax?Math.asin(clamp((up-orb.vr/12)/amax,-.28,.28)):0
+   aimAngle(m,orb.posAngle-Math.PI/2+correction,dt,.09)
+   m.throttle=path.inserting?clamp(need/2,0,1):0
+   return true
+  }
+  if(m.sub==='leo'){
+   const epoch=path.window??=departureWindow(from,to,t+135)
+   const relative=wrapPi(orb.posAngle-planetPos(from.id,t).angle)
+   // Parking orbit guidance table for the scaled system. Bearings
+   // are relative to the Sun-planet radius at ignition. Specific
+   // escape energy (J/kg) is trimmed for timing error at the burn.
+   const phi=forward?1.718:3.952
+   const gap=wrapPi(relative-phi),rate=Math.max(1e-7,Math.abs(orb.vt/orb.r-from.omega))
+   const crossing=t+gap/rate
+   const before=epoch-(forward?740:400)
+   m.throttle=0
+   if(!path.align&&(crossing<before||gap<-.25||crossing-t>360)){
+    m.warp=1200
+    return true
+   }
+   path.align=true
+   aimAngle(m,dir,dt,.012)
+   m.warp=gap/rate>12?19:1
+   if(gap<=0){
+    m.warp=1
+    path.depart=t
+    path.energy=forward?clamp(245000+205*(t-epoch),92000,540000):clamp(150000+104*(t-epoch),65000,360000)
+    setSub(m,'tli')
+   }
+   return true
+  }
+  if(m.sub==='tli'&&path.depart!=null){
+   m.warp=1;aimAngle(m,dir,dt,3)
+   const target=Math.sqrt(2*(from.mu/orb.r+path.energy)),remaining=target-orb.v
+   if(remaining>.06&&amax>0)m.throttle=clamp(remaining/(amax*dt),0,1)
+   else{
+    m.throttle=0
+    m.milestones[forward?'tli':'tei']=true
+    setSub(m,forward?'coast_moon':'coast_earth')
+    path.cut=t
+   }
+   return true
+  }
+  if(path.cut){
+   m.warp=t-path.cut>5?550:1;m.throttle=0
+   return true
+  }
+ }
+ if(b===SUN){
+  m.throttle=0;m.warp=500
+  if(!forward){
+   const burn=path.adjust??=courseCorrection(m,to)
+   if(burn.step){burn.dv=Math.max(0,burn.dv-m.gForce*G0*burn.step);burn.step=0}
+   if(burn.dv>.1&&amax){
+    const a=Math.atan2(burn.y,burn.x)
+    const gap=wrapPi(a-m.rcs.heading)
+    m.warp=Math.abs(gap)>.025?4:1
+    aimAngle(m,a,dt,.023)
+    if(Math.abs(gap)<.005){
+     m.throttle=clamp(burn.dv/(dt*amax),0,1)
+     burn.step=dt
+    }
+   }
+  }
+  return true
+ }
+ if(b===to){
+  const floor=forward?72000:7200
+  if(!path.trimmed){
+   const r=orb.r,v=orb.v,prograde=Math.sign(orb.vt||-1)
+   if((forward?h>to.soi*.52:r>to.soi*.535)&&orb.vr<-.41*v){
+    m.throttle=0;m.warp=450
+    if(forward)setSub(m,'loi')
+    return true
+   }
+   const rp=to.r+floor
+   // Fix angular momentum for capture above Mars or Earth re-entry.
+   const inward=Math.min(-190,orb.vr)
+   const lateral=r>rp*1.3?prograde*rp*Math.sqrt((inward*inward+2*to.mu*(1/rp-1/r))/(r*r-rp*rp)):orb.vt
+   const radial=inward-orb.vr,side=lateral-orb.vt
+   const angle=orb.posAngle+Math.atan2(side,radial),delta=Math.hypot(side,radial)
+   if(r>rp*1.3&&delta>.24){
+    const gap=wrapPi(angle-m.rcs.heading)
+    m.warp=Math.abs(gap)>.04?4:1
+    aimAngle(m,angle,dt,.014)
+    m.throttle=Math.abs(gap)<.01&&amax?clamp(delta/(amax*dt),0,1):0
+    return true
+   }
+   path.trimmed=true
+   if(forward){m.warp=1;setSub(m,'loi')}
+  }
+  if(!forward&&h>155000&&orb.pe>=-45000&&orb.pe<=17000){
+   aimAngle(m,dir+Math.PI,dt,.017)
+   m.throttle=0;m.warp=h>750000?250:36
+   return true
+  }
+  if(forward&&m.sub==='loi'&&orb.vr<-.5&&h>30000){
+   m.throttle=0
+   const retro=orb.posAngle-Math.sign(orb.vt||1)*Math.PI/2
+   m.warp=h>265000?200:h>110000?12:h>floor+1500?5:1
+   if(m.warp<100)aimAngle(m,retro,dt,.022)
+   return true
+  }
+ }
+ return false
+}
+
 function stepAutopilot(m,dt){
 if(!m.auto||!['out','back'].includes(m.phase))return
 let st=m.stages[m.stageIdx]
 if(st&&st.fuel<=1e-4&&m.stageIdx<m.stages.length-1){stageRocket(m);st=m.stages[m.stageIdx]}
 let tgt=m.target||'moon',b=bodyOf(m.body),tb=targetBody(tgt,m.time)
-let orb=orbitInfo(m.x,m.y,m.vx,m.vy,b.mu,b.r),h=orb.r-b.r
+let orb=orbitInfo(m.x,m.y,m.vx,m.vy,b.mu,b.r,m.z||0,m.vz||0),h=orb.r-b.r
 let radAngle=Math.atan2(m.y,m.x),proAngle=orb.v>1?Math.atan2(m.vy,m.vx):radAngle
 let mass=massOf(m),aMax=st&&st.fuel>1e-4?(st.thrust/mass):0,gSurf=b.mu/(b.r*b.r)
+if(m.physics&&m.rcs&&tgt==='mars'&&interplanetary(m,dt,b,orb,aMax))return
 if(m.phase==='out'){
 if(m.body==='earth'){
 if(m.sub==='pad'){m.spin=tau/86400;m.vx=m.y*m.spin;m.milestones.liftoff=true;setSub(m,'ascent');m.angle=radAngle;m.throttle=1;m.warp=1}
@@ -926,10 +1250,12 @@ m.warp=1;aimAngle(m,proAngle,dt,5)
 if(tgt==='mars'){
 if(orb.energy>410000){m.throttle=0;m.milestones.tli=true;setSub(m,'coast_moon');return}
 m.throttle=orb.energy>280000?.35:1;return}
-let minAp=1850000,maxAp=2480000,slowAp=2150000
+// Start predicting before the old two-body transfer would have
+// completed. Lunar gravity is already bending this trajectory.
+let minAp=m.physics?1620000:1850000,maxAp=2480000,slowAp=2150000
 if(orb.ap>minAp||orb.e>=.98){
-if(m.time-m.encT>.4){m.enc=predictEncounter(m,tgt);m.encT=m.time}
-if(m.enc?.hit&&m.enc.lunarOrbit.pe<140000){m.throttle=0;m.milestones.tli=true;setSub(m,'coast_moon');return}
+if(m.time-m.encT>(m.physics ? .09 : .4)){m.enc=predictEncounter(m,tgt);m.encT=m.time}
+if(m.enc?.hit&&m.enc.lunarOrbit.pe<(m.physics?82000:140000)){m.throttle=0;m.milestones.tli=true;setSub(m,'coast_moon');return}
 if(orb.ap>=maxAp){m.throttle=0;m.milestones.tli=true;setSub(m,'coast_moon');return}}
 m.throttle=orb.ap>slowAp?.45:1
 return}
@@ -938,7 +1264,7 @@ m.throttle=0
 const frame=lunarTransfer(m)
 const heading=frame?proAngle+frame.blend*wrapPi(frame.retro-proAngle):proAngle
 aimAngle(m,heading,dt,3)
-let moonPos=lunarBody(m.time),d=Math.hypot(m.x-moonPos.x,m.y-moonPos.y)
+let moonPos=lunarBody(m.time),d=Math.hypot(m.x-moonPos.x,m.y-moonPos.y,m.z||0)
 m.warp=tgt==='mars'?2500:(d<520000?10:d<950000?50:250)
 if(m.rcs&&m.warp===250&&h<579000){
  // Remain above 32× so this visual pacing never changes the 1.6 s
@@ -952,7 +1278,7 @@ m.throttle=0;aimAngle(m,proAngle,dt,3);m.warp=2500;return
 }else{
 if(!['loi','descent'].includes(m.sub)){m.warp=1;setSub(m,'loi')}
 let retroAngle=Math.atan2(-m.vy,-m.vx)
-const approach=m.model===2&&m.body==='moon'
+const approach=m.model===2&&(m.body==='moon'||m.physics&&m.body==='mars'&&m.target==='mars')
 if(m.sub==='loi'){
 // Rotate to retrograde before capture. Once past periapsis brake
 // along the tangent, never push an outbound craft into the ground.
@@ -960,18 +1286,18 @@ if(approach&&orb.vr>0)retroAngle=radAngle-Math.sign(orb.vt||-1)*Math.PI/2
 if(approach&&m.rcs)retroAngle=radAngle+clamp(wrapPi(retroAngle-radAngle),-1.5695,1.5695)
 aimAngle(m,retroAngle,dt,approach?.29:5)
 let maxCap=m.body==='mars'?640000:280000,peTarget=m.body==='mars'?10000:12000
-if(orb.e<.85&&orb.ap<maxCap){m.milestones.moonOrbit=true;if(m.body==='mars')m.milestones.marsOrbit=true}
+if(orb.e<.85&&orb.ap<maxCap){m.milestones[m.body==='mars'?'marsOrbit':'moonOrbit']=true}
 // A steep, bound approach can intersect the ground without ever
 // meeting the eccentricity target. Do not hover until the tanks empty.
 const radial=orb.energy<0&&orb.pe<0&&orb.ap<maxCap&&h<61000&&orb.vr<0
-if((m.milestones.moonOrbit||radial)&&orb.pe<peTarget){
+if((m.milestones[b===MARS?'marsOrbit':'moonOrbit']||radial)&&orb.pe<peTarget){
  setSub(m,'descent');m.warp=1
  if(!approach){m.throttle=0;return}
 }else{
 if(orb.vr<0&&h>60000&&orb.e>.7){m.throttle=0;m.warp=approach&&orb.vr>-3?1:h>120000?25:5}
 else{
  m.warp=1
- m.throttle=approach?(Math.cos(wrapPi(m.angle-retroAngle))>.994?1:0):m.milestones.moonOrbit&&orb.pe<25000?.35:1
+ m.throttle=approach?(Math.cos(wrapPi(m.angle-retroAngle))>.994?1:0):m.milestones[b===MARS?'marsOrbit':'moonOrbit']&&orb.pe<25000?.35:1
 }
 return}}
 if(m.sub==='descent'){
@@ -987,7 +1313,12 @@ if(approach){
  const free=b.mu/(orb.r*orb.r)-orb.vt*orb.vt/orb.r,side=Math.abs(orb.vt)
  const high=h>4000,safeFall=orb.vr>vrTarget*.96
  axCmd=Math.max(0,(vrTarget-orb.vr)*1.8+free)
- if(high&&safeFall&&side<(m.milestones.brakeEnd?2:.22)){
+ if(m.physics&&high&&orb.vr>0&&side<.85&&!m.milestones.brakeEnd){
+  // At capture the osculating periapsis can be behind us. Wait for
+  // apolune with the engine cold before trimming the last lateral drift.
+  m.throttle=0;return
+ }
+ if(high&&safeFall&&(m.physics&&m.milestones.brakeEnd!=null||side<(m.milestones.brakeEnd?2:.22))){
   // Cut off, allow the stack to settle, then release the transfer
   // stage. Keep the lander cold until it is safely clear of the skirt.
   m.throttle=0
@@ -1004,7 +1335,9 @@ if(approach){
      (!m.milestones.landerSeparation||m.time-m.milestones.landerSeparation>1.5)){
    stageRocket(m);m.milestones.landerSeparation=m.time
   }
-  const u=clamp((elapsed-1.6)/6,0,1),ease=u*u*u*(10+u*(6*u-15))
+  // The heavier interplanetary stack has more coast time to
+  // turn upright. Save control gas for the departure window.
+  const u=clamp((elapsed-1.6)/(m.physics&&b===MARS?30:6),0,1),ease=u*u*u*(10+u*(6*u-15))
   aimAngle(m,radAngle+(m.coastTilt||0)*(1-ease),dt,.48)
   if(elapsed>12&&h>20000)m.warp=10
   else if(elapsed>12&&h>7500)m.warp=5
@@ -1012,7 +1345,7 @@ if(approach){
  }
  // Ignore sub-metre drift in free fall. Turning broadside for it
  // would delay the main braking burn. Trim it with the next impulse.
- if(m.milestones.brakeEnd&&side<2){
+ if(m.milestones.brakeEnd&&(m.physics||side<2)){
   if(axCmd<.08){m.throttle=0;aimAngle(m,radAngle,dt,.32);return}
   const lean=clamp((axCmd-.12)/1.65,0,1)
   atCmd=-orb.vt*(m.rcs?Math.min(.15,axCmd*.032):Math.min(.8,axCmd*.064))*lean*lean
@@ -1026,12 +1359,23 @@ if(approach){
    axCmd=Math.max(axCmd,free*support*side/Math.hypot(side,.8))
   }
  }
+ if(m.physics&&m.body==='moon'&&h<17500&&(m.milestones.brakeEnd!=null||h<4000)){
+  // Match the velocity of the rotating landing site. Ramping the target
+  // over several km keeps the last kilometre for small corrections.
+  // In polar coordinates a_t = dv_t/dt + vr * vt/r.
+  const u=clamp((16900-h)/14000,0,1),f=u*u*(3-2*u)
+  const df=-6*u*(1-u)*orb.vr/14000,goal=MOON.omega*orb.r*f
+  const steer=MOON.omega*(orb.vr*f+orb.r*df)+orb.vr*orb.vt/orb.r
+  const correction=clamp(steer+(goal-orb.vt)*(.062+.23*ramp(0,1,f)),-axCmd*.34,axCmd*.34)
+  atCmd+=(correction-atCmd)*(1-ramp(12200,17500,h))
+ }
 }else if(h>600&&orb.vr>vrTarget*.96&&Math.abs(orb.vt)<8){axCmd=0;atCmd=-orb.vt*.9;m.throttle=0;aimAngle(m,radAngle,dt,4);return}
 let cx=ux*axCmd+tx*atCmd,cy=uy*axCmd+ty*atCmd,cMag=Math.hypot(cx,cy)
 if(cMag>.08&&aMax>0){
 const bearing=Math.atan2(cy,cx),gap=wrapPi(bearing-m.angle)
 const highSide=approach&&h>4000&&Math.abs(orb.vt)>20
 let slew=approach&&h>4000?(highSide?.046:.31):6
+if(approach&&m.physics&&m.milestones.brakeEnd!=null&&h>900)slew=.023
 // A steep arrival can need a 20° turn before reaching the tangent.
 // Ease off as the remaining angle shrinks, while the gimbal can still
 // brake. Once the horizon overtakes us, track it at the regular rate.
@@ -1174,46 +1518,94 @@ function servo(value,command,dt){
  const moved=(target-initial)*(-Math.expm1(-dt/.16))
  return initial+clamp(moved,-dt*.45,dt*.45)
 }
+// Exponential lower atmosphere with a continuous fade to vacuum. No
+// discontinuous drag impulse at the nominal upper boundary.
+function densityAt(m,b,h){
+ if(!b.atm||h>=b.atm)return 0
+ const rho=b.rho0*Math.exp(-Math.max(0,h)/b.scaleH)
+ return m.physics?rho*(1-ramp(.87,1,h/b.atm)):rho
+}
+function groundVelocity(m){
+ const spin=m.body==='moon'&&m.physics?MOON.omega:m.body==='earth'?-(m.spin||0):0
+ return [m.vx+spin*m.y,m.vy-spin*m.x,m.vz||0]
+}
+// During parallel burns some of the central propellant is budgeted in
+// the booster stage. Measure the physical tanks, including that share
+// only once, and discard the capacity of stages that have left the ship.
+function tankLevel(m,i){
+ const st=m.stages[i],pair=st.parallel,prev=i>m.stageIdx&&m.stages[i-1].parallel
+ const left=pair?pair.left:st.fuel+(prev?prev.core:0)
+ const total=pair?pair.initial:prev?prev.main:st.maxFuel
+ return {left,total,percent:total?Math.round(100*left/total):0}
+}
+function instruments(m){
+ const b=bodyOf(m.body)
+ const gravity=Math.hypot(...(m.physics?gravityAt(b,m.x,m.y,m.z||0,m.time):pointField(b.mu,m.x,m.y,m.z||0)))
+ const load=m.gForce??0,g=m.gear
+ const coast=m.sub!=='pad'&&!m.burn&&['out','back'].includes(m.phase)&&load<.0005&&!g?.touching
+ const stroke=g&&!g.bare?Math.max(...g.pads.map(p=>p.stroke)):0
+ let propellant=0,capacity=0
+ for(let i=m.stageIdx;i<m.stages.length;i++){
+  const tank=tankLevel(m,i)
+  propellant+=tank.left;capacity+=tank.total
+ }
+ const groundSpeed=Math.hypot(...groundVelocity(m))
+ const fuelPct=capacity?Math.round(100*propellant/capacity):0
+ return {gravity,load,coast,stroke,groundSpeed,fuelPct}
+}
 function integrateRK4(m,dt,padThrust,padMass){
-let b=bodyOf(m.body),st=m.stages[m.stageIdx]
-let mass=padMass??massOf(m)
-let mz=m.z||0,mvz=m.vz||0,rNow=Math.hypot(m.x,m.y,mz),hNow=Math.max(0,rNow-b.r),vNow=airSpeed(m)
-let pAtm=b.atm>0?Math.exp(-hNow/b.scaleH):0
-let thrustN=padThrust??burnChannels(m,st,dt,m.model===2||!m.auto?pAtm:0)
-let aT=thrustN/(mass*1000)
-let fwd=m.model===2?thrustAxis(m):m.auto||!m.q?[Math.cos(m.angle),Math.sin(m.angle),0]:qRot(m.q,0,1,0)
-let tx=aT*fwd[0],ty=aT*fwd[1],tz=aT*fwd[2]
-let mach=vNow/(m.body==='mars'?240:340),cdMach=1+.35*Math.exp(-Math.pow((mach-1.04)/.32,2))
-let baseArea=m.model===2?m.capsule?7.8:m.phase==='back'&&m.body==='earth'?24:m.dragRef:m.stageIdx>=m.stages.length-1?24:(m.dragRef||6)
-let canopy=m.capsule&&m.canopy?m.canopy:2600
-let dragArea=m.chute>=3?canopy:m.chute===2?(m.model===2?canopy*.32:950):baseArea*(m.auto&&m.model!==2?1:cdMach)
-function accel(px,py,pz,vx,vy,vz){
-let r2=px*px+py*py+pz*pz,r=Math.sqrt(r2),fg=-b.mu/(r2*r),ax=px*fg+tx,ay=py*fg+ty,az=pz*fg+tz
-if(b.atm>0){
-let h=r-b.r
-if(h<b.atm){
-if(m.spin&&m.body==='earth'){vx-=m.spin*py;vy+=m.spin*px}
-let rho=b.rho0*Math.exp(-Math.max(0,h)/b.scaleH),v=Math.hypot(vx,vy,vz)
-let fd=.5*rho*v*dragArea/(mass*1000)
-ax-=vx*fd;ay-=vy*fd;az-=vz*fd}}
-return [ax,ay,az]}
-let [ax1,ay1,az1]=accel(m.x,m.y,mz,m.vx,m.vy,mvz)
-let x2=m.x+m.vx*dt/2,y2=m.y+m.vy*dt/2,z2=mz+mvz*dt/2,vx2=m.vx+ax1*dt/2,vy2=m.vy+ay1*dt/2,vz2=mvz+az1*dt/2
-let [ax2,ay2,az2]=accel(x2,y2,z2,vx2,vy2,vz2)
-let x3=m.x+vx2*dt/2,y3=m.y+vy2*dt/2,z3=mz+vz2*dt/2,vx3=m.vx+ax2*dt/2,vy3=m.vy+ay2*dt/2,vz3=mvz+az2*dt/2
-let [ax3,ay3,az3]=accel(x3,y3,z3,vx3,vy3,vz3)
-let x4=m.x+vx3*dt,y4=m.y+vy3*dt,z4=mz+vz3*dt,vx4=m.vx+ax3*dt,vy4=m.vy+ay3*dt,vz4=mvz+az3*dt
-let [ax4,ay4,az4]=accel(x4,y4,z4,vx4,vy4,vz4)
-m.x+=dt/6*(m.vx+2*vx2+2*vx3+vx4);m.y+=dt/6*(m.vy+2*vy2+2*vy3+vy4);m.z=mz+dt/6*(mvz+2*vz2+2*vz3+vz4)
-m.vx+=dt/6*(ax1+2*ax2+2*ax3+ax4);m.vy+=dt/6*(ay1+2*ay2+2*ay3+ay4);m.vz=mvz+dt/6*(az1+2*az2+2*az3+az4)
-let rPost=Math.hypot(m.x,m.y,m.z),hPost=Math.max(0,rPost-b.r),vPost=airSpeed(m)
-let rhoPost=b.atm>0&&hPost<b.atm?b.rho0*Math.exp(-hPost/b.scaleH):0
-let gLoc=b.mu/(rPost*rPost)
-m.massNow=m.rcs?massOf(m):mass;m.twrNow=gLoc>0?thrustN/(mass*1000*gLoc):0
-m.qDyn=.5*rhoPost*vPost*vPost
-let fgPost=-b.mu/(rPost*rPost*rPost)
-m.gForce=Math.hypot(ax1-m.x*fgPost,ay1-m.y*fgPost,az1-(mz)*fgPost)/G0
-m.vEsc=Math.sqrt(2*b.mu/rPost)}
+ let b=bodyOf(m.body),st=m.stages[m.stageIdx]
+ const initial=padMass??massOf(m)
+ const hNow=Math.max(0,Math.hypot(m.x,m.y,m.z||0)-b.r),vNow=airSpeed(m)
+ const pAtm=b.atm>0?Math.exp(-hNow/b.scaleH):0
+ const thrustN=padThrust??burnChannels(m,st,dt,m.model===2||!m.auto?pAtm:0)
+ // Integrate thrust / mass exactly for constant mass flow over the tick.
+ // Include the propellant that actually left the tanks, even at burnout.
+ const after=m.rcs?massOf(m):initial,delta=initial-after
+ const mass=m.physics&&delta>1e-10?delta/Math.log1p(delta/after):initial
+ const aT=thrustN/(mass*1000)
+ let fwd=m.model===2?thrustAxis(m):m.auto||!m.q?[Math.cos(m.angle),Math.sin(m.angle),0]:qRot(m.q,0,1,0)
+ let tx=aT*fwd[0],ty=aT*fwd[1],tz=aT*fwd[2]
+ let mach=vNow/(m.body==='mars'?240:340),cdMach=1+.35*Math.exp(-Math.pow((mach-1.04)/.32,2))
+ let baseArea=m.model===2?m.capsule?7.8:m.phase==='back'&&m.body==='earth'?24:m.dragRef:m.stageIdx>=m.stages.length-1?24:(m.dragRef||6)
+ let canopy=m.capsule&&m.canopy?m.canopy:2600
+ let dragArea=baseArea*(m.auto&&m.model!==2?1:cdMach)
+ if(m.chute>=2){
+  if(m.physics){
+   // Riser stretch and reefing: inflate only as fast as the dynamic
+   // pressure allows. Use the same effective area in the renderer.
+   const pressure=.5*densityAt(m,b,hNow)*vNow*vNow
+   const open=m.chute>=3?1:.32
+   const limit=(mass*1000*G0*3.1/Math.max(1,pressure)-dragArea)/Math.max(1,canopy-dragArea)
+   const rate=m.chute>=3?.31:.111
+   const f=m.inflation||0
+   m.inflation=Math.max(f,Math.min(open,f+dt*rate,limit))
+   dragArea+=Math.max(0,canopy-dragArea)*(f+m.inflation)*.5
+  }else dragArea=m.chute>=3?canopy:m.model===2?canopy*.32:950
+ }
+ const t0=m.time-dt
+ function proper(px,py,pz,vx,vy,vz){
+  const rho=b.atm?densityAt(m,b,Math.hypot(px,py,pz)-b.r):0
+  if(!rho)return [tx,ty,tz]
+  if(m.spin&&b===EARTH){vx-=m.spin*py;vy+=m.spin*px}
+  const fd=.5*rho*Math.hypot(vx,vy,vz)*dragArea/(mass*1000)
+  return [tx-vx*fd,ty-vy*fd,tz-vz*fd]
+ }
+ function accel(x,y,z,vx,vy,vz,d){
+  const a=m.physics?gravityAt(b,x,y,z,t0+d):pointField(b.mu,x,y,z)
+  if(!b.atm)return [a[0]+tx,a[1]+ty,a[2]+tz]
+  const f=proper(x,y,z,vx,vy,vz)
+  return [a[0]+f[0],a[1]+f[1],a[2]+f[2]]
+ }
+ advanceOrbit(m,dt,accel)
+ const r=Math.hypot(m.x,m.y,m.z),v=airSpeed(m),g=b.mu/(r*r)
+ m.massNow=after;m.twrNow=g>0?thrustN/(mass*1000*g):0
+ m.qDyn=.5*densityAt(m,b,r-b.r)*v*v
+ // An accelerometer measures specific force, not the change in the
+ // gravity field across a time-warp step. In vacuum coast this is zero.
+ m.gForce=Math.hypot(...proper(m.x,m.y,m.z,m.vx,m.vy,m.vz))/G0
+ m.vEsc=Math.sqrt(2*b.mu/r)
+}
 
 // SI except for the game's tonnes and kN. Opposed jets deliver the
 // same impulse in opposite directions, so their net linear force is 0.
@@ -1253,7 +1645,7 @@ let tauAeroX=0,tauAeroY=0,tauAeroZ=0
 let w=m.body==='earth'?(m.spin||0):0,airX=m.vx-w*m.y,airY=m.vy+w*m.x
 let v=airSpeed(m)
 if(b.atm>0&&h<b.atm&&v>8){
-let rho=b.rho0*Math.exp(-Math.max(0,h)/b.scaleH),q=.5*rho*v*v/1000,mz=m.z||0,mvz=m.vz||0
+let rho=densityAt(m,b,h),q=.5*rho*v*v/1000,mz=m.z||0,mvz=m.vz||0
 let tu
 if(m.chute>=2){let rn=Math.hypot(m.x,m.y,mz)||1;tu=[m.x/rn,m.y/rn,mz/rn]}
 else if(m.phase==='back'&&m.stageIdx>=m.stages.length-1){tu=[-airX/v,-airY/v,-mvz/v]}
@@ -1270,14 +1662,25 @@ return [tauAeroX,tauAeroY,tauAeroZ]}
 // starboard pushes the tail to port, so its moment opposes deflection.
 function attitude(m,dt,b,h,thrustKN,commandRate=0){
  const r=m.rcs,I=m.moi,Iy=m.rollI,moment=thrustKN*m.leverArm
+ if(m.physics&&m.auto&&m.target==='mars'&&m.warp>=100&&!thrustKN&&h>b.atm){
+  // Do not spend gas tracking a direction through hours of free drift.
+  // Keep angular momentum; reacquire a target before each impulse.
+  r.tvc=r.tvcX=r.x=r.y=r.z=r.rate=0
+  r.flash.fill(0);r.hold.fill(0);r.pending.fill(0)
+  m.gimbal=servo(m.gimbal,0,dt);m.gimbalPitch=servo(m.gimbalPitch,0,dt)
+  updateSpin(m,[0,0,0],dt);m.omega=m.wz
+  const u=qRot(m.q,0,1,0)
+  m.angle=r.heading=Math.atan2(u[1],u[0])
+  return
+ }
  const tvc=moment*Math.sin(TVC_LIMIT),jets=r.mount.force*r.mount.span
  const spinJets=r.mount.force*r.mount.roll
  const maxRate=clamp(1.19/Math.pow(Math.max(1,I/35),.29),.22,.95)
- const lunar=m.auto&&m.body==='moon'&&m.phase==='out'&&h>4000
+ const lunar=m.auto&&(m.body==='moon'||m.physics&&m.body==='mars'&&h<200000)&&m.phase==='out'&&h>4000
  const thin=b.atm>0?1-Math.exp(-Math.max(0,h)/b.scaleH):1
  const cap=lunar?Math.min(.458,maxRate):m.auto?maxRate:Math.min(.27+.68*thin,maxRate)
  const n=Math.ceil(dt/(dt>.2&&thrustKN===0?.079:.025)-1e-9),step=dt/n
- const final=m.auto&&m.body==='moon'&&m.milestones.brakeEnd!=null&&m.time-m.milestones.brakeEnd>10
+ const final=m.auto&&(m.body==='moon'||m.physics&&m.body==='mars')&&m.milestones.brakeEnd!=null&&m.time-m.milestones.brakeEnd>10
  const pilot=[m.pitchIn||0,m.rollIn||0,m.turn||0]
  const key=['cmdPitch','cmdRoll','cmdYaw']
  const armed=pilot.some(Boolean),rate=m.auto&&!final?commandRate:0
@@ -1312,7 +1715,18 @@ function attitude(m,dt,b,h,thrustKN,commandRate=0){
    m[key[i]]+=(pilot[i]-m[key[i]])*(-Math.expm1(-step/.15))
    const hand=!m.auto&&(pilot[i]||hold&&Math.abs(m[key[i]])>.045)
    if(hand||tgt||hold){
-    const goal=hand?(pilot[i]?m[key[i]]*limit:0):clamp(feed[i]+toward,-limit,limit)
+    let goal=hand?(pilot[i]?m[key[i]]*limit:0):clamp(feed[i]+toward,-limit,limit)
+    // The guidance arc can run out of braking distance on a heavy
+    // lander. Constrain the requested rate by the remaining angle and
+    // the actual counter-jet authority, including valve response time.
+    if(i===2&&lunar&&m.physics&&!moment&&m.milestones.brakeEnd!=null){
+     const left=wrapPi(Math.atan2(m.y,m.x)-Math.atan2(fwd[1],fwd[0]))
+     if(goal*left>0){
+      const lag=.12*aMax
+      const safe=Math.sqrt(lag*lag+1.7*aMax*Math.abs(left))-lag
+      goal=clamp(goal,-safe,safe)
+     }
+    }
     const coast=trimCoast?1.55:5.1
     if(m.auto)torque[i]=(goal-w[i])*inertia*coast-aero[i]-gyro[i]
     else{
@@ -1363,17 +1777,7 @@ function attitude(m,dt,b,h,thrustKN,commandRate=0){
    impulse[i]+=impulseTorque/(arm*r.mount.force*n)
    dv[i]=(drive[i]+impulseTorque+wheel+aero[i])*step/inertia
   }
-  // Integrate the body-frame exponential at the midpoint of the step.
-  // In torque-free flight the transverse rate precesses at constant
-  // magnitude. Split the external impulses around an exact free spin.
-  const y=w[1]+dv[1]*.5,precession=y*(1-Iy/I)*step
-  const c=Math.cos(precession),s=Math.sin(precession)
-  const u=w[0]+dv[0]*.5,v=w[2]+dv[2]*.5
-  const nextX=c*u-s*v+dv[0]*.5,nextZ=s*u+c*v+dv[2]*.5
-  const x=w[0]+(nextX-w[0])*.5,z=w[2]+(nextZ-w[2])*.5
-  const speed=Math.hypot(x,y,z),theta=speed*step*.5,k=speed?Math.sin(theta)/speed:0
-  m.q=qNorm(qMul(m.q,[x*k,y*k,z*k,Math.cos(theta)]))
-  m.wx=nextX;m.wy+=dv[1];m.wz=nextZ
+  updateSpin(m,dv,step)
  }
  r.x=impulse[0];r.y=impulse[1];r.z=impulse[2]
  m.omega=m.wz
@@ -1467,30 +1871,266 @@ m.omega=m.wz
 let newFwd=qRot(m.q,0,1,0)
 m.angle=Math.atan2(newFwd[1],newFwd[0])}
 
+function driftFragment(m,db,b,dt){
+ // Splitting the exact quadratic-drag decay around the gravity step
+ // keeps light shells stable even on a large atmospheric warp step.
+ function wind(){
+  const rho=densityAt(m,b,Math.hypot(db.x,db.y,db.z)-b.r)
+  if(!rho||!db.mass)return
+  const w=b===EARTH?(m.spin||0):0,x=db.vx-w*db.y,y=db.vy+w*db.x,z=db.vz
+  const side=Math.sin(db.age*db.omega)**2
+  const area=db.endArea+side*(db.sideArea-db.endArea)
+  const f=1/(1+.25*dt*rho*area*Math.hypot(x,y,z)/(1000*db.mass))
+  db.vx=x*f+w*db.y;db.vy=y*f-w*db.x;db.vz=z*f
+ }
+ wind()
+ advanceOrbit(db,dt,(x,y,z,vx,vy,vz,elapsed)=>gravityAt(b,x,y,z,m.time-dt+elapsed))
+ wind()
+}
 function stepDebris(m,dt,b){
 if(!m.debris?.length)return
 let kept=[]
 for(let db of m.debris){
 let dz=db.z||0,r2=db.x*db.x+db.y*db.y+dz*dz,r=Math.sqrt(r2),fg=-b.mu/(r2*r)
+if(m.physics)driftFragment(m,db,b,dt)
+else{
 const ax=db.x*fg,ay=db.y*fg,az=dz*fg
 db.x+=(db.vx+ax*dt*.5)*dt;db.y+=(db.vy+ay*dt*.5)*dt;db.z=dz+((db.vz||0)+az*dt*.5)*dt
-db.vx+=ax*dt;db.vy+=ay*dt;db.vz=(db.vz||0)+az*dt
+db.vx+=ax*dt;db.vy+=ay*dt;db.vz=(db.vz||0)+az*dt}
 db.angle=wrapPi(db.angle+db.omega*dt);db.age+=dt;db.puff=Math.max(0,(db.puff||0)-dt*1.8)
 if(db.age<=35&&r>=b.r&&Math.hypot(db.x-m.x,db.y-m.y,db.z-(m.z||0))<=6000)kept.push(db)}
 m.debris=kept}
 
+// Common dimensions for the editor, the flight renderer and the contact
+// solver. Lengths in metres. One stroke is measured up the vehicle's Y
+// axis; the strut itself both pivots and telescopes to keep the pad still.
+const LEG_CLEARANCE=.45,LEG_STROKE=.39
+function strutGeometry(def,gy,bottom){
+ const h=def.h*CELL_M,w=def.w*CELL_M,pad=.12*CELL_M
+ const reach=h*.96,down=clamp((bottom-gy-def.h*.92)*CELL_M+LEG_CLEARANCE-pad*.5,h*.46,3.45)
+ return {pad,reach,down,pivot:-w*.22,hinge:-h*.42,folded:h*.85}
+}
+function supports(m){
+ const parts=[...m.payloadParts,...m.stages.slice(m.stageIdx).flatMap(s=>s.parts||[])]
+ const items=parts.map(pack),bottom=extent(parts).bottom
+ const cabin=items.find(o=>o.def.crew),ax=cabin?cabin.gx+cabin.def.w*.5:0,az=cabin?cabin.gz+cabin.def.w*.5:0
+ const pads=[]
+ for(const {gx,gy,gz,def:d,i} of items){
+  if(!d.isLegs||!m.legsOpen||m.deployment<1)continue
+  const x=gx+d.w*.5,z=gz+d.w*.5,a=Math.atan2(z-az,x-ax)
+  const {reach,down,pad,pivot}=strutGeometry(d,gy,bottom)
+  const offset=(gy+d.h*.92-bottom)*CELL_M+down+pad*.5
+  if(offset<.05)continue
+  pads.push({part:i,x:x*CELL_M+(pivot+reach)*Math.cos(a),z:z*CELL_M+(pivot+reach)*Math.sin(a),offset,stroke:0,load:0,peak:0})
+ }
+ const bare=!pads.length
+ if(bare){
+  // A bare engine skirt has a very short crush zone, not four invisible
+  // landing legs. Sample the actual lower rim at four points.
+  const rim=items.find(o=>o.gy+o.def.h===bottom&&!o.def.radial)
+  const r=(rim?.def.w||1)*CELL_M*.41
+  for(const [x,z] of [[-r,0],[r,0],[0,-r],[0,r]])pads.push({x:x+ax*CELL_M,z:z+az*CELL_M,offset:0,stroke:0,load:0,peak:0})
+ }
+ return {pads,bottom,bare,clearance:bare?0:LEG_CLEARANCE,travel:bare?.052:LEG_STROKE,peak:0,maxG:0,elapsed:0,quiet:0,h:0}
+}
+function updateSpin(m,dv,step){
+ const w=[m.wx,m.wy,m.wz],I=m.moi,Iy=m.rollI
+ // Split the external impulse around a torque-free symmetric top.
+ const y=w[1]+dv[1]*.5,precession=y*(1-Iy/I)*step
+ const c=Math.cos(precession),s=Math.sin(precession)
+ const u=w[0]+dv[0]*.5,v=w[2]+dv[2]*.5
+ const nextX=c*u-s*v+dv[0]*.5,nextZ=s*u+c*v+dv[2]*.5
+ if(m.physics&&precession){
+  // World angular momentum H stays fixed. Rotate first about H/I
+  // (expressed in the initial body frame), then about the local Y
+  // axis by the residual spin. A single midpoint axis would drift
+  // during fast time warp even if no external torque was applied.
+  const hy=y*Iy/I,rate=Math.hypot(u,hy,v),half=.5*rate*step
+  const k=rate?Math.sin(half)/rate:0
+  const travel=[u*k,hy*k,v*k,Math.cos(half)]
+  const roll=[0,Math.sin(.5*precession),0,Math.cos(.5*precession)]
+  m.q=qNorm(qMul(m.q,qMul(travel,roll)))
+ }else{
+  // Planar flight and previous-version saves retain their arithmetic.
+  const x=w[0]+(nextX-w[0])*.5,z=w[2]+(nextZ-w[2])*.5
+  const speed=Math.hypot(x,y,z),theta=speed*step*.5,k=speed?Math.sin(theta)/speed:0
+  m.q=qNorm(qMul(m.q,[x*k,y*k,z*k,Math.cos(theta)]))
+ }
+ m.wx=nextX;m.wy+=dv[1];m.wz=nextZ
+}
+function gearKinematics(m,g,h){
+ const radius=Math.hypot(m.x,m.y,m.z||0)
+ const inv=qConj(m.q),up=qRot(inv,m.x/radius,m.y/radius,(m.z||0)/radius)
+ const below=(g.bottom-m.comY)*CELL_M
+ const center=h+below+g.clearance
+ let touching=0
+ for(const p of g.pads){
+  const free=center+up[0]*(p.x-m.comX)+up[2]*(p.z-m.comZ)-up[1]*(below+p.offset)
+  p.stroke=clamp(-free/Math.max(.15,up[1]),0,g.travel)
+  p.peak=Math.max(p.peak,p.stroke);g.peak=Math.max(g.peak,p.stroke)
+  if(p.stroke>0)touching++
+  else p.load=0
+ }
+ g.h=h;g.touching=touching
+ return {up,below,inv}
+}
+function gearFailure(m,reason){
+ m.phase='lost';m.sub='lost';m.warp=1;m.engineOn=false
+ m.burn=m.actualBurn=m.throttle=m.mainBurn=m.boostBurn=0
+ m.reason=reason+' · '+bodyOf(m.body).name+' ('+m.impactSpeed.toFixed(1)+' м/с)'
+}
+function startContact(m,b,h){
+ const g=supports(m)
+ const {up}=gearKinematics(m,g,h)
+ if(!g.touching&&h>0)return
+ m.gear=g
+ const v=groundVelocity(m),r=Math.hypot(m.x,m.y,m.z||0)
+ const vr=(m.x*v[0]+m.y*v[1]+(m.z||0)*v[2])/r
+ m.impactSpeed=Math.hypot(...v)
+ g.vertical=-vr;g.slip=Math.sqrt(Math.max(0,m.impactSpeed**2-vr**2))
+ if(up[1]<.72||g.pads.length<3)return gearFailure(m,'Неустойчивая посадка')
+ if(m.impactSpeed>15||g.bare&&m.impactSpeed>4)return gearFailure(m,'Жёсткая посадка')
+ g.touched=true;g.first=m.time
+ m.phase='out'
+ m.sub='contact';m.warp=1;m.engineOn=false
+ m.throttle=m.burn=m.actualBurn=m.mainBurn=m.boostBurn=m.twrNow=0
+ if(m.rcs){
+  m.rcs.x=m.rcs.y=m.rcs.z=m.rcs.tvc=m.rcs.tvcX=0
+  m.rcs.flash.fill(0);m.rcs.hold.fill(0);m.rcs.pending.fill(0)
+ }
+}
+// Set only after support forces have settled. Keep inertial motion:
+// the craft is at rest on a *rotating* moon, not frozen in space.
+function lockToSite(m,b){
+ const w=b===MOON?MOON.omega:0
+ m.vx=-m.y*w;m.vy=m.x*w;m.vz=0
+ ;[m.wx,m.wy,m.wz]=qRot(qConj(m.q),0,0,w)
+ m.omega=m.wz;m.speed=m.height=0
+ const f=gravityAt(b,m.x,m.y,m.z,m.time)
+ m.gForce=Math.hypot(f[0]+w*w*m.x,f[1]+w*w*m.y,f[2])/G0
+}
+function carrySite(m,b,dt){
+ if(b!==MOON||!m.gear?.settled)return
+ const a=MOON.omega*dt,c=Math.cos(a),s=Math.sin(a),x=m.x
+ m.x=x*c-m.y*s;m.y=x*s+m.y*c
+ m.q=qMul(qFromAxisAngle(0,0,1,a),m.q);m.angle=wrapPi(m.angle+a)
+ lockToSite(m,b)
+}
+const springRate=g=>g.bare?1280:78
+// Quasi-static settling under a slowly filled, centrally mounted drill.
+// The local up vector and attitude are carried by the rotating ground.
+function loadOre(m,b){
+ const g=m.gear
+ if(!g?.settled)return
+ const delta=oreMass(m)-(g.oreMass||0)
+ if(delta<=0)return
+ g.oreMass=oreMass(m)
+ computeInertia(m);m.massNow=massOf(m);m.dvLeft=dvRemaining(m)
+ const pads=g.pads.filter(p=>p.stroke>0)
+ if(!pads.length)return
+ const extra=delta*m.gForce*G0/pads.length
+ const sag=Math.min(extra/springRate(g),...pads.map(p=>Math.max(0,g.travel-p.stroke-.0001)))
+ if(!sag)return
+ const r=Math.hypot(m.x,m.y,m.z),f=(r-sag)/r
+ m.x*=f;m.y*=f;m.z*=f
+ gearKinematics(m,g,r-sag-b.r)
+ for(const p of pads)p.load+=extra
+ lockToSite(m,b)
+}
+// Per-foot unilateral spring, hydraulic damping, progressive bump stop
+// and regularised Coulomb friction. Tonnes, kN, metres and seconds.
+// Opposite sides only share the rigid hull, never a compression value.
+function supportedStep(m,b,dt){
+ const g=m.gear,w=b===MOON?MOON.omega:0,lifting=m.phase==='back'
+ const {up,below,inv}=gearKinematics(m,g,Math.hypot(m.x,m.y,m.z)-b.r)
+ const v=qRot(inv,...groundVelocity(m)),rot=qRot(inv,0,0,w)
+ const ox=m.wx-rot[0],oy=m.wy-rot[1],oz=m.wz-rot[2]
+ let fx=0,fy=0,fz=0,mx=0,my=0,mz=0
+ const mass=massOf(m)
+ for(const p of g.pads){
+  if(p.stroke<=0)continue
+  if(p.stroke>=g.travel)return gearFailure(m,g.bare?'Повреждено сопло':'Исчерпан ход опор')
+  const x=p.x-m.comX,y=p.stroke-below-p.offset,z=p.z-m.comZ
+  const vx=v[0]+oy*z-oz*y,vy=v[1]+oz*x-ox*z,vz=v[2]+ox*y-oy*x
+  const vn=vx*up[0]+vy*up[1]+vz*up[2]
+  const tx=vx-vn*up[0],ty=vy-vn*up[1],tz=vz-vn*up[2]
+  const k=springRate(g),d=g.bare?84:12
+  const end=ramp(.62,.98,p.stroke/g.travel)
+  const normal=Math.max(0,k*p.stroke*(1+end*3.4)-d*vn*(1+end*2.2))
+  p.load=normal
+  const friction=Math.min(mass*19/g.pads.length,.71*normal/Math.max(.001,Math.hypot(tx,ty,tz)))
+  const ax=normal*up[0]-friction*tx,ay=normal*up[1]-friction*ty,az=normal*up[2]-friction*tz
+  fx+=ax;fy+=ay;fz+=az
+  mx+=y*az-z*ay;my+=z*ax-x*az;mz+=x*ay-y*ax
+ }
+ const grav=gravityAt(b,m.x,m.y,m.z,m.time-dt)
+ if(lifting){
+  m.throttle=1
+  const thrust=burnChannels(m,m.stages[m.stageIdx],dt,b.atm?1:0)*.001
+  fy+=thrust
+  m.twrNow=thrust/(mass*Math.hypot(...grav))
+  m.massNow=massOf(m);m.fuel=m.stages.slice(m.stageIdx).reduce((n,s)=>n+s.fuel,0)
+  m.dvLeft=dvRemaining(m)
+ }
+ const a=qRot(m.q,fx/mass,fy/mass,fz/mass)
+ m.gForce=Math.hypot(...a)/G0
+ if(!lifting)g.maxG=Math.max(g.maxG,m.gForce)
+ m.vx+=(a[0]+grav[0])*dt;m.vy+=(a[1]+grav[1])*dt;m.vz+=(a[2]+grav[2])*dt
+ m.x+=m.vx*dt;m.y+=m.vy*dt;m.z+=m.vz*dt
+ updateSpin(m,[mx*dt/m.moi,my*dt/m.rollI,mz*dt/m.moi],dt)
+ m.omega=m.wz
+ const axis=qRot(m.q,0,1,0)
+ m.angle=m.rcs.heading=Math.atan2(axis[1],axis[0])
+ m.speed=Math.hypot(...groundVelocity(m))
+ const h=Math.hypot(m.x,m.y,m.z)-b.r
+ m.height=Math.max(0,h)
+ gearKinematics(m,g,h)
+ if(lifting){
+  if(!g.touching&&h>0){
+   g.lifting=false;g.released=true
+  }else if(m.age>2)return gearFailure(m,'Недостаточно тяги для старта')
+  return
+ }
+ g.elapsed+=dt
+ if(up[1]<.78||h<-g.clearance-.08||g.elapsed>14)return gearFailure(m,'Аппарат опрокинулся')
+ g.quiet=g.touching>=3&&m.speed<.011&&Math.hypot(ox,oy,oz)<.005?g.quiet+dt:0
+ if(g.quiet>.24){
+  g.settled=true
+  m.phase='landed';m.sub='landed';m.milestones.landed=true;m.milestones.landingSpeed=m.impactSpeed
+  m.milestones.peakStroke=g.peak;m.milestones.peakLoad=g.maxG
+  lockToSite(m,b)
+ }
+}
+
 function motion(m,dt,level=1){
+ // Resolve the last few metres and all pad contacts at <= 1/240 s.
+ // Subdivide a swept crossing even on a long manual time-warp tick.
+ if(m.physics&&m.body!=='earth'&&m.body!=='sun'&&(m.phase==='out'||m.phase==='back')&&dt>1/240+1e-10){
+  const b=bodyOf(m.body)
+  if(!b.gas&&Math.hypot(m.x,m.y,m.z)-b.r<4+(Math.hypot(m.vx,m.vy,m.vz)+20)*dt){
+   const n=Math.ceil(dt*240-1e-10)
+   for(let i=0;i<n&&(m.phase==='out'||m.phase==='back');i++)motion(m,dt/n,level)
+   return
+  }
+ }
 if(m.sub==='pad')m.liftTime=m.time
 m.age+=dt;m.time+=dt
 if(m.phase==='drill'){
+carrySite(m,bodyOf(m.body),dt)
 let need=(m.ore?14:9)/level
 m.progress=Math.min(1,m.age/need)
+if(m.physics)loadOre(m,bodyOf(m.body))
 if(m.progress>=1){m.phase='loaded';m.sub='loaded';m.cargo=m.capacity??design(m.cfg).capacity;m.massNow=massOf(m);m.dvLeft=dvRemaining(m);computeInertia(m)}
 return}
 if(!['out','back'].includes(m.phase))return
 if(m.model===2&&m.q){
  const a=m.previousPose??={}
  a.q=m.q;a.pitch=m.gimbalPitch;a.yaw=m.gimbal;a.step=dt;a.stage=m.stageIdx
+}
+if(m.sub==='contact'||m.gear?.lifting){
+ const b=bodyOf(m.body)
+ supportedStep(m,b,dt);stepDebris(m,dt,b)
+ return
 }
 let bPre=bodyOf(m.body),rPre=Math.hypot(m.x,m.y,m.z||0),hPre=rPre-bPre.r,vPre=Math.hypot(m.vx,m.vy,m.vz||0)
 let rate=0
@@ -1520,6 +2160,7 @@ if(m.auto){
  else if(m.body!=='earth'&&m.sub==='moon_ascent'&&hPre>400)m.legsOpen=false
 }else if(!m.rcs||m.sub==='pad')stepRotation(m,dt,bPre,hPre,vPre)
 let b=bodyOf(m.body)
+if(m.physics)m.deployment=clamp((m.deployment||0)+(m.legsOpen?1:-1)*dt/1.1,0,1)
 const ignited=m.stages[m.stageIdx]?.parallel
 const hotSolid=ignited?.lit&&ignited.left>1e-7
 if(m.sub==='pad'&&!m.auto&&m.throttle<=0&&!hotSolid){
@@ -1556,7 +2197,7 @@ stepDebris(m,dt,b)
 if(m.auto&&m.hasFairing&&!m.fairingOpen&&m.body==='earth'&&hPre>21500&&m.qDyn<24000)jettison(m)
 let r=Math.hypot(m.x,m.y,m.z||0),h=r-b.r,v=Math.hypot(m.vx,m.vy,m.vz||0)
 if(b.atm>0&&h<b.atm){
-let rho=b.rho0*Math.exp(-Math.max(0,h)/b.scaleH)
+let rho=densityAt(m,b,h)
 v=airSpeed(m)
 if(m.model===2){entryHeat(m,rho,v,dt);if(m.phase==='lost')return}
 else m.heat=clamp((rho*v*v-12000)/140000,0,1)
@@ -1565,8 +2206,9 @@ if(m.hasChute&&(!m.hasFairing||m.fairingOpen)&&m.chute===1&&m.x*m.vx+m.y*m.vy+(m
 if(m.hasChute&&m.chute===2&&h<550){m.chute=3;m.milestones.canopy=h;setSub(m,'chute')}
 if(m.warp>1&&m.phase==='back'&&h<32000)m.warp=1}
 }else m.heat=0
+const state0=m.physics&&m.debris?.length?[m.x,m.y,m.vx,m.vy]:null
 if(m.body==='earth'){
-let moon=lunarBody(m.time),dm=Math.hypot(m.x-moon.x,m.y-moon.y)
+let moon=lunarBody(m.time),dm=Math.hypot(m.x-moon.x,m.y-moon.y,m.z||0)
 if((!m.auto||(m.target||'moon')==='moon')&&dm<=MOON.soi){
 m.x-=moon.x;m.y-=moon.y;m.vx-=moon.vx;m.vy-=moon.vy
 m.body='moon';m.milestones.moonSoi=true;m.warp=1;m.path=[[m.x,m.y]];m.enc=null;if(!m.auto)setSub(m,'loi')
@@ -1582,7 +2224,7 @@ m.body='earth';m.warp=1;m.path=[[m.x,m.y]];m.enc=null;if(!m.auto)setSub(m,'coast
 }else if(m.body==='sun'){
 for(let p of PLANETS){
 let pp=planetPos(p.id,m.time)
-if(Math.hypot(m.x-pp.x,m.y-pp.y)<=p.soi){
+if(Math.hypot(m.x-pp.x,m.y-pp.y,m.z||0)<=p.soi){
 m.x-=pp.x;m.y-=pp.y;m.vx-=pp.vx;m.vy-=pp.vy
 m.body=p.id;m.warp=1;m.path=[[m.x,m.y]];m.enc=null;if(p.id==='mars')m.milestones.marsSoi=true;if(!m.auto)setSub(m,'loi');break}}
 }else{
@@ -1590,8 +2232,23 @@ if(r>b.soi*1.03){
 let pp=planetPos(m.body,m.time)
 m.x+=pp.x;m.y+=pp.y;m.vx+=pp.vx;m.vy+=pp.vy
 m.body='sun';m.warp=1;m.path=[[m.x,m.y]];m.enc=null;if(!m.auto)setSub(m,'helio')}}
+if(state0&&b.id!==m.body)for(const d of m.debris){
+ d.x+=m.x-state0[0];d.y+=m.y-state0[1];d.vx+=m.vx-state0[2];d.vy+=m.vy-state0[3]
+}
 b=bodyOf(m.body);r=Math.hypot(m.x,m.y,m.z||0);h=r-b.r;v=Math.hypot(m.vx,m.vy,m.vz||0)
-m.speed=h<b.atm?airSpeed(m):v;m.height=Math.max(0,h)
+if(m.physics&&(b===MOON||b===MARS)&&h<1750&&!(b===MOON?m.lunarSite:m.marsSite)){
+ // Register a body-fixed texture origin on first approach. The high
+ // resolution landing plain needs its own origin: a fast crossing can
+ // still travel hundreds of metres before the last braking burn.
+ const a=b===MOON?lunarBody(m.time).angle:0
+ const point={lon:Math.atan2(m.y,m.x)-a,lat:Math.asin(clamp(m.z/r,-1,1))}
+ const chart=b===MOON?'lunarChart':'marsChart',site=b===MOON?'lunarSite':'marsSite'
+ m[chart]??=point
+ const [vx,vy,vz]=groundVelocity(m),radial=(m.x*vx+m.y*vy+m.z*vz)/r
+ if(h<32||vx*vx+vy*vy+vz*vz-radial*radial<.25)m[site]=point
+}
+if(m.physics&&b===MOON&&h<=0)v=Math.hypot(...groundVelocity(m))
+m.speed=m.physics&&b===MOON&&h<12000?Math.hypot(...groundVelocity(m)):h<b.atm?airSpeed(m):v;m.height=Math.max(0,h)
 m.fuel=m.stages.slice(m.stageIdx).reduce((n,s)=>n+s.fuel,0);m.dvLeft=dvRemaining(m)
 if(!m.auto&&m.body==='earth'&&m.phase==='out'&&!m.milestones.leo){
 let orb=orbitInfo(m.x,m.y,m.vx,m.vy,EARTH.mu,EARTH.r,m.z||0,m.vz||0)
@@ -1599,6 +2256,10 @@ if(orb.pe>=35000){m.milestones.leo=true;setSub(m,'leo')}}
 let prev=m.path.at(-1)
 if(!prev||Math.hypot(m.x-prev[0],m.y-prev[1])>Math.max(4000,r*.022)){
 m.path.push([m.x,m.y]);if(m.path.length>160)m.path.shift()}
+if(m.physics&&b!==EARTH&&!b.gas&&!b.star&&h<5&&(m.phase==='out'||m.gear?.released&&m.x*m.vx+m.y*m.vy+m.z*m.vz<0)){
+ startContact(m,b,h)
+ if(m.gear&&!m.gear.released)return
+}
 if(m.spin&&m.body==='earth'&&r<=b.r)v=Math.hypot(m.vx-m.spin*m.y,m.vy+m.spin*m.x,m.vz||0)
 let maxLandV=(m.hasLegs&&(m.legsOpen||m.auto))?15:8
 if(r<=b.r){
@@ -1632,7 +2293,7 @@ while(flightLive(m)){
  const w=m.phase==='drill'?1:m.warp||1
  const near=m.height<35000||m.burn>0||m.sub==='tli'
  const maxStep=m.auto?Math.min(1.6,w/20):Math.min(w/60,near?.08:1.6)
- const step=m.phase==='drill'?.1:maxStep
+ const step=m.phase==='drill'?.1:m.physics&&m.body!=='earth'&&w===1&&Math.hypot(m.x,m.y,m.z)-bodyOf(m.body).r<4?1/240:maxStep
  if(bank+1e-11<step/w)break
  bank-=step/w
  motion(m,step,level)
@@ -1644,6 +2305,11 @@ return changed}
 function launchReturn(m){
 let b=bodyOf(m.body),r=Math.hypot(m.x,m.y,m.z||0)||b.r,ux=m.x/r,uy=m.y/r
 m.phase='back';m.sub='moon_ascent';m.age=0;m.auto=true;m.chute=1;m.warp=1;m.throttle=0;m.engineOn=true;m.omega=0;m.wx=0;m.wy=0;m.wz=0;m.gimbal=0;m.gimbalPitch=0;m.debris=[]
+if(m.gear?.settled){
+ m.gear.lifting=true;m.gear.settled=false
+ lockToSite(m,b);m.path=[[m.x,m.y]]
+ return
+}
 m.x=ux*(b.r+1);m.y=uy*(b.r+1);m.z=0;m.vx=0;m.vy=0;m.vz=0;m.angle=Math.atan2(uy,ux);m.q=qFromAngleZ(m.angle);m.path=[[m.x,m.y]]}
 
 function previewFlight(raw,ore=0,level=1){
@@ -1653,6 +2319,6 @@ if(m.phase==='landed'){m.phase='drill';m.ore=ore;m.age=0;for(let i=0;i<40&&m.pha
 if(m.phase==='loaded'){launchReturn(m);for(let i=0;i<2400&&m.phase==='back';i++)runFlights(s,1.5)}
 return m}
 
-return {pilot,WARP_STEPS,jettison,recover,bounds,pack,partsTouch,partsOverlap,axisMate,resizeStack,fitStack,extent,LIMITS,labelPort,G0,AU_M,SUN,PLANETS,BODY_BY_ID,EARTH,MOON,MARS,CELL_M,PARTS,SFS_PARTS,PART_BY_ID,PRESETS,earthBody,lunarBody,marsBody,planetPos,bodyOf,targetBody,qRot,qConj,thrustAxis,TVC_LIMIT,rcsLayout,gasReserve,RCS_ISP,WHEEL_LIMIT,lunarTransfer,normalizeConfig,compileBlueprint,design,orbitInfo,conicPoints,predictEncounter,massOf,dvRemaining,computeInertia,stageRocket,createMission,launchReturn,motion,runFlights,flightLive,previewFlight}
+return {instruments,tankLevel,strutGeometry,LEG_STROKE,LEG_CLEARANCE,gravityAt,groundVelocity,pilot,WARP_STEPS,jettison,recover,bounds,pack,partsTouch,partsOverlap,axisMate,resizeStack,fitStack,extent,LIMITS,labelPort,G0,AU_M,SUN,PLANETS,BODY_BY_ID,EARTH,MOON,MARS,CELL_M,PARTS,SFS_PARTS,PART_BY_ID,PRESETS,earthBody,lunarBody,marsBody,planetPos,bodyOf,targetBody,qRot,qConj,thrustAxis,TVC_LIMIT,rcsLayout,gasReserve,RCS_ISP,WHEEL_LIMIT,lunarTransfer,normalizeConfig,compileBlueprint,design,orbitInfo,conicPoints,predictEncounter,massOf,dvRemaining,computeInertia,stageRocket,createMission,launchReturn,motion,runFlights,flightLive,previewFlight}
 })()
 if(typeof module!=='undefined')module.exports=Space

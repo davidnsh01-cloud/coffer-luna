@@ -164,7 +164,7 @@ const _vU=new T.Vector3(),_vN=new T.Vector3(),_vE=new T.Vector3(),_vRefZ=new T.V
 const _vThr=new T.Vector3(),_vVel=new T.Vector3(),_mBasis=new T.Matrix4()
 const _qFrame=new T.Quaternion(),_qFrameInv=new T.Quaternion(),_qCraft=new T.Quaternion(),_qLocal=new T.Quaternion()
 const _qHome=new T.Quaternion(),_qPlanetSpin=new T.Quaternion(),_ePlanet=new T.Euler(0,0,0,'XYZ'),_vUpY=new T.Vector3(0,1,0),_vHome=new T.Vector3(),_vSunLocal=new T.Vector3()
-let homeCellId=null,homeLocalR=1,homeAnchor=null,terrainSite='',portCamera=false,freeCamera=false,nozzleView=false
+let homeCellId=null,homeLocalR=1,homeAnchor=null,terrainSite='',portCamera=false,freeCamera=false,nozzleView=false,padView=false
 const warmSun=new T.Color(0xffc080),highSun=new T.Color(0xfff6e0),blueDusk=new T.Color(0x0b1731)
 
 function getGlowTex(){
@@ -308,7 +308,6 @@ let x0=(ix%kPeriod+kPeriod)%kPeriod,x1=(x0+1)%kPeriod,y0=(iy%kPeriod+kPeriod)%kP
 let a=h2(x0,y0,s),b=h2(x1,y0,s),c0=h2(x0,y1,s),d0=h2(x1,y1,s)
 return (a*(1-ax)+b*ax)*(1-ay)+(c0*(1-ax)+d0*ax)*ay}
 let pal=kind==='mars'?[[162,74,42],[204,108,68],[122,52,28]]:
-  kind==='moon'?[[120,126,136],[152,158,168],[88,94,104]]:
   kind==='venus'?[[188,144,68],[224,178,94],[150,112,52]]:
   kind==='rock'?[[134,124,114],[164,152,140],[98,90,84]]:
   [[129,145,130],[150,157,132],[95,120,113]]
@@ -964,22 +963,6 @@ else if(kind==='venus'){let d=Math.hypot(x+560,z-730);elev+=mask*260*Math.exp(-(
 else for(let [u,v,w] of [[-230,-140,100],[120,195,80],[680,-480,310],[-800,420,245],[1500,2120,720]]){
 let t=Math.hypot(x-u,z-v)/w
 elev+=w*(.17*Math.exp(-(((t-1)*6)**2))-.28*Math.max(0,1-t*t))*mask}}
-// A clear central touchdown zone, a few impact bowls and broken ridges.
-if(kind==='moon'){
- const scatter=cl((r-5)/32,0,1)
- elev+=scatter*(.28*Math.sin(x*.29-z*.16)*Math.cos(z*.39)+.47*Math.sin(x*.16+z*.055))
- for(const [u,v,w] of [[-18,-12,6],[23,-41,12],[-60,-66,22],[48,19,15],[18,43,7]]){
-  const t=Math.hypot(x-u,z-v)/w
-  if(t<1.75)elev+=w*(.1*Math.exp(-(((t-1)*5)**2))-.18*Math.max(0,1-t*t))
- }
- // Broad crater walls with eroded spurs. Bend the ridges before adding
- // finer frequencies so they never line up into a regular grid.
- const u=x+160*Math.sin(z*.0028+x*.0013),v=z+172*Math.sin(x*.0027-z*.0007)
- const bowl=.5+.5*Math.cos(u*.0024+v*.0015)
- const ridge=1-Math.abs(.59*Math.sin(u*.0041-v*.0023)+.41*Math.sin(u*.0017+v*.006))
- const spurs=17*Math.cos(x*.015+v*.009)+9*Math.sin(z*.018+u*.026)
- elev+=smooth(320,1540,r)*(22+ridge*(49+67*bowl)+spurs)
-}
 return {elev,y:-.45+elev-(r*r)/175000}}
 
 function buildTerrain(kind,port){
@@ -988,6 +971,8 @@ if(!terrainGroup){terrainGroup=new T.Group();scene.add(terrainGroup)}
 terrainGroup.userData={}
 disposeGroupGeos(terrainGroup)
 while(terrainGroup.children.length)terrainGroup.remove(terrainGroup.children[0])
+// Both landing targets use continuous globes with no second ground below.
+if(kind==='moon'||kind==='mars'){terrainMesh=padGroup=cloudGroup=null;terrainBodyKind=kind;return}
 let bKind=(E.bodyOf?E.bodyOf(kind).kind:null)||kind
 if(port){
  const mat=LaunchGround.soil(new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide}),port)
@@ -999,8 +984,8 @@ let tex=makeLandscapeTex(bKind)
 // 14 km curved radial Polar Terrain Dome (dense detail at pad, rolling mountains to horizon)
 const plain=bKind==='earth',RINGS=plain?84:handheld?96:134,SEGS=plain?112:handheld?160:232,R_MAX=14000
 let vCnt=1+RINGS*SEGS,posArr=new Float32Array(vCnt*3),colArr=new Float32Array(vCnt*3),uvArr=new Float32Array(vCnt*2),idx=[]
-let cLow=new T.Color(bKind==='mars'?0xb55a36:bKind==='moon'?0xd1ced0:bKind==='venus'?0xcba058:bKind==='rock'?0x8b8178:0xa8bc90)
-let cMid=new T.Color(bKind==='mars'?0x8c3c20:bKind==='moon'?0x97979f:bKind==='venus'?0x9f763c:bKind==='rock'?0x6b635b:0x688b6a)
+let cLow=new T.Color(bKind==='mars'?0xb55a36:bKind==='venus'?0xcba058:bKind==='rock'?0x8b8178:0xa8bc90)
+let cMid=new T.Color(bKind==='mars'?0x8c3c20:bKind==='venus'?0x9f763c:bKind==='rock'?0x6b635b:0x688b6a)
 let cRock=new T.Color(bKind==='mars'?0x622918:bKind==='moon'?0x50555e:0x8a929a)
 let cSnow=new T.Color(0xeef5ff),cTmp=new T.Color()
 const foot=-.45
@@ -1317,9 +1302,7 @@ function drawSky(m){
  if(!companion){
   if(luna)companion=makeHome()
   else{
-   companion=new T.Group()
-   const world=worldModel(makePlanetTex('moon'))
-   world.rotation.z=Math.PI*.5;companion.add(world)
+   companion=LunarSurface.create(makePlanetTex('moon'),handheld)
   }
   scene.add(companion)
  }
@@ -1334,7 +1317,7 @@ function drawSky(m){
   u.sunDir.value.copy(solarRay);u.lightSpot.value.copy(solarRay)
   companion.userData.flight.value=1;u.landClear.value=1
   companion.quaternion.setFromAxisAngle(_vRefZ,-surfaceSpin(m)).multiply(_qHome).premultiply(_qFrameInv)
- }else companion.quaternion.setFromAxisAngle(_vRefZ,moon.angle).premultiply(_qFrameInv)
+ }else LunarSurface.align(companion,m,moon.angle,_qFrameInv,false,range,94000/range)
 }
 function makeHome(){return buildSeleneGlobeGroup({natural:true,reliefScale:.004,nightFloor:.04,fadeMap:1})}
 function canPose(m){
@@ -1342,10 +1325,31 @@ function canPose(m){
  const l=E.lunarBody(m.time)
  return -(m.x*(l.x+m.x)+m.y*(l.y+m.y)+(m.z||0)**2)>0
 }
-function frameHome(){portrait=!portrait;nozzleView=freeCamera=false;focusY=null;return portrait}
+function frameHome(){portrait=!portrait;padView=nozzleView=freeCamera=false;focusY=null;return portrait}
 function engineView(enabled){
- if(enabled!=null){portrait=freeCamera=false;nozzleView=!!enabled;focusY=null}
+ if(enabled!=null){padView=portrait=freeCamera=false;nozzleView=!!enabled;focusY=null}
  return nozzleView
+}
+function gearView(enabled){
+ if(enabled!=null){nozzleView=portrait=freeCamera=false;padView=!!enabled;focusY=null}
+ return padView
+}
+// Approach the footpads smoothly. The last metre is filmed from ground
+// level, so a suspension stroke actually moves the hull in the image.
+function inspectSuspension(m,at,below,radar,w,h){
+ const f=1-smooth(1.4,37,radar)
+ if(!f)return
+ const narrow=1-smooth(.63,1.25,w/h),floor=-below-(radar<=0?radar:1.12*-Math.expm1(-radar/1.12))
+ const legX=shipMeta.legs[0]?.dim.reach||1.6
+ const x=narrow*(.98+legX*.46)
+ const range=8.28+(Math.max(5.55,3.57*h/w)-8.28)*narrow
+ const az=.935-.56*narrow
+ // A little more headroom in portrait retains the pressure barrel.
+ const target=1.33+.08*narrow
+ const offset=.84+.13*narrow
+ cam.position.lerp(_trackedAxis.set(x+range*Math.sin(az),floor+offset,range*Math.cos(az)),f)
+ at.lerp(_trackedAxis.set(x,floor+target,0),f)
+ cam.lookAt(at)
 }
 function inspectEngines(m,belowCom,w,h,cell,alt){
  const current=m.stages[m.stageIdx],stage=current?.parallel?m.stages[m.stageIdx+1]:current
@@ -1437,6 +1441,9 @@ planetMesh??=makeHome()
 computeHomeLocalR(planetMesh.userData?.geo)
 planetMesh.quaternion.copy(_qHome)
 if(!planetMesh.parent)scene.add(planetMesh)
+}else if(!planetMesh&&(kind==='moon'||kind==='mars')){
+ const ground=kind==='mars'?LunarSurface.ochria:LunarSurface
+ planetMesh=ground.create(makePlanetTex(kind),handheld);scene.add(planetMesh)
 }else if(!planetMesh){
 let grp=new T.Group()
 if(kind==='sun'){
@@ -1446,10 +1453,10 @@ let tex=makePlanetTex(texKind)
 let sph=worldModel(tex)
 sph.rotation.z=Math.PI*.5;grp.add(sph)
 if(bDef.ring)grp.add(makePlanetRing(bDef.ring[0],bDef.ring[1],texKind,bDef.ringTilt??.42))}
-planetMesh=grp;scene.add(planetMesh)
+planetMesh=grp;scene.add(planetMesh)}
 if(bDef.halo){
 let [hr,hg,hb]=bDef.halo.split(',')
-atmoMesh=makeFresnelHalo(hr,hg,hb,'.6',1.075);scene.add(atmoMesh)}}
+atmoMesh=makeFresnelHalo(hr,hg,hb,'.6',1.075);scene.add(atmoMesh)}
 planetBodyKind=kind}
 
 function spawnPuff(x,y,z,vx,vy,vz,col,s0,life,grow=2.8,op0=.42){
@@ -1460,9 +1467,9 @@ p.m.position.set(x,y,z);p.m.material.color.setHex(col);p.m.visible=true;p.m.scal
 const _autoAxis=new T.Vector3(),_autoAt=new T.Vector3(),_trackedAxis=new T.Vector3()
 const _poseFrom=new T.Quaternion(),_poseTo=new T.Quaternion()
 let focusY=null,lastTime=-1,padInsets=0
-function resetCamera(){nozzleView=portrait=freeCamera=portCamera=false;focusY=null;lastTime=-1}
-function orbit(dx,dy){nozzleView=portrait=false;freeCamera=true;camYaw+=dx*.008;camPitch=cl(camPitch+dy*.007,-1.1,1.2)}
-function zoomBy(f){nozzleView=portrait=false;freeCamera=true;camDist=cl(camDist/f,3.25,360)}
+function resetCamera(){padView=nozzleView=portrait=freeCamera=portCamera=false;focusY=null;lastTime=-1}
+function orbit(dx,dy){padView=nozzleView=portrait=false;freeCamera=true;camYaw+=dx*.008;camPitch=cl(camPitch+dy*.007,-1.1,1.2)}
+function zoomBy(f){padView=nozzleView=portrait=false;freeCamera=true;camDist=cl(camDist/f,3.25,360)}
 
 function render(m,canvas,dt=.033){
 // Sub-frame motion for the external camera. Physics, telemetry, commands
@@ -1472,10 +1479,10 @@ if(m.phase==='drill'&&m.bank>0){
  // The auger and the surface camera move continuously between 10 Hz
  // mining ticks. The first sample establishes the exact site rate.
  const d=Math.min(m.bank,.1),perSecond=m.age>0?m.progress/m.age:1/(m.ore?14:9)
- m={...m,age:m.age+d,time:m.time+d,progress:cl((m.age+d)*perSecond,0,1)}
+ m={...m,age:m.age+d,time:m.time+(m.gear?.settled?0:d),progress:cl((m.age+d)*perSecond,0,1)}
 }
 const cruise=m.rcs&&m.auto&&m.warp>1&&!m.burn
-if(m.auto&&m.bank>0&&(m.warp===1||cruise)&&m.sub!=='pad'&&(m.phase==='out'||m.phase==='back')){
+if(m.auto&&!m.gear?.lifting&&m.sub!=='contact'&&m.bank>0&&(m.warp===1||cruise)&&m.sub!=='pad'&&(m.phase==='out'||m.phase==='back')){
  // At 25x one ballistic step spans 1.25 simulation seconds. Carry the
  // local curvature through that fraction of a step, including in demo
  // playback, without changing the authoritative mission or warp.
@@ -1487,7 +1494,7 @@ if(m.auto&&m.bank>0&&(m.warp===1||cruise)&&m.sub!=='pad'&&(m.phase==='out'||m.ph
  m={...m,x,y,z,time:m.time+d,height:Math.max(0,m.height+Math.hypot(x,y,z)-radius)}
 }
 const pose=m.previousPose
-if(pose?.step>0&&pose.stage===m.stageIdx&&m.q&&(m.warp===1||cruise)&&['out','back'].includes(m.phase)){
+if(!m.gear?.lifting&&m.sub!=='contact'&&pose?.step>0&&pose.stage===m.stageIdx&&m.q&&(m.warp===1||cruise)&&['out','back'].includes(m.phase)){
  // The integrator can step more slowly than a phone display. Follow
  // the short arc between samples, including a wrap through ±pi.
  const f=m.warp===1&&pose.step>.08?1:cl((m.bank||0)/pose.step,0,1)
@@ -1527,12 +1534,18 @@ if(earth){
 }else{
  sun.position.set(160,180,200);sun.color.copy(highSun);sun.intensity=2;amb.intensity=1.45
 }
-if(m.body==='moon'&&alt<7400){
- const low=1-smooth(1700,7400,alt)
+if(m.body==='moon'){
+ // A single long lighting arc, settled well before any local detail becomes visible.
+ const low=1-smooth(41000,225000,alt)
  sun.position.set(160-348*low,180-78*low,200-108*low)
- sun.intensity+=low*1.44;amb.intensity-=low*.54
+ sun.intensity+=low*1.77;amb.intensity-=low*.82
 }
-if(m.body==='mars')_bgWork.lerp(_bgMars,atmoFrac*.72)
+if(m.body==='mars'){
+ const dust=1-smooth(7600,46000,alt)
+ sun.position.set(160-359*dust,180-81*dust,200-95*dust)
+ sun.intensity+=dust*1.47;amb.intensity-=dust*.62
+ _bgWork.lerp(_bgMars,atmoFrac*.72)
+}
 else if(!earth&&b.atm>0&&b.color)_bgWork.lerp(new T.Color(b.color),atmoFrac*.55)
 renderer.setClearColor(_bgWork,1)
 if(skyStars)skyStars.material.opacity=b.atm>0?cl(1-atmoFrac*(.28+.98*day),0,1):1
@@ -1550,7 +1563,7 @@ shipGroup=shipMeta?.grp||new T.Group();shipFrame.add(shipGroup);shipSig=sig}
 if(!shipMeta)return false
 if(shipMeta&&shipGroup){
 let comOff=((m.comY??shipMeta.baseCy)-shipMeta.baseCy)*CELL
-shipGroup.position.y=comOff}
+shipGroup.position.set(m.physics?shipMeta.cx*CELL-m.comX:0,comOff,m.physics?shipMeta.cz*CELL-m.comZ:0)}
 
 let burnKeys=new Set(),curSt=m.stages[m.stageIdx],nextSt=m.stages[m.stageIdx+1]
 let pKey=it=>{let d=E.partById?.[it[0]];return it[0]+':'+it[1]+':'+it[2]+':'+(it.length>=4&&it[3]!=null?it[3]:-((d?.w||2)*.5))}
@@ -1576,13 +1589,6 @@ fl.core.scale.x=fl.core.scale.z=vac?1.29:1
 for(let di=0;di<fl.diamonds.length;di++){
 let d=fl.diamonds[di];d.visible=!vac
 if(!vac){let pulse=1+.14*Math.sin(nowMs*.06-di*1.4);d.material.opacity=cl((.85-di*.2)*thr,0,1);d.scale.setScalar(fl.b*2.45*pulse*(.65+.45*thr))}}}}}
-for(let lg of shipMeta.legs){
-const seated=m.phase==='landed'||m.phase==='drill'||m.phase==='loaded'
-const angle=m.legsOpen?lg.open:0
-lg.pivot.rotation.z+=(angle-lg.pivot.rotation.z)*(seated?1:Math.min(1,dt*8))
-const unfolding=lg.pivot.rotation.z/lg.open
-lg.beam.scale.y=lg.foot.position.y=lg.h*.85+(lg.span-lg.h*.85)*unfolding
-lg.foot.rotation.z=-lg.pivot.rotation.z}
 for(const {bit,reach} of shipMeta.drills){
  bit.visible=m.phase==='drill'
  if(bit.visible){
@@ -1591,7 +1597,7 @@ for(const {bit,reach} of shipMeta.drills){
  }
 }
 shipMeta.chuteGrp.visible=(m.chute||0)>=2
-if(shipMeta.chuteGrp.visible){let cs=m.chute>=3?1:.51;shipMeta.chuteGrp.scale.setScalar(cs)
+if(shipMeta.chuteGrp.visible){let cs=m.physics?Math.sqrt(m.inflation||0):m.chute>=3?1:.51;shipMeta.chuteGrp.scale.setScalar(cs)
 shipMeta.chuteGrp.rotation.z=Math.sin(m.time*1.46)*.028}
 let showPlasma=(m.speed||0)>650&&(m.heat||0)>.18
 shipMeta.plasmaCone.visible=showPlasma
@@ -1609,14 +1615,31 @@ _qFrameInv.copy(_qFrame).invert()
 if(m.q)_qCraft.set(m.q[0],m.q[1],m.q[2],m.q[3]);else _qCraft.setFromAxisAngle(_vRefZ,(m.angle||Math.PI*.5)-Math.PI*.5)
 _qLocal.copy(_qFrameInv).multiply(_qCraft)
 shipFrame.quaternion.copy(_qLocal)
+if(shipMeta.legs.length){
+ const normal=_autoAt.set(0,1,0).applyQuaternion(_qCraft.copy(_qLocal).invert())
+ for(const leg of shipMeta.legs){
+  const pose=m.gear?.bare?null:m.gear?.pads.find(p=>p.part===leg.pin.parent.userData.partIdx)
+  const locked=m.phase==='landed'||m.phase==='drill'||m.phase==='loaded'
+  const demand=m.legsOpen?1:0
+  leg.unfold=m.deployment!=null?smooth(0,1,m.deployment):leg.unfold+(demand-leg.unfold)*(locked?1:Math.min(1,dt*8))
+  RocketArt.poseLeg(leg,leg.unfold,pose?.stroke||0,pose?.stroke>0?normal:null)
+ }
+}
 engLight.intensity=burn*16;engLight.position.set(0,-Math.max(1,((shipMeta?.maxY||0)-(m.comY||0))*CELL-.12),2).applyQuaternion(_qLocal)
 
 // Keep the real curved Selene / Moon / Mars sphere continuously visible from 0 m up to deep space
 ensurePlanet(m.body,m.homeId);drawSky(m)
 let belowCom=shipMeta?Math.max(1,(shipMeta.maxY-(m.comY??shipMeta.baseCy))*CELL):4
+// The eye rides the hull. Signed sub-datum motion is distinct from
+// the non-negative altitude shown by the radar altimeter.
+const supported=m.gear?.touched&&!m.gear.released
+const sit=supported?m.gear.h:alt
+const footClear=Space.LEG_CLEARANCE*(m.gear?.bare?0:m.physics&&m.body!=='earth'?
+ (m.hasLegs?smooth(0,1,m.deployment||0):0):1)
 let useDome=!b.gas&&!b.star
+const rock=m.body==='moon'?LunarSurface:m.body==='mars'?LunarSurface.ochria:null
 if(planetMesh){
-let showSphere=!useDome||alt>=(earth?210:1800)
+let showSphere=rock!=null||!useDome||alt>=(earth?210:1800)
 planetMesh.visible=showSphere
 if(atmoMesh)atmoMesh.visible=showSphere
 if(showSphere){
@@ -1624,13 +1647,15 @@ if(showSphere){
  // it. Compressing only the sphere into the far plane would put the
  // continental map in front of the streets at roughly 1.9 km altitude.
 const compact=Math.min(1,55000/Math.max(1,b.r+alt))
-const sc=earth?1+(compact-1)*smooth(6400,24000,alt):compact
+const sc=rock?Math.min(1,(m.body==='moon'?94000:b.r+27000)/(b.r+alt)):useDome?1+(compact-1)*smooth(6400,24000,alt):compact
 const rVis=Math.max(4,b.r*sc)
 if(earth){
  // Preserve the angular radius across depth compression. Keep the
  // launch datum behind the hills until the local scene has faded.
  const clearance=520*(1-smooth(6000,18400,alt))
  planetMesh.position.set(0,-sc*(b.r*homeLocalR+alt+belowCom+clearance),0)
+}else if(rock){
+ planetMesh.position.set(0,-(b.r+sit+belowCom+footClear)*sc,0)
 }else{
  const gap=useDome?cl(1-(alt-1800)/3000,0,1)*1600:0
  planetMesh.position.set(0,-rVis-alt*sc-belowCom-gap,0)
@@ -1647,7 +1672,10 @@ u.sunDir.value.copy(solarRay);u.lightSpot.value.copy(solarRay)
 u.tide.value+=dt*.75
 u.fadeMap.value=1;u.landClear.value=smooth(310,6350,alt)}
 }else{
-if(m.body==='moon')planetMesh.quaternion.setFromAxisAngle(_vRefZ,E.lunarBody(m.time).angle).premultiply(_qFrameInv)
+if(rock){
+ if(alt<3200)rock.dress(planetMesh,handheld)
+  rock.align(planetMesh,m,m.body==='moon'?E.lunarBody(m.time).angle:0,_qFrameInv,true,alt,sc)
+}
 else planetMesh.rotation.y=radAng}
 if(planetMesh.userData?.flight)planetMesh.userData.flight.value=smooth(2900,10500,alt)
 if(planetMesh.userData?.clouds)planetMesh.userData.clouds.rotation.y=m.time*.000013
@@ -1655,7 +1683,7 @@ if(atmoMesh){atmoMesh.scale.setScalar(rVis+(b.atm||0)*sc);atmoMesh.position.copy
 
 if(terrainBodyKind!==m.body||port&&terrainSite!==port.key)buildTerrain(m.body,port)
 if(terrainGroup){
-let showTer=useDome&&alt<7400
+let showTer=!rock&&useDome&&alt<7400
 terrainGroup.visible=showTer
 if(showTer){
 let hDist=wrapPi(radAng-Math.PI*.5+(m.body==='earth'?surfaceSpin(m):0))*b.r,zDist=-mz
@@ -1673,7 +1701,7 @@ if(!earth){
 }
 const dx=cl(hDist,-1200,1200),dz=cl(zDist,-1200,1200)
 const offset=earth?0:terElevAt(-dx,-dz,b.kind||m.body).y+.45
-terrainGroup.position.set(dx,-alt-belowCom-offset,dz)
+terrainGroup.position.set(dx,-sit-belowCom-offset+(!earth?Space.LEG_CLEARANCE-footClear:0),dz)
 let terFade=cl(1-(alt-2600)/3400,0,1)
 if(terrainMesh?.material){
 let mat=terrainMesh.material,needTrans=terFade<.995
@@ -1750,8 +1778,8 @@ exhaustAcc+=dt
 const gy=m.gimbal||0,gp=m.gimbalPitch||0
 _vThr.set(Math.sin(gy),-Math.cos(gy)*Math.cos(gp),-Math.cos(gy)*Math.sin(gp)).applyQuaternion(_qLocal).normalize()
 _vVel.set(m.vx*_vE.x+m.vy*_vE.y+mvz*_vE.z,m.vx*_vU.x+m.vy*_vU.y+mvz*_vU.z,m.vx*_vN.x+m.vy*_vN.y+mvz*_vN.z)
-if(burn>.08&&alt<43&&exhaustAcc>.028){
-let col=m.body==='mars'?0xd47652:m.body==='moon'?0x989fa8:0xf0f5fb
+if(burn>.08&&alt<43&&exhaustAcc>.028&&b.atm){
+let col=m.body==='mars'?0xd47652:0xf0f5fb
 const strength=1-smooth(3,43,alt)
 for(let j=0;j<(earth?4:2);j++){
  const a=(Math.random()+j)*Math.PI*.5,speed=(earth?13:6)+Math.random()*9
@@ -1789,7 +1817,13 @@ const upright=shipFrame.quaternion
 const aim=_autoAxis.set(0,1,0).applyQuaternion(upright)
 const flare=chute?canopy*15.93:0
 const L=(span+flare)*.5
-const radius=Math.max(shipMeta.radius||1,m.legsOpen?3.05:0,canopy*(shipMeta.multi?8.27:5.99))
+// Start widening the view *before* automatic leg deployment. At high
+// playback speed all four feet can extend in eight display frames.
+const anticipating=m.auto&&(m.body==='moon'||m.body==='mars')&&m.sub==='descent'&&shipMeta.legs.length?
+ 1-smooth(2520,4920,alt):0
+const deployed=Math.max(anticipating,m.deployment==null?Number(!!m.legsOpen):smooth(0,1,m.deployment))
+const folded=shipMeta.radius||1
+const radius=Math.max(folded+Math.max(0,3.05-folded)*deployed,canopy*(shipMeta.multi?8.27:5.99))
 const target=shipMeta.baseCy-flare*.5/CELL
 const follow=focusY==null||!active||m.sub==='pad'||Math.abs(m.time-lastTime)>20
 const released=m.milestones?.landerSeparation
@@ -1855,6 +1889,13 @@ if(!freeCamera){
    elevation+=(cl(limb-.272,.216,1.24)-elevation)*transfer.blend
    az+=(.16+.2*smooth(9000,195000,transfer.range-Space.MOON.r)-az)*transfer.blend
   }
+ }else if((m.body==='moon'||m.body==='mars')&&alt<15000){
+  const high=smooth(1400,15000,alt)
+  const wide=smooth(90,5700,alt)
+  const far=.16+.2*smooth(9000,195000,alt)
+  az=(.39+.19*wide)*(1-high)+far*high
+  elevation=(.155+.31*smooth(4,560,alt)-.18*wide)*(1-high)+cl(horizon-.272,.216,1.24)*high
+  range=span*(1.82+.26*wide)*(1-high)
  }else if(alt<4500&&(!earth||m.phase==='back')){
   const wide=smooth(90,4500,alt)
   az=.39+.26*wide
@@ -1866,12 +1907,13 @@ if(!freeCamera){
   // Keep the orbiting craft clear of the limb. Align the leading
   // sightline with the Moon before the local coordinate change.
   elevation=cl(horizon-.142,.23,1.34)
-  const lunar=m.body==='moon'&&m.phase==='out'
+  const lunar=(m.body==='moon'||m.body==='mars')&&m.phase==='out'
   if(transfer||lunar){
    const range=transfer?.range||b.r+alt,f=transfer?.blend??1
-   const limb=Math.acos(cl(Space.MOON.r/range,0,1))
+   const targetR=transfer?Space.MOON.r:b.r
+   const limb=Math.acos(cl(targetR/range,0,1))
    elevation+=(cl(limb-.272,.216,1.24)-elevation)*f
-   az+=(.16+.2*smooth(9000,195000,range-Space.MOON.r)-az)*f
+   az+=(.16+.2*smooth(9000,195000,range-targetR)-az)*f
   }
  }
  const k=follow?1:1-Math.exp(-dt*(alt<3200?6:2.4))
@@ -1892,7 +1934,7 @@ if(!freeCamera){
  const half=L+Math.abs(target-focusY)*CELL
  const room=(projection,view)=>half*(Math.abs(projection)/view+ahead)
    +radius*Math.sqrt(Math.max(0,1+1/(view*view)-Math.pow(Math.abs(projection)/view-ahead,2)))
- const pad=chute?1:m.legsOpen?1.14:1
+ const pad=chute?1:1+.14*deployed
  const fit=Math.max(room(horizontal,safeW),room(vertical,safeH))
  let distance=Math.max(range,fit*pad,active?span*1.24:span*1.65)
  if(verticalHold>0){
@@ -1927,11 +1969,13 @@ lastTime=m.time
 const rumble=burn*atmoFrac*.019+(m.heat||0)*.024
 const sx=rumble*Math.sin(nowMs*.047),sy=rumble*Math.cos(nowMs*.061)
 const at=_autoAt.copy(aim).multiplyScalar(focusOffset)
+if(supported&&!freeCamera&&!portrait&&!nozzleView)at.y-=sit
 cam.position.set(Math.sin(camYaw)*Math.cos(camPitch)*camDistCur+sx,Math.sin(camPitch)*camDistCur+sy,Math.cos(camYaw)*Math.cos(camPitch)*camDistCur).applyAxisAngle(_vRefZ,roll).add(at)
 cam.up.set(-Math.sin(roll),Math.cos(roll),0)
 if(alt<220)cam.position.y=Math.max(cam.position.y,-alt-belowCom+1.1)
 cam.lookAt(at)
 if(nozzleView)inspectEngines(m,belowCom,w,h,CELL,alt)
+if(padView&&(m.body==='moon'||m.body==='mars')&&m.hasLegs)inspectSuspension(m,at,belowCom+footClear,sit,w,h)
 if(portrait&&companion)groundPhoto(span,belowCom,radius,w,h,clean,m.progress||0)
 // Increase precision on the far terrain as the launch pad recedes.
 // Return to a short near plane for the VAB and close manual camera.
@@ -2423,5 +2467,5 @@ try{
 return [...mapBodies.values()].map(e=>[e.def,e.mesh]).concat([[E.MOON,mapMoon],[E.SUN,new T.Object3D()]]).map(([b,m])=>{
 let p=m.position.clone().project(mapCam)
 return {b,x:(p.x+1)*innerWidth/2,y:(1-p.y)*innerHeight/2,r:(sizes.get(b.id)||b.r*MAP_SCALE)*innerHeight*mapCam.projectionMatrix.elements[5]/(-2*m.position.clone().applyMatrix4(mapCam.matrixWorldInverse).z),depth:p.z}})}
-return {resetCamera,frameHome,canPose,engineView,warmSkins,observe,solarModel,drawGlass,resetOrbit,overview,init,render,renderMap,orbit,zoomBy,mapOrbit,mapZoomBy,setMapFocus,buildRocketGroup,dispose}
+return {resetCamera,frameHome,canPose,gearView,engineView,warmSkins,observe,solarModel,drawGlass,resetOrbit,overview,init,render,renderMap,orbit,zoomBy,mapOrbit,mapZoomBy,setMapFocus,buildRocketGroup,dispose}
 })()

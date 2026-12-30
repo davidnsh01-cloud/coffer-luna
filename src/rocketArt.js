@@ -236,26 +236,71 @@ const RocketArt=(()=>{
   }
  }
  function leg(pn,w,h,gy,def,maxY,C,legs){
-  const hinge=new T.Group()
-  hinge.position.set(-w*.22,-h*.42,0)
+  const dim=Space.strutGeometry(def,gy,maxY)
+  const pivot=new T.Group(),pin=new T.Group()
+  pin.position.set(dim.pivot,dim.hinge,0)
+  pn.add(pin);pin.add(pivot)
   for(const s of [-1,1]){
    box(pn,w*.48,h*.106,w*.34,-w*.32,h*.326*s,0,paint.ink)
    box(pn,w*.46,h*.055,w*.347,-w*.32,h*.316*s,0,paint.gold)
   }
   box(pn,w*.26,h*.91,w*.32,-w*.41,0,0,paint.chalk)
-  const padH=C*.12,down=Math.max(h*.46,(maxY-gy-def.h*.92)*C+.45-padH*.5)
-  const reach=h*.96,span=Math.hypot(reach,down),open=-Math.atan2(reach,-down),beam=new T.Group()
-  hinge.add(beam)
-  tube(beam,C*.059,C*.081,1,.5,paint.silver,12)
-  tube(beam,C*.087,C*.115,.45,.225,paint.ink,12)
-  tube(beam,C*.1,C*.11,.043,.459,paint.gold,12)
-  tube(beam,C*.089,C*.087,.19,.816,paint.chalk,12)
-  beam.scale.y=h*.85
-  const foot=tube(hinge,C*.24,C*.32,padH,h*.85,paint.frame,20)
+  tube(pn,.104,.104,.38,dim.hinge,paint.frame,16,dim.pivot).rotation.x=pi/2
+  // Fixed pressure barrel with a sliding chrome ram. The painted gauge
+  // bands actually disappear into the gland as the vehicle takes weight.
+  const barrel=dim.folded*.69
+  tube(pivot,.105,.114,barrel,barrel*.5,paint.chalk,16)
+  collar(pivot,.123,barrel*.27,.29,paint.ink,16)
+  for(const y of [.082,barrel*.46,barrel-.053])collar(pivot,.128,y,.065,paint.gold,16)
+  collar(pivot,.105,barrel+.018,.081,paint.frame,16)
+  const slider=new T.Group()
+  pivot.add(slider)
+  tube(slider,.068,.074,1,.5,paint.silver,14)
+  const tip=new T.Group()
+  tip.position.y=dim.folded;pivot.add(tip)
+  const gauge=Math.min(dim.folded-.12,Math.hypot(dim.down,dim.reach)-barrel-.07)
+  for(let j=0;j<5;j++)collar(tip,.077,-gauge+.074*j,.037,j%2?paint.ink:paint.orange,14)
+  tube(tip,.091,.072,.31,-.23,paint.frame,16)
+  collar(tip,.099,-.35,.056,paint.copper,16)
+  // The braces are pinned independently to the two sides of the hardpoint.
+  const braces=[]
+  for(const s of [-1,1]){
+   const anchor=new T.Vector3(-.084,h*.36,.19*s)
+   const bar=tube(pin,.032,.046,1,.5,paint.frame,8)
+   braces.push({anchor,bar})
+  }
+  const foot=tube(tip,C*.21,C*.35,dim.pad,0,paint.copper,28)
   foot.name='Landing foot'
-  collar(foot,C*.228,padH*.48,padH*.48,paint.copper,20)
-  pn.add(hinge);legs.push({pivot:hinge,beam,foot,span,open,h})
+  collar(foot,.30,-dim.pad*.32,.036,paint.ink,28)
+  collar(foot,.151,dim.pad*.60,.041,paint.silver,20)
+  tube(foot,.068,.122,.096,dim.pad,paint.frame,14)
+  for(let j=0;j<6;j++)strip(foot,.17,j*pi/3,0,.032,.113,.15,paint.gold)
+  weld(pivot);weld(foot);weld(tip)
+  const strut={dim,pin,pivot,slider,tip,foot,barrel,braces,unfold:0}
+  legs.push(strut)
+  poseLeg(strut,0,0)
  }
+ const endLeg=new T.Vector3(),along=new T.Vector3(),padUp=new T.Vector3()
+ function poseLeg(lg,unfold,stroke,normal=null){
+  const {dim,pin,pivot,barrel,slider,foot,tip}=lg
+  const down=dim.down-stroke,angle=-Math.atan2(dim.reach,-down)*unfold
+  const length=dim.folded+(Math.hypot(dim.reach,down)-dim.folded)*unfold
+  pivot.rotation.z=angle
+  slider.position.y=barrel*.93;slider.scale.y=length-slider.position.y
+  tip.position.y=length
+  endLeg.set(-Math.sin(angle)*length,Math.cos(angle)*length,0)
+  for(const {anchor,bar} of lg.braces){
+   along.copy(endLeg).multiplyScalar(.79).sub(anchor)
+   bar.position.copy(anchor).addScaledVector(along,.5)
+   bar.scale.y=along.length()
+   bar.quaternion.setFromUnitVectors(up,along.normalize())
+  }
+  padUp.copy(normal||up)
+  if(normal)padUp.applyAxisAngle(up,-pin.parent.rotation.y)
+  padUp.applyAxisAngle(legZ,-angle)
+  foot.quaternion.setFromUnitVectors(up,padUp)
+ }
+ const legZ=new T.Vector3(0,0,1)
  // Pressure hull panels are drawn in shell coordinates. The two
  // hatches stay in register with the front and rear curved windows.
  function cabinLivery(){
@@ -669,7 +714,7 @@ const RocketArt=(()=>{
   plasmaCone.rotation.x=pi;plasmaCone.position.y=-(maxY-cy)*C+(maxY-minY)*C*.56;plasmaCone.visible=false
   const mount=opts.mount||(opts.editor&&centre&&Space.rcsLayout(parts,opts.cutaway))
   const jets=mount?reactionPack(grp,mount,cx,cy,cz,C,glow,opts.editor?items:null):[]
-  return {grp,engines,legs,drills,jets,chuteGrp,plasmaCone,cx,cy,baseCy:cy,minY,maxY,
+  return {grp,engines,legs,drills,jets,chuteGrp,plasmaCone,cx,cy,cz,baseCy:cy,minY,maxY,
    radius:Math.max(maxX-minX,maxZ-minZ,opts.fairingOpen?0:shape.cover?.width||0)*C/2,
    multi:parts.some(p=>p[0]==='chute_xl')}
  }
@@ -686,5 +731,5 @@ const RocketArt=(()=>{
    arm.bar.quaternion.setFromUnitVectors(up,from.sub(arm.end).negate().normalize())
   }
  }
- return {build,steer,fireJets}
+ return {build,steer,fireJets,poseLeg}
 })()

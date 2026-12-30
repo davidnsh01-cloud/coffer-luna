@@ -92,14 +92,24 @@ for(const [i,preset] of S.PRESETS.entries()){
 // After waiting on the pad the same rocket can meet Lunara on a steep
 // inbound leg. The thrust line must stay above the rotating horizon
 // while the ship turns from retrograde to tangential braking.
-for(const [i,delay] of [[1,41],[1,62.38],[2,1417]]){
+// Different arrival windows with both primaries pulling on the craft.
+// Keep the original cases too, including saves en route before v3.
+for(const [i,delay,legacy] of [[1,41,true],[1,62.38,true],[2,1417,true],[2,41],[2,62.38],[3,1417]]){
  const m=S.createMission(S.PRESETS[i].cfg,false),s=state(m)
+ if(legacy)delete m.physics
  S.runFlights(s,delay)
  assert.equal(m.sub,'pad')
  S.pilot(m,{auto:true})
- let lowest=1,steep=false,hot=0
+ let lowest=1,steep=false,hot=0,offset=false
  for(let n=0;n<48000&&m.phase==='out';n++){
   S.runFlights(s,.05)
+  if(m.body==='moon'&&!legacy&&!offset){
+   // The new transfer targets a higher periapsis. Simulate a 48 m/s
+   // transverse capture error to exercise the same steep branch.
+   const radius=Math.hypot(m.x,m.y)
+   m.vx-=48*m.y/radius;m.vy+=48*m.x/radius
+   offset=true
+  }
   if(m.body!=='moon'||m.sub!=='descent'||m.milestones.brakeEnd!=null)continue
   const r=Math.hypot(m.x,m.y)
   if((m.x*m.vx+m.y*m.vy)/r<-50)steep=true
@@ -112,4 +122,64 @@ for(const [i,delay] of [[1,41],[1,62.38],[2,1417]]){
  assert.ok(lowest>=0,'Downward thrust after waiting '+delay+' s on pad')
  assert.ok(m.phase==='landed'&&m.impactSpeed<2)
  console.log('Delayed launch',delay,'s, minimum thrust elevation',deg(Math.asin(lowest)),'deg')
+}
+
+// Extended release exercise. Vary frame timing, reload during contact
+// and drilling, then return with both cargo types in a throwaway town.
+if(process.argv.includes('--matrix')){
+ const offsets=[0,.35,2.8,8.6,19.4,41,62.38,156,541,1417]
+ let completed=0,min=Infinity,max=0,maxG=0
+ for(const preset of S.PRESETS)for(const [n,delay] of offsets.entries()){
+  let m=S.createMission(preset.cfg,false)
+  const ore=n%2,town={lots:[[29,1]],xp:0,minerals:[0,0],mission:m},s={towns:[town]}
+  S.runFlights(s,delay)
+  assert.equal(m.sub,'pad')
+  S.pilot(m,{auto:true})
+  let reload=false,weightless=false,returned=false
+  for(let i=0;i<56000&&m.phase==='out';i++){
+   S.runFlights(s,i%8===0?.078:i%7===1?.032:1/(14+(i*17+n)%54))
+   if(i===1550||(!reload&&m.gear?.elapsed>.09)){
+    m=town.mission=clone(m)
+    if(m.gear)reload=true
+   }
+   if(m.sub==='coast_moon'&&m.gForce===0&&S.instruments(m).coast)weightless=true
+   if(m.body==='earth'&&((m.height>3700&&m.height<4800)||(m.height>180000&&m.height<230000))){
+    assert.ok(m.x*m.vx+m.y*m.vy>0,'Lost altitude in ascent')
+   }
+  }
+  assert.equal(m.phase,'landed',preset.name+' '+delay+' '+m.reason)
+  assert.ok(weightless&&reload&&m.gear.settled)
+  assert.ok(m.gear.touching>=3&&m.gear.peak<m.gear.travel&&m.impactSpeed<2)
+  assert.ok(m.gear.bare===!m.hasLegs)
+  const last=m.stages.at(-1)
+  assert.equal(S.instruments(m).fuelPct,Math.round(100*last.fuel/last.maxFuel))
+  min=Math.min(min,m.impactSpeed);max=Math.max(max,m.impactSpeed)
+  const dv=m.dvLeft
+  m.phase='drill';m.age=0;m.ore=ore
+  S.runFlights(s,4)
+  assert.equal(m.phase,'drill')
+  m=town.mission=clone(m)
+  S.runFlights(s,11)
+  assert.equal(m.phase,'loaded')
+  assert.ok(m.dvLeft<=dv+.00001)
+  const cargo=m.cargo
+  S.launchReturn(m)
+  for(let k=0;k<30000&&m.phase==='back';k++){
+   S.runFlights(s,.083)
+   if(m.chute>=2){
+    returned=true;maxG=Math.max(maxG,m.gForce)
+    assert.ok(m.gForce<3.4,'Canopy load '+m.gForce)
+   }
+  }
+  assert.equal(m.phase,'done',preset.name+' '+delay+' '+m.reason)
+  assert.ok(returned&&m.rcs.kg>0&&m.impactSpeed<=8)
+  assert.equal(town.minerals[ore],cargo)
+  assert.equal(town.xp,35)
+  S.runFlights(s,60)
+  assert.equal(town.minerals[ore],cargo)
+  assert.equal(town.xp,35)
+  completed++
+  if(n===offsets.length-1)console.log(preset.name,'10 round trips')
+ }
+ console.log(completed,'missions, touchdown range',min,max,'peak canopy g',maxG)
 }

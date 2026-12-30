@@ -10927,7 +10927,7 @@ requestAnimationFrame(ms=>{
  if(!online&&!dlg.open){
   const bay=new URLSearchParams(location.search).get('hangar')
   if(bay==='1')spaceProgram(true)
-  else if(bay==='approach'||bay==='launch')openFlightReplay(bay)
+  else if(bay==='approach'||bay==='launch'||bay==='landing')openFlightReplay(bay)
  }
 })
 }

@@ -78,6 +78,11 @@ def verify(folder):
         lunar |= body == 'moon' and phase == 'out'
         if body == 'moon' and phase == 'landed' and legs:
             touchdown = impact
+    if len(frames[-1]['state']) >= 25:
+        contact = [v['state'] for v in frames if v['id'] == 'surface' and v['state'][23] > 0]
+        check(len(contact) > 48 and contact[-1][1] == 'landed' and contact[-1][24] == 4, 'Missing settled footpads')
+        check(max(v[22] for v in contact) > .16 and min(v[22] for v in contact if .6 < v[23] < 1.6) < contact[-1][22], 'Missing stroke')
+        check(all(not v[6] for v in contact), 'Unexpected ignition after touchdown')
     if gas is not None:
         check(min(tilt) < -.1 and max(tilt) > .038, 'Missing signed TVC directions')
         check({-1, 1} <= pulses and 0 < last_gas < gas, 'Missing RCS braking or paired impulse')
@@ -88,6 +93,38 @@ def verify(folder):
     check(frames[-1]['state'][1:3] == ['drill', 'moon'], 'No lunar surface shot')
     print(f"{len(frames)} frames, {len(frames)/data['fps']:.3f} s, touchdown {touchdown:.2f} m/s")
     return story, data['fps']
+
+
+def landing(folder):
+    take = json.loads((folder / 'landing.json').read_text(encoding='utf-8'))
+    frames, fps = take['frames'], take['fps']
+    check(fps == 48 and len(frames) == len(list(folder.glob('*.jpg'))) > fps * 8, 'Incomplete landing')
+    check(frames[0]['h'] > 8000 and frames[-1]['phase'] == 'landed', 'Missing approach or rest')
+    check(frames[-1]['loaded'] == 4 and 0 < frames[-1]['hit'] < 2, 'Failed landing')
+    last, repeats, peak, low, touched = None, 0, 0, 1, False
+    for i, row in enumerate(frames):
+        image = (folder / f'{i:05d}.jpg').read_bytes()
+        check(len(image) > 2200 and image.startswith(b'\xff\xd8') and image.endswith(b'\xff\xd9'), f'Bad JPEG at {i}')
+        repeats = repeats + 1 if image == last else 0
+        check(repeats <= 2, f'Frozen surface at {i}')
+        last = image
+        check(row['soil'] == frames[0]['soil'], f'Surface replaced at {i}')
+        if i:
+            prev = frames[i - 1]
+            check(0 <= row['t'] - prev['t'] < .21, f'Simulation time jumped at {i}')
+            check(row['h'] < prev['h'] + .18, f'Unexpected climb at {i}')
+            check(math.dist(prev['eye'], row['eye']) < .25, f'Camera jump at {i}')
+            dot = abs(sum(x * y for x, y in zip(prev['target'], row['target'])))
+            check(dot > .999, f'Camera cut at {i}')
+        if row['first']:
+            touched = True
+            check(not row['burn'], f'Engine still on after contact at {i}')
+            peak = max(peak, row['u']['stroke'])
+            if .6 < row['g'] < 1.5:
+                low = min(low, row['u']['stroke'])
+    check(touched and low < frames[-1]['u']['stroke'] < peak * .6 and .16 < peak < .39, 'Missing rebound')
+    print(f'Continuous surface, peak {peak * 100:.2f} cm, settling {frames[-1]["g"]:.2f} s')
+    return frames, fps
 
 
 def ascent(folder):
@@ -110,11 +147,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('folder', type=Path)
     parser.add_argument('mp4', type=Path)
-    parser.add_argument('--cut', choices=('reel', 'approach', 'control', 'launch', 'ascent', 'full'), default='reel')
+    parser.add_argument('--cut', choices=('reel', 'approach', 'control', 'launch', 'ascent', 'landing', 'full'), default='reel')
     args = parser.parse_args()
     if args.mp4.exists() or args.mp4.suffix.lower() != '.mp4':
         parser.error('Give a new .mp4 filename')
-    story, fps = ascent(args.folder) if args.cut == 'ascent' else verify(args.folder)
+    read_take = {'ascent': ascent, 'landing': landing}.get(args.cut, verify)
+    story, fps = read_take(args.folder)
     first, total = 0, len(story)
     filters = []
     if args.cut in ('launch', 'approach', 'control'):
